@@ -225,6 +225,53 @@ describe("visitor session", () => {
     expect(await a.isStale()).toBe(false);
   });
 
+  it("lets a browser that kept an older cookie go on after a short while", async () => {
+    // A daily extension of the old version answered after the write that
+    // sealed a newer one: the browser keeps the older cookie for good.
+    let now = Date.parse("2026-12-17T17:00:00Z");
+    const { visit } = setup({ now: () => now });
+    const value = await cookieWith(visit, "token-1");
+    await visit(jar({ [COOKIE]: value }))
+      .scope("shopware", { create: false })
+      .write("token-2");
+
+    // right after: a parallel request, its writes are dropped (409)
+    now += 1000;
+    const soon = visit(jar({ [COOKIE]: value }));
+    expect(await soon.isStale()).toBe(true);
+
+    // later the newer cookie has evidently not arrived: the old one is
+    // taken up again under a newer version, its writes land
+    now += 15_000;
+    // a read never takes it up (a server render's cookie never reaches
+    // the browser): its writes stay dropped
+    const readCookies = jar({ [COOKIE]: value });
+    const read = visit(readCookies);
+    expect(await read.scope("shopware", { create: false }).read()).toBe(
+      "token-1",
+    );
+    await read.scope("shopware", { create: false }).write("token-x");
+    expect(readCookies.set).toEqual([]);
+
+    const laterCookies = jar({ [COOKIE]: value });
+    const later = visit(laterCookies);
+    expect(await later.isStale()).toBe(false);
+    expect(await later.scope("shopware", { create: true }).read()).toBe(
+      "token-1",
+    );
+    await later.scope("shopware", { create: true }).write("token-3");
+    const next = laterCookies.set.at(-1)!.value;
+
+    const after = visit(jar({ [COOKIE]: next }));
+    expect(await after.isStale()).toBe(false);
+    expect(await after.scope("shopware", { create: true }).read()).toBe(
+      "token-3",
+    );
+    // and the cookie it moved away from is the outdated one now
+    now += 1000;
+    expect(await visit(jar({ [COOKIE]: value })).isStale()).toBe(true);
+  });
+
   it("serialises the writes of one visitor in `exclusive`; the later one sees it is stale", async () => {
     const { visit } = setup();
     const value = await cookieWith(visit, "token-1");

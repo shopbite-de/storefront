@@ -30,6 +30,15 @@ type Payload = Readonly<{
 const MAX_VERSION = 1_000_000;
 /** Clocks of several instances may differ this much. */
 const CLOCK_SKEW_MS = 300_000;
+/**
+ * How long a cookie older than the newest version counts as outdated:
+ * long enough for the answer that carried the newer cookie to reach the
+ * browser. A browser still sending the older cookie after that never got
+ * the newer one (an answer that sealed it was lost or overtaken by an
+ * older cookie, e.g. the daily extension of a parallel request); its next
+ * write takes its own cookie up again under a newer version.
+ */
+export const STALE_GRACE_MS = 10_000;
 
 function isPayload(value: unknown, now: number): value is Payload {
   const payload = value as Payload | null;
@@ -53,14 +62,17 @@ function isPayload(value: unknown, now: number): value is Payload {
 
 /**
  * The process's knowledge of the sessions it saw: the newest version of
- * each (bounded, least recently used first out) and a lock per session.
- * A request whose cookie is older than the newest version this process
- * sealed carries an outdated session (a parallel request replaced it).
+ * each and since when it is the newest (bounded, least recently used first
+ * out) and a lock per session. A request whose cookie is older than the
+ * newest version this process sealed carries an outdated session (a
+ * parallel request replaced it).
  */
 export interface SessionRegistry {
   newest(sid: string): number | undefined;
-  /** Notes a version; an older one never replaces a newer one. */
-  note(sid: string, ver: number): void;
+  /** When (ms) the newest version was noted. */
+  newestSince(sid: string): number | undefined;
+  /** Notes a version at `at` (ms); an older one never replaces a newer one. */
+  note(sid: string, ver: number, at: number): void;
   exclusive<T>(sid: string, task: () => Promise<T>): Promise<T>;
   size(): number;
 }
@@ -68,14 +80,15 @@ export interface SessionRegistry {
 export function createSessionRegistry(options: {
   maxEntries: number;
 }): SessionRegistry {
-  const versions = new Map<string, number>();
+  const versions = new Map<string, { ver: number; at: number }>();
   const locks = new Map<string, Promise<unknown>>();
   return {
-    newest: (sid) => versions.get(sid),
-    note: (sid, ver) => {
+    newest: (sid) => versions.get(sid)?.ver,
+    newestSince: (sid) => versions.get(sid)?.at,
+    note: (sid, ver, at) => {
       const known = versions.get(sid);
       versions.delete(sid);
-      versions.set(sid, Math.max(known ?? 0, ver));
+      versions.set(sid, known && known.ver >= ver ? known : { ver, at });
       while (versions.size > options.maxEntries) {
         versions.delete(versions.keys().next().value!);
       }
@@ -112,14 +125,21 @@ export function createSessionRegistry(options: {
  * - A request whose cookie is older than the newest version this process
  *   sealed is stale: its writes are dropped (`isStale()` lets routes answer
  *   409 before they act). Writes of one visitor run one after the other
- *   in `exclusive`.
+ *   in `exclusive`. Only for `STALE_GRACE_MS` after that version: a write
+ *   route still bringing the older cookie later takes it up again
+ *   (`isStale()` seals it under a newer version and answers false), so a
+ *   browser that never got the newer cookie is not shut out for good.
  * - An expired, foreign or malformed cookie is a new visitor.
  */
 export interface VisitorSession {
   scope(adapter: string, options: ScopeOptions): BackendSession;
   /** Runs `task` after the other exclusive tasks of this visitor. */
   exclusive<T>(task: () => Promise<T>): Promise<T>;
-  /** The request's cookie is older than a state this process sealed. */
+  /**
+   * The request's cookie is older than a state this process sealed within
+   * `STALE_GRACE_MS`. Asked by write routes before they act: a cookie
+   * outdated for longer is taken up again under a newer version.
+   */
   isStale(): Promise<boolean>;
   /**
    * The session's id (the same over all its versions), null for a visitor
@@ -180,7 +200,7 @@ export function createVisitorSession(options: {
       if (outdated(payload)) {
         stale = true;
       } else {
-        registry.note(payload.sid, payload.ver);
+        registry.note(payload.sid, payload.ver, now());
         // extended once a day; a cookie of a previous password is sealed
         // with the current one at once, so a rotation completes
         if (now() - payload.t > TOUCH_AFTER_MS || !sealer.isCurrent(value)) {
@@ -203,7 +223,7 @@ export function createVisitorSession(options: {
       t: now(),
       s: { [adapter]: state },
     };
-    registry.note(current.sid, current.ver);
+    registry.note(current.sid, current.ver, now());
     loaded = Promise.resolve(current);
     seal(current);
   }
@@ -240,7 +260,7 @@ export function createVisitorSession(options: {
             t: now(),
             s: states,
           };
-          registry.note(next.sid, next.ver);
+          registry.note(next.sid, next.ver, now());
           if (Object.keys(states).length === 0) {
             cookies.remove(cookieName);
             current = null;
@@ -257,7 +277,23 @@ export function createVisitorSession(options: {
     scope,
     isStale: async () => {
       await load();
-      if (current && outdated(current)) stale = true;
+      if (current && outdated(current)) {
+        const since = registry.newestSince(current.sid) ?? 0;
+        if (now() - since < STALE_GRACE_MS) {
+          stale = true;
+        } else {
+          // the newer cookie never reached this browser: its own state
+          // goes on under a version above the newest
+          current = {
+            ...current,
+            ver: (registry.newest(current.sid) ?? current.ver) + 1,
+            t: now(),
+          };
+          registry.note(current.sid, current.ver, now());
+          seal(current);
+          stale = false;
+        }
+      }
       return stale;
     },
     id: async () => {

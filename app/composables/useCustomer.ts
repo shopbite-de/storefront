@@ -49,12 +49,13 @@ export function useCustomer() {
     }
     customer.value = next;
   };
-  // during server-side rendering the request's cookie goes along
-  const fetcher = import.meta.server ? useRequestFetch() : $fetch;
-
   async function refresh(): Promise<Customer | null> {
+    // during server-side rendering the request's cookie goes along, and a
+    // session the read sealed anew comes back with the page
     const answer = await guardedAccountRead((signal) =>
-      fetcher<{ customer: Customer | null }>("/api/account", { signal }),
+      fetchPassingCookies<{ customer: Customer | null }>("/api/account", {
+        signal,
+      }),
     );
     // a login or logout while it ran: that answer is the newer one
     if (!answer) return customer.value ?? null;
