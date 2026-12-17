@@ -24,13 +24,16 @@ export async function fetchPassingCookies<T>(
   options: { signal?: AbortSignal } = {},
 ): Promise<T> {
   if (!import.meta.server) return (await $fetch(path, options)) as T;
-  const event = useRequestEvent();
-  const response = await useRequestFetch().raw(path, options);
-  const res = event?.node?.res;
-  if (res && !res.headersSent) {
-    passOnSetCookies(response.headers, (value) =>
-      res.appendHeader("set-cookie", value),
-    );
-  }
-  return response._data as T;
+  const res = useRequestEvent()?.node?.res;
+  // `useRequestFetch` sends the request's headers (the cookie); its
+  // `.raw` does not, so the answer's headers come from `onResponse`
+  return (await useRequestFetch()(path, {
+    ...options,
+    onResponse({ response }) {
+      if (!res || res.headersSent) return;
+      passOnSetCookies(response.headers, (value) =>
+        res.appendHeader("set-cookie", value),
+      );
+    },
+  })) as T;
 }
