@@ -212,6 +212,15 @@ test("login, registration and password pages", async ({ page }) => {
     page.getByText("Das Passwort braucht mindestens 8 Zeichen.").first(),
   ).toBeVisible();
   await expectNoSeriousViolations(page, "password-reset");
+
+  // a reset page without its link's secret explains and links a new mail
+  // (the tab forgets the token the visit above kept)
+  await page.evaluate(() => sessionStorage.clear());
+  await gotoHydrated(page, "/account/recover/password");
+  await expect(
+    page.getByText("Der Link ist unvollständig oder abgelaufen."),
+  ).toBeVisible();
+  await expectNoSeriousViolations(page, "password-reset-without-link");
 });
 
 test("search, contact, wishlist, content and error pages", async ({ page }) => {
