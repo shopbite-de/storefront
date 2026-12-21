@@ -110,7 +110,10 @@ describe("password reset page", () => {
     expect(String(own[0])).not.toContain(PAGE);
   });
 
-  it("treats an empty hash as no token", async () => {
+  it("treats an empty hash as no token, not as a reload", async () => {
+    // a token kept from an earlier link in this tab
+    sessionStorage.setItem(KEY, "older-token");
+
     const wrapper = await mountSuspended(PasswordReset, {
       route: `${PAGE}?hash=`,
     });
@@ -120,6 +123,80 @@ describe("password reset page", () => {
     expect(wrapper.find('[role="alert"]').text()).toContain(
       "Der Link ist unvollständig oder abgelaufen.",
     );
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("says a mangled link is incomplete at once and keeps nothing of it", async () => {
+    sessionStorage.setItem(KEY, "older-token");
+
+    // a token the BFF would refuse (`>`): the form could never succeed
+    const wrapper = await mountSuspended(PasswordReset, {
+      route: `${PAGE}?hash=abc%3Edef`,
+    });
+    await flushPromises();
+
+    expect(wrapper.find("form").exists()).toBe(false);
+    expect(wrapper.find('[role="alert"]').text()).toContain(
+      "Der Link ist unvollständig oder abgelaufen.",
+    );
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+    expect(mocks.resetPassword).not.toHaveBeenCalled();
+    for (const call of [...warn.mock.calls, ...error.mock.calls]) {
+      expect(String(call)).not.toContain("abc>def");
+    }
+  });
+
+  it.each([
+    ["invalid_value", { field: "token" }],
+    ["validation_failed", { field: "token" }],
+    ["validation_failed", { fields: ["token"] }],
+  ])(
+    "drops the token when the backend refuses it as malformed (%s)",
+    async (code, details) => {
+      mocks.resetPassword.mockRejectedValue(
+        createError({ statusCode: 400, data: { code, details } }),
+      );
+      const wrapper = await mountSuspended(PasswordReset, {
+        route: `${PAGE}?hash=refused-token`,
+      });
+
+      await setPassword(wrapper);
+
+      expect(wrapper.find("form").exists()).toBe(false);
+      expect(wrapper.find('[role="alert"]').text()).toContain(
+        "Der Link ist abgelaufen.",
+      );
+      expect(sessionStorage.getItem(KEY)).toBeNull();
+    },
+  );
+
+  it("keeps the token when the backend refuses the new password", async () => {
+    mocks.resetPassword.mockRejectedValue(
+      createError({
+        statusCode: 422,
+        data: { code: "validation_failed", details: { field: "newPassword" } },
+      }),
+    );
+    const wrapper = await mountSuspended(PasswordReset, {
+      route: `${PAGE}?hash=good-token`,
+    });
+
+    await setPassword(wrapper);
+
+    expect(wrapper.find("form").exists()).toBe(true);
+    expect(sessionStorage.getItem(KEY)).toBe("good-token");
+  });
+
+  it("forgets the token when the visitor leaves the page", async () => {
+    const wrapper = await mountSuspended(PasswordReset, {
+      route: `${PAGE}?hash=token-from-link`,
+    });
+    await flushPromises();
+    expect(sessionStorage.getItem(KEY)).toBe("token-from-link");
+
+    // another page of the shop replaces this one (a reload unmounts nothing)
+    wrapper.unmount();
+
     expect(sessionStorage.getItem(KEY)).toBeNull();
   });
 

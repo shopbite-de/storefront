@@ -36,13 +36,18 @@ const passwordResetSchema = z
 type PasswordResetSchema = z.output<typeof passwordResetSchema>;
 
 // The link's hash is the reset token (ADR 0001, step 6), a one-time secret.
-// A link that brings it shows the form at once, on the server too. Without
-// one (a reload after the hash left the address bar, a restored tab, a cut
-// link) only the browser knows whether this tab kept it, so server and
-// browser first render the same wait and the browser decides after mounting.
+// A link that brings it shows the form at once, on the server too; a link
+// whose hash is empty or mangled says so at once (never an older token of
+// the tab). Without any hash (a reload after it left the address bar, a
+// restored tab) only the browser knows whether this tab kept a token, so
+// server and browser first render the same wait and the browser decides
+// after mounting.
 type View = "waiting" | "form" | "missing" | "expired" | "done";
+const linkHasHash = route.query.hash !== undefined;
 const token = ref(resetTokenOf(route.query.hash));
-const view = ref<View>(token.value ? "form" : "waiting");
+const view = ref<View>(
+  token.value ? "form" : linkHasHash ? "missing" : "waiting",
+);
 
 const linkMessages = {
   missing: {
@@ -57,22 +62,30 @@ const linkMessages = {
 
 onMounted(() => {
   // off the address bar (history, tracking, shared screenshots) once read
-  if (route.query.hash !== undefined) {
+  if (linkHasHash) {
     router.replace({ query: {} });
   }
   if (token.value) {
     keepResetToken(token.value);
     return;
   }
-  token.value = keptResetToken();
-  if (token.value) {
-    view.value = "form";
-    return;
+  if (!linkHasHash) {
+    token.value = keptResetToken();
+    if (token.value) {
+      view.value = "form";
+      return;
+    }
   }
+  // a new link replaces what the tab kept, even when it is unusable
+  dropResetToken();
   // a link without its secret is no fault of the shop: no stack, no URL
-  console.warn("[password reset] no reset token for this tab");
+  console.warn("[password reset] no usable reset token for this tab");
   view.value = "missing";
 });
+
+// Leaving the page within the shop ends the reset: back here, the form does
+// not show again. A reload or a restored tab unmounts nothing.
+onBeforeUnmount(dropResetToken);
 
 // Errors and the result show in the form (#445).
 const passwords = reactive({ newPassword: "", newPasswordConfirm: "" });
@@ -102,8 +115,8 @@ async function onSubmit() {
   } catch (error) {
     // the code only: the error of a request carries its body
     const code = domainErrorCode(error);
-    if (code === "not_found") {
-      // unknown, used or expired: a new attempt needs a new link
+    if (refusesResetToken(code, domainErrorDetails(error))) {
+      // unknown, used, expired or malformed: a new attempt needs a new link
       console.warn("[password reset] the link was refused:", code);
       dropResetToken();
       token.value = null;
@@ -121,9 +134,18 @@ async function onSubmit() {
 </script>
 <template>
   <UserAuthPanel :title="$t('auth.passwordResetPage.title')">
-    <p v-if="view === 'waiting'" role="status">
-      {{ $t("auth.passwordResetPage.waiting") }}
-    </p>
+    <div v-if="view === 'waiting'" class="flex flex-col items-start gap-4">
+      <p role="status">{{ $t("auth.passwordResetPage.waiting") }}</p>
+      <!-- the way forward also when no script runs (server's page only) -->
+      <p class="text-sm text-sb-ink-muted">
+        {{ $t("auth.passwordResetPage.waitingHint") }}
+        <NuxtLink
+          :to="{ name: 'passwort-vergessen' }"
+          class="font-semibold text-sb-primary-ink underline underline-offset-4"
+          >{{ $t("auth.passwordResetPage.requestNewLink") }}</NuxtLink
+        >
+      </p>
+    </div>
     <div
       v-else-if="view === 'done'"
       ref="resultBox"

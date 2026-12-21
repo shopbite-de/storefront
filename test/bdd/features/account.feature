@@ -46,3 +46,9 @@ Feature: Customer account
     When I open the page to set a new password without a link
     Then I am told the link is incomplete or has expired
     And I can request a new link from there
+
+  # Without its scripts (blocked, a failed hydration) only the server's page
+  # is there: it must offer the way forward too.
+  Scenario: The page to set a new password without its link and its scripts
+    When I open the page to set a new password without a link or its scripts
+    Then I can request a new link from there
