@@ -211,6 +211,15 @@ When(
   },
 );
 
+When(
+  "I open the page to set a new password without a link or its scripts",
+  async ({ page }) => {
+    // the server's page only: no script of the app runs
+    await page.route(/\.m?js(\?|$)/, (route) => route.abort());
+    await page.goto("/account/recover/password");
+  },
+);
+
 Then("I am asked for a new password", async ({ page }) => {
   await expect(newPasswordField(page)).toBeVisible();
   await expect(
