@@ -269,7 +269,7 @@ importers:
         version: 1.8.1
       '@shopware/api-gen':
         specifier: ^1.6.0
-        version: 1.6.0
+        version: 1.6.1
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.6
@@ -2501,14 +2501,11 @@ packages:
   '@shikijs/vscode-textmate@10.1.0':
     resolution: {integrity: sha512-cVBuhDQjBZaNMTwBquYfPydrUP+E3hE6oYGasx8h6ZrODIM7/r+gxLDXdd66oszbrggZHEntdE6j+5gYIVyMWQ==}
 
-  '@shopware/api-client@1.8.0':
-    resolution: {integrity: sha512-wc+v0LHP/Fmd0Wks464XE3Xb9cfIwXQhurC1Ad5PJYvWMZwZzhylwhBHwkr0k6EKowLlnzj9pl270qO3/sd/wA==}
-
   '@shopware/api-client@1.8.1':
     resolution: {integrity: sha512-tL+D1iWKvRFC9oIP/q/xiWUDF3KkBX1gS1D0P41N/D6xO72adQJi5X32Gei4ZDsM2Y6RyaTRYRj3i1Iwcw5/RQ==}
 
-  '@shopware/api-gen@1.6.0':
-    resolution: {integrity: sha512-p1RiObrmZQ9C4Qfhp6vwOxY+XgliD72W7OcANMZeo/g9dpvq3v5ZjfpERqUuJ2kw38/3ZYtqmSa5+uje9/1u3g==}
+  '@shopware/api-gen@1.6.1':
+    resolution: {integrity: sha512-yISbcXQCHVnfocvafFIIfG74e5I2rtpjqtkYnmUgsOS4reeuR0iaxbQeaOEccCDM2hTA9pIYFe+oOFiRhDWv8w==}
     hasBin: true
 
   '@sidvind/better-ajv-errors@7.0.0':
@@ -9459,20 +9456,16 @@ snapshots:
 
   '@shikijs/vscode-textmate@10.1.0': {}
 
-  '@shopware/api-client@1.8.0':
-    dependencies:
-      hookable: 5.5.3
-      ofetch: 1.5.1
-
   '@shopware/api-client@1.8.1':
     dependencies:
       fflate: 0.8.3
       hookable: 5.5.3
       ofetch: 1.5.1
 
-  '@shopware/api-gen@1.6.0':
+  '@shopware/api-gen@1.6.1':
     dependencies:
-      '@shopware/api-client': 1.8.0
+      '@shopware/api-client': 1.8.1
+      dotenv: 18.0.10
       ofetch: 1.5.1
       openapi-typescript: 7.13.0(typescript@5.9.3)
       oxfmt: 0.78.0
