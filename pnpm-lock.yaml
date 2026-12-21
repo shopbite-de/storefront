@@ -266,7 +266,7 @@ importers:
         version: 1.65.1
       '@shopware/api-client':
         specifier: ^1.8.0
-        version: 1.8.0
+        version: 1.8.1
       '@shopware/api-gen':
         specifier: ^1.6.0
         version: 1.6.0
@@ -2503,6 +2503,9 @@ packages:
 
   '@shopware/api-client@1.8.0':
     resolution: {integrity: sha512-wc+v0LHP/Fmd0Wks464XE3Xb9cfIwXQhurC1Ad5PJYvWMZwZzhylwhBHwkr0k6EKowLlnzj9pl270qO3/sd/wA==}
+
+  '@shopware/api-client@1.8.1':
+    resolution: {integrity: sha512-tL+D1iWKvRFC9oIP/q/xiWUDF3KkBX1gS1D0P41N/D6xO72adQJi5X32Gei4ZDsM2Y6RyaTRYRj3i1Iwcw5/RQ==}
 
   '@shopware/api-gen@1.6.0':
     resolution: {integrity: sha512-p1RiObrmZQ9C4Qfhp6vwOxY+XgliD72W7OcANMZeo/g9dpvq3v5ZjfpERqUuJ2kw38/3ZYtqmSa5+uje9/1u3g==}
@@ -9463,6 +9466,12 @@ snapshots:
 
   '@shopware/api-client@1.8.0':
     dependencies:
+      hookable: 5.5.3
+      ofetch: 1.5.1
+
+  '@shopware/api-client@1.8.1':
+    dependencies:
+      fflate: 0.8.3
       hookable: 5.5.3
       ofetch: 1.5.1
 
