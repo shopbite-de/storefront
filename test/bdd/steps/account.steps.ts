@@ -155,26 +155,90 @@ Then(
   },
 );
 
+/** Opens the reset link of the last mail on this storefront. */
+async function openResetLink(page: Page, world: World, baseURL?: string) {
+  // the link names the shop's domain; this storefront may run elsewhere
+  const link = new URL(world.mailLinks![0]!);
+  await gotoHydrated(
+    page,
+    new URL(link.pathname + link.search, baseURL).toString(),
+  );
+}
+
+/** The form of the reset page, which asks for the new password twice. */
+const newPasswordField = (page: Page) =>
+  page
+    .getByRole("main")
+    .getByRole("textbox", { name: "Neues Passwort", exact: true });
+
+async function enterNewPassword(page: Page, world: World) {
+  const form = page.getByRole("main");
+  await newPasswordField(page).fill(world.newPassword);
+  await form
+    .getByRole("textbox", { name: "Neues Passwort wiederholen", exact: true })
+    .fill(world.newPassword);
+  await form.getByRole("button", { name: "Passwort speichern" }).click();
+  await expect(form.getByText("Ihr Passwort ist geändert.")).toBeVisible();
+}
+
 When(
   "I set a new password through that link",
   async ({ page, world, baseURL }) => {
-    // the link names the shop's domain; this storefront may run elsewhere
-    const link = new URL(world.mailLinks![0]!);
-    await gotoHydrated(
-      page,
-      new URL(link.pathname + link.search, baseURL).toString(),
-    );
-    const form = page.getByRole("main");
-    await form
-      .getByRole("textbox", { name: "Neues Passwort", exact: true })
-      .fill(world.newPassword);
-    await form
-      .getByRole("textbox", { name: "Neues Passwort wiederholen", exact: true })
-      .fill(world.newPassword);
-    await form.getByRole("button", { name: "Passwort speichern" }).click();
-    await expect(form.getByText("Ihr Passwort ist geändert.")).toBeVisible();
+    await openResetLink(page, world, baseURL);
+    await enterNewPassword(page, world);
   },
 );
+
+When("I open that link", async ({ page, world, baseURL }) => {
+  await openResetLink(page, world, baseURL);
+  // the page takes the link's secret off the address bar once read
+  await page.waitForURL((url) => !url.searchParams.has("hash"));
+});
+
+When("I reload the page", async ({ page }) => {
+  await page.reload();
+  await waitForHydration(page);
+});
+
+When("I enter a new password", async ({ page, world }) => {
+  await enterNewPassword(page, world);
+});
+
+When(
+  "I open the page to set a new password without a link",
+  async ({ page }) => {
+    await gotoHydrated(page, "/account/recover/password");
+  },
+);
+
+Then("I am asked for a new password", async ({ page }) => {
+  await expect(newPasswordField(page)).toBeVisible();
+  await expect(
+    page.getByRole("main").getByRole("button", { name: "Passwort speichern" }),
+  ).toBeVisible();
+});
+
+Then("I am told the link is incomplete or has expired", async ({ page }) => {
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: "Der Link ist unvollständig oder abgelaufen." }),
+  ).toBeVisible();
+  await expect(newPasswordField(page)).toHaveCount(0);
+});
+
+Then("I can request a new link from there", async ({ page }) => {
+  const link = page
+    .getByRole("main")
+    .getByRole("link", { name: "Neuen Link anfordern" });
+  // a failed expectation, not the scenario's timeout, when there is none
+  await expect(link).toBeVisible();
+  await link.click();
+  await page.waitForURL(/\/passwort-vergessen$/);
+  await expect(
+    page.getByRole("main").getByRole("button", { name: "Link senden" }),
+  ).toBeVisible();
+});
 
 Then("I can log in with the new password", async ({ page, world }) => {
   await logIn(page, world.email, world.newPassword);

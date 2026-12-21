@@ -244,21 +244,42 @@ Feature: Mutants of the behaviour scenarios
     Then I receive an e-mail with a link to set a new password
     And I can log in with the new password
 
+  @fail
+  Scenario: M33 the form to set a new password without a link
+    When I open the page to set a new password without a link
+    Then I am asked for a new password
+
+  @fail
+  Scenario: M34 "incomplete or expired" for a link that works
+    Given I have an account
+    When I ask for a new password
+    Then I receive an e-mail with a link to set a new password
+    When I open that link
+    Then I am told the link is incomplete or has expired
+
+  @fail
+  Scenario: M35 a new link offered on the form to set the password
+    Given I have an account
+    When I ask for a new password
+    Then I receive an e-mail with a link to set a new password
+    When I open that link
+    Then I can request a new link from there
+
   # --- wishlist.feature
 
   @fail
-  Scenario: M33 an extra the saved dish does not have
+  Scenario: M36 an extra the saved dish does not have
     Given I am a logged-in customer
     When I save a "Pizza Margherita" with "Extra Käse" to my wishlist
     Then my wishlist shows "Pizza Margherita" with "Extra Salami"
 
   @fail
-  Scenario: M34 a dish that was not saved
+  Scenario: M37 a dish that was not saved
     Given I am a logged-in customer
     Then my wishlist shows "Pizza Margherita"
 
   @fail
-  Scenario: M35 the guest's dish on another device without logging in
+  Scenario: M38 the guest's dish on another device without logging in
     Given I have an account
     And I saved a "Pizza Margherita" to my wishlist as a guest
     Then my wishlist shows "Pizza Margherita" on another device too

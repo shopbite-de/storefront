@@ -29,3 +29,20 @@ Feature: Customer account
     And I receive an e-mail with a link to set a new password
     When I set a new password through that link
     Then I can log in with the new password
+
+  # The page takes the link's secret off the address bar, so a reload (or a
+  # tab the phone restores) opens it without one.
+  Scenario: The page to set a new password still works after a reload
+    Given I have an account
+    When I ask for a new password
+    Then I receive an e-mail with a link to set a new password
+    When I open that link
+    And I reload the page
+    Then I am asked for a new password
+    When I enter a new password
+    Then I can log in with the new password
+
+  Scenario: The page to set a new password opened without its link
+    When I open the page to set a new password without a link
+    Then I am told the link is incomplete or has expired
+    And I can request a new link from there

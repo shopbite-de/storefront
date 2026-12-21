@@ -221,6 +221,8 @@ test("the shop's other pages are English at English paths", async ({
     "/favourites",
     "/contact",
     "/forgot-password",
+    // without a link first: a link's token is kept for the tab
+    "/account/recover/password",
     "/account/recover/password?hash=unknown",
     "/register/confirm?em=a&hash=b",
     "/imprint",

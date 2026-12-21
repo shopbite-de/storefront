@@ -21,12 +21,6 @@ const { resetPassword: setNewPassword } = useCustomer();
 const route = useRoute();
 const router = useRouter();
 
-// Schemas
-const routeValidationSchema = z.object({
-  // eslint-disable-next-line shopbite/no-literal-text -- for the log, never shown
-  hash: z.string().min(1, "Hash parameter is required and cannot be empty"),
-});
-
 const passwordResetSchema = z
   .object({
     newPassword: z.string().min(MIN_PASSWORD_LENGTH, PASSWORD_MIN_LENGTH_ERROR),
@@ -41,45 +35,54 @@ const passwordResetSchema = z
 
 type PasswordResetSchema = z.output<typeof passwordResetSchema>;
 
-// Extract route validation logic
-function validateRouteParameters(): string {
-  try {
-    const validatedParams = routeValidationSchema.parse(route.query);
-    return validatedParams.hash as string;
-  } catch (error) {
-    console.error("Invalid route parameters:", error);
-    throw createError({
-      statusCode: 400,
-      statusMessage: "Invalid validation",
-    });
-  }
-}
+// The link's hash is the reset token (ADR 0001, step 6), a one-time secret.
+// A link that brings it shows the form at once, on the server too. Without
+// one (a reload after the hash left the address bar, a restored tab, a cut
+// link) only the browser knows whether this tab kept it, so server and
+// browser first render the same wait and the browser decides after mounting.
+type View = "waiting" | "form" | "missing" | "expired" | "done";
+const token = ref(resetTokenOf(route.query.hash));
+const view = ref<View>(token.value ? "form" : "waiting");
 
-const recoveryHash = ref<string>("");
-recoveryHash.value = validateRouteParameters();
+const linkMessages = {
+  missing: {
+    title: t("auth.passwordResetPage.missingTitle"),
+    text: t("auth.passwordResetPage.missingText"),
+  },
+  expired: {
+    title: t("auth.passwordResetPage.expiredTitle"),
+    text: t("auth.passwordResetPage.expiredText"),
+  },
+};
 
-// The hash is a one-time secret: remove it from the address bar (history,
-// tracking, shared screenshots) once read. After hydration, so the server
-// and the browser render the same page.
 onMounted(() => {
+  // off the address bar (history, tracking, shared screenshots) once read
   if (route.query.hash !== undefined) {
     router.replace({ query: {} });
   }
+  if (token.value) {
+    keepResetToken(token.value);
+    return;
+  }
+  token.value = keptResetToken();
+  if (token.value) {
+    view.value = "form";
+    return;
+  }
+  // a link without its secret is no fault of the shop: no stack, no URL
+  console.warn("[password reset] no reset token for this tab");
+  view.value = "missing";
 });
-
-// the link's hash is the reset token (ADR 0001, step 6)
-const resetPassword = (data: PasswordResetSchema) =>
-  setNewPassword(recoveryHash.value, data.newPassword);
 
 // Errors and the result show in the form (#445).
 const passwords = reactive({ newPassword: "", newPasswordConfirm: "" });
 const errors = ref<Partial<Record<keyof PasswordResetSchema, string>>>({});
-const result = ref<"done" | "failed" | null>(null);
+const failed = ref(false);
 const saving = ref(false);
 const resultBox = ref<HTMLElement | null>(null);
 
 async function onSubmit() {
-  result.value = null;
+  failed.value = false;
   const parsed = passwordResetSchema.safeParse(passwords);
   if (!parsed.success) {
     const next: typeof errors.value = {};
@@ -93,12 +96,22 @@ async function onSubmit() {
   errors.value = {};
   saving.value = true;
   try {
-    await resetPassword(parsed.data);
-    result.value = "done";
+    await setNewPassword(token.value ?? "", parsed.data.newPassword);
+    dropResetToken();
+    view.value = "done";
   } catch (error) {
     // the code only: the error of a request carries its body
-    console.error("Password recovery error:", domainErrorCode(error));
-    result.value = "failed";
+    const code = domainErrorCode(error);
+    if (code === "not_found") {
+      // unknown, used or expired: a new attempt needs a new link
+      console.warn("[password reset] the link was refused:", code);
+      dropResetToken();
+      token.value = null;
+      view.value = "expired";
+    } else {
+      console.error("Password recovery error:", code);
+      failed.value = true;
+    }
   } finally {
     saving.value = false;
   }
@@ -108,8 +121,11 @@ async function onSubmit() {
 </script>
 <template>
   <UserAuthPanel :title="$t('auth.passwordResetPage.title')">
+    <p v-if="view === 'waiting'" role="status">
+      {{ $t("auth.passwordResetPage.waiting") }}
+    </p>
     <div
-      v-if="result === 'done'"
+      v-else-if="view === 'done'"
       ref="resultBox"
       role="status"
       tabindex="-1"
@@ -125,6 +141,26 @@ async function onSubmit() {
         $t("auth.shared.toLogin")
       }}</SbButton>
     </div>
+    <div
+      v-else-if="view === 'missing' || view === 'expired'"
+      ref="resultBox"
+      role="alert"
+      tabindex="-1"
+      class="flex flex-col items-start gap-4"
+    >
+      <p>
+        <strong class="block">{{ linkMessages[view].title }}</strong>
+        {{ linkMessages[view].text }}
+      </p>
+      <div class="flex flex-wrap gap-3">
+        <SbButton :to="{ name: 'passwort-vergessen' }">{{
+          $t("auth.passwordResetPage.requestNewLink")
+        }}</SbButton>
+        <SbButton variant="secondary" :to="{ name: 'anmelden' }">{{
+          $t("auth.shared.toLogin")
+        }}</SbButton>
+      </div>
+    </div>
     <form
       v-else
       novalidate
@@ -132,7 +168,7 @@ async function onSubmit() {
       @submit.prevent="onSubmit"
     >
       <div
-        v-if="result === 'failed'"
+        v-if="failed"
         ref="resultBox"
         role="alert"
         tabindex="-1"
