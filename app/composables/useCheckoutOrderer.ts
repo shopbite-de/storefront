@@ -12,7 +12,8 @@ import type {
  * is loaded, `null` for a visitor without details. A guest registers and
  * edits an address through the BFF; after a login or an account
  * registration (`useCustomer`, step 6) the checkout loads the orderer
- * again.
+ * again. With delivery areas in effect a new address shows together with
+ * what the areas say about it (one change of the page, not two).
  */
 export function useCheckoutOrderer() {
   const orderer = useState<Orderer | null | undefined>(
@@ -24,11 +25,17 @@ export function useCheckoutOrderer() {
   // guest; taken here, after an await there is no app context
   const customer = useState<Customer | null | undefined>("customer");
 
+  const { checkAddress } = useDeliveryAreas();
+  async function adopt(next: Orderer | null) {
+    if (next) await checkAddress();
+    orderer.value = next;
+  }
+
   async function refresh(): Promise<Orderer | null> {
     const answer = await $fetch<{ orderer: Orderer | null }>(
       "/api/checkout/orderer",
     );
-    orderer.value = answer.orderer;
+    await adopt(answer.orderer);
     return answer.orderer;
   }
 
@@ -41,7 +48,7 @@ export function useCheckoutOrderer() {
         }),
       ),
     );
-    orderer.value = next;
+    await adopt(next);
     customer.value = next.customer;
     return next;
   }
@@ -56,7 +63,7 @@ export function useCheckoutOrderer() {
         ),
       ),
     );
-    orderer.value = next;
+    await adopt(next);
     return next;
   }
 

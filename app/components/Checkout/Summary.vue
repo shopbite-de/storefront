@@ -14,6 +14,11 @@ const { isLoggedIn } = useCustomer();
 const { acceptsOrders, refresh, checkAcceptsOrders } = useShopConfig();
 const { trackOrder } = useTrackEvent();
 const { placeOrder } = usePlaceOrder();
+// what keeps the cart from being delivered shows in the order card and
+// below the address
+const { inEffect: hasDeliveryAreas, refusal: deliveryRefusal } =
+  useDeliveryAreas();
+const { getFormattedMoney } = useCommercePrice();
 const { isLoading: isLoadingOpeningHours, hasFailed: hasOpeningHoursFailed } =
   useOpeningHoursData();
 const {
@@ -132,6 +137,7 @@ async function handleCreateOrder() {
   try {
     if (!(await isCheckoutStillEnabled())) return;
     if (!(await hasAvailableCheckoutMethods())) return;
+    if (deliveryRefusal.value) return;
 
     clock.value = new Date();
     const wishedTime = wishedTimeFor(selectedDeliveryTime.value);
@@ -161,6 +167,11 @@ async function handleCreateOrder() {
   } catch (error) {
     console.error("[checkout][createOrder]", error);
     const code = domainErrorCode(error);
+    if (code === "delivery_area_outside" || code === "minimum_order_value") {
+      // the cart then says why, like before the order
+      await refreshCart().catch(() => {});
+      if (deliveryRefusal.value) return;
+    }
     const placedId = domainErrorDetails(error).orderId;
     reportError(
       code === "order_already_placed" && typeof placedId === "string"
@@ -216,6 +227,7 @@ const isValidToProceed = computed(
     isValidTime.value &&
     shippingAndPaymentSet.value &&
     !isShippingMethodBlocked.value &&
+    !deliveryRefusal.value &&
     !isPaymentMethodBlocked.value,
 );
 
@@ -261,6 +273,15 @@ const checkoutButtonLabel = computed<string>(() => {
     return t("order.summary.button.shippingBlocked", {
       method: shippingMethodName.value,
     });
+  }
+
+  if (deliveryRefusal.value) {
+    const { minimum } = deliveryRefusal.value;
+    return minimum
+      ? t("order.deliveryAreas.missingShort", {
+          amount: getFormattedMoney(minimum.missing),
+        })
+      : t("order.deliveryAreas.outsideShort");
   }
 
   if (isPaymentMethodBlocked.value) {
@@ -322,6 +343,7 @@ const checkoutButtonLabel = computed<string>(() => {
         <template v-else-if="section.id === 'angaben'">
           <UserDetail v-if="customerDataAvailable" :with-edit-button="true" />
           <CheckoutLoginOrRegister v-else />
+          <LazyCheckoutDeliveryArea v-if="hasDeliveryAreas" />
         </template>
         <CheckoutPaymentAndDelivery
           v-else-if="section.id === 'bezahlung'"

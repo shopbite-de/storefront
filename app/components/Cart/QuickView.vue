@@ -18,6 +18,18 @@ withDefaults(
 
 const { getFormattedMoney } = useCommercePrice();
 const freeShipping = computed(() => !shippingCosts.value?.amountMinor);
+const {
+  inEffect: hasDeliveryAreas,
+  awaitsAddress,
+  refusal,
+} = useDeliveryAreas();
+// the fee depends on the delivery area: "free" would be a wrong promise
+// before the address is known and outside every area
+const feeUnknown = computed(
+  () =>
+    freeShipping.value &&
+    (awaitsAddress.value || (!!refusal.value && !refusal.value.minimum)),
+);
 const emit = defineEmits(["go-to-cart"]);
 </script>
 
@@ -51,7 +63,13 @@ const emit = defineEmits(["go-to-cart"]);
         </div>
         <div class="flex justify-between text-sb-ink-muted">
           <dt>{{ $t("order.quickView.shipping") }}</dt>
-          <dd :class="freeShipping ? 'font-semibold text-sb-primary-ink' : ''">
+          <dd v-if="feeUnknown">
+            {{ $t("order.deliveryAreas.feeByAddress") }}
+          </dd>
+          <dd
+            v-else
+            :class="freeShipping ? 'font-semibold text-sb-primary-ink' : ''"
+          >
             {{
               freeShipping
                 ? $t("order.quickView.free")
@@ -66,6 +84,7 @@ const emit = defineEmits(["go-to-cart"]);
           <dd>{{ getFormattedMoney(total) }}</dd>
         </div>
       </dl>
+      <CartDeliveryAreas v-if="hasDeliveryAreas" />
       <SbButton
         v-if="withToCartButton"
         block

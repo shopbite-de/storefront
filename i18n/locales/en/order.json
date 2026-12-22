@@ -57,6 +57,25 @@
       "free": "free",
       "toCheckout": "Go to checkout"
     },
+    "deliveryAreas": {
+      "title": "Where we deliver",
+      "from": "from {amount}",
+      "fee": "delivery {amount}",
+      "freeDelivery": "free delivery",
+      "feeByAddress": "depends on the address",
+      "outside": "Sorry, we do not deliver to {place}.",
+      "outsideShort": "No delivery to this address",
+      "missing": "{amount} more to reach the minimum order value.",
+      "missingShort": "{amount} more to the minimum order value",
+      "minimum": "In the delivery area {area} we deliver from {amount}.",
+      "served": "We deliver to you: delivery area {area}",
+      "minimumOrderValue": "Minimum order value {amount}",
+      "pickupInstead": "You can pick up your order or enter another address.",
+      "pickupWithoutMinimum": "There is no minimum order value for pickup.",
+      "otherAddress": "Please enter another address.",
+      "switchToPickup": "Pick it up myself",
+      "pickupChosen": "You pick up your order yourself."
+    },
     "upsell": {
       "title": "Goes well with it",
       "add": "Add {name} to basket"
