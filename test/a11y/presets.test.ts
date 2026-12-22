@@ -271,6 +271,8 @@ test("the answer about a served address moves nothing", async ({ page }) => {
   answer();
   await expect(details.getByText(/Liefergebiet Stadtgebiet/)).toBeVisible();
   expect((await details.boundingBox())?.height).toBe(before);
+  // the test must not end while a mocked request is running
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 async function mockOrder(page: Page) {
