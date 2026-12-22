@@ -38,6 +38,9 @@ _Avoid_: SKU, product number (outside the Shopware adapter)
 One orderable form of a dish, chosen by one option per variant group; it has its own menu number and price.
 _Avoid_: child product, SKU
 
+**Main variant**:
+The variant the restaurant chose for a dish's sheet to start with; without one it starts with the cheapest available variant.
+
 **Variant group** ("Größe", "Beilage", "Garstufe"):
 A choice that tells the variants of a dish apart.
 _Avoid_: property group, option set

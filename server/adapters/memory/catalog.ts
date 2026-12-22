@@ -1,5 +1,6 @@
 import {
   deepFreeze,
+  defaultVariant,
   DomainError,
   type Diet,
   type Dish,
@@ -52,8 +53,9 @@ export type MemoryDish = Readonly<{
   topSeller: boolean;
   upsell: boolean;
   variantGroups: readonly VariantGroup[];
-  /** In the dish's order; the first available one is the default. */
   variants: readonly MemoryVariant[];
+  /** The variant the sheet starts with, if the restaurant chose one. */
+  mainVariantId?: Id;
   extraGroups: readonly ExtraGroup[];
 }>;
 
@@ -157,16 +159,15 @@ function variantAsDish(dish: MemoryDish, variant: MemoryVariant): Dish {
   };
 }
 
-function defaultVariant(dish: MemoryDish): MemoryVariant | undefined {
-  return dish.variants.find((variant) => variant.available) ?? dish.variants[0];
-}
-
-function toDetail(dish: MemoryDish, selected?: MemoryVariant): DishDetail {
+function toDetail(dish: MemoryDish, asked?: MemoryVariant): DishDetail {
+  const selected =
+    asked ??
+    defaultVariant(dish.variants, dish.variantGroups, dish.mainVariantId);
   return {
     ...toDish(dish),
     variantGroups: dish.variantGroups,
     variants: dish.variants.map((variant) => toVariant(dish, variant)),
-    selectedVariantId: (selected ?? defaultVariant(dish))?.id ?? null,
+    selectedVariantId: selected?.id ?? null,
     extraGroups: dish.extraGroups,
     upsell: dish.upsell,
   };

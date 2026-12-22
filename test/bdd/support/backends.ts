@@ -39,6 +39,8 @@ export interface Backend {
   start(scenario?: RestaurantScenario): Promise<void>;
   /** During a scenario: changes the restaurant, visitors stay. */
   change(scenario: RestaurantScenario): Promise<void>;
+  /** During a scenario: the variant (by its option) a dish starts with. */
+  setMainVariant(dish: string, option: string): Promise<void>;
   /** After every scenario: leaves the backend as the next one expects it. */
   finish(): Promise<void>;
   /** Numbers of the orders placed with this e-mail since the scenario started. */
@@ -76,7 +78,9 @@ async function poll<T>(
 function memoryBackend(request: APIRequestContext): Backend {
   const send = async (
     method: "POST" | "PATCH",
-    scenario: RestaurantScenario,
+    scenario: RestaurantScenario & {
+      mainVariant?: { dish: string; option: string };
+    },
   ) => {
     const response = await request.fetch("/api/_test/scenario", {
       method,
@@ -85,6 +89,7 @@ function memoryBackend(request: APIRequestContext): Backend {
         ...(scenario.acceptsOrders !== undefined && {
           acceptsOrders: scenario.acceptsOrders,
         }),
+        ...(scenario.mainVariant && { mainVariant: scenario.mainVariant }),
       },
     });
     if (response.status() === 404) {
@@ -102,6 +107,8 @@ function memoryBackend(request: APIRequestContext): Backend {
     name: "memory",
     start: (scenario = {}) => send("POST", scenario),
     change: (scenario) => send("PATCH", scenario),
+    setMainVariant: (dish, option) =>
+      send("PATCH", { mainVariant: { dish, option } }),
     finish: async () => {},
     async ordersBy(email) {
       const response = await request.get("/api/_test/orders");
@@ -231,6 +238,23 @@ function shopwareBackend(request: APIRequestContext): Backend {
     }
   }
 
+  /** Dishes given a main variant; the quickstart's menu has none. */
+  const withMainVariant = new Set<string>();
+
+  async function putMainVariant(dishId: string, mainVariantId: string | null) {
+    await admin("PATCH", `/product/${dishId}`, {
+      variantListingConfig: { displayParent: true, mainVariantId },
+    });
+    if (!purgeSecret) return;
+    const response = await request.post("/api/_cache/purge", {
+      headers: { authorization: `Bearer ${purgeSecret}` },
+      data: { products: [dishId] },
+    });
+    if (!response.ok()) {
+      throw new Error(`cache purge: HTTP ${response.status()}`);
+    }
+  }
+
   const open = { hours: "open", acceptsOrders: true } as const;
   return {
     name: "shopware",
@@ -238,7 +262,24 @@ function shopwareBackend(request: APIRequestContext): Backend {
       await setRestaurant({ ...open, ...scenario });
     },
     change: setRestaurant,
-    finish: () => setRestaurant(open),
+    async setMainVariant(dish, option) {
+      const found = await admin("POST", "/search/product", {
+        filter: [
+          { type: "equals", field: "parent.name", value: dish },
+          { type: "equals", field: "options.name", value: option },
+        ],
+        limit: 1,
+      });
+      const variant = found.data[0];
+      if (!variant) throw new Error(`"${dish}" has no variant "${option}".`);
+      withMainVariant.add(variant.parentId);
+      await putMainVariant(variant.parentId, variant.id);
+    },
+    async finish() {
+      for (const dishId of withMainVariant) await putMainVariant(dishId, null);
+      withMainVariant.clear();
+      await setRestaurant(open);
+    },
     async ordersBy(email) {
       const found = await admin("POST", "/search/order", {
         filter: [

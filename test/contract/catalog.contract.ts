@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   isDomainError,
   money,
@@ -34,10 +34,7 @@ export type ScenarioDish = Readonly<{
   topSeller?: boolean;
   upsell?: boolean;
   variantGroups?: readonly VariantGroup[];
-  /**
-   * In the dish's order (by id, as a backend without positions lists them);
-   * the first available one is the default.
-   */
+  /** In the order the backend keeps them, which says nothing to a guest. */
   variants?: readonly Readonly<{
     id: Id;
     number: string;
@@ -45,6 +42,8 @@ export type ScenarioDish = Readonly<{
     price: number;
     available: boolean;
   }>[];
+  /** The variant the restaurant wants the sheet to start with, if any. */
+  mainVariantId?: Id;
   extraGroups?: readonly ExtraGroup[];
 }>;
 
@@ -348,6 +347,69 @@ export const MENU: CatalogScenario = {
 
 const EUR = (cents: number) => money(cents, "EUR");
 
+/**
+ * Side dishes at one price: ids, menu numbers and the kept order each name
+ * another variant first than the options do.
+ */
+const SCHNITZEL: ScenarioDish = {
+  id: "schnitzel",
+  number: "103",
+  name: "Schnitzel Wiener Art",
+  description: null,
+  price: 12.5,
+  sectionIds: ["fleisch"],
+  ingredients: [],
+  diets: [],
+  foodLabels: NO_LABELS,
+  available: true,
+  variantGroups: [
+    {
+      id: "beilage",
+      name: "Beilage",
+      options: [
+        { id: "pommes", name: "Pommes frites" },
+        { id: "kroketten", name: "Kroketten" },
+        { id: "reis", name: "Reis" },
+      ],
+    },
+  ],
+  variants: [
+    {
+      id: "schnitzel-1",
+      number: "103-10",
+      optionIds: ["kroketten"],
+      price: 12.5,
+      available: true,
+    },
+    {
+      id: "schnitzel-2",
+      number: "103-9",
+      optionIds: ["reis"],
+      price: 12.5,
+      available: true,
+    },
+    {
+      id: "schnitzel-3",
+      number: "103-11",
+      optionIds: ["pommes"],
+      price: 12.5,
+      available: true,
+    },
+  ],
+};
+
+const soldOut = (dish: ScenarioDish, ...ids: Id[]): ScenarioDish => ({
+  ...dish,
+  variants: dish.variants!.map((variant) =>
+    ids.includes(variant.id) ? { ...variant, available: false } : variant,
+  ),
+});
+
+const menuWith = (dish: ScenarioDish): CatalogScenario => ({
+  ...MENU,
+  dishes: [...MENU.dishes.filter((other) => other.id !== dish.id), dish],
+});
+
 /** Pizza Margherita as its menu card shows it. */
 const MARGHERITA: Dish = {
   id: "margherita",
@@ -589,6 +651,98 @@ export const catalogContract = defineContract<"catalog", CatalogScenario>(
         selectedVariantId: "margherita-1-normal",
         extraGroups: [EXTRAS],
         upsell: true,
+      });
+    });
+
+    it("starts with the first options of variants at one price, on every request", async () => {
+      const catalog = await given(menuWith(SCHNITZEL));
+      for (let request = 1; request <= 4; request++) {
+        const dish = await catalog.getDish("schnitzel");
+        expect(dish.selectedVariantId, `request ${request}`).toBe(
+          "schnitzel-3",
+        );
+        expect(dish.price).toEqual(EUR(1250));
+        const byNumber = await catalog.findDishByNumber("103");
+        expect(byNumber?.selectedVariantId).toBe("schnitzel-3");
+      }
+    });
+
+    it("starts with the lowest menu number when the options tell no order", async () => {
+      const catalog = await given(
+        menuWith({ ...SCHNITZEL, variantGroups: [] }),
+      );
+      for (let request = 1; request <= 4; request++) {
+        const dish = await catalog.getDish("schnitzel");
+        expect(dish.selectedVariantId, `request ${request}`).toBe(
+          "schnitzel-2",
+        );
+      }
+    });
+
+    it("starts with the next options when the first are sold out", async () => {
+      const catalog = await given(menuWith(soldOut(SCHNITZEL, "schnitzel-3")));
+      for (let request = 1; request <= 4; request++) {
+        const dish = await catalog.getDish("schnitzel");
+        expect(dish.selectedVariantId, `request ${request}`).toBe(
+          "schnitzel-1",
+        );
+      }
+    });
+
+    it("starts with the first options when every variant is sold out", async () => {
+      const catalog = await given(
+        menuWith(
+          soldOut(SCHNITZEL, "schnitzel-1", "schnitzel-2", "schnitzel-3"),
+        ),
+      );
+      for (let request = 1; request <= 4; request++) {
+        const dish = await catalog.getDish("schnitzel");
+        expect(dish.selectedVariantId, `request ${request}`).toBe(
+          "schnitzel-3",
+        );
+      }
+    });
+
+    describe("with a main variant", () => {
+      const margherita: ScenarioDish = {
+        ...MENU.dishes.find((dish) => dish.id === "margherita")!,
+        mainVariantId: "margherita-2-gross",
+      };
+
+      it("starts with the main variant, by id and by menu number", async () => {
+        const catalog = await given(menuWith(margherita));
+        const main = {
+          id: "margherita",
+          selectedVariantId: "margherita-2-gross",
+        };
+        expect(await catalog.getDish("margherita")).toMatchObject(main);
+        expect(await catalog.findDishByNumber("21")).toMatchObject(main);
+      });
+
+      it("starts with an available variant when the main variant is sold out", async () => {
+        const catalog = await given(
+          menuWith(soldOut(margherita, "margherita-2-gross")),
+        );
+        expect((await catalog.getDish("margherita")).selectedVariantId).toBe(
+          "margherita-1-normal",
+        );
+      });
+
+      it("still opens the variant that was asked for, sold out or not", async () => {
+        const catalog = await given(menuWith(margherita));
+        const normal = { selectedVariantId: "margherita-1-normal" };
+        expect(await catalog.getDish("margherita-1-normal")).toMatchObject(
+          normal,
+        );
+        expect(await catalog.findDishByNumber("21-normal")).toMatchObject(
+          normal,
+        );
+        const without = await given(
+          menuWith(soldOut(margherita, "margherita-1-normal")),
+        );
+        expect(await without.getDish("margherita-1-normal")).toMatchObject(
+          normal,
+        );
       });
     });
 

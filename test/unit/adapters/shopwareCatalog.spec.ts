@@ -272,6 +272,40 @@ describe("Shopware CatalogPort adapter (anti-corruption)", () => {
     expect(post).toHaveBeenCalledTimes(4);
   });
 
+  it("chooses the default variant without another request", async () => {
+    const variant = (id: string, optionId: string, unitPrice = 7) =>
+      product({
+        id,
+        parentId: "p1",
+        productNumber: `21-${id}`,
+        optionIds: [optionId],
+        calculatedPrice: { unitPrice },
+      });
+    const family = [
+      product({ childCount: 2 }),
+      variant("v1", "b"),
+      variant("v2", "a"),
+    ];
+    const answering = (answered: Record<string, unknown>) =>
+      catalogOf((path) => {
+        if (path === "/product") return { elements: family };
+        if (path.endsWith("/cross-selling")) return [];
+        return {
+          product: answered,
+          configurator: [
+            { id: "g", name: "Size", options: [{ id: "a" }, { id: "b" }] },
+          ],
+        };
+      });
+    const { catalog, post } = answering(family[1]!);
+    expect((await catalog.getDish("p1")).selectedVariantId).toBe("v2");
+    // the detail, its extras and the family, as before
+    expect(post).toHaveBeenCalledTimes(3);
+    // a variant asked for by its id stays
+    const asked = answering(family[1]!);
+    expect((await asked.catalog.getDish("v1")).selectedVariantId).toBe("v1");
+  });
+
   it("lists variants in a fixed order (by id), also for a partial choice", async () => {
     const { catalog, post } = catalogOf(() => ({ elements: [] }));
     await catalog.findVariant("p1", ["a"]);

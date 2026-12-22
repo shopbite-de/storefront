@@ -154,6 +154,33 @@ When(
   },
 );
 
+Given(
+  "the main variant of {string} is {string}",
+  async ({ backend }, dish: string, option: string) => {
+    await backend.setMainVariant(dish, option);
+  },
+);
+
+When("I open the dish {string}", async ({ page }, name: string) => {
+  await openDish(page, name);
+});
+
+Then(
+  "the dish sheet starts with these choices",
+  async ({ page }, table: DataTable) => {
+    const chosen = page.getByRole("dialog").getByRole("radio", {
+      checked: true,
+    });
+    await expect(chosen).toHaveText(column(table));
+  },
+);
+
+Then("the dish sheet's price is {string}", async ({ page }, price: string) => {
+  await expect(
+    page.getByRole("dialog").getByRole("button", { name: /^In den Warenkorb/ }),
+  ).toContainText(price);
+});
+
 Given("my cart holds a {string}", async ({ page }, name: string) => {
   await addDish(page, name);
 });

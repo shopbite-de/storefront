@@ -139,7 +139,7 @@ export type DishDetail = Dish &
     variants: readonly Variant[];
     /**
      * The variant the sheet starts with: the one asked for, else the
-     * backend's default variant of the dish; null without variants.
+     * dish's default (`defaultVariant`); null without variants.
      */
     selectedVariantId: Id | null;
     extraGroups: readonly ExtraGroup[];
