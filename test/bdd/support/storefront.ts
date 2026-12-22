@@ -128,6 +128,19 @@ export async function definitionOf(
   return scope.getByRole("definition").nth(index);
 }
 
+/** The order card of the checkout. */
+export const orderCard = (page: Page) =>
+  page.getByRole("region", { name: "Ihre Bestellung" });
+
+/** Between two elements there may be no space, in an amount it does not break. */
+export const reads = (text: string) =>
+  new RegExp(escape(text).replaceAll(" ", "\\s*"));
+
+/** The delivery costs of a cart or the checkout's order card. */
+export async function expectDeliveryCosts(scope: Locator, costs: string) {
+  await expect(await definitionOf(scope, "Lieferung")).toHaveText(reads(costs));
+}
+
 /** Logs in on the login page. */
 export async function logIn(page: Page, email: string, password: string) {
   await gotoHydrated(page, "/anmelden");

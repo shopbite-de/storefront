@@ -1,9 +1,12 @@
 import { expect, type Page } from "@playwright/test";
-import { Then, When, type World } from "./fixtures";
+import { Given, Then, When, type World } from "./fixtures";
 import {
   definitionOf,
   escape,
+  expectDeliveryCosts,
   gotoHydrated,
+  orderCard,
+  reads,
   waitForHydration,
 } from "../support/storefront";
 
@@ -55,6 +58,10 @@ When("I go to the checkout", async ({ page }) => {
   ).toBeVisible();
 });
 
+Given("a delivery costs {string}", async ({ backend }, costs: string) => {
+  await backend.setDeliveryCosts(Number(costs.replace(/[^\d]/g, "")) / 100);
+});
+
 async function chooseMethod(page: Page, method: string) {
   const radio = page
     .getByRole("radiogroup", { name: "Versandarten" })
@@ -77,15 +84,14 @@ When("I choose {string}", async ({ page }, method: string) => {
 When(
   "I choose {string} but the new cart does not arrive",
   async ({ page }, method: string) => {
-    await page.waitForLoadState("networkidle");
-    await page.route("**/api/cart", (route) => route.abort());
-    const failed = page.waitForEvent("requestfailed", (request) =>
-      request.url().endsWith("/api/cart"),
-    );
+    // the browser asks a second time for a load that failed
+    let failed = 0;
+    await page.route("**/api/cart", async (route) => {
+      await route.abort();
+      failed++;
+    });
     await chooseMethod(page, method);
-    await failed;
-    // a load the browser tries again fails as well
-    await page.waitForLoadState("networkidle");
+    await expect.poll(() => failed).toBe(2);
     await page.unroute("**/api/cart");
   },
 );
@@ -238,6 +244,22 @@ Then("I am told the restaurant takes no orders right now", async ({ page }) => {
       .first(),
   ).toBeVisible();
 });
+
+Then(
+  "the checkout shows the delivery costs {string}",
+  async ({ page }, costs: string) => {
+    await expectDeliveryCosts(orderCard(page), costs);
+  },
+);
+
+Then(
+  "the confirmation shows the delivery costs {string}",
+  async ({ page }, costs: string) => {
+    await expect(
+      await definitionOf(page.getByRole("main"), "Lieferkosten"),
+    ).toHaveText(reads(costs));
+  },
+);
 
 Then("I am told the total has changed", async ({ page }) => {
   await expect(

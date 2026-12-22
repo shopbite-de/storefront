@@ -1,16 +1,15 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import type { DataTable } from "playwright-bdd";
 import { Given, Then, When } from "./fixtures";
-import { definitionOf, escape, openCart } from "../support/storefront";
+import {
+  expectDeliveryCosts,
+  openCart,
+  orderCard,
+  reads,
+} from "../support/storefront";
 
-const orderCard = (page: Page) =>
-  page.getByRole("region", { name: "Ihre Bestellung" });
 const details = (page: Page) =>
   page.getByRole("region", { name: /Ihre Angaben/ });
-
-/** Between two elements there may be no space, in an amount it does not break. */
-const reads = (text: string) =>
-  new RegExp(escape(text).replaceAll(" ", "\\s*"));
 
 /**
  * What a guest could read of the feature; the checkout always links
@@ -29,10 +28,6 @@ async function settled(page: Page) {
 async function expectNoOrder(page: Page, reason: string) {
   const button = orderCard(page).getByRole("button", { name: reads(reason) });
   await expect(button).toBeDisabled();
-}
-
-async function expectDeliveryCosts(scope: Locator, costs: string) {
-  await expect(await definitionOf(scope, "Lieferung")).toHaveText(reads(costs));
 }
 
 Given("the restaurant delivers to", async ({ backend }, table: DataTable) => {
@@ -109,22 +104,6 @@ Then("my cart lists the delivery areas", async ({ page }, table: DataTable) => {
 Then("my cart shows the delivery costs {string}", async ({ page }, costs) => {
   await expectDeliveryCosts(await openCart(page), costs as string);
 });
-
-Then(
-  "the checkout shows the delivery costs {string}",
-  async ({ page }, costs: string) => {
-    await expectDeliveryCosts(orderCard(page), costs);
-  },
-);
-
-Then(
-  "the confirmation shows the delivery costs {string}",
-  async ({ page }, costs: string) => {
-    await expect(
-      await definitionOf(page.getByRole("main"), "Lieferkosten"),
-    ).toHaveText(reads(costs));
-  },
-);
 
 Then(
   "I am told I am in the delivery area {string} with the minimum {string} and the fee {string}",

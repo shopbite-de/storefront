@@ -47,3 +47,35 @@ Feature: Ordering
     And I place the order
     Then I am told the restaurant takes no orders right now
     And no order is placed
+
+  Scenario: The delivery costs change while the guest orders
+    Given the restaurant is open
+    And a delivery costs "2,50 €"
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    Then the checkout shows the delivery costs "2,50 €"
+    But a delivery costs "4,00 €"
+    When I place the order
+    Then I am told the total has changed
+    And the checkout shows the delivery costs "4,00 €"
+    And no order is placed
+    When I place the order
+    Then my order is confirmed
+    And the confirmation shows the delivery costs "4,00 €"
+
+  Scenario: The new cart does not arrive after the guest changes to delivery
+    Given the restaurant is open
+    And a delivery costs "2,50 €"
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I choose "Abholung"
+    And I enter my details as a guest
+    Then the checkout shows the delivery costs "kostenlos"
+    When I choose "Lieferung" but the new cart does not arrive
+    And I place the order
+    Then I am told the total has changed
+    And the checkout shows the delivery costs "2,50 €"
+    And no order is placed
+    When I place the order
+    Then my order is confirmed

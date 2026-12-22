@@ -49,6 +49,8 @@ export interface Backend {
   namesMainVariant(): Promise<boolean>;
   /** During a scenario: where it delivers to; none: everywhere again. */
   setDeliveryAreas(areas: readonly DeliveryAreaRow[]): Promise<void>;
+  /** During a scenario: what "Lieferung" costs; "Abholung" is free. */
+  setDeliveryCosts(amount: number): Promise<void>;
   /** Whether the backend can have delivery areas (an older plugin cannot). */
   knowsDeliveryAreas(): Promise<boolean>;
   /** After every scenario: leaves the backend as the next one expects it. */
@@ -91,6 +93,7 @@ function memoryBackend(request: APIRequestContext): Backend {
     scenario: RestaurantScenario & {
       mainVariant?: { dish: string; option: string };
       deliveryAreas?: readonly DeliveryAreaRow[];
+      deliveryCosts?: number;
     },
   ) => {
     const response = await request.fetch("/api/_test/scenario", {
@@ -103,6 +106,9 @@ function memoryBackend(request: APIRequestContext): Backend {
         ...(scenario.mainVariant && { mainVariant: scenario.mainVariant }),
         ...(scenario.deliveryAreas && {
           deliveryAreas: scenario.deliveryAreas,
+        }),
+        ...(scenario.deliveryCosts !== undefined && {
+          deliveryCosts: scenario.deliveryCosts,
         }),
       },
     });
@@ -125,6 +131,7 @@ function memoryBackend(request: APIRequestContext): Backend {
       send("PATCH", { mainVariant: { dish, option } }),
     namesMainVariant: async () => true,
     setDeliveryAreas: (deliveryAreas) => send("PATCH", { deliveryAreas }),
+    setDeliveryCosts: (deliveryCosts) => send("PATCH", { deliveryCosts }),
     knowsDeliveryAreas: async () => true,
     finish: async () => {},
     async ordersBy(email) {
@@ -295,6 +302,36 @@ function shopwareBackend(request: APIRequestContext): Backend {
     await purgeLayout();
   }
 
+  let hasDeliveryCosts = false;
+
+  /** The one price of the quickstart's delivery method (free when seeded). */
+  async function putDeliveryCosts(amount: number) {
+    const found = await admin("POST", "/search/shipping-method", {
+      filter: [
+        { type: "equals", field: "technicalName", value: "shopbite_delivery" },
+      ],
+      associations: { prices: {} },
+    });
+    const [method] = found.data;
+    const [price] = method?.prices ?? [];
+    if (!price) throw new Error('No price of the method "shopbite_delivery".');
+    hasDeliveryCosts = amount > 0;
+    await admin("PATCH", `/shipping-method/${method.id}`, {
+      prices: [
+        {
+          id: price.id,
+          currencyPrice: price.currencyPrice.map(
+            (entry: Record<string, unknown>) => ({
+              ...entry,
+              gross: amount,
+              net: amount,
+            }),
+          ),
+        },
+      ],
+    });
+  }
+
   /** Dishes given a main variant; the quickstart's menu has none. */
   const withMainVariant = new Set<string>();
 
@@ -352,6 +389,7 @@ function shopwareBackend(request: APIRequestContext): Backend {
       return "shopbiteMainVariant" in (product.extensions ?? {});
     },
     setDeliveryAreas: putDeliveryAreas,
+    setDeliveryCosts: putDeliveryCosts,
     async knowsDeliveryAreas() {
       const response = await request.get(
         `${shopware}/store-api/shopbite/config`,
@@ -368,6 +406,7 @@ function shopwareBackend(request: APIRequestContext): Backend {
     },
     async finish() {
       if (hasDeliveryAreas) await putDeliveryAreas([]);
+      if (hasDeliveryCosts) await putDeliveryCosts(0);
       for (const dishId of withMainVariant) await putMainVariant(dishId, null);
       withMainVariant.clear();
       await setRestaurant(open);

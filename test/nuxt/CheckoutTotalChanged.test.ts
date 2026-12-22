@@ -26,9 +26,12 @@ const { answers, mocks } = vi.hoisted(() => ({
     /** The cart as the backend has it. */
     cart: undefined as unknown,
     cartFails: false,
+    /** How long each of the next cart answers takes. */
+    cartDelays: [] as Promise<void>[],
+    cartsAsked: 0,
     selection: undefined as unknown,
-    /** The backend saves a chosen method only then. */
-    selectionReady: Promise.resolve() as Promise<void>,
+    /** The backend saves a method, quantity or voucher only then. */
+    writeReady: Promise.resolve() as Promise<void>,
     /** The backend's cart once a method was chosen. */
     cartAfterSelection: undefined as unknown,
     paymentMethods: [] as unknown[],
@@ -37,9 +40,27 @@ const { answers, mocks } = vi.hoisted(() => ({
   mocks: { placeOrder: vi.fn(), checkAcceptsOrders: vi.fn() },
 }));
 
-registerEndpoint("/api/cart", () => {
+registerEndpoint("/api/cart", async () => {
+  answers.cartsAsked++;
+  // the cart as the backend has it when it is asked, however late it answers
+  const now = answers.cart as Cart;
   if (answers.cartFails) throw Object.assign(new Error(), { statusCode: 503 });
-  return answers.cart as Cart;
+  await answers.cartDelays.shift();
+  return now;
+});
+registerEndpoint("/api/cart/lines/line-1", {
+  method: "PATCH",
+  handler: async () => {
+    await answers.writeReady;
+    return (answers.cart = TWO_CART);
+  },
+});
+registerEndpoint("/api/cart/vouchers", {
+  method: "POST",
+  handler: async () => {
+    await answers.writeReady;
+    return (answers.cart = VOUCHER_CART);
+  },
 });
 registerEndpoint("/api/checkout/orderer", () => ({ orderer: ORDERER }));
 registerEndpoint(
@@ -49,7 +70,7 @@ registerEndpoint(
 registerEndpoint("/api/checkout/selection", {
   method: "POST",
   handler: async () => {
-    await answers.selectionReady;
+    await answers.writeReady;
     answers.selected.push(answers.selection);
     answers.cart = answers.cartAfterSelection;
     return answers.selection;
@@ -113,6 +134,18 @@ const DELIVERY_CART: Cart = {
   shippingCosts: eur(250),
   total: eur(1450),
 };
+const TWO_CART: Cart = {
+  ...PICKUP_CART,
+  lines: [cartLine({ quantity: 2, totalPrice: eur(2400) })],
+  subtotal: eur(2400),
+  total: eur(2400),
+};
+const VOUCHER_CART: Cart = {
+  ...PICKUP_CART,
+  discounts: [{ code: "MINUS2", name: "Gutschein", amount: eur(-200) }],
+  subtotal: eur(1000),
+  total: eur(1000),
+};
 const TOTAL_CHANGED = "Die Gesamtsumme hat sich geändert";
 
 function gate() {
@@ -161,19 +194,23 @@ async function mountCheckout() {
     isReady,
     text: () => wrapper.text().replace(/\s+/g, " "),
     total: () => wrapper.get("dl").text().replace(/\s+/g, " "),
-    chooseDelivery: () =>
-      wrapper.get('[role="radio"][value="delivery"]').trigger("click"),
+    choose: (id: "delivery" | "pickup") =>
+      wrapper.get(`[role="radio"][value="${id}"]`).trigger("click"),
   };
 }
+
+type Checkout = Awaited<ReturnType<typeof mountCheckout>>;
 
 beforeEach(() => {
   answers.cart = PICKUP_CART;
   answers.cartFails = false;
+  answers.cartDelays.length = 0;
+  answers.cartsAsked = 0;
   answers.selection = {
     shippingMethodId: "delivery",
     paymentMethodId: "cash",
   };
-  answers.selectionReady = Promise.resolve();
+  answers.writeReady = Promise.resolve();
   answers.cartAfterSelection = DELIVERY_CART;
   answers.paymentMethods = [payment("cash", "Bar"), payment("card", "Karte")];
   answers.selected.length = 0;
@@ -226,7 +263,7 @@ describe("the total when the order button is pressed", () => {
   it("does not order after a method switch whose cart did not arrive", async () => {
     const page = await mountCheckout();
     answers.cartFails = true;
-    await page.chooseDelivery();
+    await page.choose("delivery");
     await vi.waitFor(() => expect(answers.selected).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(page.total()).toContain("12,00");
@@ -241,8 +278,8 @@ describe("the total when the order button is pressed", () => {
   it("does not order while a method switch is still being saved", async () => {
     const page = await mountCheckout();
     const saved = gate();
-    answers.selectionReady = saved.opened;
-    await page.chooseDelivery();
+    answers.writeReady = saved.opened;
+    await page.choose("delivery");
     await page.button().trigger("click");
     // long enough for a check that does not wait for the switch
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -298,5 +335,87 @@ describe("the total when the order button is pressed", () => {
     await page.button().trigger("click");
     await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
     expect(page.text()).not.toContain(TOTAL_CHANGED);
+  });
+
+  // from anywhere on the page: the checkout or the cart sheet in the header
+  describe.each([
+    ["a method switch", "14,50", (page: Checkout) => page.choose("delivery")],
+    [
+      "a quantity change",
+      "24,00",
+      () => void useCartMutations().setQuantity("line-1", 2),
+    ],
+    [
+      "a voucher",
+      "10,00",
+      () => {
+        const { voucherCode, applyVoucher } = useVoucherCode();
+        voucherCode.value = "MINUS2";
+        void applyVoucher();
+      },
+    ],
+  ])("%s during the check", (_, total, change) => {
+    it("does not order at the total it leads to", async () => {
+      const page = await mountCheckout();
+      const checked = gate();
+      answers.cartDelays = [checked.opened];
+      answers.cartsAsked = 0;
+      await page.button().trigger("click");
+      // the check has the cart from before the change
+      await vi.waitFor(() => expect(answers.cartsAsked).toBe(1));
+      const saved = gate();
+      answers.writeReady = saved.opened;
+      await change(page);
+      checked.open();
+      // long enough for a check that does not wait for the change
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      saved.open();
+
+      await vi.waitFor(() => expect(page.text()).toContain(TOTAL_CHANGED));
+      expect(mocks.placeOrder).not.toHaveBeenCalled();
+      expect(page.total()).toContain(total);
+
+      await page.isReady();
+      await page.button().trigger("click");
+      await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    });
+  });
+
+  it("gives up without an order when the changes do not end", async () => {
+    const page = await mountCheckout();
+    let changing = true;
+    const { selectPaymentMethod } = useCheckoutMethods();
+    answers.selection = { shippingMethodId: "pickup", paymentMethodId: "cash" };
+    answers.cartAfterSelection = PICKUP_CART;
+    const changes = (async () => {
+      while (changing) await selectPaymentMethod("cash");
+    })();
+    await page.button().trigger("click");
+    await vi.waitFor(() =>
+      expect(page.text()).toContain("konnten nicht geprüft werden"),
+    );
+    changing = false;
+    await changes;
+    expect(mocks.placeOrder).not.toHaveBeenCalled();
+    await page.isReady();
+  });
+
+  it("takes the message back once the guest changes the order", async () => {
+    const page = await mountCheckout();
+    answers.cart = DELIVERY_CART;
+    await page.button().trigger("click");
+    await vi.waitFor(() => expect(page.text()).toContain(TOTAL_CHANGED));
+
+    // the old total again
+    answers.cart = PICKUP_CART;
+    await useCartData().refresh();
+    await vi.waitFor(() => expect(page.text()).not.toContain(TOTAL_CHANGED));
+
+    answers.cart = DELIVERY_CART;
+    await page.button().trigger("click");
+    await vi.waitFor(() => expect(page.text()).toContain(TOTAL_CHANGED));
+    // another method at the same total
+    await page.choose("delivery");
+    await vi.waitFor(() => expect(page.text()).not.toContain(TOTAL_CHANGED));
   });
 });

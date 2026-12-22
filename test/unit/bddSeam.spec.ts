@@ -5,6 +5,7 @@ import {
   middayTimeZone,
   parseScenario,
   scenarioCatalog,
+  scenarioCheckout,
   scenarioShop,
 } from "../bdd/seam/scenario";
 
@@ -86,6 +87,20 @@ describe("behaviour test seam: the scenario's restaurant", () => {
     ).toBeUndefined();
     expect(() => parseScenario({ deliveryAreas: [{ name: "x" }] })).toThrow(
       /deliveryAreas/,
+    );
+  });
+
+  it("charges the scenario's costs for a delivery, none for a pickup", () => {
+    const { checkout } = demoSeed();
+    expect(
+      scenarioCheckout(checkout, parseScenario({ deliveryCosts: 2.5 }), "EUR"),
+    ).toEqual({
+      ...checkout,
+      shippingCosts: { delivery: { amountMinor: 250, currency: "EUR" } },
+    });
+    expect(scenarioCheckout(checkout, {}, "EUR")).toBe(checkout);
+    expect(() => parseScenario({ deliveryCosts: "2,50" })).toThrow(
+      /deliveryCosts/,
     );
   });
 

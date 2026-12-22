@@ -5,6 +5,8 @@ import {
   type ContactForm,
   type Country,
   type Holiday,
+  type Id,
+  type Money,
   type OpeningHours,
   type PaymentMethod,
   type ShippingMethod,
@@ -35,6 +37,8 @@ export type MemorySeed = Readonly<{
     shippingMethods: readonly ShippingMethod[];
     /** In the shop's order; none without (no order can be placed). */
     paymentMethods?: readonly PaymentMethod[];
+    /** What a shipping method costs, by its id (free without). */
+    shippingCosts?: Readonly<Record<Id, Money>>;
   }>;
   catalog: MemoryCatalog;
   navigation: MemoryNavigation;
