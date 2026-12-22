@@ -5364,6 +5364,12 @@ export type Schemas = {
     addressPostalCode?: string | null;
     /** Street and number of the shop, null if not configured */
     addressStreet?: string | null;
+    deliveryAreas: {
+      /** The active areas in display order, empty when not enabled */
+      areas: components["schemas"]["ShopBiteDeliveryArea"][];
+      /** Whether delivery is limited to the areas: the setting is on and there is an active area */
+      enabled: boolean;
+    };
     /**
      * Format: uri
      * Link to the shop's Google Business Profile, null if not configured
@@ -5373,7 +5379,7 @@ export type Schemas = {
     isCheckoutEnabled: boolean;
     /** Root category of the menu: the configured menu category, else the navigation category of the sales channel */
     menuCategoryId: string;
-    /** The active shipping methods of the sales channel with fulfillment and lead time (shipping method custom fields shopbite_fulfillment and shopbite_lead_time_minutes; without a value: delivery and 30 minutes) */
+    /** The active shipping methods of the sales channel with fulfillment and lead time (fulfillment: shipping method custom field shopbite_fulfillment, without a value delivery; lead time: the maximum of the shipping method's delivery time in minutes, clamped to 1..1440, without one 30 minutes) */
     shippingMethods: {
       /** @enum {string} */
       fulfillment: "delivery" | "pickup";
@@ -5383,6 +5389,37 @@ export type Schemas = {
     }[];
     /** Telephone number in display format (e.g. +49 123 456789), null if not configured */
     telephone?: string | null;
+  };
+  ShopBiteDeliveryArea: {
+    /**
+     * Format: float
+     * The shipping cost of a delivery to this area
+     */
+    deliveryFee: number;
+    id: string;
+    /**
+     * Format: float
+     * Minimum value of the goods after discounts, without shipping; 0: no minimum
+     */
+    minimumOrderValue: number;
+    name: string;
+    postalCodes: {
+      /** Only this locality of the postal code is served; null: the whole postal code */
+      locality: string | null;
+      postalCode: string;
+    }[];
+  };
+  ShopBiteDeliveryAreaCheck: {
+    /** @enum {string} */
+    apiAlias?: "shopbite_delivery_area_check";
+    /** The area of the address, null when none applies */
+    area: components["schemas"]["ShopBiteDeliveryArea"] | null;
+    /** Whether delivery is limited to the areas of the sales channel */
+    enabled: boolean;
+    /** No locality was sent, but it can change the answer: an area names a locality for this postal code */
+    localityRequired: boolean;
+    /** Whether delivery to this address can be ordered */
+    served: boolean;
   };
   ShopBiteWishlistItem: {
     /** Format: date-time */
@@ -8448,6 +8485,20 @@ export type operations = {
     contentType?: "application/json";
     accept?: "application/json";
     response: components["schemas"]["ShopBiteConfig"];
+    responseCode: 200;
+  };
+  "shopbite.delivery-area.check post /shopbite/delivery-area": {
+    contentType?: "application/json";
+    accept?: "application/json";
+    body: {
+      /** Default: the country of the sales channel, the only one that is served */
+      countryId?: string;
+      /** The city of the address, compared without case, accents and punctuation */
+      locality?: string;
+      /** Compared without blanks and case */
+      postalCode: string;
+    };
+    response: components["schemas"]["ShopBiteDeliveryAreaCheck"];
     responseCode: 200;
   };
   "shopbite.holiday.get get /shopbite/holiday": {

@@ -62,12 +62,7 @@ export const DEFAULT_PRICE_FORMAT: PriceFormat = {
 };
 
 /** A delivery area as the ShopBite plugin answers it (gross amounts). */
-export type SwDeliveryArea = {
-  id: string;
-  name: string;
-  minimumOrderValue: number;
-  deliveryFee: number;
-};
+export type SwDeliveryArea = Schemas["ShopBiteDeliveryArea"];
 
 export function toDeliveryArea(
   area: SwDeliveryArea,
@@ -81,10 +76,8 @@ export function toDeliveryArea(
   };
 }
 
-type PluginConfig = Schemas["ShopBiteConfig"] & {
-  /** Missing before the plugin knew delivery areas. */
-  deliveryAreas?: { enabled?: boolean; areas?: SwDeliveryArea[] } | null;
-};
+type PluginConfig = Omit<Schemas["ShopBiteConfig"], "deliveryAreas"> &
+  Partial<Pick<Schemas["ShopBiteConfig"], "deliveryAreas">>;
 
 export function toShopConfig(
   config: PluginConfig,
