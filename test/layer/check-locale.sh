@@ -25,6 +25,11 @@ status() { curl -s -o /dev/null -w '%{http_code}' "http://localhost:$port$1"; }
 fail() { echo "test/layer ($locale): $1" >&2; exit 1; }
 has() { printf '%s' "$home" | grep -qF -- "$1" || fail "home page lacks $1"; }
 
+# nuxt-vitalizer strips them; every dynamic chunk is a link otherwise (#314)
+if printf '%s' "$home" | grep -qE '<link[^>]* rel="?prefetch'; then
+  fail "the home page has prefetch links"
+fi
+
 case "$locale" in
   de)
     has 'lang="de"'

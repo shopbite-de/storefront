@@ -12,6 +12,11 @@
     {
       "matchUpdateTypes": ["major", "minor"],
       "automerge": false
+    },
+    {
+      "description": "nuxt-vitalizer 5 needs Nuxt >= 4.7.0 (it switches itself off below) and no longer strips the prefetch links by default. Remove this rule once the nuxt range in package.json is ^4.7 or newer, vitalizer.disablePrefetchLinks is set to \"dynamicImports\" in nuxt.config.ts, and the server HTML of the start page is measured without prefetch links.",
+      "matchPackageNames": ["nuxt-vitalizer"],
+      "allowedVersions": "<5"
     }
   ]
 }
