@@ -1093,7 +1093,10 @@ export function createShopwareOrdering(
             causeOf(error),
           );
         }
-        if (status === 400) throw await refusal(session, error);
+        // Shopware answers an invalid cart with HTTP 500: the code tells
+        if (status === 400 || codes.includes("CHECKOUT__CART_INVALID")) {
+          throw await refusal(session, error);
+        }
         throw fail(
           "backend_unavailable",
           "Shopware did not answer the order; it may have been placed.",
