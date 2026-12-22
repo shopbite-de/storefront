@@ -114,10 +114,6 @@ _Avoid_: shipping, order mode
 **Delivery** ("Lieferung"):
 The restaurant brings the order to the guest's delivery address.
 
-**Delivery area** ("Liefergebiet"):
-Postal codes, or single towns of one, that the restaurant delivers to with the same minimum order value and delivery fee; an address belongs to one area at most.
-_Avoid_: delivery zone, shipping zone, delivery radius
-
 **Pickup** ("Abholung"):
 The guest collects the order at the restaurant.
 _Avoid_: collection, takeaway
