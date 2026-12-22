@@ -19,6 +19,7 @@ import {
 import type { BackendSession, CartPort } from "../../ports";
 import { MAX_LINE_QUANTITY } from "../../ports/CartPort";
 import type { MemoryCatalog, MemoryDish } from "./catalog";
+import { deliveryMessage, type MemoryDestination } from "./deliveryAreas";
 
 /** A voucher of the memory restaurant: a fixed discount (negative). */
 export type MemoryVoucher = Readonly<{
@@ -68,7 +69,8 @@ function checkQuantity(quantity: number, least: number): void {
 /**
  * CartPort in memory (ADR 0001): one cart per session state, priced from
  * the memory menu. The state is a random cart token; at most `maxCarts`
- * carts are kept (the oldest is dropped). Shipping is free, no taxes.
+ * carts are kept (the oldest is dropped). Shipping is free outside
+ * delivery areas, no taxes.
  */
 /**
  * The memory cart with what the memory checkout needs of it: the cart of a
@@ -94,6 +96,11 @@ export function createMemoryCart(
     maxCarts?: number;
     /** The checkout's methods of a session token (none without). */
     selectionOf?: (token: string) => CheckoutSelection;
+    /**
+     * Where a session's cart is delivered to; null for pickup, without an
+     * address and when the restaurant delivers everywhere.
+     */
+    destinationOf?: (token: string) => MemoryDestination | null;
     /** The text for a code it does not know, in the shop's language. */
     unknownVoucher?: (code: string) => string;
   } = {},
@@ -247,16 +254,20 @@ export function createMemoryCart(
     const token = stored ? tokens.get(stored) : undefined;
     const selection =
       token && lines.length ? options.selectionOf?.(token) : undefined;
+    const destination =
+      token && lines.length ? options.destinationOf?.(token) : null;
+    const shippingCosts = destination?.area?.deliveryFee ?? money(0, currency);
+    const refusal = destination && deliveryMessage(destination, subtotal);
     return deepFreeze({
       lines,
       discounts,
       subtotal,
-      shippingCosts: money(0, currency),
-      total: subtotal,
+      shippingCosts,
+      total: addMoney(subtotal, shippingCosts),
       taxes: [],
       shippingMethodId: selection?.shippingMethodId ?? null,
       paymentMethodId: selection?.paymentMethodId ?? null,
-      messages: [...messages],
+      messages: [...messages, ...(refusal ? [refusal] : [])],
     });
   }
 
