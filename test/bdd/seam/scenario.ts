@@ -25,6 +25,8 @@ export type RestaurantScenario = Readonly<{
   openingHours?: ScenarioHours | null;
   /** The restaurant's checkout switch (false: ordering paused). */
   acceptsOrders?: boolean;
+  /** The variant (by the name of its option) a dish's sheet starts with. */
+  mainVariant?: Readonly<{ dish: string; option: string }>;
 }>;
 
 /** Open 10:00–22:00, around the restaurant's 12:xx. */
@@ -50,7 +52,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
   if (typeof body !== "object" || Array.isArray(body)) {
     throw new TypeError("The scenario is an object.");
   }
-  const { openingHours, acceptsOrders, ...rest } = body as Record<
+  const { openingHours, acceptsOrders, mainVariant, ...rest } = body as Record<
     string,
     unknown
   >;
@@ -60,6 +62,14 @@ export function parseScenario(body: unknown): RestaurantScenario {
   }
   if (acceptsOrders !== undefined && typeof acceptsOrders !== "boolean") {
     throw new TypeError("acceptsOrders is a boolean.");
+  }
+  const parsed: { mainVariant?: { dish: string; option: string } } = {};
+  if (mainVariant !== undefined) {
+    const { dish, option } = Object(mainVariant) as Record<string, unknown>;
+    if (typeof dish !== "string" || typeof option !== "string") {
+      throw new TypeError("mainVariant is { dish: name, option: name }.");
+    }
+    parsed.mainVariant = { dish, option };
   }
   if (openingHours !== undefined && openingHours !== null) {
     const { from, to } = openingHours as Record<string, unknown>;
@@ -71,9 +81,9 @@ export function parseScenario(body: unknown): RestaurantScenario {
     ) {
       throw new TypeError("openingHours is { from: HH:MM, to: HH:MM }.");
     }
-    return { openingHours: { from, to }, acceptsOrders };
+    return { openingHours: { from, to }, acceptsOrders, ...parsed };
   }
-  return { openingHours, acceptsOrders };
+  return { openingHours, acceptsOrders, ...parsed };
 }
 
 /** The restaurant's hours: every day the same, or closed all week. */
@@ -88,6 +98,32 @@ export function scenarioHours(
           interval: openingInterval(used.from, used.to),
         }))
       : [],
+  };
+}
+
+/** The menu with the scenario's main variant. */
+export function scenarioCatalog(
+  base: MemorySeed["catalog"],
+  { mainVariant }: RestaurantScenario,
+): MemorySeed["catalog"] {
+  if (!mainVariant) return base;
+  const dish = base.dishes.find((entry) => entry.name === mainVariant.dish);
+  const option = dish?.variantGroups
+    .flatMap((group) => group.options)
+    .find((entry) => entry.name === mainVariant.option);
+  const main = dish?.variants.find((variant) =>
+    variant.optionIds.includes(option?.id ?? ""),
+  );
+  if (!main) {
+    throw new TypeError(
+      `"${mainVariant.dish}" has no variant "${mainVariant.option}".`,
+    );
+  }
+  return {
+    ...base,
+    dishes: base.dishes.map((entry) =>
+      entry === dish ? { ...entry, mainVariantId: main.id } : entry,
+    ),
   };
 }
 

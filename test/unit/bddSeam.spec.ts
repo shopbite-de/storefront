@@ -4,6 +4,7 @@ import { wantsTestSeams } from "../../modules/test-seams";
 import {
   middayTimeZone,
   parseScenario,
+  scenarioCatalog,
   scenarioShop,
 } from "../bdd/seam/scenario";
 
@@ -44,6 +45,22 @@ describe("behaviour test seam: the scenario's restaurant", () => {
     );
     expect(shop.openingHours.intervals).toEqual([]);
     expect(shop.config.acceptsOrders).toBe(false);
+  });
+
+  it("gives a dish the main variant the scenario names", () => {
+    const { catalog } = demoSeed();
+    const mainVariant = { dish: "Pizza Margherita", option: "Groß 40 cm" };
+    expect(parseScenario({ mainVariant })).toMatchObject({ mainVariant });
+    const changed = scenarioCatalog(catalog, { mainVariant });
+    const dish = changed.dishes.find(
+      (entry) => entry.name === mainVariant.dish,
+    );
+    expect(dish?.mainVariantId).toBe(dish?.variants[1]?.id);
+    expect(scenarioCatalog(catalog, {})).toBe(catalog);
+    expect(() =>
+      scenarioCatalog(catalog, { mainVariant: { dish: "x", option: "y" } }),
+    ).toThrow(/no variant/);
+    expect(() => parseScenario({ mainVariant: "Groß" })).toThrow(/mainVariant/);
   });
 
   it("refuses scenarios it does not understand", () => {

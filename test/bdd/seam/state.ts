@@ -13,6 +13,7 @@ import {
 } from "../../../server/adapters/memory";
 import {
   middayTimeZone,
+  scenarioCatalog,
   scenarioShop,
   type RestaurantScenario,
 } from "./scenario";
@@ -64,7 +65,7 @@ export function startScenario(
   // the memory checkout reads `seed.shop.config.acceptsOrders` on every
   // order: `changeScenario` swaps the config object in this same `shop`
   const memory = createMemoryBackend(
-    { ...demo, shop },
+    { ...demo, shop, catalog: scenarioCatalog(demo.catalog, scenario) },
     { mail: (mail) => outbox.push(mail), pagePaths: shopLocale.pagePaths },
   );
   const checkout: Backend["checkout"] = {
@@ -81,8 +82,8 @@ export function startScenario(
 }
 
 /**
- * Changes the running scenario's restaurant (hours, switch) and keeps its
- * visitors, carts and accounts, e.g. a pause while a guest checks out.
+ * Changes the running scenario's restaurant (hours, switch, a dish's main
+ * variant) and keeps its visitors, carts and accounts, e.g. a pause while a guest checks out.
  * The restaurant's time zone stays, so its clock does not jump.
  */
 export function changeScenario(
@@ -95,6 +96,13 @@ export function changeScenario(
     running.shop,
     scenarioShop(demoSeed().shop, scenario, running.shop.config.timeZone),
   );
+  if (change.mainVariant) {
+    const demo = demoSeed(shopLocale);
+    const catalog = scenarioCatalog(demo.catalog, scenario);
+    Object.assign(backend, {
+      catalog: createMemoryBackend({ ...demo, catalog }).catalog,
+    });
+  }
   running.scenario = scenario;
   return running;
 }

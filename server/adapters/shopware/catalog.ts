@@ -1,5 +1,6 @@
 import {
   deepFreeze,
+  defaultVariant,
   DomainError,
   isDomainError,
   moneyFromDecimal,
@@ -363,6 +364,28 @@ export function toVariantGroups(groups: SwGroup[] | undefined): VariantGroup[] {
   }));
 }
 
+/**
+ * The variant a dish's sheet starts with, from the one the detail route
+ * answered the parent with. That is the main variant (`mainVariantId`) or,
+ * without one, any of the cheapest: Shopware leaves their order to the
+ * database. The Store API does not tell which of the two it is
+ * (`variantListingConfig` is not readable), only a dearer variant must be
+ * the main one. A main variant at the lowest price is therefore not
+ * recognised; the position of its options makes it the default.
+ */
+function startVariantId(
+  answeredId: Id,
+  variants: readonly Variant[],
+  groups: readonly VariantGroup[],
+): Id {
+  const answered = variants.find((variant) => variant.id === answeredId);
+  const start = defaultVariant(variants, groups);
+  if (!answered || !start) return start?.id ?? answeredId;
+  return answered.price.amountMinor > start.price.amountMinor
+    ? defaultVariant(variants, groups, answeredId)!.id
+    : start.id;
+}
+
 /** `productList` cross-sellings are the extra groups; empty ones are left out. */
 export function toExtraGroups(
   elements: SwCrossSelling[] | undefined,
@@ -700,7 +723,7 @@ export function createShopwareCatalog(
       knownParentId ? family(knownParentId) : undefined,
     ]);
     const product = detail.product;
-    // the detail route answers a parent with its default variant
+    // the detail route answers a parent with one of its variants
     const parentId =
       product.parentId ?? ((product.childCount ?? 0) > 0 ? product.id : null);
     const members = !parentId
@@ -714,14 +737,22 @@ export function createShopwareCatalog(
     const variants = members
       .filter((candidate) => candidate.parentId === parent.id)
       .map((candidate) => toVariant(candidate, dish, code));
+    const variantGroups = toVariantGroups(detail.configurator);
+    // the detail route answers a variant asked for by its id with itself
+    const selectedVariantId =
+      product.parentId && dishId === product.parentId
+        ? startVariantId(product.id, variants, variantGroups)
+        : product.parentId
+          ? product.id
+          : null;
     return deepFreeze({
       ...dish,
       // a parent whose variants did not load is still a choice
       needsChoice: dish.needsChoice || variants.length > 0,
       priceFrom: dish.priceFrom || variants.length > 0,
-      variantGroups: toVariantGroups(detail.configurator),
+      variantGroups,
       variants,
-      selectedVariantId: product.parentId ? product.id : null,
+      selectedVariantId,
       extraGroups: toExtraGroups(crossSellings, code),
       upsell: customField(parent, UPSELL_FIELD) === true,
     });

@@ -59,6 +59,22 @@ Feature: Menu
     Then my cart holds 1 "Pizza Margherita"
     And my cart total is "10,00 €"
 
+  Scenario: A dish without a main variant starts with its first options
+    When I open the dish "Bistecca al Gorgonzola"
+    Then the dish sheet starts with these choices
+      | Pommes frites |
+      | Medium        |
+    And the dish sheet's price is "26,00 €"
+
+  Scenario: A dish with a main variant starts with it
+    Given the main variant of "Pizza Margherita" is "Groß 40 cm"
+    When I open the dish "Pizza Margherita"
+    Then the dish sheet starts with these choices
+      | Groß 40 cm |
+    And the dish sheet's price is "10,00 €"
+    When I add a "Pizza Margherita" to the cart
+    Then my cart total is "10,00 €"
+
   Scenario: A dish without choices goes straight from the menu into the cart
     When I add "Spaghetti Bolognese" from the menu section "Nudeln"
     Then my cart holds 1 "Spaghetti Bolognese"

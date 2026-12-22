@@ -82,6 +82,20 @@ Feature: Mutants of the behaviour scenarios
     When I add "Spaghetti Bolognese" from the menu section "Nudeln"
     Then my cart total is "8,00 €"
 
+  @fail
+  Scenario: M43 a side dish the sheet does not start with
+    Given the restaurant is open
+    When I open the dish "Bistecca al Gorgonzola"
+    Then the dish sheet starts with these choices
+      | Reis   |
+      | Medium |
+
+  @fail
+  Scenario: M44 the main variant's price without a main variant
+    Given the restaurant is open
+    When I open the dish "Pizza Margherita"
+    Then the dish sheet's price is "10,00 €"
+
   # --- cart.feature
 
   @fail

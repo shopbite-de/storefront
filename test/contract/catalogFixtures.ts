@@ -55,6 +55,7 @@ export const memoryCatalog: AdapterFixture<CatalogScenario> = {
             ...variant,
             price: euro(variant.price, scenario.currency),
           })),
+          mainVariantId: dish.mainVariantId,
           extraGroups: dish.extraGroups ?? [],
         })),
       },
@@ -341,7 +342,8 @@ function swCategory(section: MenuSection, depth: number): Json {
  * The Shopware adapter against a fake Store API that answers the scenario
  * as Shopware 6 with the ShopBite plugin does: products with inherited
  * fields, property groups by name, `productList` cross-sellings, a detail
- * route that answers a parent with its first available variant, listings
+ * route that answers a parent with its main variant or else any of its best
+ * ones (another on every request), listings
  * that ignore an unknown sorting, 404 for unknown entities.
  */
 export const shopwareCatalog: AdapterFixture<CatalogScenario> = {
@@ -357,6 +359,27 @@ export const shopwareCatalog: AdapterFixture<CatalogScenario> = {
     const listed = all.filter(
       (product) => product.parentId === null && product.categoryIds,
     );
+
+    /**
+     * The variant the detail route answers a parent with (Shopware's
+     * ProductDetailRoute): the main variant, which the Store API does not
+     * name as such, else the first by availability and price. The database
+     * orders equal ones as it likes, here differently on every request.
+     */
+    let detailRequests = 0;
+    function defaultOf(dish: ScenarioDish, variants: Product[]): Product {
+      const main = variants.find((entry) => entry.id === dish.mainVariantId);
+      if (main) return main;
+      const available = variants.filter((entry) => entry.available);
+      const candidates = available.length ? available : variants;
+      const lowest = Math.min(
+        ...candidates.map((entry) => entry.calculatedPrice.unitPrice),
+      );
+      const best = candidates.filter(
+        (entry) => entry.calculatedPrice.unitPrice === lowest,
+      );
+      return best[detailRequests++ % best.length]!;
+    }
 
     function listing(
       candidates: Product[],
@@ -509,7 +532,7 @@ export const shopwareCatalog: AdapterFixture<CatalogScenario> = {
         const variants = all.filter((product) => product.parentId === dish.id);
         const product =
           requested.parentId === null && variants.length
-            ? (variants.find((variant) => variant.available) ?? variants[0]!)
+            ? defaultOf(dish, variants)
             : requested;
         return {
           product,
