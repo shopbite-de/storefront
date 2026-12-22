@@ -1,10 +1,14 @@
 import type { Cart, CartMessageCode, Money } from "../../shared/domain";
 
+// one cart in the browser; the server never loads it
+const order = answerOrder();
+
 /**
  * The visitor's cart (ADR 0001, step 4): the domain `Cart` from `/api/cart`,
  * shared app-wide. Loaded in the browser (app.vue on mount, after a login,
  * the checkout before an order); the server renders without it, so nothing
- * of it is in the page payload. Writes go through `useCartMutations`.
+ * of it is in the page payload. Writes go through `useCartMutations`. A
+ * load that answers after a newer load or write is dropped.
  */
 export function useCartData() {
   const cart = useState<Cart | null>("cart", () => null);
@@ -27,14 +31,21 @@ export function useCartData() {
     return messages.value.some((message) => message.code === code);
   }
 
-  /** Loads the cart; rejects when it cannot be loaded. */
+  /**
+   * Loads the cart and answers the newest one known; rejects when it
+   * cannot be loaded.
+   */
   async function refresh(): Promise<Cart> {
+    const counts = order.ask();
     const next = await $fetch<Cart>("/api/cart");
+    if (!counts() && cart.value) return cart.value;
     cart.value = next;
     return next;
   }
 
+  /** The cart a write answered: newer than every load still running. */
   function setCart(next: Cart) {
+    order.outdate();
     cart.value = next;
   }
 

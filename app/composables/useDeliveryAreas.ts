@@ -9,6 +9,13 @@ import type {
 import { SHIPPING_METHODS_KEY } from "./useShippingMethods";
 import { SHOP_CONFIG_KEY } from "./useShopConfig";
 
+/** The area is only information: a slow answer is not worth a wait. */
+const AREA_TIMEOUT_MS = 2500;
+
+// one address in the browser
+const order = answerOrder();
+let cartChecks = 0;
+
 /**
  * Delivery areas in cart and checkout, from what the page has loaded
  * anyway: the areas come with the shop's configuration (only while they
@@ -33,6 +40,11 @@ export function useDeliveryAreas() {
     () => null,
   );
 
+  /** Whether the area is being asked for. */
+  const areaPending = useState("checkout-delivery-area-pending", () => false);
+  /** Whether the cart is from before the address changed. */
+  const cartOutdated = useState("checkout-cart-outdated", () => false);
+
   const areas = computed(() => shop.value?.deliveryAreas ?? []);
   const inEffect = computed(() => areas.value.length > 0);
   const isDelivery = computed(
@@ -50,6 +62,23 @@ export function useDeliveryAreas() {
     inEffect.value
       ? (messages.value.find((message) => message.delivery)?.delivery ?? null)
       : null,
+  );
+  /**
+   * Whether the cart's delivery costs are not those of an area: the address
+   * is unknown, outside every area, or newer than the cart.
+   */
+  const feeUnknown = computed(
+    () =>
+      awaitsAddress.value ||
+      (isDelivery.value &&
+        (cartOutdated.value || (!!refusal.value && !refusal.value.minimum))),
+  );
+  /** Nothing to say about the address yet. */
+  const isChecking = computed(
+    () =>
+      isDelivery.value &&
+      !!orderer.value &&
+      (cartOutdated.value || (areaPending.value && !refusal.value)),
   );
   /** Why the cart cannot be delivered, in the guest's words. */
   const refusalText = computed(() => {
@@ -73,18 +102,36 @@ export function useDeliveryAreas() {
         };
   });
 
+  async function askArea(): Promise<void> {
+    // an answer about the address before counts no more
+    order.outdate();
+    const counts = order.ask();
+    addressArea.value = null;
+    areaPending.value = true;
+    const answer = await $fetch<{ area: DeliveryArea | null }>(
+      "/api/checkout/delivery-area",
+      { retry: 0, timeout: AREA_TIMEOUT_MS },
+    ).catch(() => null);
+    if (!counts()) return;
+    addressArea.value = answer?.area ?? null;
+    areaPending.value = false;
+  }
+
+  async function checkCart(): Promise<void> {
+    const check = ++cartChecks;
+    cartOutdated.value = true;
+    await refreshCart().catch(() => {});
+    if (check === cartChecks) cartOutdated.value = false;
+  }
+
   /**
-   * Asks for the area of an address the backend has just learnt and for
-   * the cart with its fee. Never rejects: the cart decides about the order.
+   * Asks for the area of the address the page shows now and, when the
+   * address has just `changed`, for the cart with its fee. Never rejects:
+   * the cart decides about the order.
    */
-  async function checkAddress(): Promise<void> {
+  async function checkAddress({ changed = false } = {}): Promise<void> {
     if (!inEffect.value) return;
-    const [answer] = await Promise.allSettled([
-      $fetch<{ area: DeliveryArea | null }>("/api/checkout/delivery-area"),
-      refreshCart(),
-    ]);
-    addressArea.value =
-      answer.status === "fulfilled" ? answer.value.area : null;
+    await Promise.all([askArea(), changed ? checkCart() : undefined]);
   }
 
   return {
@@ -92,6 +139,8 @@ export function useDeliveryAreas() {
     inEffect,
     isDelivery,
     awaitsAddress,
+    feeUnknown,
+    isChecking,
     addressArea: computed(() => (orderer.value ? addressArea.value : null)),
     refusal,
     refusalText,

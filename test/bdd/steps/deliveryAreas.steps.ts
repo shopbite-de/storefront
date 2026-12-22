@@ -51,6 +51,10 @@ Given("the restaurant delivers everywhere", async ({ backend }) => {
   await backend.setDeliveryAreas([]);
 });
 
+Given("the question for my delivery area gets no answer", async ({ page }) => {
+  await page.route("**/api/checkout/delivery-area", () => {});
+});
+
 When(
   "the restaurant stops delivering to me the moment I order",
   async ({ page, backend }) => {
@@ -129,6 +133,16 @@ Then(
       reads(
         `Wir liefern zu Ihnen: Liefergebiet ${area} Mindestbestellwert ${minimum} · Lieferkosten ${fee}`,
       ),
+    );
+  },
+);
+
+Then(
+  "the checkout says only {string} about my address",
+  async ({ page }, text: string) => {
+    // the button above the notice is the last thing of the address
+    await expect(details(page)).toHaveText(
+      new RegExp(`Adresse bearbeiten\\s*${reads(text).source}\\s*$`),
     );
   },
 );
