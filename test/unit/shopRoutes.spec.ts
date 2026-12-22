@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryBackend } from "../../server/adapters/memory";
+import type { FeatureSwitches } from "../../app/utils/previewFeature";
 import type { Backend } from "../../server/ports";
 import { CACHE_TTL, stubNitro, type CachedFunction } from "./nitroStubs";
 
@@ -211,6 +212,42 @@ describe("a port the adapter does not implement", () => {
       statusCode: 501,
       data: { code: "not_implemented" },
     });
+  });
+});
+
+describe("delivery areas in /api/shop/config", () => {
+  const area = {
+    id: "town",
+    name: "Stadtgebiet",
+    minimumOrderValue: { amountMinor: 1500, currency: "EUR" },
+    deliveryFee: { amountMinor: 250, currency: "EUR" },
+  };
+  const answer = async (feature?: FeatureSwitches) => {
+    const { backend } = backendWith("shop", "getConfig", async () => ({
+      acceptsOrders: true,
+      deliveryAreas: [area],
+    }));
+    const { handler } = await load("../../server/api/shop/config.get", backend);
+    vi.stubGlobal("useRuntimeConfig", () => ({
+      public: { shopBite: { cacheTtl: CACHE_TTL, feature } },
+    }));
+    return [await handler({}), await handler({ query: { fresh: "1" } })];
+  };
+
+  it("are left out while the storefront's switch is off", async () => {
+    for (const feature of [undefined, { deliveryAreas: false }]) {
+      for (const config of await answer(feature)) {
+        expect(config).toEqual({ acceptsOrders: true });
+      }
+    }
+  });
+
+  it("are answered with the switch, and in a demo shop", async () => {
+    for (const feature of [{ deliveryAreas: true }, { demoBanner: true }]) {
+      for (const config of await answer(feature)) {
+        expect(config).toEqual({ acceptsOrders: true, deliveryAreas: [area] });
+      }
+    }
   });
 });
 

@@ -184,7 +184,12 @@ export default defineNuxtConfig({
           contactForm: false,
           // Shows a non-dismissible notice above the header that the shop
           // is a demo and orders are not fulfilled (demo shops in demos/).
+          // Also switches on the features in preview
+          // (app/utils/previewFeature.ts).
           demoBanner: false,
+          // In preview: minimum order value and delivery fee per delivery
+          // area, as the backend enforces them, in cart and checkout.
+          deliveryAreas: false,
         },
       },
       site: {
