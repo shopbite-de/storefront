@@ -68,8 +68,8 @@ function checkQuantity(quantity: number, least: number): void {
 /**
  * CartPort in memory (ADR 0001): one cart per session state, priced from
  * the memory menu. The state is a random cart token; at most `maxCarts`
- * carts are kept (the oldest is dropped). Shipping costs what
- * the seed says for the method (free without), no taxes.
+ * carts are kept (the oldest is dropped). Shipping costs what the seed says
+ * for the method (free without), no taxes.
  */
 /**
  * The memory cart with what the memory checkout needs of it: the cart of a
