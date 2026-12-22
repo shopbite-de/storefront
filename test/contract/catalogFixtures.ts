@@ -343,7 +343,7 @@ function swCategory(section: MenuSection, depth: number): Json {
  * as Shopware 6 with the ShopBite plugin does: products with inherited
  * fields, property groups by name, `productList` cross-sellings, a detail
  * route that answers a parent with its main variant or else any of its best
- * ones (another on every request), listings
+ * ones (another on every request) and names the main variant, listings
  * that ignore an unknown sorting, 404 for unknown entities.
  */
 export const shopwareCatalog: AdapterFixture<CatalogScenario> = {
@@ -362,8 +362,7 @@ export const shopwareCatalog: AdapterFixture<CatalogScenario> = {
 
     /**
      * The variant the detail route answers a parent with (Shopware's
-     * ProductDetailRoute): the main variant, which the Store API does not
-     * name as such, else the first by availability and price. The database
+     * ProductDetailRoute): the main variant, else the first by availability and price. The database
      * orders equal ones as it likes, here differently on every request.
      */
     let detailRequests = 0;
@@ -534,8 +533,22 @@ export const shopwareCatalog: AdapterFixture<CatalogScenario> = {
           requested.parentId === null && variants.length
             ? defaultOf(dish, variants)
             : requested;
+        const includes = body.includes as Record<string, string[]>;
         return {
-          product,
+          product: {
+            ...product,
+            // the ShopBite plugin's extension, dropped unless asked for
+            extensions: {
+              search: {},
+              ...(variants.length &&
+                includes.product?.includes("shopbiteMainVariant") && {
+                  shopbiteMainVariant: {
+                    id: dish.mainVariantId ?? null,
+                    apiAlias: "shopbite_main_variant",
+                  },
+                }),
+            },
+          },
           configurator: (dish.variantGroups ?? []).map((variantGroup) =>
             group(
               variantGroup.id,

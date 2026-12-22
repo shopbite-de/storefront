@@ -59,6 +59,8 @@ Feature: Menu
     Then my cart holds 1 "Pizza Margherita"
     And my cart total is "10,00 €"
 
+  # needs a ShopBite plugin that names the main variant (newer than 1.12.0)
+  @names-main-variant
   Scenario: A dish without a main variant starts with its first options
     When I open the dish "Bistecca al Gorgonzola"
     Then the dish sheet starts with these choices
@@ -74,6 +76,13 @@ Feature: Menu
     And the dish sheet's price is "10,00 €"
     When I add a "Pizza Margherita" to the cart
     Then my cart total is "10,00 €"
+
+  Scenario: A main variant at the price of the others
+    Given the main variant of "Schnitzel Wiener Art" is "Reis"
+    When I open the dish "Schnitzel Wiener Art"
+    Then the dish sheet starts with these choices
+      | Reis |
+    And the dish sheet's price is "12,50 €"
 
   Scenario: A dish without choices goes straight from the menu into the cart
     When I add "Spaghetti Bolognese" from the menu section "Nudeln"

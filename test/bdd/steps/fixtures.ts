@@ -39,6 +39,12 @@ export const test = base.extend<{ backend: Backend; world: World }>({
         }
       }
       const backend = createBackend(name, request);
+      if (testInfo.tags.includes("@names-main-variant")) {
+        testInfo.skip(
+          !(await backend.namesMainVariant()),
+          "the ShopBite plugin does not name the main variant yet",
+        );
+      }
       await backend.start();
       await use(backend);
       await backend.finish();

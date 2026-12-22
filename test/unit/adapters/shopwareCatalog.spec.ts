@@ -272,38 +272,97 @@ describe("Shopware CatalogPort adapter (anti-corruption)", () => {
     expect(post).toHaveBeenCalledTimes(4);
   });
 
-  it("chooses the default variant without another request", async () => {
-    const variant = (id: string, optionId: string, unitPrice = 7) =>
+  describe("the variant a dish starts with", () => {
+    const variant = (id: string, optionId: string, available = true) =>
       product({
         id,
         parentId: "p1",
         productNumber: `21-${id}`,
         optionIds: [optionId],
-        calculatedPrice: { unitPrice },
+        available,
       });
-    const family = [
-      product({ childCount: 2 }),
-      variant("v1", "b"),
-      variant("v2", "a"),
+    const parent = product({ childCount: 3 });
+    const FAMILY = [
+      parent,
+      variant("v1", "c"),
+      variant("v2", "b"),
+      variant("v3", "a"),
     ];
-    const answering = (answered: Record<string, unknown>) =>
+    /** Shopware answers the parent with `answeredId`. */
+    const answering = (
+      answeredId: string,
+      extensions: Record<string, unknown> | undefined,
+      family = FAMILY,
+    ) =>
       catalogOf((path) => {
         if (path === "/product") return { elements: family };
         if (path.endsWith("/cross-selling")) return [];
         return {
-          product: answered,
+          product: {
+            ...family.find((entry) => entry.id === answeredId),
+            extensions,
+          },
           configurator: [
-            { id: "g", name: "Size", options: [{ id: "a" }, { id: "b" }] },
+            {
+              id: "g",
+              name: "Size",
+              options: [{ id: "a" }, { id: "b" }, { id: "c" }],
+            },
           ],
         };
       });
-    const { catalog, post } = answering(family[1]!);
-    expect((await catalog.getDish("p1")).selectedVariantId).toBe("v2");
-    // the detail, its extras and the family, as before
-    expect(post).toHaveBeenCalledTimes(3);
-    // a variant asked for by its id stays
-    const asked = answering(family[1]!);
-    expect((await asked.catalog.getDish("v1")).selectedVariantId).toBe("v1");
+    const named = (id: string | null) => ({
+      search: {},
+      shopbiteMainVariant: { id, apiAlias: "shopbite_main_variant" },
+    });
+    const startOf = async (
+      ...answer: Parameters<typeof answering>
+    ): Promise<string | null> =>
+      (await answering(...answer).catalog.getDish("p1")).selectedVariantId;
+
+    it("is the main variant the plugin names, whatever product is answered", async () => {
+      expect(await startOf("v2", named("v2"))).toBe("v2");
+      expect(await startOf("v1", named("v2"))).toBe("v2");
+      expect(await startOf("p1", named("v2"))).toBe("v2");
+    });
+
+    it("is the default when the plugin names none", async () => {
+      expect(await startOf("v1", named(null))).toBe("v3");
+      expect(await startOf("v2", named(null))).toBe("v3");
+      expect(await startOf("p1", named(null))).toBe("v3");
+    });
+
+    it("is what Shopware answers with an older plugin: it may be the main variant", async () => {
+      expect(await startOf("v1", { search: {} })).toBe("v1");
+      expect(await startOf("v2", undefined)).toBe("v2");
+    });
+
+    it("is an available one when an older plugin's answer is sold out", async () => {
+      const family = [parent, variant("v1", "c", false), ...FAMILY.slice(2)];
+      expect(await startOf("v1", undefined, family)).toBe("v3");
+    });
+
+    it("is the variant asked for, whatever is named or answered", async () => {
+      for (const answered of ["v1", "v2"]) {
+        const { catalog } = answering(answered, named("v2"));
+        expect((await catalog.getDish("v1")).selectedVariantId).toBe("v1");
+      }
+    });
+
+    it("takes no further request and asks for the plugin's extension", async () => {
+      const { catalog, post } = answering("v1", named("v2"));
+      await catalog.getDish("p1");
+      // the detail, its extras and the family
+      expect(post).toHaveBeenCalledTimes(3);
+      const [, body] = post.mock.calls.find(
+        ([path]) => path === "/product/p1",
+      )!;
+      expect(body).toMatchObject({
+        includes: {
+          product: expect.arrayContaining(["id", "shopbiteMainVariant"]),
+        },
+      });
+    });
   });
 
   it("lists variants in a fixed order (by id), also for a partial choice", async () => {
