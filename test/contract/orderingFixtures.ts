@@ -11,7 +11,6 @@ import {
   type FakeStoreApiExtension,
   type Json,
 } from "./cartFixtures";
-import { pluginAreas } from "./fixtures";
 import type { BackendFixture, OrderingScenario } from "./ordering.contract";
 
 /** The memory seed of an ordering scenario. */
@@ -25,7 +24,6 @@ export function memoryOrderingSeed(scenario: OrderingScenario): MemorySeed {
         ...seed.shop.config,
         acceptsOrders: !scenario.orderingClosed,
       },
-      deliveryAreas: scenario.deliveryAreas,
     },
     checkout: {
       shippingMethods: scenario.shippingMethods.map((method) => ({
@@ -225,9 +223,7 @@ export function fakeShopwareOrdering(
       createdAt: PLACED_AT,
       customerComment: comment,
       amountTotal: price.totalPrice,
-      shippingTotal:
-        (cart.deliveries as { shippingCosts: { totalPrice: number } }[])[0]
-          ?.shippingCosts.totalPrice ?? 0,
+      shippingTotal: 0,
       positionPrice: price.positionPrice,
       taxStatus: "gross",
       price: {
@@ -283,63 +279,12 @@ export function fakeShopwareOrdering(
     },
   };
 
-  const areas = pluginAreas(scenario.deliveryAreas ?? []);
-  /** The plugin's match: the locality's entry, else the postal code's. */
-  const areaFor = (postalCode: unknown, locality: unknown) => {
-    const find = (name: string | null) =>
-      areas.find((area) =>
-        area.postalCodes.some(
-          (entry) =>
-            entry.postalCode === postalCode &&
-            (entry.locality?.toLowerCase() ?? null) === name,
-        ),
-      );
-    return find(String(locality).toLowerCase()) ?? find(null);
-  };
-
-  /** The fee and the cart errors of the plugin's delivery areas. */
-  function applyAreas(token: string, cart: Json) {
-    const to = customers.get(token)?.shipping;
-    const method = shipping(selectionOf(token).shippingMethodId);
-    if (!areas.length || !to || method?.fulfillment !== "delivery") return;
-    const price = cart.price as { positionPrice: number; totalPrice: number };
-    const area = areaFor(to.zipcode, to.city);
-    const place = { postalCode: to.zipcode, locality: to.city };
-    const fail = (key: string, parameters: Json) => {
-      cart.errors = {
-        ...(cart.errors as Json),
-        [key]: { key, messageKey: key, level: 20, message: "…", parameters },
-      };
-    };
-    if (!area) return fail("shopbite-delivery-area-outside", place);
-    (cart.deliveries as Json[])[0]!.shippingCosts = {
-      totalPrice: area.deliveryFee,
-    };
-    price.totalPrice = price.positionPrice + area.deliveryFee;
-    if (price.positionPrice < area.minimumOrderValue) {
-      fail("shopbite-delivery-area-minimum", {
-        ...place,
-        areaId: area.id,
-        areaName: area.name,
-        minimumOrderValue: area.minimumOrderValue,
-        goodsValue: price.positionPrice,
-        missingAmount: area.minimumOrderValue - price.positionPrice,
-      });
-    }
-  }
-
   const fake = fakeShopwareCart(scenario.cart, {
     decorate: (token, cart, lines) => {
       if (!lines.length) return;
       const selection = selectionOf(token);
-      const customer = customers.get(token);
       cart.deliveries = [
         {
-          location: {
-            address: customer
-              ? { ...customer.shipping, customerId: customer.id }
-              : null,
-          },
           shippingCosts: { totalPrice: 0 },
           shippingMethod: { id: selection.shippingMethodId },
         },
@@ -348,7 +293,6 @@ export function fakeShopwareOrdering(
       if (scenario.orderingClosed) {
         cart.errors = { ...(cart.errors as Json), ...pausedError };
       }
-      applyAreas(token, cart);
     },
     visitor: (request, state) => {
       const extended = extra.visitor?.(request, state);
@@ -425,9 +369,6 @@ export function fakeShopwareOrdering(
         if (!lines.length) throw httpError(400, "CHECKOUT__CART_EMPTY");
         if (scenario.orderingClosed)
           throw httpError(400, "CHECKOUT__CART_INVALID");
-        if (Object.keys(cart().errors as Json).length) {
-          throw httpError(500, "CHECKOUT__CART_INVALID");
-        }
         const json = orderJson(
           token,
           customer,
@@ -437,20 +378,6 @@ export function fakeShopwareOrdering(
         orders.push({ owner: customer.id, json });
         lines.splice(0, lines.length);
         return { data: json };
-      }
-      if (method === "POST" && path === "/shopbite/delivery-area") {
-        // a plugin from before the delivery areas has no such route
-        if (!scenario.deliveryAreas) throw httpError(404, "0");
-        const { postalCode, locality } = body as Json;
-        const area = areaFor(postalCode, locality);
-        return {
-          data: {
-            enabled: true,
-            served: !!area,
-            localityRequired: false,
-            area: area ?? null,
-          },
-        };
       }
       if (method === "POST" && path === "/order") {
         if (!customer) throw httpError(403, "CHECKOUT__CUSTOMER_NOT_LOGGED_IN");

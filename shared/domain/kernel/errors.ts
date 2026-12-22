@@ -35,10 +35,6 @@ export const DOMAIN_ERROR_CODES = [
   "shipping_method_blocked",
   /** The payment method cannot be used for this cart. */
   "payment_method_blocked",
-  /** The restaurant does not deliver to the address (delivery areas). */
-  "delivery_area_outside",
-  /** The cart is below the minimum order value of its delivery area. */
-  "minimum_order_value",
   /** The voucher code is unknown or does not apply. */
   "voucher_invalid",
   /** The action needs a logged-in customer. */

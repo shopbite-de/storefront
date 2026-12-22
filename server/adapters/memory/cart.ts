@@ -15,12 +15,10 @@ import {
   type DishConfiguration,
   type Id,
   type Money,
-  type Orderer,
 } from "../../../shared/domain";
 import type { BackendSession, CartPort } from "../../ports";
 import { MAX_LINE_QUANTITY } from "../../ports/CartPort";
 import type { MemoryCatalog, MemoryDish } from "./catalog";
-import { deliveryMessage, type MemoryDestination } from "./deliveryAreas";
 
 /** A voucher of the memory restaurant: a fixed discount (negative). */
 export type MemoryVoucher = Readonly<{
@@ -70,8 +68,8 @@ function checkQuantity(quantity: number, least: number): void {
 /**
  * CartPort in memory (ADR 0001): one cart per session state, priced from
  * the memory menu. The state is a random cart token; at most `maxCarts`
- * carts are kept (the oldest is dropped). Shipping costs the
- * area's fee or what the seed says for the method (free without), no taxes.
+ * carts are kept (the oldest is dropped). Shipping costs what
+ * the seed says for the method (free without), no taxes.
  */
 /**
  * The memory cart with what the memory checkout needs of it: the cart of a
@@ -97,15 +95,8 @@ export function createMemoryCart(
     maxCarts?: number;
     /** The checkout's methods of a session token (none without). */
     selectionOf?: (token: string) => CheckoutSelection;
-    /**
-     * Where a session's cart is delivered to; null for pickup, without an
-     * address and when the restaurant delivers everywhere.
-     */
-    destinationOf?: (token: string) => MemoryDestination | null;
-    /** What a shipping method costs outside delivery areas (free without). */
+    /** What a shipping method costs (free without). */
     shippingCostsOf?: (methodId: Id) => Money | undefined;
-    /** Who orders in a session, once known. */
-    ordererOf?: (token: string) => Orderer | null;
     /** The text for a code it does not know, in the shop's language. */
     unknownVoucher?: (code: string) => string;
   } = {},
@@ -259,16 +250,10 @@ export function createMemoryCart(
     const token = stored ? tokens.get(stored) : undefined;
     const selection =
       token && lines.length ? options.selectionOf?.(token) : undefined;
-    const destination =
-      token && lines.length ? options.destinationOf?.(token) : null;
     const methodId = selection?.shippingMethodId;
     const shippingCosts =
-      destination?.area?.deliveryFee ??
       (methodId ? options.shippingCostsOf?.(methodId) : undefined) ??
       money(0, currency);
-    const orderer =
-      token && lines.length ? options.ordererOf?.(token) : undefined;
-    const refusal = destination && deliveryMessage(destination, subtotal);
     return deepFreeze({
       lines,
       discounts,
@@ -278,14 +263,7 @@ export function createMemoryCart(
       taxes: [],
       shippingMethodId: selection?.shippingMethodId ?? null,
       paymentMethodId: selection?.paymentMethodId ?? null,
-      messages: [...messages, ...(refusal ? [refusal] : [])],
-      deliveredTo: orderer
-        ? {
-            customerId: orderer.customer.id,
-            postalCode: orderer.deliveryAddress.postalCode,
-            city: orderer.deliveryAddress.city,
-          }
-        : null,
+      messages: [...messages],
     });
   }
 

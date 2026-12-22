@@ -91,21 +91,8 @@ export type CartMessageCode =
   | "payment_method_blocked"
   | "voucher_invalid"
   | "minimum_order_value"
-  | "delivery_area_outside"
   | "ordering_closed"
   | "other";
-
-/**
- * Why the backend refuses to deliver the cart to its address: the address
- * is outside every delivery area (`minimum` null,
- * `delivery_area_outside`), or the cart is below the minimum order value
- * of its area (`minimum_order_value`).
- */
-export type DeliveryRefusal = Readonly<{
-  postalCode: string;
-  city: string;
-  minimum: Readonly<{ areaName: string; value: Money; missing: Money }> | null;
-}>;
 
 /**
  * What the backend says about the cart ("Pizza Hawaii ist nicht mehr
@@ -118,8 +105,6 @@ export type CartMessage = Readonly<{
   text: string;
   /** Line, voucher code or method the message is about. */
   subjectId: Id | null;
-  /** Only of messages about the delivery areas. */
-  delivery?: DeliveryRefusal;
 }>;
 
 /**
@@ -147,15 +132,6 @@ export type Cart = Readonly<{
   shippingMethodId: Id | null;
   paymentMethodId: Id | null;
   messages: readonly CartMessage[];
-  /**
-   * Whose delivery address `shippingCosts` and the messages are for; null
-   * while the backend knows none (the costs are the method's price).
-   */
-  deliveredTo: Readonly<{
-    customerId: Id;
-    postalCode: string;
-    city: string;
-  }> | null;
 }>;
 
 /** Our own order status; adapters map their backend states onto it. */

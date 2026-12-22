@@ -3,7 +3,6 @@ import type {
   CalendarDate,
   CurrencyCode,
   Id,
-  Money,
   TimeOfDay,
   TimeZone,
 } from "../kernel";
@@ -36,20 +35,6 @@ export type PostalAddress = Readonly<{
 }>;
 
 /**
- * A part of the town the restaurant delivers to ("Liefergebiet"), with its
- * own minimum order value and delivery fee. Which addresses it covers is
- * the backend's knowledge (`CheckoutPort.getDeliveryArea`).
- */
-export type DeliveryArea = Readonly<{
-  id: Id;
-  name: string;
-  /** Value of the dishes after discounts, without delivery; 0: none. */
-  minimumOrderValue: Money;
-  /** 0: free. The cart's `shippingCosts` say what an order really costs. */
-  deliveryFee: Money;
-}>;
-
-/**
  * What the restaurant has configured in its backend for the storefront.
  * Contact data from the storefront's own configuration wins over it.
  */
@@ -65,11 +50,6 @@ export type ShopConfig = Readonly<{
   currency: CurrencyCode;
   /** BCP 47 tag in which prices are written ("de-DE": "9,50 €"). */
   locale: string;
-  /**
-   * The restaurant delivers only to these areas, in its order. Left out
-   * when it delivers everywhere (no areas, or they are not in effect).
-   */
-  deliveryAreas?: readonly DeliveryArea[];
 }>;
 
 /**

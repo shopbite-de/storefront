@@ -12,20 +12,7 @@ import {
 } from "../../shared/domain";
 import type { CheckoutScenario } from "./checkout.contract";
 import type { AdapterFixture } from "./harness";
-import type { DeliveryAreaScenario, ShopScenario } from "./shop.contract";
-
-/** The delivery areas as the ShopBite plugin answers them. */
-export const pluginAreas = (areas: readonly DeliveryAreaScenario[]) =>
-  areas.map((area) => ({
-    id: area.id,
-    name: area.name,
-    postalCodes: area.postalCodes.map((entry) => ({
-      postalCode: entry.postalCode,
-      locality: entry.city ?? null,
-    })),
-    minimumOrderValue: area.minimumOrderValue.amountMinor / 100,
-    deliveryFee: area.deliveryFee.amountMinor / 100,
-  }));
+import type { ShopScenario } from "./shop.contract";
 
 type Row = { weekday: Weekday; opens: string; closes: string };
 
@@ -58,9 +45,6 @@ export const memoryShop: AdapterFixture<ShopScenario> = {
           ...branch,
           current: branch.url === scenario.storeUrl,
         })),
-        deliveryAreas: scenario.deliveryAreasOff
-          ? undefined
-          : scenario.deliveryAreas,
       },
       checkout: { shippingMethods: [] },
       catalog: demoSeed().catalog,
@@ -129,13 +113,6 @@ export const shopwareShop: AdapterFixture<ShopScenario> = {
         addressPostalCode: config.address?.postalCode ?? null,
         addressCity: config.address?.city ?? null,
         googleBusinessProfileUrl: config.googleBusinessProfileUrl,
-        // a plugin from before the delivery areas has no such key
-        ...(scenario.deliveryAreas && {
-          deliveryAreas: {
-            enabled: !scenario.deliveryAreasOff,
-            areas: pluginAreas(scenario.deliveryAreas),
-          },
-        }),
       },
       // the sales channel's context without a visitor: currency, language
       "/context": {

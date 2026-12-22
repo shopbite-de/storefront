@@ -12,12 +12,6 @@ import {
 } from "../../../shared/domain";
 import type { BackendSession, CheckoutPort, OrderPort } from "../../ports";
 import type { MemoryCart } from "./cart";
-import {
-  areaOf,
-  toDeliveryArea,
-  type MemoryDeliveryArea,
-  type MemoryDestination,
-} from "./deliveryAreas";
 
 export type StoredOrderer = {
   customer: Orderer["customer"];
@@ -59,8 +53,6 @@ export function createMemoryOrdering(options: {
   cart: MemoryCart;
   /** The checkout switch of the shop. */
   acceptsOrders: () => boolean;
-  /** The delivery areas of the shop; none: it delivers everywhere. */
-  deliveryAreas?: () => readonly MemoryDeliveryArea[];
   /** At most this many sessions keep their checkout (oldest first out). */
   maxSessions?: number;
   /** The shop's country, for an address entered without one. */
@@ -71,9 +63,6 @@ export function createMemoryOrdering(options: {
   checkout: Omit<CheckoutPort, "listShippingMethods">;
   orders: OrderPort;
   selectionOf: (token: string) => CheckoutSelection;
-  /** Where the areas of the shop apply to a session's cart, else null. */
-  destinationOf: (token: string) => MemoryDestination | null;
-  ordererOf: (token: string) => Orderer | null;
   /** Moves a session's selection to its new token (login, logout). */
   moveSelection: (from: string, to: string) => void;
   /** The guest of a session token, null without. */
@@ -132,22 +121,6 @@ export function createMemoryOrdering(options: {
           deliveryAddress: stored.delivery,
         })
       : null;
-  }
-
-  /** The delivery address and its area, while areas are in effect. */
-  function deliveryTo(token: string | undefined): MemoryDestination | null {
-    const areas = options.deliveryAreas?.() ?? [];
-    const address = storedOrdererOf(token)?.delivery;
-    return areas.length && address
-      ? { address, area: areaOf(areas, address) }
-      : null;
-  }
-
-  function destinationOf(token: string): MemoryDestination | null {
-    const method = shippingMethods.find(
-      (entry) => entry.id === selectionOf(token).shippingMethodId,
-    );
-    return method?.fulfillment === "delivery" ? deliveryTo(token) : null;
   }
 
   async function select(
@@ -325,11 +298,6 @@ export function createMemoryOrdering(options: {
       return ordererOf(token)!;
     },
 
-    getDeliveryArea: async (session) => {
-      const area = deliveryTo(await session.read())?.area;
-      return area ? deepFreeze(toDeliveryArea(area)) : null;
-    },
-
     placeOrder: async (session, command) => {
       const token = await session.read();
       const orderer = storedOrdererOf(token);
@@ -342,15 +310,6 @@ export function createMemoryOrdering(options: {
         throw new DomainError(
           "ordering_closed",
           "The restaurant does not take orders now.",
-        );
-      }
-      const refused = cart.messages.find((message) => message.delivery);
-      if (refused) {
-        throw new DomainError(
-          refused.delivery!.minimum
-            ? "minimum_order_value"
-            : "delivery_area_outside",
-          "The cart cannot be delivered to the address.",
         );
       }
       const order = toOrder(cart, orderer, selectionOf(token), command);
@@ -414,8 +373,6 @@ export function createMemoryOrdering(options: {
     checkout,
     orders: orderPort,
     selectionOf,
-    destinationOf,
-    ordererOf,
     moveSelection,
     guestOf: (token) => orderers.get(token)?.customer ?? null,
   };
