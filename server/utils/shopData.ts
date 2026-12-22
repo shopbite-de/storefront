@@ -1,6 +1,5 @@
 import type { H3Event } from "h3";
-import { isFeatureOn } from "../../app/utils/previewFeature";
-import { DomainError, type ShopConfig } from "../../shared/domain";
+import { DomainError } from "../../shared/domain";
 import type { Backend } from "../ports";
 import { createBackoff, createResilientLoader, isOutage } from "./backoff";
 import { answerDomain } from "./domainHttp";
@@ -70,24 +69,11 @@ export function defineBackendData<T>(
 
 const { cacheTtl } = useRuntimeConfig().public.shopBite;
 
-/**
- * The storefront's switch for the delivery areas (in preview): without it
- * the app never learns of them, so nothing of them shows or is asked.
- */
-function withSwitchedFeatures(config: ShopConfig): ShopConfig {
-  const { feature } = useRuntimeConfig().public.shopBite;
-  if (!config.deliveryAreas || isFeatureOn("deliveryAreas", feature)) {
-    return config;
-  }
-  const { deliveryAreas: _, ...rest } = config;
-  return rest;
-}
-
 /** `ShopConfig`; carries the switch that accepts orders, so short-lived. */
 export const shopConfigData = defineBackendData(
   "shop-config",
   cacheTtl.config,
-  async (backend) => withSwitchedFeatures(await backend.shop.getConfig()),
+  (backend) => backend.shop.getConfig(),
 );
 
 export const openingHoursData = defineBackendData(

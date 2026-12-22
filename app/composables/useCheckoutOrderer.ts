@@ -15,9 +15,7 @@ const order = answerOrder();
  * is loaded, `null` for a visitor without details. A guest registers and
  * edits an address through the BFF; after a login or an account
  * registration (`useCustomer`, step 6) the checkout loads the orderer
- * again. A load that answers after a newer load or write is dropped. With
- * delivery areas in effect a new address is checked (`useDeliveryAreas`);
- * it shows at once and does not wait for the check.
+ * again. A load that answers after a newer load or write is dropped.
  */
 export function useCheckoutOrderer() {
   const orderer = useState<Orderer | null | undefined>(
@@ -29,12 +27,10 @@ export function useCheckoutOrderer() {
   // guest; taken here, after an await there is no app context
   const customer = useState<Customer | null | undefined>("customer");
 
-  const { checkAddress } = useDeliveryAreas();
   /** What a write answered: newer than every load still running. */
   function adopt(next: Orderer) {
     order.outdate();
     orderer.value = next;
-    void checkAddress({ changed: true });
   }
 
   async function refresh(): Promise<Orderer | null> {
@@ -48,7 +44,6 @@ export function useCheckoutOrderer() {
     const isOthers = now !== before && answer.orderer?.customer.id !== now;
     if (!counts() || isOthers) return orderer.value ?? null;
     orderer.value = answer.orderer;
-    if (answer.orderer) void checkAddress();
     return answer.orderer;
   }
 

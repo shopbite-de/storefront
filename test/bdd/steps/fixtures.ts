@@ -45,12 +45,6 @@ export const test = base.extend<{ backend: Backend; world: World }>({
           "the ShopBite plugin does not name the main variant yet",
         );
       }
-      if (testInfo.tags.includes("@delivery-areas")) {
-        testInfo.skip(
-          !(await backend.knowsDeliveryAreas()),
-          "the ShopBite plugin has no delivery areas yet",
-        );
-      }
       await backend.start();
       await use(backend);
       await backend.finish();

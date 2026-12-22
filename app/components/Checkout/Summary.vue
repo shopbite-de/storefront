@@ -15,15 +15,6 @@ const { isLoggedIn } = useCustomer();
 const { acceptsOrders, refresh, checkAcceptsOrders } = useShopConfig();
 const { trackOrder } = useTrackEvent();
 const { placeOrder } = usePlaceOrder();
-// what keeps the cart from being delivered shows in the order card and
-// below the address
-const {
-  inEffect: hasDeliveryAreas,
-  refusal: deliveryRefusal,
-  feeUnknown,
-  isChecking: isCheckingAddress,
-} = useDeliveryAreas();
-const { getFormattedMoney } = useCommercePrice();
 const { isLoading: isLoadingOpeningHours, hasFailed: hasOpeningHoursFailed } =
   useOpeningHoursData();
 const {
@@ -171,7 +162,6 @@ async function handleCreateOrder() {
       await checked;
       if (!(await hasAvailableCheckoutMethods())) return;
     }
-    if (deliveryRefusal.value || feeUnknown.value) return;
     // An empty cart was ordered elsewhere: the backend names that order.
     if (!isEmpty.value && !isSameMoney(total.value, shownTotal)) {
       reportError({
@@ -209,11 +199,6 @@ async function handleCreateOrder() {
   } catch (error) {
     console.error("[checkout][createOrder]", error);
     const code = domainErrorCode(error);
-    if (code === "delivery_area_outside" || code === "minimum_order_value") {
-      // the cart then says why, like before the order
-      await refreshCart().catch(() => {});
-      if (deliveryRefusal.value) return;
-    }
     const placedId = domainErrorDetails(error).orderId;
     reportError(
       code === "order_already_placed" && typeof placedId === "string"
@@ -278,26 +263,15 @@ const shippingAndPaymentSet = computed(
     !!selection.value?.paymentMethodId && !!selection.value?.shippingMethodId,
 );
 
-const isReady = computed(
+const isValidToProceed = computed(
   () =>
     customerDataAvailable.value &&
     acceptsOrders.value &&
     isValidTime.value &&
     shippingAndPaymentSet.value &&
     !isShippingMethodBlocked.value &&
-    !deliveryRefusal.value &&
     !isPaymentMethodBlocked.value,
 );
-
-// nobody orders at a delivery fee the page does not know: the button then
-// asks for it again (the cart of a changed address did not arrive)
-const isValidToProceed = computed(() => isReady.value && !feeUnknown.value);
-const isFeeMissing = computed(() => isReady.value && feeUnknown.value);
-
-function checkFee() {
-  loadOrderer();
-  refreshCart().catch((error) => console.error("[checkout][fee]", error));
-}
 
 const isPlacingOrder = ref(false);
 const selectedDeliveryTime = ref("");
@@ -343,23 +317,8 @@ const checkoutButtonLabel = computed<string>(() => {
     });
   }
 
-  if (deliveryRefusal.value) {
-    const { minimum } = deliveryRefusal.value;
-    return minimum
-      ? t("order.deliveryAreas.missingShort", {
-          amount: getFormattedMoney(minimum.missing),
-        })
-      : t("order.deliveryAreas.outsideShort");
-  }
-
   if (isPaymentMethodBlocked.value) {
     return t("order.summary.button.noPaymentMethod");
-  }
-
-  if (feeUnknown.value) {
-    return isCheckingAddress.value
-      ? t("order.deliveryAreas.checking")
-      : t("order.deliveryAreas.checkFee");
   }
 
   return t("order.summary.button.placeOrder");
@@ -417,7 +376,6 @@ const checkoutButtonLabel = computed<string>(() => {
         <template v-else-if="section.id === 'angaben'">
           <UserDetail v-if="customerDataAvailable" :with-edit-button="true" />
           <CheckoutLoginOrRegister v-else />
-          <LazyCheckoutDeliveryArea v-if="hasDeliveryAreas" />
         </template>
         <CheckoutPaymentAndDelivery
           v-else-if="section.id === 'bezahlung'"
@@ -440,14 +398,11 @@ const checkoutButtonLabel = computed<string>(() => {
         wrap
         size="lg"
         class="min-h-14"
-        :disabled="
-          !(isValidToProceed || (isFeeMissing && !isCheckingAddress)) ||
-          isPlacingOrder
-        "
+        :disabled="!isValidToProceed || isPlacingOrder"
         :loading="
           isPlacingOrder || (customerDataAvailable && isLoadingOpeningHours)
         "
-        @click="isFeeMissing ? checkFee() : handleCreateOrder()"
+        @click="handleCreateOrder"
       >
         {{
           isValidToProceed

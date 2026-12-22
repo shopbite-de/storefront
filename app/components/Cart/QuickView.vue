@@ -1,6 +1,5 @@
 <script setup lang="ts">
-const { lines, discounts, subtotal, shippingCosts, total, isEmpty } =
-  useCartData();
+const { lines, discounts, shippingCosts, total, isEmpty } = useCartData();
 
 withDefaults(
   defineProps<{
@@ -19,8 +18,6 @@ withDefaults(
 
 const { getFormattedMoney } = useCommercePrice();
 const freeShipping = computed(() => !shippingCosts.value?.amountMinor);
-// the method's price is no area's fee: neither shown nor in the total
-const { inEffect: hasDeliveryAreas, feeUnknown } = useDeliveryAreas();
 const emit = defineEmits(["go-to-cart"]);
 </script>
 
@@ -54,13 +51,7 @@ const emit = defineEmits(["go-to-cart"]);
         </div>
         <div class="flex justify-between text-sb-ink-muted">
           <dt>{{ $t("order.quickView.shipping") }}</dt>
-          <dd v-if="feeUnknown">
-            {{ $t("order.deliveryAreas.feeByAddress") }}
-          </dd>
-          <dd
-            v-else
-            :class="freeShipping ? 'font-semibold text-sb-primary-ink' : ''"
-          >
+          <dd :class="freeShipping ? 'font-semibold text-sb-primary-ink' : ''">
             {{
               freeShipping
                 ? $t("order.quickView.free")
@@ -71,19 +62,10 @@ const emit = defineEmits(["go-to-cart"]);
         <div
           class="flex justify-between border-t border-sb-line pt-2.5 text-lg font-bold"
         >
-          <dt>
-            {{
-              feeUnknown
-                ? $t("order.deliveryAreas.totalWithoutDelivery")
-                : $t("order.shared.total")
-            }}
-          </dt>
-          <dd>
-            {{ getFormattedMoney(feeUnknown ? subtotal : total) }}
-          </dd>
+          <dt>{{ $t("order.shared.total") }}</dt>
+          <dd>{{ getFormattedMoney(total) }}</dd>
         </div>
       </dl>
-      <CartDeliveryAreas v-if="hasDeliveryAreas" />
       <SbButton
         v-if="withToCartButton"
         block
