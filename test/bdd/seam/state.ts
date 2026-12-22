@@ -94,8 +94,9 @@ export function startScenario(
 
 /**
  * Changes the running scenario's restaurant (hours, switch, delivery costs,
- * a dish's main variant) and keeps its visitors, carts and accounts, e.g. a pause while a guest checks out.
- * The restaurant's time zone stays, so its clock does not jump.
+ * a dish's main variant) and keeps its visitors, carts and accounts, e.g. a
+ * pause while a guest checks out. The restaurant's time zone stays, so its
+ * clock does not jump.
  */
 export function changeScenario(
   backend: Backend,
