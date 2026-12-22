@@ -10,6 +10,7 @@ import {
   sortOpeningHours,
   timeZone,
   type CheckoutSelection,
+  type Orderer,
 } from "../../../shared/domain";
 import type { Backend, CheckoutPort, ShopPort } from "../../ports";
 import { createMemoryCart } from "./cart";
@@ -70,10 +71,12 @@ export function createMemoryBackend(
   const selection: {
     of?: (token: string) => CheckoutSelection;
     destinationOf?: (token: string) => MemoryDestination | null;
+    ordererOf?: (token: string) => Orderer | null;
   } = {};
   const cart = createMemoryCart(seed.catalog, seed.cart?.vouchers ?? [], {
     selectionOf: (token) => selection.of!(token),
     destinationOf: (token) => selection.destinationOf!(token),
+    ordererOf: (token) => selection.ordererOf!(token),
     unknownVoucher: seed.cart?.unknownVoucher,
   });
   const accounts: { view?: MemoryAccountsView } = {};
@@ -87,6 +90,7 @@ export function createMemoryBackend(
   });
   selection.of = ordering.selectionOf;
   selection.destinationOf = ordering.destinationOf;
+  selection.ordererOf = ordering.ordererOf;
   const customer = createMemoryCustomer({
     cart,
     guestOf: ordering.guestOf,

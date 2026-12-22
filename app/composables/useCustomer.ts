@@ -1,4 +1,4 @@
-import type { Customer, GuestDetails } from "../../shared/domain";
+import type { Customer, GuestDetails, Orderer } from "../../shared/domain";
 
 export type RegistrationAnswer = {
   customer: Customer;
@@ -41,7 +41,12 @@ export function useCustomer() {
   // login, a logout, a deletion in the same tab) are never shown again
   const addresses = useState<unknown>("account-addresses", () => null);
   const orders = useState<unknown>("account-orders", () => null);
+  // nor who orders (`useCheckoutOrderer`), and where to
+  const orderer = useState<Orderer | null | undefined>("checkout-orderer");
   const switchTo = (next: Customer | null) => {
+    if (orderer.value && orderer.value.customer.id !== next?.id) {
+      orderer.value = undefined;
+    }
     if (next?.id !== customer.value?.id) {
       switchAccount();
       addresses.value = null;

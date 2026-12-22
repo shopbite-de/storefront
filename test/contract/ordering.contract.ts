@@ -742,6 +742,31 @@ function orderingSuite(
       );
     });
 
+    it("says whose address the cart is priced for", async () => {
+      const backend = await given(RESTAURANT);
+      const session = await guestWithColas(
+        backend,
+        1,
+        guestIn("12346", "Musterdorf"),
+      );
+      const { customer, deliveryAddress } =
+        (await backend.checkout.getOrderer(session))!;
+      expect((await backend.cart.getCart(session)).deliveredTo).toEqual({
+        customerId: customer.id,
+        postalCode: deliveryAddress.postalCode,
+        city: deliveryAddress.city,
+      });
+      expect(deliveryAddress.city).toBe("Musterdorf");
+
+      const visitor = testSession();
+      const before = await backend.cart.addLine(
+        visitor,
+        dishConfiguration({ dishId: COLA }),
+        1,
+      );
+      expect(before.deliveredTo).toBeNull();
+    });
+
     it("checks nothing before the address is known", async () => {
       const backend = await given(WITH_AREAS);
       const session = testSession();

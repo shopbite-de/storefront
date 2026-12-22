@@ -214,6 +214,11 @@ async function mockDeliveryAreas(
   );
   await amend(/\/api\/cart$/, (cart) => ({
     ...cart,
+    deliveredTo: {
+      customerId: "c-1",
+      postalCode: address.postalCode,
+      city: address.city,
+    },
     messages: !refused
       ? []
       : [

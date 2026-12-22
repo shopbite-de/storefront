@@ -332,8 +332,14 @@ export function fakeShopwareOrdering(
     decorate: (token, cart, lines) => {
       if (!lines.length) return;
       const selection = selectionOf(token);
+      const customer = customers.get(token);
       cart.deliveries = [
         {
+          location: {
+            address: customer
+              ? { ...customer.shipping, customerId: customer.id }
+              : null,
+          },
           shippingCosts: { totalPrice: 0 },
           shippingMethod: { id: selection.shippingMethodId },
         },

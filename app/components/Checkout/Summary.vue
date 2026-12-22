@@ -16,8 +16,12 @@ const { trackOrder } = useTrackEvent();
 const { placeOrder } = usePlaceOrder();
 // what keeps the cart from being delivered shows in the order card and
 // below the address
-const { inEffect: hasDeliveryAreas, refusal: deliveryRefusal } =
-  useDeliveryAreas();
+const {
+  inEffect: hasDeliveryAreas,
+  refusal: deliveryRefusal,
+  feeUnknown,
+  isChecking: isCheckingAddress,
+} = useDeliveryAreas();
 const { getFormattedMoney } = useCommercePrice();
 const { isLoading: isLoadingOpeningHours, hasFailed: hasOpeningHoursFailed } =
   useOpeningHoursData();
@@ -137,7 +141,7 @@ async function handleCreateOrder() {
   try {
     if (!(await isCheckoutStillEnabled())) return;
     if (!(await hasAvailableCheckoutMethods())) return;
-    if (deliveryRefusal.value) return;
+    if (deliveryRefusal.value || feeUnknown.value) return;
 
     clock.value = new Date();
     const wishedTime = wishedTimeFor(selectedDeliveryTime.value);
@@ -220,7 +224,7 @@ const shippingAndPaymentSet = computed(
     !!selection.value?.paymentMethodId && !!selection.value?.shippingMethodId,
 );
 
-const isValidToProceed = computed(
+const isReady = computed(
   () =>
     customerDataAvailable.value &&
     acceptsOrders.value &&
@@ -230,6 +234,16 @@ const isValidToProceed = computed(
     !deliveryRefusal.value &&
     !isPaymentMethodBlocked.value,
 );
+
+// nobody orders at a delivery fee the page does not know: the button then
+// asks for it again (the cart of a changed address did not arrive)
+const isValidToProceed = computed(() => isReady.value && !feeUnknown.value);
+const isFeeMissing = computed(() => isReady.value && feeUnknown.value);
+
+function checkFee() {
+  loadOrderer();
+  refreshCart().catch((error) => console.error("[checkout][fee]", error));
+}
 
 const isPlacingOrder = ref(false);
 const selectedDeliveryTime = ref("");
@@ -286,6 +300,12 @@ const checkoutButtonLabel = computed<string>(() => {
 
   if (isPaymentMethodBlocked.value) {
     return t("order.summary.button.noPaymentMethod");
+  }
+
+  if (feeUnknown.value) {
+    return isCheckingAddress.value
+      ? t("order.deliveryAreas.checking")
+      : t("order.deliveryAreas.checkFee");
   }
 
   return t("order.summary.button.placeOrder");
@@ -366,11 +386,14 @@ const checkoutButtonLabel = computed<string>(() => {
         wrap
         size="lg"
         class="min-h-14"
-        :disabled="!isValidToProceed || isPlacingOrder"
+        :disabled="
+          !(isValidToProceed || (isFeeMissing && !isCheckingAddress)) ||
+          isPlacingOrder
+        "
         :loading="
           isPlacingOrder || (customerDataAvailable && isLoadingOpeningHours)
         "
-        @click="handleCreateOrder"
+        @click="isFeeMissing ? checkFee() : handleCreateOrder()"
       >
         {{
           isValidToProceed

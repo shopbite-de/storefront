@@ -14,7 +14,6 @@ const AREA_TIMEOUT_MS = 2500;
 
 // one address in the browser
 const order = answerOrder();
-let cartChecks = 0;
 
 /**
  * Delivery areas in cart and checkout, from what the page has loaded
@@ -30,7 +29,12 @@ export function useDeliveryAreas() {
   const { data: methods } = useNuxtData<readonly ShippingMethod[] | null>(
     SHIPPING_METHODS_KEY,
   );
-  const { cart, messages, refresh: refreshCart } = useCartData();
+  const {
+    cart,
+    messages,
+    isLoading: isCartLoading,
+    refresh: refreshCart,
+  } = useCartData();
   // the session's guest or customer: their address is known
   const customer = useState<Customer | null | undefined>("customer");
   const orderer = useState<Orderer | null | undefined>("checkout-orderer");
@@ -42,8 +46,6 @@ export function useDeliveryAreas() {
 
   /** Whether the area is being asked for. */
   const areaPending = useState("checkout-delivery-area-pending", () => false);
-  /** Whether the cart is from before the address changed. */
-  const cartOutdated = useState("checkout-cart-outdated", () => false);
 
   const areas = computed(() => shop.value?.deliveryAreas ?? []);
   const inEffect = computed(() => areas.value.length > 0);
@@ -58,27 +60,44 @@ export function useDeliveryAreas() {
     () => isDelivery.value && !customer.value && !orderer.value,
   );
 
+  /**
+   * Whether the cart is priced for the address of who orders now: the
+   * orderer's, or in the menu, where no orderer is loaded, the customer's.
+   * The cart names its address itself, so one from before a login, a
+   * logout or a changed address, late or never reloaded, does not match.
+   */
+  const isForCurrentAddress = computed(() => {
+    const to = cart.value?.deliveredTo;
+    if (!to) return false;
+    if (!orderer.value) return to.customerId === customer.value?.id;
+    const { customer: who, deliveryAddress } = orderer.value;
+    return (
+      to.customerId === who.id &&
+      to.postalCode === deliveryAddress.postalCode &&
+      to.city === deliveryAddress.city
+    );
+  });
+
   const refusal = computed<DeliveryRefusal | null>(() =>
-    inEffect.value
+    inEffect.value && isForCurrentAddress.value
       ? (messages.value.find((message) => message.delivery)?.delivery ?? null)
       : null,
   );
-  /**
-   * Whether the cart's delivery costs are not those of an area: the address
-   * is unknown, outside every area, or newer than the cart.
-   */
-  const feeUnknown = computed(
+  /** The cart's delivery costs are the fee of the address's area. */
+  const feeKnown = computed(
     () =>
-      awaitsAddress.value ||
-      (isDelivery.value &&
-        (cartOutdated.value || (!!refusal.value && !refusal.value.minimum))),
+      isForCurrentAddress.value && (!refusal.value || !!refusal.value.minimum),
   );
+  /** A delivery whose fee is not known to be the address's. */
+  const feeUnknown = computed(() => isDelivery.value && !feeKnown.value);
   /** Nothing to say about the address yet. */
   const isChecking = computed(
     () =>
       isDelivery.value &&
       !!orderer.value &&
-      (cartOutdated.value || (areaPending.value && !refusal.value)),
+      (isForCurrentAddress.value
+        ? areaPending.value && !refusal.value
+        : isCartLoading.value),
   );
   /** Why the cart cannot be delivered, in the guest's words. */
   const refusalText = computed(() => {
@@ -117,13 +136,6 @@ export function useDeliveryAreas() {
     areaPending.value = false;
   }
 
-  async function checkCart(): Promise<void> {
-    const check = ++cartChecks;
-    cartOutdated.value = true;
-    await refreshCart().catch(() => {});
-    if (check === cartChecks) cartOutdated.value = false;
-  }
-
   /**
    * Asks for the area of the address the page shows now and, when the
    * address has just `changed`, for the cart with its fee. Never rejects:
@@ -131,7 +143,10 @@ export function useDeliveryAreas() {
    */
   async function checkAddress({ changed = false } = {}): Promise<void> {
     if (!inEffect.value) return;
-    await Promise.all([askArea(), changed ? checkCart() : undefined]);
+    await Promise.all([
+      askArea(),
+      changed ? refreshCart().catch(() => {}) : undefined,
+    ]);
   }
 
   return {

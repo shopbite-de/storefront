@@ -147,6 +147,15 @@ export type Cart = Readonly<{
   shippingMethodId: Id | null;
   paymentMethodId: Id | null;
   messages: readonly CartMessage[];
+  /**
+   * Whose delivery address `shippingCosts` and the messages are for; null
+   * while the backend knows none (the costs are the method's price).
+   */
+  deliveredTo: Readonly<{
+    customerId: Id;
+    postalCode: string;
+    city: string;
+  }> | null;
 }>;
 
 /** Our own order status; adapters map their backend states onto it. */

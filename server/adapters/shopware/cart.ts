@@ -95,6 +95,13 @@ export type SwCart = {
     | {
         shippingCosts?: SwPrice | null;
         shippingMethod?: { id?: string } | null;
+        location?: {
+          address?: {
+            customerId?: string;
+            zipcode?: string | null;
+            city?: string;
+          } | null;
+        } | null;
       }[]
     | null;
   transactions?: { paymentMethodId?: string | null }[] | null;
@@ -296,11 +303,18 @@ export function toCart(
       amount: money(item.price?.totalPrice),
     }));
   const delivery = cart.deliveries?.[0];
+  const address = delivery?.location?.address;
   return deepFreeze({
     lines,
     discounts,
     subtotal: money(cart.price?.positionPrice),
-    shippingCosts: money(delivery?.shippingCosts?.totalPrice),
+    // a promotion on the delivery is a second delivery with negative costs
+    shippingCosts: money(
+      (cart.deliveries ?? []).reduce(
+        (sum, { shippingCosts }) => sum + (shippingCosts?.totalPrice ?? 0),
+        0,
+      ),
+    ),
     total: money(cart.price?.totalPrice),
     taxes: (cart.price?.calculatedTaxes ?? []).map((tax) => ({
       rate: tax.taxRate ?? 0,
@@ -309,6 +323,13 @@ export function toCart(
     shippingMethodId: delivery?.shippingMethod?.id ?? null,
     paymentMethodId: cart.transactions?.[0]?.paymentMethodId ?? null,
     messages: toMessages(cart.errors, clean, money),
+    deliveredTo: address?.customerId
+      ? {
+          customerId: address.customerId,
+          postalCode: address.zipcode ?? "",
+          city: address.city ?? "",
+        }
+      : null,
   });
 }
 
