@@ -41,6 +41,11 @@ export interface Backend {
   change(scenario: RestaurantScenario): Promise<void>;
   /** During a scenario: the variant (by its option) a dish starts with. */
   setMainVariant(dish: string, option: string): Promise<void>;
+  /**
+   * Whether the storefront can tell a dish without a main variant; a
+   * Shopware whose ShopBite plugin does not say so starts it with any.
+   */
+  namesMainVariant(): Promise<boolean>;
   /** After every scenario: leaves the backend as the next one expects it. */
   finish(): Promise<void>;
   /** Numbers of the orders placed with this e-mail since the scenario started. */
@@ -109,6 +114,7 @@ function memoryBackend(request: APIRequestContext): Backend {
     change: (scenario) => send("PATCH", scenario),
     setMainVariant: (dish, option) =>
       send("PATCH", { mainVariant: { dish, option } }),
+    namesMainVariant: async () => true,
     finish: async () => {},
     async ordersBy(email) {
       const response = await request.get("/api/_test/orders");
@@ -274,6 +280,25 @@ function shopwareBackend(request: APIRequestContext): Backend {
       if (!variant) throw new Error(`"${dish}" has no variant "${option}".`);
       withMainVariant.add(variant.parentId);
       await putMainVariant(variant.parentId, variant.id);
+    },
+    async namesMainVariant() {
+      const found = await admin("POST", "/search/product", {
+        filter: [{ type: "range", field: "childCount", parameters: { gt: 0 } }],
+        limit: 1,
+      });
+      const response = await request.post(
+        `${shopware}/store-api/product/${found.data[0]?.id}`,
+        {
+          headers: {
+            "sw-access-key": process.env.NUXT_SHOPWARE_ACCESS_TOKEN ?? "",
+          },
+        },
+      );
+      if (!response.ok()) {
+        throw new Error(`Store API product: HTTP ${response.status()}`);
+      }
+      const { product } = await response.json();
+      return "shopbiteMainVariant" in (product.extensions ?? {});
     },
     async finish() {
       for (const dishId of withMainVariant) await putMainVariant(dishId, null);

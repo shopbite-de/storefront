@@ -75,6 +75,13 @@ export type SwProduct = Translated<{
   optionIds?: string[] | null;
   categoryIds?: string[] | null;
   seoUrls?: SwSeoUrl[] | null;
+  extensions?: {
+    /**
+     * Detail route with a ShopBite plugin newer than 1.12.0: the main
+     * variant of the dish, null without one. Missing with an older plugin.
+     */
+    shopbiteMainVariant?: { id: string | null };
+  } | null;
 };
 type SwCategory = Translated<{
   id: string;
@@ -174,6 +181,14 @@ const DISH_CRITERIA = {
   associations: {
     cover: { associations: { media: {} } },
     properties: { associations: { group: {} } },
+  },
+};
+/** The dish sheet also needs the main variant, an extension of the plugin. */
+const DETAIL_CRITERIA = {
+  ...DISH_CRITERIA,
+  includes: {
+    ...DISH_CRITERIA.includes,
+    product: [...DISH_FIELDS, "shopbiteMainVariant"],
   },
 };
 /** The dish's link is its SEO URL; variants inherit name, cover, properties. */
@@ -365,25 +380,20 @@ export function toVariantGroups(groups: SwGroup[] | undefined): VariantGroup[] {
 }
 
 /**
- * The variant a dish's sheet starts with, from the one the detail route
- * answered the parent with. That is the main variant (`mainVariantId`) or,
- * without one, any of the cheapest: Shopware leaves their order to the
- * database. The Store API does not tell which of the two it is
- * (`variantListingConfig` is not readable), only a dearer variant must be
- * the main one. A main variant at the lowest price is therefore not
- * recognised; the position of its options makes it the default.
+ * The variant a dish's sheet starts with. The detail route answers a parent
+ * with its main variant or, without one, with any of the cheapest (their
+ * order is left to the database), and only the ShopBite plugin says which.
+ * With a plugin that does not say it yet, the answered variant counts as the
+ * main one: it may be arbitrary, but an available main variant is kept.
  */
 function startVariantId(
-  answeredId: Id,
+  answered: SwProduct,
   variants: readonly Variant[],
   groups: readonly VariantGroup[],
-): Id {
-  const answered = variants.find((variant) => variant.id === answeredId);
-  const start = defaultVariant(variants, groups);
-  if (!answered || !start) return start?.id ?? answeredId;
-  return answered.price.amountMinor > start.price.amountMinor
-    ? defaultVariant(variants, groups, answeredId)!.id
-    : start.id;
+): Id | null {
+  const named = answered.extensions?.shopbiteMainVariant;
+  const mainVariantId = named ? named.id : answered.id;
+  return defaultVariant(variants, groups, mainVariantId)?.id ?? null;
 }
 
 /** `productList` cross-sellings are the extra groups; empty ones are left out. */
@@ -697,7 +707,7 @@ export function createShopwareCatalog(
       post<{ product: SwProduct; configurator?: SwGroup[] }>(
         `the dish ${dishId}`,
         `/product/${dishId}`,
-        DISH_CRITERIA,
+        DETAIL_CRITERIA,
         DISH_HEADERS,
       ),
       post<SwCrossSelling[]>(
@@ -738,13 +748,11 @@ export function createShopwareCatalog(
       .filter((candidate) => candidate.parentId === parent.id)
       .map((candidate) => toVariant(candidate, dish, code));
     const variantGroups = toVariantGroups(detail.configurator);
-    // the detail route answers a variant asked for by its id with itself
-    const selectedVariantId =
-      product.parentId && dishId === product.parentId
-        ? startVariantId(product.id, variants, variantGroups)
-        : product.parentId
-          ? product.id
-          : null;
+    const isAskedFor = variants.some((variant) => variant.id === dishId);
+    const selectedVariantId = isAskedFor
+      ? dishId
+      : (startVariantId(product, variants, variantGroups) ??
+        (product.parentId ? product.id : null));
     return deepFreeze({
       ...dish,
       // a parent whose variants did not load is still a choice

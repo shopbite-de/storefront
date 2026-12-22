@@ -719,6 +719,18 @@ export const catalogContract = defineContract<"catalog", CatalogScenario>(
         expect(await catalog.findDishByNumber("21")).toMatchObject(main);
       });
 
+      it("starts with it at the price of the others too, on every request", async () => {
+        const catalog = await given(
+          menuWith({ ...SCHNITZEL, mainVariantId: "schnitzel-2" }),
+        );
+        for (let request = 1; request <= 4; request++) {
+          const dish = await catalog.getDish("schnitzel");
+          expect(dish.selectedVariantId, `request ${request}`).toBe(
+            "schnitzel-2",
+          );
+        }
+      });
+
       it("starts with an available variant when the main variant is sold out", async () => {
         const catalog = await given(
           menuWith(soldOut(margherita, "margherita-2-gross")),
