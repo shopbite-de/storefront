@@ -61,7 +61,7 @@
     "dotenv": "^18.0.10",
     "fflate": "^0.8.3",
     "nuxt": "^4.6.4",
-    "nuxt-vitalizer": "5.0.0",
+    "nuxt-vitalizer": "4.0.0",
     "reka-ui": "^2.11.0",
     "unstorage": "^1.17.6",
     "uuid": "^14.0.3"
