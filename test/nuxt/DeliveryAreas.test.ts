@@ -29,14 +29,21 @@ const { answers, asked, mocks } = vi.hoisted(() => ({
     cart: undefined as unknown,
     area: undefined as unknown,
     areaReady: Promise.resolve() as Promise<void>,
+    /** How long each of the next cart answers takes. */
+    cartDelays: [] as Promise<void>[],
+    /** The orderer a changed address answers. */
+    changed: undefined as unknown,
   },
   asked: [] as string[],
   mocks: { placeOrder: vi.fn() },
 }));
 
-registerEndpoint("/api/cart", () => {
+registerEndpoint("/api/cart", async () => {
   asked.push("cart");
-  return answers.cart as Cart;
+  // the cart as the backend has it when it is asked, however late it answers
+  const now = answers.cart as Cart;
+  await answers.cartDelays.shift();
+  return now;
 });
 registerEndpoint("/api/checkout/delivery-area", async () => {
   asked.push("area");
@@ -44,6 +51,10 @@ registerEndpoint("/api/checkout/delivery-area", async () => {
   return { area: answers.area as DeliveryArea | null };
 });
 registerEndpoint("/api/checkout/orderer", () => ({ orderer: ORDERER }));
+registerEndpoint("/api/checkout/orderer/addresses/a", {
+  method: "PATCH",
+  handler: () => answers.changed,
+});
 registerEndpoint("/api/checkout/selection", {
   method: "POST",
   handler: () => {
@@ -161,6 +172,8 @@ const words = (text: string) => text.replace(/\s+/g, " ").trim();
 
 beforeEach(() => {
   asked.length = 0;
+  answers.cartDelays.length = 0;
+  answers.areaReady = Promise.resolve();
   answers.area = TOWN;
   mocks.placeOrder.mockReset();
 });
@@ -210,10 +223,39 @@ describe("the cart", () => {
     );
   });
 
-  it("promises no free delivery outside every area", async () => {
-    given({ areas: [TOWN], cart: OUTSIDE, known: true });
+  it.each([
+    ["free", eur(0), eur(1200)],
+    ["priced", eur(190), eur(1390)],
+  ])(
+    "names no fee and a total without it for a %s method and no area",
+    async (_, shippingCosts, total) => {
+      const priced = { shippingCosts, total };
+      for (const [cart, known] of [
+        [cartWith(priced), false],
+        [{ ...OUTSIDE, ...priced }, true],
+      ] as const) {
+        given({ areas: [TOWN], cart, known });
+        const wrapper = await mountSuspended(CartQuickView);
+        expect(words(wrapper.get("dl").text())).toBe(
+          "Lieferungje nach AdresseGesamt ohne Lieferung12,00 €",
+        );
+      }
+    },
+  );
+
+  it("keeps the price of a pickup", async () => {
+    given({
+      areas: [TOWN],
+      cart: cartWith({
+        shippingMethodId: "pickup",
+        shippingCosts: eur(190),
+        total: eur(1390),
+      }),
+    });
     const wrapper = await mountSuspended(CartQuickView);
-    expect(wrapper.get("dl").text()).not.toContain("kostenlos");
+    expect(words(wrapper.get("dl").text())).toBe(
+      "Lieferung1,90 €Gesamt13,90 €",
+    );
   });
 
   it("shows nothing without areas, whatever the backend says", async () => {
@@ -276,27 +318,135 @@ describe("the notice below the address", () => {
   });
 });
 
+/** A promise the test resolves by hand. */
+function gate() {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => (open = resolve));
+  return { open, opened };
+}
+
 describe("a new address", () => {
-  it("shows together with its area and the cart's fee", async () => {
+  it("shows at once and does not wait for its area", async () => {
     given({ areas: [TOWN] });
+    const area = gate();
+    answers.areaReady = area.opened;
     useState("checkout-orderer").value = undefined;
-    let answer = () => {};
-    answers.areaReady = new Promise((resolve) => (answer = resolve));
     const { refresh, orderer } = useCheckoutOrderer();
+    await refresh();
+    expect(orderer.value).toMatchObject({ customer: { id: "c" } });
+
+    const notice = await mountSuspended(DeliveryAreaNotice);
+    expect(notice.text()).toBe("Liefergebiet wird geprüft …");
+    area.open();
+    await vi.waitFor(() =>
+      expect(notice.text()).toContain("Liefergebiet Stadtgebiet"),
+    );
+  });
+
+  it("asks for the area once and shows the cart's fee without an answer", async () => {
+    given({
+      areas: [TOWN],
+      cart: cartWith({ shippingCosts: eur(250), total: eur(1450) }),
+    });
+    answers.area = undefined;
+    answers.areaReady = Promise.reject(new Error("503"));
+    answers.areaReady.catch(() => {});
+    await useCheckoutOrderer().refresh();
+    const notice = await mountSuspended(DeliveryAreaNotice);
+    await vi.waitFor(() =>
+      expect(words(notice.text())).toBe("Lieferkosten 2,50 €"),
+    );
+    expect(asked.filter((entry) => entry === "area")).toHaveLength(1);
+  });
+
+  it("stays when the check of the address before it answers late", async () => {
+    given({ areas: [TOWN] });
+    const late = gate();
+    answers.areaReady = late.opened;
+    useState("checkout-orderer").value = undefined;
+    const { refresh, updateAddress, orderer } = useCheckoutOrderer();
     const loading = refresh();
     await vi.waitFor(() => expect(asked).toContain("area"));
-    expect(orderer.value).toBeUndefined();
-    answer();
+
+    const moved = { ...ORDERER.billingAddress, city: "Musterdorf" };
+    answers.changed = {
+      ...ORDERER,
+      billingAddress: moved,
+      deliveryAddress: moved,
+    };
+    answers.area = VILLAGE;
+    answers.areaReady = Promise.resolve();
+    await updateAddress(moved);
+    await vi.waitFor(() =>
+      expect(useDeliveryAreas().addressArea.value).toEqual(VILLAGE),
+    );
+
+    late.open();
     await loading;
-    expect(orderer.value).toMatchObject({ customer: { id: "c" } });
-    expect(asked.sort()).toEqual(["area", "cart"]);
-    expect(useDeliveryAreas().addressArea.value).toMatchObject({ id: "town" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(orderer.value?.deliveryAddress.city).toBe("Musterdorf");
+    expect(useDeliveryAreas().addressArea.value).toEqual(VILLAGE);
+  });
+
+  it("promises no fee until the cart knows it", async () => {
+    given({
+      areas: [TOWN],
+      cart: cartWith({ shippingCosts: eur(190), total: eur(1390) }),
+      known: true,
+    });
+    answers.changed = ORDERER;
+    const cart = gate();
+    answers.cartDelays = [cart.opened];
+    const wrapper = await mountSuspended(CartQuickView);
+    await useCheckoutOrderer().updateAddress(ORDERER.billingAddress);
+    await vi.waitFor(() =>
+      expect(wrapper.get("dl").text()).toContain("je nach Adresse"),
+    );
+    cart.open();
+    await vi.waitFor(() =>
+      expect(words(wrapper.get("dl").text())).toContain("1,90 €"),
+    );
   });
 
   it("asks nothing more without areas", async () => {
     given({});
     await useCheckoutOrderer().refresh();
+    answers.changed = ORDERER;
+    await useCheckoutOrderer().updateAddress(ORDERER.billingAddress);
     expect(asked).toEqual([]);
+  });
+});
+
+describe("a late cart", () => {
+  it("does not bring a refusal back after a newer cart", async () => {
+    given({ areas: [TOWN], cart: OUTSIDE, known: true });
+    const late = gate();
+    answers.cartDelays = [late.opened];
+    const { refresh } = useCartData();
+    const delivery = refresh();
+    await vi.waitFor(() => expect(asked).toEqual(["cart"]));
+    answers.cart = cartWith({ shippingMethodId: "pickup" });
+    await refresh();
+    expect(useDeliveryAreas().refusal.value).toBeNull();
+    late.open();
+    // the late caller gets the cart as it is known now
+    expect((await delivery).shippingMethodId).toBe("pickup");
+    expect(useDeliveryAreas().refusal.value).toBeNull();
+  });
+
+  it("does not undo a write that was answered meanwhile", async () => {
+    const quantity = (count: number) =>
+      cartWith({ lines: [cartLine({ quantity: count })] });
+    given({ areas: [TOWN], cart: quantity(2), known: true });
+    const late = gate();
+    answers.cartDelays = [late.opened];
+    const { refresh, setCart, count } = useCartData();
+    const loading = refresh();
+    await vi.waitFor(() => expect(asked).toEqual(["cart"]));
+    setCart(quantity(3));
+    late.open();
+    await loading;
+    expect(count.value).toBe(3);
   });
 });
 

@@ -432,3 +432,14 @@ Feature: Mutants of the behaviour scenarios
       | Stadtgebiet | 12345       |      | 8.00    | 2.50 |
     And my cart holds a "Spaghetti Bolognese"
     Then my cart says nothing about delivery areas
+
+  @fail
+  Scenario: M53 only the fee although the area answers
+    Given the restaurant is open
+    And the restaurant delivers to
+      | area        | postal code | town | minimum | fee  |
+      | Stadtgebiet | 12345       |      | 8.00    | 2.50 |
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    Then the checkout says only "Lieferkosten 2,50 €" about my address

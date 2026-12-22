@@ -28,6 +28,14 @@ Feature: Delivery areas
     Then my order is confirmed
     And the confirmation shows the delivery costs "2,50 €"
 
+  Scenario: The guest does not wait for an area that does not answer
+    Given the question for my delivery area gets no answer
+    When I go to the checkout
+    And I enter my details as a guest
+    Then the checkout says only "Lieferkosten 2,50 €" about my address
+    When I place the order
+    Then my order is confirmed
+
   Scenario: The guest's cart keeps showing the fee
     When I go to the checkout
     And I enter my details as a guest

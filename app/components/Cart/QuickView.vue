@@ -18,17 +18,15 @@ withDefaults(
 
 const { getFormattedMoney } = useCommercePrice();
 const freeShipping = computed(() => !shippingCosts.value?.amountMinor);
-const {
-  inEffect: hasDeliveryAreas,
-  awaitsAddress,
-  refusal,
-} = useDeliveryAreas();
-// the fee depends on the delivery area: "free" would be a wrong promise
-// before the address is known and outside every area
-const feeUnknown = computed(
+// the method's price is no area's fee: neither shown nor in the total
+const { inEffect: hasDeliveryAreas, feeUnknown } = useDeliveryAreas();
+const totalWithoutDelivery = computed(
   () =>
-    freeShipping.value &&
-    (awaitsAddress.value || (!!refusal.value && !refusal.value.minimum)),
+    total.value && {
+      ...total.value,
+      amountMinor:
+        total.value.amountMinor - (shippingCosts.value?.amountMinor ?? 0),
+    },
 );
 const emit = defineEmits(["go-to-cart"]);
 </script>
@@ -80,8 +78,16 @@ const emit = defineEmits(["go-to-cart"]);
         <div
           class="flex justify-between border-t border-sb-line pt-2.5 text-lg font-bold"
         >
-          <dt>{{ $t("order.shared.total") }}</dt>
-          <dd>{{ getFormattedMoney(total) }}</dd>
+          <dt>
+            {{
+              feeUnknown
+                ? $t("order.deliveryAreas.totalWithoutDelivery")
+                : $t("order.shared.total")
+            }}
+          </dt>
+          <dd>
+            {{ getFormattedMoney(feeUnknown ? totalWithoutDelivery : total) }}
+          </dd>
         </div>
       </dl>
       <CartDeliveryAreas v-if="hasDeliveryAreas" />

@@ -5,6 +5,9 @@ import type {
   Orderer,
 } from "../../shared/domain";
 
+// one orderer in the browser; the server never loads it
+const order = answerOrder();
+
 /**
  * Who orders in this session (ADR 0001, step 5): the guest after "Angaben
  * speichern", or the logged-in customer, with the billing and delivery
@@ -12,8 +15,9 @@ import type {
  * is loaded, `null` for a visitor without details. A guest registers and
  * edits an address through the BFF; after a login or an account
  * registration (`useCustomer`, step 6) the checkout loads the orderer
- * again. With delivery areas in effect a new address shows together with
- * what the areas say about it (one change of the page, not two).
+ * again. A load that answers after a newer load or write is dropped. With
+ * delivery areas in effect a new address is checked (`useDeliveryAreas`);
+ * it shows at once and does not wait for the check.
  */
 export function useCheckoutOrderer() {
   const orderer = useState<Orderer | null | undefined>(
@@ -26,16 +30,21 @@ export function useCheckoutOrderer() {
   const customer = useState<Customer | null | undefined>("customer");
 
   const { checkAddress } = useDeliveryAreas();
-  async function adopt(next: Orderer | null) {
-    if (next) await checkAddress();
+  /** What a write answered: newer than every load still running. */
+  function adopt(next: Orderer) {
+    order.outdate();
     orderer.value = next;
+    void checkAddress({ changed: true });
   }
 
   async function refresh(): Promise<Orderer | null> {
+    const counts = order.ask();
     const answer = await $fetch<{ orderer: Orderer | null }>(
       "/api/checkout/orderer",
     );
-    await adopt(answer.orderer);
+    if (!counts()) return orderer.value ?? null;
+    orderer.value = answer.orderer;
+    if (answer.orderer) void checkAddress();
     return answer.orderer;
   }
 
@@ -48,7 +57,7 @@ export function useCheckoutOrderer() {
         }),
       ),
     );
-    await adopt(next);
+    adopt(next);
     customer.value = next.customer;
     return next;
   }
@@ -63,7 +72,7 @@ export function useCheckoutOrderer() {
         ),
       ),
     );
-    await adopt(next);
+    adopt(next);
     return next;
   }
 

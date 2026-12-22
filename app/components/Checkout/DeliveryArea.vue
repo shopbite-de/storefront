@@ -8,8 +8,10 @@ import { shopLocale } from "#shopbite-locale";
  * card's cart (`Cart/DeliveryAreas`) announces a refusal, so this is no
  * second live region.
  */
-const { addressArea, isDelivery, refusal, refusalText } = useDeliveryAreas();
+const { addressArea, isDelivery, isChecking, refusal, refusalText } =
+  useDeliveryAreas();
 const { shippingCosts } = useCartData();
+const { orderer } = useCheckoutOrderer();
 const { getFormattedMoney } = useCommercePrice();
 const { methods } = useShippingMethodChoice();
 const { selection, selectShippingMethod } = useCheckoutMethods();
@@ -54,8 +56,12 @@ async function switchToPickup() {
     tabindex="-1"
     class="mt-4 text-sm empty:hidden focus:outline-none"
   >
+    <!-- two lines like the answer, which then moves nothing -->
+    <p v-if="isChecking" class="min-h-10 text-sb-ink-muted">
+      {{ $t("order.deliveryAreas.checking") }}
+    </p>
     <div
-      v-if="refusal && refusalText"
+      v-else-if="refusal && refusalText"
       class="flex gap-3 rounded-sb-control border-[1.5px] border-sb-danger p-4"
     >
       <span class="font-bold text-sb-danger" aria-hidden="true">!</span>
@@ -92,11 +98,12 @@ async function switchToPickup() {
         </div>
       </div>
     </div>
-    <p v-else-if="isDelivery && addressArea">
-      <strong class="block">{{
+    <!-- without an answer about the area the cart still knows the fee -->
+    <p v-else-if="isDelivery && orderer" class="min-h-10">
+      <strong v-if="addressArea" class="block">{{
         $t("order.deliveryAreas.served", { area: addressArea.name })
       }}</strong>
-      <template v-if="addressArea.minimumOrderValue.amountMinor">
+      <template v-if="addressArea?.minimumOrderValue.amountMinor">
         {{
           $t("order.deliveryAreas.minimumOrderValue", {
             amount: getFormattedMoney(addressArea.minimumOrderValue),
