@@ -56,8 +56,8 @@ async function switchToPickup() {
     tabindex="-1"
     class="mt-4 text-sm empty:hidden focus:outline-none"
   >
-    <!-- two lines like the answer, which then moves nothing -->
-    <p v-if="isChecking" class="min-h-10 text-sb-ink-muted">
+    <!-- as high as the answer usually is, which then moves nothing -->
+    <p v-if="isChecking" class="min-h-[4lh] sm:min-h-[2lh] text-sb-ink-muted">
       {{ $t("order.deliveryAreas.checking") }}
     </p>
     <div
@@ -99,7 +99,7 @@ async function switchToPickup() {
       </div>
     </div>
     <!-- without an answer about the area the cart still knows the fee -->
-    <p v-else-if="isDelivery && orderer" class="min-h-10">
+    <p v-else-if="isDelivery && orderer" class="min-h-[4lh] sm:min-h-[2lh]">
       <strong v-if="addressArea" class="block">{{
         $t("order.deliveryAreas.served", { area: addressArea.name })
       }}</strong>

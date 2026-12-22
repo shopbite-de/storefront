@@ -175,7 +175,11 @@ const sampleOrder = {
  * The checkout of a guest while delivery areas are in effect, whatever the
  * backend has: the page loads configuration, orderer and cart live.
  */
-async function mockDeliveryAreas(page: Page, minimum: object | null) {
+async function mockDeliveryAreas(
+  page: Page,
+  minimum: object | null,
+  { refused = true } = {},
+) {
   const area = {
     id: "town",
     name: "Stadtgebiet",
@@ -210,15 +214,17 @@ async function mockDeliveryAreas(page: Page, minimum: object | null) {
   );
   await amend(/\/api\/cart$/, (cart) => ({
     ...cart,
-    messages: [
-      {
-        code: minimum ? "minimum_order_value" : "delivery_area_outside",
-        severity: "error",
-        text: "",
-        subjectId: null,
-        delivery: { postalCode: "12345", city: "Musterstadt", minimum },
-      },
-    ],
+    messages: !refused
+      ? []
+      : [
+          {
+            code: minimum ? "minimum_order_value" : "delivery_area_outside",
+            severity: "error",
+            text: "",
+            subjectId: null,
+            delivery: { postalCode: "12345", city: "Musterstadt", minimum },
+          },
+        ],
   }));
 }
 
@@ -246,6 +252,25 @@ test("checkout of an order that cannot be delivered", async ({ page }) => {
     );
     await page.unrouteAll({ behavior: "wait" });
   }
+});
+
+test("the answer about a served address moves nothing", async ({ page }) => {
+  await fillCart(page);
+  await mockDeliveryAreas(page, {}, { refused: false });
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(/\/api\/checkout\/delivery-area$/, async (route) => {
+    await answered;
+    await route.fallback();
+  });
+  // no wait for a quiet network: the area is still open
+  await page.goto("/bestellung/kasse");
+  const details = page.getByRole("region", { name: /Ihre Angaben/ });
+  await expect(details.getByText("Liefergebiet wird geprüft")).toBeVisible();
+  const before = (await details.boundingBox())?.height;
+  answer();
+  await expect(details.getByText(/Liefergebiet Stadtgebiet/)).toBeVisible();
+  expect((await details.boundingBox())?.height).toBe(before);
 });
 
 async function mockOrder(page: Page) {
