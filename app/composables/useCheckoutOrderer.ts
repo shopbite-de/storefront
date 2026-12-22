@@ -39,10 +39,14 @@ export function useCheckoutOrderer() {
 
   async function refresh(): Promise<Orderer | null> {
     const counts = order.ask();
+    const before = customer.value?.id;
     const answer = await $fetch<{ orderer: Orderer | null }>(
       "/api/checkout/orderer",
     );
-    if (!counts()) return orderer.value ?? null;
+    const now = customer.value?.id;
+    // a login or logout meanwhile: only the new customer counts
+    const isOthers = now !== before && answer.orderer?.customer.id !== now;
+    if (!counts() || isOthers) return orderer.value ?? null;
     orderer.value = answer.orderer;
     if (answer.orderer) void checkAddress();
     return answer.orderer;

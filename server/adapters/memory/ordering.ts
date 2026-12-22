@@ -73,6 +73,7 @@ export function createMemoryOrdering(options: {
   selectionOf: (token: string) => CheckoutSelection;
   /** Where the areas of the shop apply to a session's cart, else null. */
   destinationOf: (token: string) => MemoryDestination | null;
+  ordererOf: (token: string) => Orderer | null;
   /** Moves a session's selection to its new token (login, logout). */
   moveSelection: (from: string, to: string) => void;
   /** The guest of a session token, null without. */
@@ -414,6 +415,7 @@ export function createMemoryOrdering(options: {
     orders: orderPort,
     selectionOf,
     destinationOf,
+    ordererOf,
     moveSelection,
     guestOf: (token) => orderers.get(token)?.customer ?? null,
   };

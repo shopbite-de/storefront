@@ -1,5 +1,6 @@
 <script setup lang="ts">
-const { lines, discounts, shippingCosts, total, isEmpty } = useCartData();
+const { lines, discounts, subtotal, shippingCosts, total, isEmpty } =
+  useCartData();
 
 withDefaults(
   defineProps<{
@@ -20,14 +21,6 @@ const { getFormattedMoney } = useCommercePrice();
 const freeShipping = computed(() => !shippingCosts.value?.amountMinor);
 // the method's price is no area's fee: neither shown nor in the total
 const { inEffect: hasDeliveryAreas, feeUnknown } = useDeliveryAreas();
-const totalWithoutDelivery = computed(
-  () =>
-    total.value && {
-      ...total.value,
-      amountMinor:
-        total.value.amountMinor - (shippingCosts.value?.amountMinor ?? 0),
-    },
-);
 const emit = defineEmits(["go-to-cart"]);
 </script>
 
@@ -86,7 +79,7 @@ const emit = defineEmits(["go-to-cart"]);
             }}
           </dt>
           <dd>
-            {{ getFormattedMoney(feeUnknown ? totalWithoutDelivery : total) }}
+            {{ getFormattedMoney(feeUnknown ? subtotal : total) }}
           </dd>
         </div>
       </dl>

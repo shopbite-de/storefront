@@ -15,6 +15,7 @@ import {
   type DishConfiguration,
   type Id,
   type Money,
+  type Orderer,
 } from "../../../shared/domain";
 import type { BackendSession, CartPort } from "../../ports";
 import { MAX_LINE_QUANTITY } from "../../ports/CartPort";
@@ -101,6 +102,8 @@ export function createMemoryCart(
      * address and when the restaurant delivers everywhere.
      */
     destinationOf?: (token: string) => MemoryDestination | null;
+    /** Who orders in a session, once known. */
+    ordererOf?: (token: string) => Orderer | null;
     /** The text for a code it does not know, in the shop's language. */
     unknownVoucher?: (code: string) => string;
   } = {},
@@ -257,6 +260,8 @@ export function createMemoryCart(
     const destination =
       token && lines.length ? options.destinationOf?.(token) : null;
     const shippingCosts = destination?.area?.deliveryFee ?? money(0, currency);
+    const orderer =
+      token && lines.length ? options.ordererOf?.(token) : undefined;
     const refusal = destination && deliveryMessage(destination, subtotal);
     return deepFreeze({
       lines,
@@ -268,6 +273,13 @@ export function createMemoryCart(
       shippingMethodId: selection?.shippingMethodId ?? null,
       paymentMethodId: selection?.paymentMethodId ?? null,
       messages: [...messages, ...(refusal ? [refusal] : [])],
+      deliveredTo: orderer
+        ? {
+            customerId: orderer.customer.id,
+            postalCode: orderer.deliveryAddress.postalCode,
+            city: orderer.deliveryAddress.city,
+          }
+        : null,
     });
   }
 

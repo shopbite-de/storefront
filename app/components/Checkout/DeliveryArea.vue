@@ -8,8 +8,14 @@ import { shopLocale } from "#shopbite-locale";
  * card's cart (`Cart/DeliveryAreas`) announces a refusal, so this is no
  * second live region.
  */
-const { addressArea, isDelivery, isChecking, refusal, refusalText } =
-  useDeliveryAreas();
+const {
+  addressArea,
+  feeUnknown,
+  isDelivery,
+  isChecking,
+  refusal,
+  refusalText,
+} = useDeliveryAreas();
 const { shippingCosts } = useCartData();
 const { orderer } = useCheckoutOrderer();
 const { getFormattedMoney } = useCommercePrice();
@@ -112,11 +118,15 @@ async function switchToPickup() {
         ·
       </template>
       {{
-        shippingCosts?.amountMinor
+        feeUnknown
           ? $t("order.deliveryAreas.fee", {
-              amount: getFormattedMoney(shippingCosts),
+              amount: $t("order.deliveryAreas.feeByAddress"),
             })
-          : $t("order.deliveryAreas.freeDelivery")
+          : shippingCosts?.amountMinor
+            ? $t("order.deliveryAreas.fee", {
+                amount: getFormattedMoney(shippingCosts),
+              })
+            : $t("order.deliveryAreas.freeDelivery")
       }}
     </p>
     <p v-else-if="switched" class="font-bold">

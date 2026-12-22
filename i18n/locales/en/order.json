@@ -65,6 +65,7 @@
       "feeByAddress": "depends on the address",
       "totalWithoutDelivery": "Total without delivery",
       "checking": "Checking the delivery area …",
+      "checkFee": "Check the delivery fee",
       "outside": "Sorry, we do not deliver to {place}.",
       "outsideShort": "No delivery to this address",
       "missing": "{amount} more to reach the minimum order value.",

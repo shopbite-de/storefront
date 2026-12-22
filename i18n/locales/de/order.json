@@ -65,6 +65,7 @@
       "feeByAddress": "je nach Adresse",
       "totalWithoutDelivery": "Gesamt ohne Lieferung",
       "checking": "Liefergebiet wird geprüft …",
+      "checkFee": "Lieferkosten prüfen",
       "outside": "Wir liefern leider nicht nach {place}.",
       "outsideShort": "Lieferung an diese Adresse nicht möglich",
       "missing": "Es fehlen noch {amount} bis zum Mindestbestellwert.",

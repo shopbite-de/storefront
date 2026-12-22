@@ -531,6 +531,22 @@ const STORE_API_CART: SwCart = {
 };
 
 describe("Shopware cart: answer", () => {
+  it("adds up the delivery and a promotion on it", () => {
+    // Shopware books the promotion as a second delivery
+    const cart = toCart(
+      {
+        price: { positionPrice: 18, totalPrice: 18 },
+        deliveries: [
+          { shippingCosts: { totalPrice: 1.9 } },
+          { shippingCosts: { totalPrice: -1.9 } },
+        ],
+      },
+      "EUR",
+    );
+    expect(cart.shippingCosts.amountMinor).toBe(0);
+    expect(cart.total.amountMinor).toBe(1800);
+  });
+
   it("reads a container line, an automatic discount, costs, taxes and methods", () => {
     const cart = toCart(
       STORE_API_CART,
