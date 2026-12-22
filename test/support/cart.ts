@@ -38,7 +38,6 @@ export function cart(fields: Partial<Cart> = {}): Cart {
     shippingMethodId: null,
     paymentMethodId: null,
     messages: [],
-    deliveredTo: null,
     ...fields,
   };
 }

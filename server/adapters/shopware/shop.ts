@@ -4,15 +4,12 @@ import {
   deepFreeze,
   DomainError,
   holiday,
-  moneyFromDecimal,
   MINUTES_PER_DAY,
   openingInterval,
   sortOpeningHours,
   timeOfDay,
   zonedDateTime,
   type Branch,
-  type CurrencyCode,
-  type DeliveryArea,
   type Holiday,
   type OpeningHours,
   type ShopConfig,
@@ -61,26 +58,8 @@ export const DEFAULT_PRICE_FORMAT: PriceFormat = {
   locale: "de-DE",
 };
 
-/** A delivery area as the ShopBite plugin answers it (gross amounts). */
-export type SwDeliveryArea = Schemas["ShopBiteDeliveryArea"];
-
-export function toDeliveryArea(
-  area: SwDeliveryArea,
-  currency: CurrencyCode,
-): DeliveryArea {
-  return {
-    id: area.id,
-    name: area.name,
-    minimumOrderValue: moneyFromDecimal(area.minimumOrderValue, currency),
-    deliveryFee: moneyFromDecimal(area.deliveryFee, currency),
-  };
-}
-
-type PluginConfig = Omit<Schemas["ShopBiteConfig"], "deliveryAreas"> &
-  Partial<Pick<Schemas["ShopBiteConfig"], "deliveryAreas">>;
-
 export function toShopConfig(
-  config: PluginConfig,
+  config: Schemas["ShopBiteConfig"],
   timeZone: TimeZone,
   priceFormat: PriceFormat = DEFAULT_PRICE_FORMAT,
 ): ShopConfig {
@@ -95,13 +74,6 @@ export function toShopConfig(
     googleBusinessProfileUrl: text(config.googleBusinessProfileUrl),
     currency: priceFormat.currency,
     locale: priceFormat.locale,
-    ...(config.deliveryAreas?.enabled && config.deliveryAreas.areas?.length
-      ? {
-          deliveryAreas: config.deliveryAreas.areas.map((area) =>
-            toDeliveryArea(area, priceFormat.currency),
-          ),
-        }
-      : {}),
   };
 }
 
@@ -237,7 +209,7 @@ export function createShopwareShop(
   return {
     getConfig: async () => {
       const [config, format] = await Promise.all([
-        get<PluginConfig>("/shopbite/config"),
+        get<Schemas["ShopBiteConfig"]>("/shopbite/config"),
         // the price format must not take the switch that accepts orders
         // down with it: the storefront's default, asked again next time
         priceFormat().catch((error: unknown) => {

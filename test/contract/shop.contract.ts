@@ -2,7 +2,6 @@ import { expect, it } from "vitest";
 import {
   formatTimeOfDay,
   type Branch,
-  type DeliveryArea,
   type Holiday,
   type ShopConfig,
 } from "../../shared/domain";
@@ -21,34 +20,7 @@ export type ShopScenario = Readonly<{
   /** This storefront's URL, for `Branch.current`. */
   storeUrl: string;
   branches: readonly Omit<Branch, "current">[];
-  /** Where the restaurant delivers to; none: everywhere. */
-  deliveryAreas?: readonly DeliveryAreaScenario[];
-  /** The backend knows areas, but they are switched off. */
-  deliveryAreasOff?: boolean;
 }>;
-
-/** A delivery area with the addresses it covers. */
-export type DeliveryAreaScenario = DeliveryArea &
-  Readonly<{
-    postalCodes: readonly Readonly<{ postalCode: string; city?: string }>[];
-  }>;
-
-export const TOWN: DeliveryAreaScenario = {
-  id: "0a1b2c3d4e5f40718293a4b5c6d7e8f9",
-  name: "Stadtgebiet",
-  minimumOrderValue: { amountMinor: 1500, currency: "EUR" },
-  deliveryFee: { amountMinor: 250, currency: "EUR" },
-  postalCodes: [{ postalCode: "12345" }],
-};
-
-/** One town of a postal code beside `TOWN`'s. */
-export const VILLAGE: DeliveryAreaScenario = {
-  id: "1b2c3d4e5f604718a3b4c5d6e7f8091a",
-  name: "Musterdorf",
-  minimumOrderValue: { amountMinor: 4000, currency: "EUR" },
-  deliveryFee: { amountMinor: 0, currency: "EUR" },
-  postalCodes: [{ postalCode: "12346", city: "Musterdorf" }],
-};
 
 export const RESTAURANT: ShopScenario = {
   config: {
@@ -132,39 +104,6 @@ export const shopContract = defineContract<"shop", ShopScenario>(
       });
       const config = await shop.getConfig();
       expect([config.currency, config.locale]).toEqual(["CHF", "de-CH"]);
-    });
-
-    it("names the areas the restaurant delivers to, in its order", async () => {
-      const shop = await given({
-        ...RESTAURANT,
-        deliveryAreas: [VILLAGE, TOWN],
-      });
-      const { deliveryAreas } = await shop.getConfig();
-      expect(deliveryAreas).toEqual([
-        {
-          id: VILLAGE.id,
-          name: "Musterdorf",
-          minimumOrderValue: { amountMinor: 4000, currency: "EUR" },
-          deliveryFee: { amountMinor: 0, currency: "EUR" },
-        },
-        {
-          id: TOWN.id,
-          name: "Stadtgebiet",
-          minimumOrderValue: { amountMinor: 1500, currency: "EUR" },
-          deliveryFee: { amountMinor: 250, currency: "EUR" },
-        },
-      ]);
-    });
-
-    it("names no areas when the restaurant delivers everywhere", async () => {
-      const without = await given(RESTAURANT);
-      expect(await without.getConfig()).not.toHaveProperty("deliveryAreas");
-      const off = await given({
-        ...RESTAURANT,
-        deliveryAreas: [TOWN],
-        deliveryAreasOff: true,
-      });
-      expect(await off.getConfig()).not.toHaveProperty("deliveryAreas");
     });
 
     it("answers the opening hours by weekday, intervals in time order", async () => {

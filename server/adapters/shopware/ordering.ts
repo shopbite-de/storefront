@@ -48,12 +48,7 @@ import {
 } from "./cart";
 import { toIngredients, toMedia, type SwProduct } from "./catalog";
 import { errorCodes, statusOf } from "./request";
-import {
-  text,
-  toDeliveryArea,
-  type AdapterLog,
-  type SwDeliveryArea,
-} from "./shop";
+import { text, type AdapterLog } from "./shop";
 import type { StoreApi, VisitorStoreApi } from "./storeApi";
 
 /*
@@ -287,8 +282,6 @@ const REFUSALS: readonly [string, DomainErrorCode][] = [
   ["ordering_closed", "ordering_closed"],
   ["shipping_method_blocked", "shipping_method_blocked"],
   ["payment_method_blocked", "payment_method_blocked"],
-  ["delivery_area_outside", "delivery_area_outside"],
-  ["minimum_order_value", "minimum_order_value"],
   ["dish_unavailable", "dish_unavailable"],
 ];
 
@@ -622,18 +615,16 @@ export function createShopwareOrdering(
     return deepFreeze({ customer: value, billingAddress, deliveryAddress });
   }
 
-  /** The session's guest or customer; null for a visitor without. */
-  async function readCustomer(
-    session: BackendSession,
-  ): Promise<SwCustomer | null> {
+  async function readOrderer(session: BackendSession): Promise<Orderer | null> {
     if (!(await session.read())) return null;
     try {
-      return await send<SwCustomer>(
+      const customer = await send<SwCustomer>(
         session,
         "POST",
         "/account/customer",
         CUSTOMER_CRITERIA,
       );
+      return await toOrderer(customer);
     } catch (error) {
       if (isDomainError(error)) throw error;
       // a visitor without guest or customer
@@ -644,11 +635,6 @@ export function createShopwareOrdering(
         causeOf(error),
       );
     }
-  }
-
-  async function readOrderer(session: BackendSession): Promise<Orderer | null> {
-    const customer = await readCustomer(session);
-    return customer && toOrderer(customer);
   }
 
   async function context(session?: BackendSession): Promise<SwContext> {
@@ -1074,32 +1060,6 @@ export function createShopwareOrdering(
       const orderer = await readOrderer(session);
       if (!orderer) throw fail("not_found", "There is no such address.");
       return orderer;
-    },
-
-    getDeliveryArea: async (session) => {
-      const customer = await readCustomer(session);
-      const address =
-        customer?.defaultShippingAddress ?? customer?.defaultBillingAddress;
-      if (!address?.zipcode) return null;
-      let answer: { area?: SwDeliveryArea | null };
-      try {
-        answer = await ask("the delivery area", () =>
-          send(session, "POST", "/shopbite/delivery-area", {
-            postalCode: address.zipcode,
-            locality: address.city ?? "",
-            ...(address.countryId ? { countryId: address.countryId } : {}),
-          }),
-        );
-      } catch (error) {
-        // a plugin without delivery areas has no such route
-        if (isDomainError(error, "not_found")) return null;
-        throw error;
-      }
-      if (!answer.area) return null;
-      const currency = await ask("the currency", () =>
-        deadline(options.currency(), timeoutMs),
-      );
-      return deepFreeze(toDeliveryArea(answer.area, currency));
     },
 
     placeOrder: async (session, command) => {

@@ -10,13 +10,11 @@ import {
   sortOpeningHours,
   timeZone,
   type CheckoutSelection,
-  type Orderer,
 } from "../../../shared/domain";
 import type { Backend, CheckoutPort, ShopPort } from "../../ports";
 import { createMemoryCart } from "./cart";
 import { createMemoryCatalog } from "./catalog";
 import { createMemoryContact, type MemoryContactMessage } from "./contact";
-import { memoryShopConfig, type MemoryDestination } from "./deliveryAreas";
 import { createMemoryCustomer, type MemoryMail } from "./customer";
 import { createMemoryNavigation } from "./navigation";
 import { createMemoryOrdering, type MemoryAccountsView } from "./ordering";
@@ -29,7 +27,6 @@ import type { PathTable } from "../../../i18n/shopLocale";
 export { demoSeed, type MemorySeed } from "./seed";
 export type { MemoryCatalog, MemoryDish, MemoryVariant } from "./catalog";
 export type { MemoryVoucher } from "./cart";
-export { memoryShopConfig, type MemoryDeliveryArea } from "./deliveryAreas";
 export type { MemoryNavigation } from "./navigation";
 export type { MemoryMail } from "./customer";
 export type { MemoryContactMessage } from "./contact";
@@ -42,9 +39,8 @@ function createMemoryShop(seed: MemorySeed["shop"]): ShopPort {
       structuredClone(seed.openingHours.intervals),
     ),
   });
-  const config = deepFreeze(memoryShopConfig(state));
   return {
-    getConfig: async () => config,
+    getConfig: async () => state.config,
     getOpeningHours: async () => state.openingHours,
     getHolidays: async () => state.holidays,
     listBranches: async () => state.branches,
@@ -68,15 +64,9 @@ export function createMemoryBackend(
   );
   const shop = createMemoryShop(seed.shop);
   // the cart reports the checkout's methods, the checkout orders the cart
-  const selection: {
-    of?: (token: string) => CheckoutSelection;
-    destinationOf?: (token: string) => MemoryDestination | null;
-    ordererOf?: (token: string) => Orderer | null;
-  } = {};
+  const selection: { of?: (token: string) => CheckoutSelection } = {};
   const cart = createMemoryCart(seed.catalog, seed.cart?.vouchers ?? [], {
     selectionOf: (token) => selection.of!(token),
-    destinationOf: (token) => selection.destinationOf!(token),
-    ordererOf: (token) => selection.ordererOf!(token),
     // read on every cart: a behaviour scenario changes it while it runs
     shippingCostsOf: (methodId) => seed.checkout.shippingCosts?.[methodId],
     unknownVoucher: seed.cart?.unknownVoucher,
@@ -87,12 +77,9 @@ export function createMemoryBackend(
     paymentMethods: seed.checkout.paymentMethods ?? [],
     cart,
     acceptsOrders: () => seed.shop.config.acceptsOrders,
-    deliveryAreas: () => seed.shop.deliveryAreas ?? [],
     accounts: () => accounts.view,
   });
   selection.of = ordering.selectionOf;
-  selection.destinationOf = ordering.destinationOf;
-  selection.ordererOf = ordering.ordererOf;
   const customer = createMemoryCustomer({
     cart,
     guestOf: ordering.guestOf,
