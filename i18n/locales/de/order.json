@@ -57,6 +57,25 @@
       "free": "kostenlos",
       "toCheckout": "Zur Kasse"
     },
+    "deliveryAreas": {
+      "title": "Wohin wir liefern",
+      "from": "ab {amount}",
+      "fee": "Lieferkosten {amount}",
+      "freeDelivery": "Lieferung kostenlos",
+      "feeByAddress": "je nach Adresse",
+      "outside": "Wir liefern leider nicht nach {place}.",
+      "outsideShort": "Lieferung an diese Adresse nicht möglich",
+      "missing": "Es fehlen noch {amount} bis zum Mindestbestellwert.",
+      "missingShort": "Noch {amount} bis zum Mindestbestellwert",
+      "minimum": "Im Liefergebiet {area} liefern wir ab {amount}.",
+      "served": "Wir liefern zu Ihnen: Liefergebiet {area}",
+      "minimumOrderValue": "Mindestbestellwert {amount}",
+      "pickupInstead": "Sie können Ihre Bestellung bei uns abholen oder eine andere Adresse angeben.",
+      "pickupWithoutMinimum": "Bei Abholung gibt es keinen Mindestbestellwert.",
+      "otherAddress": "Bitte geben Sie eine andere Adresse an.",
+      "switchToPickup": "Selbst abholen",
+      "pickupChosen": "Sie holen Ihre Bestellung bei uns ab."
+    },
     "upsell": {
       "title": "Dazu passt",
       "add": "{name} in den Warenkorb"
