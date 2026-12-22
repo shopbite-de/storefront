@@ -32,6 +32,8 @@ export type RestaurantScenario = Readonly<{
   mainVariant?: Readonly<{ dish: string; option: string }>;
   /** Where the restaurant delivers to; none: everywhere. */
   deliveryAreas?: readonly DeliveryAreaRow[];
+  /** What a delivery costs (a pickup is free); none: nothing. */
+  deliveryCosts?: number;
 }>;
 
 /** Open 10:00–22:00, around the restaurant's 12:xx. */
@@ -57,8 +59,14 @@ export function parseScenario(body: unknown): RestaurantScenario {
   if (typeof body !== "object" || Array.isArray(body)) {
     throw new TypeError("The scenario is an object.");
   }
-  const { openingHours, acceptsOrders, mainVariant, deliveryAreas, ...rest } =
-    body as Record<string, unknown>;
+  const {
+    openingHours,
+    acceptsOrders,
+    mainVariant,
+    deliveryAreas,
+    deliveryCosts,
+    ...rest
+  } = body as Record<string, unknown>;
   const unknown = Object.keys(rest);
   if (unknown.length) {
     throw new TypeError(`Unknown scenario keys: ${unknown.join(", ")}.`);
@@ -69,7 +77,14 @@ export function parseScenario(body: unknown): RestaurantScenario {
   const parsed: {
     mainVariant?: { dish: string; option: string };
     deliveryAreas?: readonly DeliveryAreaRow[];
+    deliveryCosts?: number;
   } = {};
+  if (deliveryCosts !== undefined) {
+    if (typeof deliveryCosts !== "number" || !(deliveryCosts >= 0)) {
+      throw new TypeError("deliveryCosts is an amount, e.g. 2.5.");
+    }
+    parsed.deliveryCosts = deliveryCosts;
+  }
   if (deliveryAreas !== undefined) {
     parsed.deliveryAreas = parseDeliveryAreas(deliveryAreas);
   }
@@ -154,6 +169,23 @@ export function scenarioCatalog(
     ...base,
     dishes: base.dishes.map((entry) =>
       entry === dish ? { ...entry, mainVariantId: main.id } : entry,
+    ),
+  };
+}
+
+/** The demo's shipping methods, a delivery at the scenario's costs. */
+export function scenarioCheckout(
+  base: MemorySeed["checkout"],
+  { deliveryCosts }: RestaurantScenario,
+  currency: CurrencyCode,
+): MemorySeed["checkout"] {
+  if (deliveryCosts === undefined) return base;
+  return {
+    ...base,
+    shippingCosts: Object.fromEntries(
+      base.shippingMethods
+        .filter((method) => method.fulfillment === "delivery")
+        .map((method) => [method.id, toMoney(deliveryCosts, currency)]),
     ),
   };
 }

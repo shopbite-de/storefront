@@ -136,12 +136,20 @@ async function isCheckoutStillEnabled(): Promise<boolean> {
   return false;
 }
 
+/** How often the cart is checked again because the guest changes it. */
+const MAX_CHECKS = 5;
+
 const isSameMoney = (a: Money | null, b: Money | null) =>
   a?.amountMinor === b?.amountMinor && a?.currency === b?.currency;
 
 /**
  * Orders only at the total the page showed at the press (#598): a cart that
- * loads with another one is shown first, the next press orders it.
+ * loads with another one is shown first, the next press orders it. The cart
+ * compared is the one ordered: a write sent before or during the check (a
+ * method, a quantity, a voucher, from anywhere on the page) is waited for
+ * and checked again, and one sent after the comparison queues behind the
+ * order. So nothing is awaited between the last look at the queue and
+ * `placeOrder`.
  */
 async function handleCreateOrder() {
   // before anything here loads the cart: what the guest agreed to pay
@@ -150,9 +158,19 @@ async function handleCreateOrder() {
   orderError.value = null;
   try {
     if (!(await isCheckoutStillEnabled())) return;
-    // a method or quantity still being saved belongs to the cart checked next
-    await queuedWrite(async () => {});
-    if (!(await hasAvailableCheckoutMethods())) return;
+    let checked: Promise<unknown> | undefined;
+    for (let checks = 0; checked !== newestWrite(); checks++) {
+      if (checks === MAX_CHECKS) {
+        reportError({
+          title: t("order.summary.checkFailed.title"),
+          description: t("order.summary.checkFailed.description"),
+        });
+        return;
+      }
+      checked = newestWrite();
+      await checked;
+      if (!(await hasAvailableCheckoutMethods())) return;
+    }
     if (deliveryRefusal.value || feeUnknown.value) return;
     // An empty cart was ordered elsewhere: the backend names that order.
     if (!isEmpty.value && !isSameMoney(total.value, shownTotal)) {
@@ -224,6 +242,22 @@ async function handleCreateOrder() {
     isPlacingOrder.value = false;
   }
 }
+
+// "total changed" is about the total and the methods it was said for (sync:
+// before the message that a change leads to)
+watch(
+  [
+    () => total.value?.amountMinor,
+    () => selection.value?.shippingMethodId,
+    () => selection.value?.paymentMethodId,
+  ],
+  () => {
+    if (orderError.value?.title === t("order.summary.totalChanged.title")) {
+      orderError.value = null;
+    }
+  },
+  { flush: "sync" },
+);
 
 const customerDataAvailable = computed<boolean>(() => !!orderer.value);
 

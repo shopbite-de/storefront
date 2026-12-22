@@ -70,8 +70,8 @@ function checkQuantity(quantity: number, least: number): void {
 /**
  * CartPort in memory (ADR 0001): one cart per session state, priced from
  * the memory menu. The state is a random cart token; at most `maxCarts`
- * carts are kept (the oldest is dropped). Shipping is free outside
- * delivery areas, no taxes.
+ * carts are kept (the oldest is dropped). Shipping costs the
+ * area's fee or what the seed says for the method (free without), no taxes.
  */
 /**
  * The memory cart with what the memory checkout needs of it: the cart of a
@@ -102,6 +102,8 @@ export function createMemoryCart(
      * address and when the restaurant delivers everywhere.
      */
     destinationOf?: (token: string) => MemoryDestination | null;
+    /** What a shipping method costs outside delivery areas (free without). */
+    shippingCostsOf?: (methodId: Id) => Money | undefined;
     /** Who orders in a session, once known. */
     ordererOf?: (token: string) => Orderer | null;
     /** The text for a code it does not know, in the shop's language. */
@@ -259,7 +261,11 @@ export function createMemoryCart(
       token && lines.length ? options.selectionOf?.(token) : undefined;
     const destination =
       token && lines.length ? options.destinationOf?.(token) : null;
-    const shippingCosts = destination?.area?.deliveryFee ?? money(0, currency);
+    const methodId = selection?.shippingMethodId;
+    const shippingCosts =
+      destination?.area?.deliveryFee ??
+      (methodId ? options.shippingCostsOf?.(methodId) : undefined) ??
+      money(0, currency);
     const orderer =
       token && lines.length ? options.ordererOf?.(token) : undefined;
     const refusal = destination && deliveryMessage(destination, subtotal);

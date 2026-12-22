@@ -444,12 +444,12 @@ Feature: Mutants of the behaviour scenarios
     And I enter my details as a guest
     Then the checkout says only "Lieferkosten 2,50 €" about my address
 
+  # --- ordering.feature, the total
+
   @fail
   Scenario: M54 a changed total although it is the one shown
     Given the restaurant is open
-    And the restaurant delivers to
-      | area        | postal code | town | minimum | fee  |
-      | Stadtgebiet | 12345       |      | 8.00    | 2.50 |
+    And a delivery costs "2,50 €"
     And my cart holds a "Spaghetti Bolognese"
     When I go to the checkout
     And I enter my details as a guest

@@ -15,6 +15,7 @@ import {
 import {
   middayTimeZone,
   scenarioCatalog,
+  scenarioCheckout,
   scenarioShop,
   type RestaurantScenario,
 } from "./scenario";
@@ -27,6 +28,8 @@ type Running = {
   scenario: RestaurantScenario;
   /** Read live by the memory checkout (`acceptsOrders`) and the shop port. */
   shop: Shop;
+  /** Read live by the memory cart (`shippingCosts`). */
+  checkout: MemorySeed["checkout"];
 };
 
 /** What the memory backend of the running scenario would have e-mailed. */
@@ -61,12 +64,20 @@ export function startScenario(
   const shop: Shop = {
     ...scenarioShop(demo.shop, scenario, middayTimeZone(now)),
   };
+  const seedCheckout = {
+    ...scenarioCheckout(demo.checkout, scenario, shop.config.currency),
+  };
   outbox.length = 0;
   placedOrders.length = 0;
   // the memory checkout reads `seed.shop.config.acceptsOrders` on every
   // order: `changeScenario` swaps the config object in this same `shop`
   const memory = createMemoryBackend(
-    { ...demo, shop, catalog: scenarioCatalog(demo.catalog, scenario) },
+    {
+      ...demo,
+      shop,
+      checkout: seedCheckout,
+      catalog: scenarioCatalog(demo.catalog, scenario),
+    },
     { mail: (mail) => outbox.push(mail), pagePaths: shopLocale.pagePaths },
   );
   const checkout: Backend["checkout"] = {
@@ -78,13 +89,13 @@ export function startScenario(
     },
   };
   Object.assign(backend, { ...memory, checkout, shop: liveShop(shop) });
-  running = { scenario, shop };
+  running = { scenario, shop, checkout: seedCheckout };
   return running;
 }
 
 /**
- * Changes the running scenario's restaurant (hours, switch, a dish's main
- * variant) and keeps its visitors, carts and accounts, e.g. a pause while a guest checks out.
+ * Changes the running scenario's restaurant (hours, switch, delivery costs,
+ * a dish's main variant) and keeps its visitors, carts and accounts, e.g. a pause while a guest checks out.
  * The restaurant's time zone stays, so its clock does not jump.
  */
 export function changeScenario(
@@ -96,6 +107,14 @@ export function changeScenario(
   Object.assign(
     running.shop,
     scenarioShop(demoSeed().shop, scenario, running.shop.config.timeZone),
+  );
+  Object.assign(
+    running.checkout,
+    scenarioCheckout(
+      demoSeed(shopLocale).checkout,
+      scenario,
+      running.shop.config.currency,
+    ),
   );
   if (change.mainVariant) {
     const demo = demoSeed(shopLocale);

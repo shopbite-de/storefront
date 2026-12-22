@@ -64,6 +64,13 @@ export function queuedWrite<T>(task: () => Promise<T>): Promise<T> {
   return result;
 }
 
+/**
+ * The newest write of the queue: settled (it never rejects) once every
+ * write sent so far has its answer, and another promise as soon as a new
+ * one is sent. Not to be awaited inside a queued write (it waits for it).
+ */
+export const newestWrite = (): Promise<unknown> => writes;
+
 const CART_WRITE_KEY = "shopbite-cart-write";
 
 /**
