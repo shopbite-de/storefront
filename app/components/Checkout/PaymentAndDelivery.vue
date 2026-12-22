@@ -96,7 +96,13 @@ watch(selectedShippingMethodId, async (newValue: string | undefined) => {
   if (!selection.value) return;
   if (newValue === selection.value.shippingMethodId) return;
   await selectShippingMethod(newValue);
-  await refreshCart();
+  // the order button loads the cart again and does not order at a total
+  // the page has not shown
+  try {
+    await refreshCart();
+  } catch (error) {
+    console.error("[checkout][PaymentAndDelivery][refreshCart]", error);
+  }
 });
 </script>
 

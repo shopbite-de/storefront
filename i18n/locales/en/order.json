@@ -129,6 +129,10 @@
         "title": "Shipping and payment method could not be checked",
         "description": "Please try again in a moment."
       },
+      "totalChanged": {
+        "title": "The total has changed",
+        "description": "Your order has not been placed yet. Please check the new total and then order again."
+      },
       "notPossible": "Ordering is not possible",
       "notAccepting": "We are not taking any more orders at the moment.",
       "acceptingUnknown": "We could not check whether orders are being taken right now. Please try again in a moment.",

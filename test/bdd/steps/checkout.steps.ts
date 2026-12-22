@@ -55,7 +55,7 @@ When("I go to the checkout", async ({ page }) => {
   ).toBeVisible();
 });
 
-When("I choose {string}", async ({ page }, method: string) => {
+async function chooseMethod(page: Page, method: string) {
   const radio = page
     .getByRole("radiogroup", { name: "Versandarten" })
     .getByRole("radio", { name: method });
@@ -68,7 +68,27 @@ When("I choose {string}", async ({ page }, method: string) => {
     radio.check(),
   ]);
   await expect(radio).toBeChecked();
+}
+
+When("I choose {string}", async ({ page }, method: string) => {
+  await chooseMethod(page, method);
 });
+
+When(
+  "I choose {string} but the new cart does not arrive",
+  async ({ page }, method: string) => {
+    await page.waitForLoadState("networkidle");
+    await page.route("**/api/cart", (route) => route.abort());
+    const failed = page.waitForEvent("requestfailed", (request) =>
+      request.url().endsWith("/api/cart"),
+    );
+    await chooseMethod(page, method);
+    await failed;
+    // a load the browser tries again fails as well
+    await page.waitForLoadState("networkidle");
+    await page.unroute("**/api/cart");
+  },
+);
 
 Then("{string} is chosen", async ({ page }, method: string) => {
   await expect(
@@ -216,6 +236,15 @@ Then("I am told the restaurant takes no orders right now", async ({ page }) => {
         "Es werden aktuell keine weiteren Bestellungen mehr aufgenommen",
       )
       .first(),
+  ).toBeVisible();
+});
+
+Then("I am told the total has changed", async ({ page }) => {
+  await expect(
+    page
+      .getByRole("region", { name: "Ihre Bestellung" })
+      .getByRole("alert")
+      .filter({ hasText: "Die Gesamtsumme hat sich geändert" }),
   ).toBeVisible();
 });
 
