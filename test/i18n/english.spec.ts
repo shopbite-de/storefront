@@ -250,10 +250,6 @@ test("the shop's other pages are English at English paths", async ({
 test("the order button's text stays inside the button on phones", async ({
   page,
 }) => {
-  const response = await page.request.post("/api/_test/scenario", {
-    data: { acceptsOrders: false },
-  });
-  expect(response.ok()).toBe(true);
   await gotoHydrated(page, "/Menu/");
   await dishCard(page, "Spaghetti Bolognese").getByRole("link").click();
   const sheet = page.getByRole("dialog", { name: /Spaghetti Bolognese$/ });
@@ -278,6 +274,10 @@ test("the order button's text stays inside the button on phones", async ({
     },
   });
   expect(guest.ok()).toBe(true);
+  const paused = await page.request.patch("/api/_test/scenario", {
+    data: { acceptsOrders: false },
+  });
+  expect(paused.ok()).toBe(true);
   await gotoHydrated(page, "/order/checkout");
   // the longest text of the button
   const button = page.getByRole("button", {
