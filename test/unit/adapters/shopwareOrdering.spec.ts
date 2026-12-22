@@ -380,6 +380,35 @@ describe("Shopware ordering adapter", () => {
     }
   });
 
+  // Shopware answers an invalid cart with HTTP 500 and the code
+  // CHECKOUT__CART_INVALID: a refusal, not an outage (an outage makes the
+  // storefront look for an order that was never placed)
+  it("reads an invalid cart answered with HTTP 500 as a refusal", async () => {
+    const { shopware, sent } = backend((request) => {
+      if (request.path === "/checkout/order") {
+        return Promise.reject(httpError(500, "CHECKOUT__CART_INVALID"));
+      }
+      if (request.path === "/checkout/cart" && request.method === "GET") {
+        const key = "shopbite-ordering-paused";
+        return Promise.resolve({
+          lineItems: [],
+          errors: { [key]: { key, messageKey: key, level: 20 } },
+        });
+      }
+      return undefined;
+    });
+    const session = await guestWithCola(shopware);
+    const error = await rejection(() =>
+      shopware.checkout.placeOrder(session, {
+        wishedTime: WISHED,
+        fulfillment: "delivery",
+        note: null,
+      }),
+    );
+    expect(isDomainError(error, "ordering_closed")).toBe(true);
+    expect(bodiesOf(sent, "/checkout/order")).toHaveLength(1);
+  });
+
   it("keeps the context token out of errors and sends the visitor's address", async () => {
     const { shopware, sent } = backend((request) =>
       request.path === "/checkout/order"
