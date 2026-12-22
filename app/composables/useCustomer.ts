@@ -41,7 +41,7 @@ export function useCustomer() {
   // login, a logout, a deletion in the same tab) are never shown again
   const addresses = useState<unknown>("account-addresses", () => null);
   const orders = useState<unknown>("account-orders", () => null);
-  // nor who orders (`useCheckoutOrderer`), and where to
+  // nor who orders (`useCheckoutOrderer`)
   const orderer = useState<Orderer | null | undefined>("checkout-orderer");
   const switchTo = (next: Customer | null) => {
     if (orderer.value && orderer.value.customer.id !== next?.id) {

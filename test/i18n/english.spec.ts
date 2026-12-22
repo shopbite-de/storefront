@@ -247,59 +247,42 @@ test("the shop's other pages are English at English paths", async ({
   expect(llms).not.toMatch(/Öffnungszeiten|Bestellen|Kontakt/);
 });
 
-test("a guest outside the delivery areas and below the minimum", async ({
+test("the order button's text stays inside the button on phones", async ({
   page,
 }) => {
-  const deliverTo = async (postalCode: string) => {
-    const response = await page.request.post("/api/_test/scenario", {
-      data: {
-        deliveryAreas: [
-          { name: "Sampletown", postalCode, minimum: 899.5, fee: 2.5 },
-        ],
+  const response = await page.request.post("/api/_test/scenario", {
+    data: { acceptsOrders: false },
+  });
+  expect(response.ok()).toBe(true);
+  await gotoHydrated(page, "/Menu/");
+  await dishCard(page, "Spaghetti Bolognese").getByRole("link").click();
+  const sheet = page.getByRole("dialog", { name: /Spaghetti Bolognese$/ });
+  await Promise.all([
+    cartWritten(page),
+    sheet.getByRole("button", { name: /^Add to basket/ }).click(),
+  ]);
+  const guest = await page.request.post("/api/checkout/guest", {
+    headers: { origin: new URL(page.url()).origin },
+    data: {
+      email: email(),
+      firstName: "Sam",
+      lastName: "Sample",
+      business: false,
+      billingAddress: {
+        street: "1 Sample Street",
+        postalCode: "12345",
+        city: "Sampletown",
+        country: "DE",
+        phone: "0123456789",
       },
-    });
-    expect(response.ok()).toBe(true);
-  };
-  for (const [postalCode, text] of [
-    ["99999", "Sorry, we do not deliver to 12345 Sampletown."],
-    ["12345", /more to reach the minimum order value/],
-  ] as const) {
-    await page.context().clearCookies();
-    await deliverTo(postalCode);
-    await gotoHydrated(page, "/Menu/");
-    await dishCard(page, "Spaghetti Bolognese").getByRole("link").click();
-    const sheet = page.getByRole("dialog", { name: /Spaghetti Bolognese$/ });
-    await Promise.all([
-      cartWritten(page),
-      sheet.getByRole("button", { name: /^Add to basket/ }).click(),
-    ]);
-    const guest = await page.request.post("/api/checkout/guest", {
-      headers: { origin: new URL(page.url()).origin },
-      data: {
-        email: email(),
-        firstName: "Sam",
-        lastName: "Sample",
-        business: false,
-        billingAddress: {
-          street: "1 Sample Street",
-          postalCode: "12345",
-          city: "Sampletown",
-          country: "DE",
-          phone: "0123456789",
-        },
-      },
-    });
-    expect(guest.ok()).toBe(true);
-    await gotoHydrated(page, "/order/checkout");
-    await expect(
-      page.getByRole("region", { name: /Your details/ }).getByText(text),
-    ).toBeVisible();
-    await expectEnglish(page);
-    await expectLabelInside(
-      page,
-      page.getByRole("button", {
-        name: /No delivery to this address|more to the minimum/,
-      }),
-    );
-  }
+    },
+  });
+  expect(guest.ok()).toBe(true);
+  await gotoHydrated(page, "/order/checkout");
+  // the longest text of the button
+  const button = page.getByRole("button", {
+    name: "We are not taking any more orders at the moment",
+  });
+  await expect(button).toBeVisible();
+  await expectLabelInside(page, button);
 });

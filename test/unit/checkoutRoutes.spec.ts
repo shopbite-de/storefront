@@ -50,8 +50,6 @@ const ROUTES: Record<string, string> = {
   "GET /api/checkout/payment-methods":
     "../../server/api/checkout/payment-methods.get",
   "GET /api/checkout/orderer": "../../server/api/checkout/orderer.get",
-  "GET /api/checkout/delivery-area":
-    "../../server/api/checkout/delivery-area.get",
   "POST /api/checkout/guest": "../../server/api/checkout/guest.post",
   "PATCH /api/checkout/orderer/addresses/[addressId]":
     "../../server/api/checkout/orderer/addresses/[addressId].patch",
@@ -293,64 +291,6 @@ describe("the guest checkout", () => {
     });
     expect(changed.body).toMatchObject({
       billingAddress: { street: "Neue Straße 5" },
-    });
-  });
-});
-
-describe("delivery areas", () => {
-  const setupWithAreas = async (postalCode: string) => {
-    const memory = await import("../../server/adapters/memory");
-    const demo = memory.demoSeed();
-    await setup(
-      memory.createMemoryBackend({
-        ...demo,
-        shop: {
-          ...demo.shop,
-          deliveryAreas: [
-            {
-              id: "town",
-              name: "Stadtgebiet",
-              minimumOrderValue: { amountMinor: 0, currency: "EUR" },
-              deliveryFee: { amountMinor: 250, currency: "EUR" },
-              postalCodes: [{ postalCode }],
-            },
-          ],
-        },
-      }),
-    );
-  };
-  const areaOf = (client: Client) =>
-    send(client, { method: "GET", path: "/api/checkout/delivery-area" });
-
-  it("answers the area of the guest's address, privately", async () => {
-    await setupWithAreas("12345");
-    const visitor = await areaOf(browser());
-    expect(visitor.body).toEqual({ area: null });
-    // a read gives a new visitor no session
-    expect(visitor.event.setCookies).toEqual([]);
-
-    const answer = await areaOf(await guestWithCola());
-    expect(answer.body).toEqual({
-      area: {
-        id: "town",
-        name: "Stadtgebiet",
-        minimumOrderValue: { amountMinor: 0, currency: "EUR" },
-        deliveryFee: { amountMinor: 250, currency: "EUR" },
-      },
-    });
-    expect(answer.event.responseHeaders["cache-control"]).toBe(
-      "private, no-store",
-    );
-  });
-
-  it("answers an order outside every area with 409 and the code", async () => {
-    await setupWithAreas("99999");
-    const client = await guestWithCola();
-    expect((await areaOf(client)).body).toEqual({ area: null });
-    const { error } = await order(client);
-    expect(error).toMatchObject({
-      statusCode: 409,
-      data: { code: "delivery_area_outside" },
     });
   });
 });

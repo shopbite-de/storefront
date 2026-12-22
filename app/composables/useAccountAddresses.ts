@@ -26,12 +26,8 @@ export function useAccountAddresses() {
     return answer;
   }
 
-  const { forgetDeliveredTo } = useCartData();
-  async function write<T>(task: () => Promise<T>): Promise<T> {
-    const answer = await queuedWrite(() => withStaleRetry(task));
-    forgetDeliveredTo();
-    return answer;
-  }
+  const write = <T>(task: () => Promise<T>) =>
+    queuedWrite(() => withStaleRetry(task));
 
   async function save(address: AccountAddressInput): Promise<Address> {
     const { id, ...fields } = address;

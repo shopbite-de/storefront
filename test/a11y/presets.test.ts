@@ -1,6 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { expectLabelInside } from "../support/labelFits";
 
 /**
  * Accessibility checks of the preset pages (#446): axe (WCAG 2.1 AA) on
@@ -84,8 +83,7 @@ test("product sheet", async ({ page }) => {
   await expectNoSeriousViolations(page, "product-sheet");
 });
 
-/** Puts the menu's first dish into the cart. */
-async function fillCart(page: Page) {
+test("cart and checkout", async ({ page }) => {
   await gotoHydrated(page, await menuUrl(page));
   const add = page
     .locator('[data-testid="menu-add"]:not([aria-haspopup])')
@@ -99,11 +97,7 @@ async function fillCart(page: Page) {
       timeout: 3000,
     });
   }).toPass({ timeout: 20000 });
-  return cart;
-}
 
-test("cart and checkout", async ({ page }) => {
-  const cart = await fillCart(page);
   await cart.click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expectNoSeriousViolations(page, "cart");
@@ -170,115 +164,6 @@ const sampleOrder = {
   email: "max@example.com",
   note: null,
 };
-
-/**
- * The checkout of a guest while delivery areas are in effect, whatever the
- * backend has: the page loads configuration, orderer and cart live.
- */
-async function mockDeliveryAreas(
-  page: Page,
-  minimum: object | null,
-  { refused = true } = {},
-) {
-  const area = {
-    id: "town",
-    name: "Stadtgebiet",
-    minimumOrderValue: eur(90000),
-    deliveryFee: eur(250),
-  };
-  const amend = (url: RegExp, change: (json: object) => object) =>
-    page.route(url, async (route) => {
-      if (route.request().method() !== "GET") return route.fallback();
-      const response = await route.fetch();
-      await route.fulfill({ response, json: change(await response.json()) });
-    });
-  await amend(/\/api\/shop\/config/, (config) => ({
-    ...config,
-    deliveryAreas: [area],
-  }));
-  await amend(/\/api\/checkout\/orderer$/, () => ({
-    orderer: {
-      customer: {
-        id: "c-1",
-        guest: true,
-        email: "max@example.com",
-        firstName: "Max",
-        lastName: "Muster",
-      },
-      billingAddress: address,
-      deliveryAddress: address,
-    },
-  }));
-  await page.route(/\/api\/checkout\/delivery-area$/, (route) =>
-    route.fulfill({ json: { area: minimum && area } }),
-  );
-  await amend(/\/api\/cart$/, (cart) => ({
-    ...cart,
-    deliveredTo: {
-      customerId: "c-1",
-      postalCode: address.postalCode,
-      city: address.city,
-    },
-    messages: !refused
-      ? []
-      : [
-          {
-            code: minimum ? "minimum_order_value" : "delivery_area_outside",
-            severity: "error",
-            text: "",
-            subjectId: null,
-            delivery: { postalCode: "12345", city: "Musterstadt", minimum },
-          },
-        ],
-  }));
-}
-
-test("checkout of an order that cannot be delivered", async ({ page }) => {
-  await fillCart(page);
-  for (const [name, minimum, text] of [
-    ["outside", null, /Wir liefern leider nicht nach 12345 Musterstadt/],
-    [
-      "minimum",
-      { areaName: "Stadtgebiet", value: eur(90000), missing: eur(89000) },
-      /Es fehlen noch/,
-    ],
-  ] as const) {
-    await mockDeliveryAreas(page, minimum);
-    await gotoHydrated(page, "/bestellung/kasse");
-    const details = page.getByRole("region", { name: /Ihre Angaben/ });
-    await expect(details.getByText(text)).toBeVisible();
-    await expect(
-      page.getByRole("status").filter({ hasText: text }),
-    ).toBeVisible();
-    await expectNoSeriousViolations(page, `delivery-area-${name}`);
-    await expectLabelInside(
-      page,
-      page.getByRole("button", { name: /nicht möglich|Mindestbestellwert/ }),
-    );
-    await page.unrouteAll({ behavior: "wait" });
-  }
-});
-
-test("the answer about a served address moves nothing", async ({ page }) => {
-  await fillCart(page);
-  await mockDeliveryAreas(page, {}, { refused: false });
-  let answer = () => {};
-  const answered = new Promise<void>((resolve) => (answer = resolve));
-  await page.route(/\/api\/checkout\/delivery-area$/, async (route) => {
-    await answered;
-    await route.fallback();
-  });
-  // no wait for a quiet network: the area is still open
-  await page.goto("/bestellung/kasse");
-  const details = page.getByRole("region", { name: /Ihre Angaben/ });
-  await expect(details.getByText("Liefergebiet wird geprüft")).toBeVisible();
-  const before = (await details.boundingBox())?.height;
-  answer();
-  await expect(details.getByText(/Liefergebiet Stadtgebiet/)).toBeVisible();
-  expect((await details.boundingBox())?.height).toBe(before);
-  // the test must not end while a mocked request is running
-  await page.unrouteAll({ behavior: "wait" });
-});
 
 async function mockOrder(page: Page) {
   await page.route(`**/api/orders/${ORDER_ID}`, (route) =>

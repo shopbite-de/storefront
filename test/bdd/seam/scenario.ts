@@ -19,7 +19,6 @@ import {
   type Weekday,
 } from "../../../shared/domain";
 import type { MemorySeed } from "../../../server/adapters/memory";
-import type { DeliveryAreaRow } from "../support/deliveryAreas";
 
 export type ScenarioHours = Readonly<{ from: string; to: string }>;
 
@@ -30,8 +29,6 @@ export type RestaurantScenario = Readonly<{
   acceptsOrders?: boolean;
   /** The variant (by the name of its option) a dish's sheet starts with. */
   mainVariant?: Readonly<{ dish: string; option: string }>;
-  /** Where the restaurant delivers to; none: everywhere. */
-  deliveryAreas?: readonly DeliveryAreaRow[];
   /** What a delivery costs (a pickup is free); none: nothing. */
   deliveryCosts?: number;
 }>;
@@ -59,14 +56,8 @@ export function parseScenario(body: unknown): RestaurantScenario {
   if (typeof body !== "object" || Array.isArray(body)) {
     throw new TypeError("The scenario is an object.");
   }
-  const {
-    openingHours,
-    acceptsOrders,
-    mainVariant,
-    deliveryAreas,
-    deliveryCosts,
-    ...rest
-  } = body as Record<string, unknown>;
+  const { openingHours, acceptsOrders, mainVariant, deliveryCosts, ...rest } =
+    body as Record<string, unknown>;
   const unknown = Object.keys(rest);
   if (unknown.length) {
     throw new TypeError(`Unknown scenario keys: ${unknown.join(", ")}.`);
@@ -76,7 +67,6 @@ export function parseScenario(body: unknown): RestaurantScenario {
   }
   const parsed: {
     mainVariant?: { dish: string; option: string };
-    deliveryAreas?: readonly DeliveryAreaRow[];
     deliveryCosts?: number;
   } = {};
   if (deliveryCosts !== undefined) {
@@ -84,9 +74,6 @@ export function parseScenario(body: unknown): RestaurantScenario {
       throw new TypeError("deliveryCosts is an amount, e.g. 2.5.");
     }
     parsed.deliveryCosts = deliveryCosts;
-  }
-  if (deliveryAreas !== undefined) {
-    parsed.deliveryAreas = parseDeliveryAreas(deliveryAreas);
   }
   if (mainVariant !== undefined) {
     const { dish, option } = Object(mainVariant) as Record<string, unknown>;
@@ -108,25 +95,6 @@ export function parseScenario(body: unknown): RestaurantScenario {
     return { openingHours: { from, to }, acceptsOrders, ...parsed };
   }
   return { openingHours, acceptsOrders, ...parsed };
-}
-
-function parseDeliveryAreas(value: unknown): readonly DeliveryAreaRow[] {
-  const isArea = (area: unknown) => {
-    const { name, postalCode, town, minimum, fee } = Object(area);
-    return (
-      typeof name === "string" &&
-      typeof postalCode === "string" &&
-      (town === undefined || typeof town === "string") &&
-      Number.isFinite(minimum) &&
-      Number.isFinite(fee)
-    );
-  };
-  if (!Array.isArray(value) || !value.every(isArea)) {
-    throw new TypeError(
-      "deliveryAreas is a list of { name, postalCode, town?, minimum, fee }.",
-    );
-  }
-  return value;
 }
 
 const toMoney = (amount: number, currency: CurrencyCode) =>
@@ -209,17 +177,5 @@ export function scenarioShop(
     },
     openingHours: scenarioHours(scenario.openingHours),
     holidays: [],
-    deliveryAreas: scenario.deliveryAreas?.map((area) => ({
-      id: area.name,
-      name: area.name,
-      minimumOrderValue: toMoney(area.minimum, base.config.currency),
-      deliveryFee: toMoney(area.fee, base.config.currency),
-      postalCodes: [
-        {
-          postalCode: area.postalCode,
-          ...(area.town && { city: area.town }),
-        },
-      ],
-    })),
   };
 }
