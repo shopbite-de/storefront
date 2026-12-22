@@ -12,6 +12,8 @@ const props = withDefaults(
     to?: RouteLocationRaw;
     type?: "button" | "submit" | "reset";
     block?: boolean;
+    /** Long text runs over several lines instead of out of the button. */
+    wrap?: boolean;
     disabled?: boolean;
     loading?: boolean;
   }>(),
@@ -21,6 +23,7 @@ const props = withDefaults(
     to: undefined,
     type: "button",
     block: false,
+    wrap: false,
     disabled: false,
     loading: false,
   },
@@ -42,11 +45,12 @@ const VARIANTS = {
 } as const;
 
 const classes = computed(() => [
-  "inline-flex items-center justify-center gap-2 rounded-sb-control border-[1.5px] font-body font-bold whitespace-nowrap transition-colors",
+  "inline-flex items-center justify-center gap-2 rounded-sb-control border-[1.5px] font-body font-bold transition-colors",
   "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sb-focus",
   "disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60",
   props.size === "lg" ? "min-h-13 px-6 text-base" : "min-h-11 px-4 text-[15px]",
   props.block ? "w-full" : "",
+  props.wrap ? "py-1.5 text-center text-balance" : "whitespace-nowrap",
   VARIANTS[props.variant],
 ]);
 </script>
