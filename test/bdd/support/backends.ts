@@ -11,6 +11,7 @@
  *   Admin API, mails in Mailpit; the restaurant's clock is Berlin's.
  */
 import type { APIRequestContext } from "@playwright/test";
+import type { DeliveryAreaRow } from "./deliveryAreas";
 
 export type BackendName = "memory" | "shopware";
 
@@ -46,6 +47,10 @@ export interface Backend {
    * Shopware whose ShopBite plugin does not say so starts it with any.
    */
   namesMainVariant(): Promise<boolean>;
+  /** During a scenario: where it delivers to; none: everywhere again. */
+  setDeliveryAreas(areas: readonly DeliveryAreaRow[]): Promise<void>;
+  /** Whether the backend can have delivery areas (an older plugin cannot). */
+  knowsDeliveryAreas(): Promise<boolean>;
   /** After every scenario: leaves the backend as the next one expects it. */
   finish(): Promise<void>;
   /** Numbers of the orders placed with this e-mail since the scenario started. */
@@ -85,6 +90,7 @@ function memoryBackend(request: APIRequestContext): Backend {
     method: "POST" | "PATCH",
     scenario: RestaurantScenario & {
       mainVariant?: { dish: string; option: string };
+      deliveryAreas?: readonly DeliveryAreaRow[];
     },
   ) => {
     const response = await request.fetch("/api/_test/scenario", {
@@ -95,6 +101,9 @@ function memoryBackend(request: APIRequestContext): Backend {
           acceptsOrders: scenario.acceptsOrders,
         }),
         ...(scenario.mainVariant && { mainVariant: scenario.mainVariant }),
+        ...(scenario.deliveryAreas && {
+          deliveryAreas: scenario.deliveryAreas,
+        }),
       },
     });
     if (response.status() === 404) {
@@ -115,6 +124,8 @@ function memoryBackend(request: APIRequestContext): Backend {
     setMainVariant: (dish, option) =>
       send("PATCH", { mainVariant: { dish, option } }),
     namesMainVariant: async () => true,
+    setDeliveryAreas: (deliveryAreas) => send("PATCH", { deliveryAreas }),
+    knowsDeliveryAreas: async () => true,
     finish: async () => {},
     async ordersBy(email) {
       const response = await request.get("/api/_test/orders");
@@ -141,6 +152,7 @@ function memoryBackend(request: APIRequestContext): Backend {
 // --- shopware ----------------------------------------------------------------
 
 const ORDERING_OPEN = "ShopBitePlugin.config.isCheckoutEnabled";
+const DELIVERY_AREAS_ON = "ShopBitePlugin.config.deliveryAreasEnabled";
 const CHANNEL_NAME = process.env.BDD_SALES_CHANNEL ?? "ShopBite";
 /**
  * The quickstart's hours, every day 00:00–23:59 (Berlin time), and hours
@@ -232,7 +244,11 @@ function shopwareBackend(request: APIRequestContext): Backend {
         [await channel()]: { [ORDERING_OPEN]: scenario.acceptsOrders },
       });
     }
-    // the storefront caches the layout data (hours, switch) for a minute
+    await purgeLayout();
+  }
+
+  /** The storefront caches the layout data (hours, switches) for a minute. */
+  async function purgeLayout() {
     if (purgeSecret) {
       const response = await request.post("/api/_cache/purge", {
         headers: { authorization: `Bearer ${purgeSecret}` },
@@ -242,6 +258,41 @@ function shopwareBackend(request: APIRequestContext): Backend {
         throw new Error(`cache purge: HTTP ${response.status()}`);
       }
     }
+  }
+
+  let hasDeliveryAreas = false;
+
+  async function putDeliveryAreas(areas: readonly DeliveryAreaRow[]) {
+    const id = await channel();
+    const before = await admin("POST", "/search/shopbite-delivery-area", {
+      filter: [{ type: "equals", field: "salesChannelId", value: id }],
+    });
+    for (const area of before.data) {
+      await admin("DELETE", `/shopbite-delivery-area/${area.id}`);
+    }
+    if (areas.length) {
+      await admin("POST", "/_action/sync", [
+        {
+          action: "upsert",
+          entity: "shopbite_delivery_area",
+          payload: areas.map((area, position) => ({
+            salesChannelId: id,
+            name: area.name,
+            position,
+            postalCodes: [
+              { postalCode: area.postalCode, locality: area.town ?? null },
+            ],
+            minimumOrderValue: area.minimum,
+            deliveryFee: area.fee,
+          })),
+        },
+      ]);
+    }
+    await admin("POST", "/_action/system-config/batch", {
+      [id]: { [DELIVERY_AREAS_ON]: areas.length > 0 },
+    });
+    hasDeliveryAreas = areas.length > 0;
+    await purgeLayout();
   }
 
   /** Dishes given a main variant; the quickstart's menu has none. */
@@ -300,7 +351,23 @@ function shopwareBackend(request: APIRequestContext): Backend {
       const { product } = await response.json();
       return "shopbiteMainVariant" in (product.extensions ?? {});
     },
+    setDeliveryAreas: putDeliveryAreas,
+    async knowsDeliveryAreas() {
+      const response = await request.get(
+        `${shopware}/store-api/shopbite/config`,
+        {
+          headers: {
+            "sw-access-key": process.env.NUXT_SHOPWARE_ACCESS_TOKEN ?? "",
+          },
+        },
+      );
+      if (!response.ok()) {
+        throw new Error(`Store API config: HTTP ${response.status()}`);
+      }
+      return "deliveryAreas" in (await response.json());
+    },
     async finish() {
+      if (hasDeliveryAreas) await putDeliveryAreas([]);
       for (const dishId of withMainVariant) await putMainVariant(dishId, null);
       withMainVariant.clear();
       await setRestaurant(open);

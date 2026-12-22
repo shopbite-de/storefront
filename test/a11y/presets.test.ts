@@ -83,7 +83,8 @@ test("product sheet", async ({ page }) => {
   await expectNoSeriousViolations(page, "product-sheet");
 });
 
-test("cart and checkout", async ({ page }) => {
+/** Puts the menu's first dish into the cart. */
+async function fillCart(page: Page) {
   await gotoHydrated(page, await menuUrl(page));
   const add = page
     .locator('[data-testid="menu-add"]:not([aria-haspopup])')
@@ -97,7 +98,11 @@ test("cart and checkout", async ({ page }) => {
       timeout: 3000,
     });
   }).toPass({ timeout: 20000 });
+  return cart;
+}
 
+test("cart and checkout", async ({ page }) => {
+  const cart = await fillCart(page);
   await cart.click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expectNoSeriousViolations(page, "cart");
@@ -164,6 +169,79 @@ const sampleOrder = {
   email: "max@example.com",
   note: null,
 };
+
+/**
+ * The checkout of a guest while delivery areas are in effect, whatever the
+ * backend has: the page loads configuration, orderer and cart live.
+ */
+async function mockDeliveryAreas(page: Page, minimum: object | null) {
+  const area = {
+    id: "town",
+    name: "Stadtgebiet",
+    minimumOrderValue: eur(900000),
+    deliveryFee: eur(250),
+  };
+  const amend = (url: RegExp, change: (json: object) => object) =>
+    page.route(url, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const response = await route.fetch();
+      await route.fulfill({ response, json: change(await response.json()) });
+    });
+  await amend(/\/api\/shop\/config/, (config) => ({
+    ...config,
+    deliveryAreas: [area],
+  }));
+  await amend(/\/api\/checkout\/orderer$/, () => ({
+    orderer: {
+      customer: {
+        id: "c-1",
+        guest: true,
+        email: "max@example.com",
+        firstName: "Max",
+        lastName: "Muster",
+      },
+      billingAddress: address,
+      deliveryAddress: address,
+    },
+  }));
+  await page.route(/\/api\/checkout\/delivery-area$/, (route) =>
+    route.fulfill({ json: { area: minimum && area } }),
+  );
+  await amend(/\/api\/cart$/, (cart) => ({
+    ...cart,
+    messages: [
+      {
+        code: minimum ? "minimum_order_value" : "delivery_area_outside",
+        severity: "error",
+        text: "",
+        subjectId: null,
+        delivery: { postalCode: "12345", city: "Musterstadt", minimum },
+      },
+    ],
+  }));
+}
+
+test("checkout of an order that cannot be delivered", async ({ page }) => {
+  await fillCart(page);
+  for (const [name, minimum, text] of [
+    ["outside", null, /Wir liefern leider nicht nach 12345 Musterstadt/],
+    [
+      "minimum",
+      { areaName: "Stadtgebiet", value: eur(900000), missing: eur(890000) },
+      /Es fehlen noch/,
+    ],
+  ] as const) {
+    await mockDeliveryAreas(page, minimum);
+    await gotoHydrated(page, "/bestellung/kasse");
+    const details = page.getByRole("region", { name: /Ihre Angaben/ });
+    await expect(details.getByText(text)).toBeVisible();
+    await expect(
+      page.getByRole("status").filter({ hasText: text }),
+    ).toBeVisible();
+    await expectNoSeriousViolations(page, `delivery-area-${name}`);
+    await page.unrouteAll({ behavior: "wait" });
+  }
+});
 
 async function mockOrder(page: Page) {
   await page.route(`**/api/orders/${ORDER_ID}`, (route) =>

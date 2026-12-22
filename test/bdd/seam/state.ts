@@ -8,6 +8,7 @@ import type { Backend, ShopPort } from "../../../server/ports";
 import {
   createMemoryBackend,
   demoSeed,
+  memoryShopConfig,
   type MemoryMail,
   type MemorySeed,
 } from "../../../server/adapters/memory";
@@ -39,7 +40,7 @@ let running: Running | undefined;
 /** A ShopPort that answers the running scenario's restaurant. */
 function liveShop(shop: Shop): ShopPort {
   return {
-    getConfig: async () => structuredClone(shop.config),
+    getConfig: async () => structuredClone(memoryShopConfig(shop)),
     getOpeningHours: async () => structuredClone(shop.openingHours),
     getHolidays: async () => structuredClone(shop.holidays),
     listBranches: async () => structuredClone(shop.branches),

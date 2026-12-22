@@ -323,3 +323,112 @@ Feature: Mutants of the behaviour scenarios
     Given the restaurant is open
     When I fill in and send the login form with JavaScript switched off
     Then the form can be sent
+
+  # --- delivery-areas.feature
+
+  @fail
+  Scenario: M43 another minimum in the list of areas
+    Given the restaurant is open
+    And the restaurant delivers to
+      | area        | postal code | town | minimum | fee  |
+      | Stadtgebiet | 12345       |      | 8.00    | 2.50 |
+    And my cart holds a "Spaghetti Bolognese"
+    Then my cart lists the delivery areas
+      | Stadtgebiet | ab 9,00 € · Lieferkosten 2,50 € |
+
+  @fail
+  Scenario: M44 "free" before the address is known
+    Given the restaurant is open
+    And the restaurant delivers to
+      | area        | postal code | town | minimum | fee  |
+      | Stadtgebiet | 12345       |      | 8.00    | 2.50 |
+    And my cart holds a "Spaghetti Bolognese"
+    Then my cart shows the delivery costs "kostenlos"
+
+  @fail
+  Scenario: M45 another fee than the area's
+    Given the restaurant is open
+    And the restaurant delivers to
+      | area        | postal code | town | minimum | fee  |
+      | Stadtgebiet | 12345       |      | 8.00    | 2.50 |
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    Then I am told I am in the delivery area "Stadtgebiet" with the minimum "8,00 €" and the fee "3,50 €"
+
+  @fail
+  Scenario: M46 a free delivery in the checkout
+    Given the restaurant is open
+    And the restaurant delivers to
+      | area        | postal code | town | minimum | fee  |
+      | Stadtgebiet | 12345       |      | 8.00    | 2.50 |
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    Then the checkout shows the delivery costs "kostenlos"
+
+  @fail
+  Scenario: M47 a free delivery on the confirmation
+    Given the restaurant is open
+    And the restaurant delivers to
+      | area        | postal code | town | minimum | fee  |
+      | Stadtgebiet | 12345       |      | 8.00    | 2.50 |
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    Then the confirmation shows the delivery costs "0,00 €"
+
+  @fail
+  Scenario: M48 no delivery to an address inside an area
+    Given the restaurant is open
+    And the restaurant delivers to
+      | area        | postal code | town | minimum | fee  |
+      | Stadtgebiet | 12345       |      | 8.00    | 2.50 |
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    Then I am told the restaurant does not deliver to "12345 Musterstadt"
+
+  @fail
+  Scenario: M49 another reason why the order button is off
+    Given the restaurant is open
+    And the restaurant delivers to
+      | area        | postal code | town | minimum | fee  |
+      | Stadtgebiet | 12345       |      | 8.00    | 2.50 |
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest in 99999 "Fernstadt"
+    Then the checkout does not let me order: "bis zum Mindestbestellwert"
+
+  @fail
+  Scenario: M50 an order above the minimum called too small
+    Given the restaurant is open
+    And the restaurant delivers to
+      | area        | postal code | town | minimum | fee  |
+      | Stadtgebiet | 12345       |      | 8.00    | 2.50 |
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    Then I am told what is missing to the minimum "8,00 €" of "Stadtgebiet"
+
+  @fail
+  Scenario: M51 a checkout without a word about the areas
+    Given the restaurant is open
+    And the restaurant delivers to
+      | area        | postal code | town | minimum | fee  |
+      | Stadtgebiet | 12345       |      | 8.00    | 2.50 |
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest in 99999 "Fernstadt"
+    Then the checkout says nothing about delivery areas
+
+  @fail
+  Scenario: M52 a cart without a word about the areas
+    Given the restaurant is open
+    And the restaurant delivers to
+      | area        | postal code | town | minimum | fee  |
+      | Stadtgebiet | 12345       |      | 8.00    | 2.50 |
+    And my cart holds a "Spaghetti Bolognese"
+    Then my cart says nothing about delivery areas

@@ -63,6 +63,32 @@ describe("behaviour test seam: the scenario's restaurant", () => {
     expect(() => parseScenario({ mainVariant: "Groß" })).toThrow(/mainVariant/);
   });
 
+  it("delivers only to the scenario's areas", () => {
+    const deliveryAreas = [
+      { name: "Musterdorf", postalCode: "12346", minimum: 15.5, fee: 2 },
+    ];
+    const shop = scenarioShop(
+      demoSeed().shop,
+      parseScenario({ deliveryAreas }),
+      "Etc/GMT",
+    );
+    expect(shop.deliveryAreas).toEqual([
+      {
+        id: "Musterdorf",
+        name: "Musterdorf",
+        minimumOrderValue: { amountMinor: 1550, currency: "EUR" },
+        deliveryFee: { amountMinor: 200, currency: "EUR" },
+        postalCodes: [{ postalCode: "12346" }],
+      },
+    ]);
+    expect(
+      scenarioShop(demoSeed().shop, {}, "Etc/GMT").deliveryAreas,
+    ).toBeUndefined();
+    expect(() => parseScenario({ deliveryAreas: [{ name: "x" }] })).toThrow(
+      /deliveryAreas/,
+    );
+  });
+
   it("refuses scenarios it does not understand", () => {
     expect(parseScenario(undefined)).toEqual({});
     expect(

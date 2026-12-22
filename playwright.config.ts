@@ -29,12 +29,23 @@ const bddTestDir = defineBddConfig({
   featuresRoot: mutants ? "test/bdd/mutants" : "test/bdd/features",
 });
 
+const storeUrl = process.env.NUXT_PUBLIC_STORE_URL || "http://localhost:3000";
+/**
+ * A second storefront with the features in preview off, on the next port,
+ * for the scenarios tagged @switched-off; only the behaviour tests start it.
+ */
+const switchedOffUrl = new URL(storeUrl);
+switchedOffUrl.port = String(Number(switchedOffUrl.port || 80) + 1);
+const withSwitchedOff = process.argv.some((arg) =>
+  arg.includes("bdd-switched-off"),
+);
+
 /**
  * See https://playwright.dev/docs/test-configuration.
  */
 export default defineConfig<ConfigOptions>({
   use: {
-    baseURL: process.env.NUXT_PUBLIC_STORE_URL || "http://localhost:3000",
+    baseURL: storeUrl,
     nuxt: {
       rootDir: fileURLToPath(new URL(".", import.meta.url)),
     },
@@ -66,7 +77,19 @@ export default defineConfig<ConfigOptions>({
       name: "bdd",
       testDir: bddTestDir,
       workers: 1,
+      grepInvert: /@switched-off/,
       use: { ...devices["Desktop Chrome"], trace: "retain-on-failure" },
+    },
+    {
+      name: "bdd-switched-off",
+      testDir: bddTestDir,
+      workers: 1,
+      grep: /@switched-off/,
+      use: {
+        ...devices["Desktop Chrome"],
+        baseURL: switchedOffUrl.origin,
+        trace: "retain-on-failure",
+      },
     },
     /*
      * The main flows of an English build (ADR 0002): a build with
@@ -133,11 +156,29 @@ export default defineConfig<ConfigOptions>({
   ],
 
   /* Run your local dev server before starting the tests */
-  webServer: {
-    command: "node .output/server/index.mjs",
-    // off by default, but its form is tested too
-    env: { NUXT_PUBLIC_SHOP_BITE_FEATURE_CONTACT_FORM: "true" },
-    url: process.env.NUXT_PUBLIC_STORE_URL || "http://localhost:3000",
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    {
+      command: "node .output/server/index.mjs",
+      // off by default, but tested too
+      env: {
+        NUXT_PUBLIC_SHOP_BITE_FEATURE_CONTACT_FORM: "true",
+        NUXT_PUBLIC_SHOP_BITE_FEATURE_DELIVERY_AREAS: "true",
+      },
+      url: storeUrl,
+      reuseExistingServer: !process.env.CI,
+    },
+    ...(withSwitchedOff
+      ? [
+          {
+            command: "node .output/server/index.mjs",
+            env: {
+              PORT: switchedOffUrl.port,
+              NUXT_PUBLIC_STORE_URL: switchedOffUrl.origin,
+            },
+            url: switchedOffUrl.origin,
+            reuseExistingServer: !process.env.CI,
+          },
+        ]
+      : []),
+  ],
 });
