@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { shopLocale } from "#shopbite-locale";
+import type { Money } from "../../../shared/domain";
 import QuickView from "~/components/Cart/QuickView.vue";
 import { useIntervalFn } from "@vueuse/core";
 
@@ -7,7 +8,7 @@ const { t } = useI18n();
 
 const { selectedShippingMethod, selection, refreshSelection } =
   useCheckoutMethods();
-const { refresh: refreshCart } = useCartData();
+const { total, isEmpty, refresh: refreshCart } = useCartData();
 const { orderer, refresh: refreshOrderer } = useCheckoutOrderer();
 // a login or an account registration in the checkout (ADR 0001, step 6)
 const { isLoggedIn } = useCustomer();
@@ -135,13 +136,32 @@ async function isCheckoutStillEnabled(): Promise<boolean> {
   return false;
 }
 
+const isSameMoney = (a: Money | null, b: Money | null) =>
+  a?.amountMinor === b?.amountMinor && a?.currency === b?.currency;
+
+/**
+ * Orders only at the total the page showed at the press (#598): a cart that
+ * loads with another one is shown first, the next press orders it.
+ */
 async function handleCreateOrder() {
+  // before anything here loads the cart: what the guest agreed to pay
+  const shownTotal = total.value;
   isPlacingOrder.value = true;
   orderError.value = null;
   try {
     if (!(await isCheckoutStillEnabled())) return;
+    // a method or quantity still being saved belongs to the cart checked next
+    await queuedWrite(async () => {});
     if (!(await hasAvailableCheckoutMethods())) return;
     if (deliveryRefusal.value || feeUnknown.value) return;
+    // An empty cart was ordered elsewhere: the backend names that order.
+    if (!isEmpty.value && !isSameMoney(total.value, shownTotal)) {
+      reportError({
+        title: t("order.summary.totalChanged.title"),
+        description: t("order.summary.totalChanged.description"),
+      });
+      return;
+    }
 
     clock.value = new Date();
     const wishedTime = wishedTimeFor(selectedDeliveryTime.value);

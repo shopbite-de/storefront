@@ -129,6 +129,10 @@
         "title": "Versand- und Zahlart konnten nicht geprüft werden",
         "description": "Bitte versuche es in einem Moment erneut."
       },
+      "totalChanged": {
+        "title": "Die Gesamtsumme hat sich geändert",
+        "description": "Deine Bestellung wurde noch nicht aufgegeben. Bitte prüfe die neue Gesamtsumme und bestelle dann erneut."
+      },
       "notPossible": "Bestellung nicht möglich",
       "notAccepting": "Es werden aktuell keine weiteren Bestellungen mehr aufgenommen.",
       "acceptingUnknown": "Ob gerade Bestellungen angenommen werden, konnte nicht geprüft werden. Bitte versuche es in einem Moment erneut.",

@@ -83,6 +83,34 @@ Feature: Delivery areas
     Then I am told the restaurant does not deliver to "12345 Musterstadt"
     And no order is placed
 
+  Scenario: The delivery fee changes while the guest orders
+    When I go to the checkout
+    And I enter my details as a guest
+    Then the checkout shows the delivery costs "2,50 €"
+    But the restaurant delivers to
+      | area        | postal code | minimum | fee  |
+      | Stadtgebiet | 12345       | 8.00    | 4.00 |
+    When I place the order
+    Then I am told the total has changed
+    And the checkout shows the delivery costs "4,00 €"
+    And no order is placed
+    When I place the order
+    Then my order is confirmed
+    And the confirmation shows the delivery costs "4,00 €"
+
+  Scenario: The new cart does not arrive after the guest changes to delivery
+    When I go to the checkout
+    And I choose "Abholung"
+    And I enter my details as a guest
+    Then the checkout shows the delivery costs "kostenlos"
+    When I choose "Lieferung" but the new cart does not arrive
+    And I place the order
+    Then I am told the total has changed
+    And the checkout shows the delivery costs "2,50 €"
+    And no order is placed
+    When I place the order
+    Then my order is confirmed
+
   Scenario: The restaurant switches its areas off
     Given the restaurant delivers everywhere
     When I go to the checkout
