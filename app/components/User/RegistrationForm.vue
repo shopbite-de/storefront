@@ -110,11 +110,7 @@ async function onSubmit() {
 </script>
 
 <template>
-  <form
-    novalidate
-    class="flex flex-col gap-5 font-body text-sb-ink"
-    @submit.prevent="onSubmit"
-  >
+  <SbForm class="flex flex-col gap-5 font-body text-sb-ink" @submit="onSubmit">
     <div
       v-if="errorList.length || submitError"
       ref="summary"
@@ -324,5 +320,5 @@ async function onSubmit() {
     <SbButton type="submit" size="lg" block :loading="submitting">
       {{ $t("auth.registrationForm.submit") }}
     </SbButton>
-  </form>
+  </SbForm>
 </template>

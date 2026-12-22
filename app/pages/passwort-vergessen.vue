@@ -65,12 +65,7 @@ async function onSubmit() {
       <strong>{{ $t("auth.passwordForgottenPage.sentTitle") }}</strong>
       <p>{{ $t("auth.passwordForgottenPage.sentText") }}</p>
     </div>
-    <form
-      v-else
-      novalidate
-      class="flex flex-col gap-4"
-      @submit.prevent="onSubmit"
-    >
+    <SbForm v-else class="flex flex-col gap-4" @submit="onSubmit">
       <div
         v-if="result === 'failed'"
         ref="resultBox"
@@ -101,7 +96,7 @@ async function onSubmit() {
       <SbButton type="submit" size="lg" block :loading="sending">{{
         $t("auth.passwordForgottenPage.submit")
       }}</SbButton>
-    </form>
+    </SbForm>
     <template #footer>
       <NuxtLink
         :to="{ name: 'anmelden' }"

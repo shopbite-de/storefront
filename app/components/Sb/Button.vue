@@ -26,6 +26,12 @@ const props = withDefaults(
   },
 );
 
+// in an SbForm that is not hydrated yet the browser would submit it (#586)
+const formReady = inject(formReadyKey, null);
+const awaitsForm = computed(
+  () => props.type === "submit" && formReady?.value === false,
+);
+
 const VARIANTS = {
   primary:
     "bg-sb-primary text-sb-on-primary hover:bg-sb-primary-hover border-transparent",
@@ -60,7 +66,7 @@ const classes = computed(() => [
     v-else
     :type="type"
     :class="classes"
-    :disabled="disabled || loading"
+    :disabled="disabled || loading || awaitsForm"
     :aria-busy="loading || undefined"
   >
     <slot name="leading" />

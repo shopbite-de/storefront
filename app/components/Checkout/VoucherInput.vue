@@ -12,7 +12,7 @@ const voucherId = useId();
 
 <template>
   <div class="flex flex-col gap-2 font-body text-sb-ink">
-    <form class="flex gap-2" @submit.prevent="applyVoucher">
+    <SbForm class="flex gap-2" @submit="applyVoucher">
       <label :for="voucherId" class="sr-only">{{
         $t("order.voucher.label")
       }}</label>
@@ -34,7 +34,7 @@ const voucherId = useId();
         :disabled="!voucherCode.trim() || voucherLoading"
         >{{ $t("order.voucher.redeem") }}</SbButton
       >
-    </form>
+    </SbForm>
     <p
       v-if="voucherError"
       :id="`${voucherId}-fehler`"

@@ -63,7 +63,7 @@ const PREFIX = "shippingAddress";
 const errors = ref<Record<string, string>>({});
 const saveError = ref(false);
 const saving = ref(false);
-const form = ref<HTMLFormElement | null>(null);
+const form = ref<{ $el: HTMLFormElement } | null>(null);
 
 async function onSubmit() {
   saveError.value = false;
@@ -77,7 +77,9 @@ async function onSubmit() {
     }
     errors.value = next;
     await nextTick();
-    form.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    form.value?.$el
+      .querySelector<HTMLElement>('[aria-invalid="true"]')
+      ?.focus();
     return;
   }
   errors.value = {};
@@ -112,11 +114,10 @@ async function onSubmit() {
 </script>
 
 <template>
-  <form
+  <SbForm
     ref="form"
-    novalidate
     class="flex flex-col gap-4 font-body text-sb-ink"
-    @submit.prevent="onSubmit"
+    @submit="onSubmit"
   >
     <div
       v-if="saveError"
@@ -141,5 +142,5 @@ async function onSubmit() {
     <SbButton type="submit" size="lg" block :loading="saving">{{
       $t("account.addressForm.save")
     }}</SbButton>
-  </form>
+  </SbForm>
 </template>

@@ -66,7 +66,7 @@ const saving = ref(false);
 const deleting = ref(false);
 const deleteFailed = ref(false);
 const resultBox = ref<HTMLElement | null>(null);
-const form = ref<HTMLFormElement | null>(null);
+const form = ref<{ $el: HTMLFormElement } | null>(null);
 
 async function onSubmit() {
   saveResult.value = null;
@@ -84,7 +84,9 @@ async function onSubmit() {
   if (!parsed.success || Object.keys(next).length) {
     errors.value = next;
     await nextTick();
-    form.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    form.value?.$el
+      .querySelector<HTMLElement>('[aria-invalid="true"]')
+      ?.focus();
     return;
   }
   errors.value = {};
@@ -225,12 +227,11 @@ async function onDelete() {
       {{ $t("account.profile.loading") }}
     </p>
     <template v-else>
-      <form
+      <SbForm
         ref="form"
-        novalidate
         aria-labelledby="profil-daten"
         class="flex max-w-xl flex-col gap-4 rounded-sb-card border border-sb-line bg-sb-surface p-6"
-        @submit.prevent="onSubmit"
+        @submit="onSubmit"
       >
         <h2 id="profil-daten" class="sr-only">
           {{ $t("account.profile.personalData") }}
@@ -324,12 +325,11 @@ async function onDelete() {
           class="self-start"
           >{{ $t("account.profile.save") }}</SbButton
         >
-      </form>
-      <form
-        novalidate
+      </SbForm>
+      <SbForm
         aria-labelledby="passwort-aendern"
         class="mt-10 flex max-w-xl flex-col gap-4 rounded-sb-card border border-sb-line bg-sb-surface p-6"
-        @submit.prevent="onPasswordSubmit"
+        @submit="onPasswordSubmit"
       >
         <h2 id="passwort-aendern" class="font-display text-xl">
           {{ $t("account.profile.changePassword") }}
@@ -412,7 +412,7 @@ async function onDelete() {
           class="self-start"
           >{{ $t("account.profile.changePassword") }}</SbButton
         >
-      </form>
+      </SbForm>
       <section
         aria-labelledby="konto-loeschen"
         class="mt-10 flex max-w-xl flex-col items-start gap-3 border-t border-sb-line pt-6"

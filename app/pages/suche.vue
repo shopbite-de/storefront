@@ -120,6 +120,7 @@ function submitSearch() {
     </h1>
     <form
       role="search"
+      method="get"
       class="flex max-w-2xl flex-col gap-3 sm:flex-row sm:items-end"
       @submit.prevent="submitSearch"
     >

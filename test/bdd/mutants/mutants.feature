@@ -283,3 +283,29 @@ Feature: Mutants of the behaviour scenarios
     Given I have an account
     And I saved a "Pizza Margherita" to my wishlist as a guest
     Then my wishlist shows "Pizza Margherita" on another device too
+
+  # --- forms.feature
+
+  @fail
+  Scenario: M39 a search, which the browser sends in the address
+    Given the restaurant is open
+    When I fill in and send the search form with JavaScript switched off
+    Then nothing I entered is in the address
+
+  @fail
+  Scenario: M40 "needs JavaScript" on the search
+    Given the restaurant is open
+    When I fill in and send the search form with JavaScript switched off
+    Then I am told the form needs JavaScript
+
+  @fail
+  Scenario: M41 the search button before the scripts run
+    Given the restaurant is open
+    When I fill in and send the search form with JavaScript switched off
+    Then the form cannot be sent
+
+  @fail
+  Scenario: M42 the login button without scripts
+    Given the restaurant is open
+    When I fill in and send the login form with JavaScript switched off
+    Then the form can be sent
