@@ -98,15 +98,19 @@ Then(
   },
 );
 
-async function enterGuestDetails(page: Page, world: World) {
+async function enterGuestDetails(
+  page: Page,
+  world: World,
+  { postalCode, town } = { postalCode: "12345", town: "Musterstadt" },
+) {
   const details = page.getByRole("region", { name: /Ihre Angaben/ });
   for (const [label, value] of [
     ["Vorname", "Max"],
     ["Nachname", "Muster"],
     ["E-Mail", world.email],
     ["Straße und Hausnummer", "Musterstraße 1"],
-    ["PLZ", "12345"],
-    ["Ort", "Musterstadt"],
+    ["PLZ", postalCode],
+    ["Ort", town],
     ["Telefon", "0123456789"],
   ] as const) {
     await details
@@ -130,6 +134,13 @@ async function enterGuestDetails(page: Page, world: World) {
 When("I enter my details as a guest", async ({ page, world }) => {
   await enterGuestDetails(page, world);
 });
+
+When(
+  "I enter my details as a guest in {int} {string}",
+  async ({ page, world }, postalCode: number, town: string) => {
+    await enterGuestDetails(page, world, { postalCode: `${postalCode}`, town });
+  },
+);
 
 When(
   "I wish to get my order an hour after the earliest time",
