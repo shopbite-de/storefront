@@ -14,6 +14,7 @@ import {
 import type { MemoryVoucher } from "./cart";
 import type { MemoryCatalog } from "./catalog";
 import { resolveShopLocale, type ShopLocale } from "../../../i18n/shopLocale";
+import type { MemoryDeliveryArea } from "./deliveryAreas";
 import { demoLocale } from "./demoLocale";
 import { demoMenu } from "./demoMenu";
 import { demoNavigation } from "./demoNavigation";
@@ -26,6 +27,8 @@ export type MemorySeed = Readonly<{
     openingHours: OpeningHours;
     holidays: readonly Holiday[];
     branches: readonly Branch[];
+    /** Where the restaurant delivers to (everywhere without). */
+    deliveryAreas?: readonly MemoryDeliveryArea[];
   }>;
   checkout: Readonly<{
     /** In the shop's order; the first is selected for a new visitor. */

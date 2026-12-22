@@ -1,6 +1,7 @@
 import type {
   Address,
   CheckoutSelection,
+  DeliveryArea,
   Fulfillment,
   GuestDetails,
   Id,
@@ -97,12 +98,20 @@ export interface CheckoutPort {
    */
   updateAddress(session: BackendSession, address: Address): Promise<Orderer>;
   /**
+   * The delivery area the orderer's delivery address is in. Null outside
+   * every area, without an orderer, and when the restaurant delivers
+   * everywhere (`ShopConfig.deliveryAreas` left out). Whether the cart can
+   * be delivered, and at which fee, says the cart (`CartMessage.delivery`,
+   * `shippingCosts`).
+   */
+  getDeliveryArea(session: BackendSession): Promise<DeliveryArea | null>;
+  /**
    * Places the cart as an order; the cart is empty afterwards. Never sent
    * twice by the adapter: an answer that does not come is
    * `backend_unavailable` and the order may exist (the storefront looks it
    * up before placing again). `cart_empty`, `ordering_closed`,
    * `shipping_method_blocked`, `payment_method_blocked`,
-   * `dish_unavailable`, `unauthenticated` (no guest or customer),
+   * `delivery_area_outside`, `minimum_order_value`, `dish_unavailable`, `unauthenticated` (no guest or customer),
    * `validation_failed` for other refusals.
    */
   placeOrder(

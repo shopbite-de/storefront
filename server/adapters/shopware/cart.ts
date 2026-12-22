@@ -12,8 +12,10 @@ import {
   type CartMessage,
   type CartMessageCode,
   type CurrencyCode,
+  type DeliveryRefusal,
   type DishConfiguration,
   type Id,
+  type Money,
 } from "../../../shared/domain";
 import type { BackendSession, CartPort } from "../../ports";
 import { MAX_LINE_QUANTITY } from "../../ports/CartPort";
@@ -129,6 +131,8 @@ export const MESSAGE_CODES: readonly [string, CartMessageCode][] = [
   ["shipping-method-blocked", "shipping_method_blocked"],
   ["payment-method-blocked", "payment_method_blocked"],
   ["shopbite-ordering-", "ordering_closed"],
+  ["shopbite-delivery-area-outside", "delivery_area_outside"],
+  ["shopbite-delivery-area-minimum", "minimum_order_value"],
   ["promotion-", "voucher_invalid"],
 ];
 
@@ -145,9 +149,33 @@ export function messageCode(error: SwCartError): CartMessageCode {
 const SEVERITY = (level: number | undefined): CartMessage["severity"] =>
   (level ?? 0) >= 20 ? "error" : (level ?? 0) >= 10 ? "warning" : "info";
 
+/** What the plugin's delivery area errors say, for the storefront's text. */
+function toDeliveryRefusal(
+  code: CartMessageCode,
+  parameters: Record<string, unknown>,
+  money: (amount: number) => Money,
+): DeliveryRefusal | null {
+  if (code !== "delivery_area_outside" && code !== "minimum_order_value") {
+    return null;
+  }
+  return {
+    postalCode: String(parameters.postalCode ?? ""),
+    city: String(parameters.locality ?? ""),
+    minimum:
+      code === "minimum_order_value"
+        ? {
+            areaName: String(parameters.areaName ?? ""),
+            value: money(Number(parameters.minimumOrderValue ?? 0)),
+            missing: money(Number(parameters.missingAmount ?? 0)),
+          }
+        : null,
+  };
+}
+
 function toMessages(
   errors: SwCart["errors"],
   clean: (text: string) => string,
+  money: (amount: number) => Money,
 ): CartMessage[] {
   return Object.values(errors ?? {}).map((error) => {
     const parameters = error.parameters ?? {};
@@ -158,11 +186,14 @@ function toMessages(
       (typeof parameters.id === "string" ? parameters.id : undefined) ??
       error.id ??
       null;
+    const code = messageCode(error);
+    const delivery = toDeliveryRefusal(code, parameters, money);
     return {
-      code: messageCode(error),
+      code,
       severity: SEVERITY(error.level),
       text: clean(error.translatedMessage ?? error.message ?? ""),
       subjectId: subject === null ? null : clean(subject),
+      ...(delivery && { delivery }),
     };
   });
 }
@@ -277,7 +308,7 @@ export function toCart(
     })),
     shippingMethodId: delivery?.shippingMethod?.id ?? null,
     paymentMethodId: cart.transactions?.[0]?.paymentMethodId ?? null,
-    messages: toMessages(cart.errors, clean),
+    messages: toMessages(cart.errors, clean, money),
   });
 }
 

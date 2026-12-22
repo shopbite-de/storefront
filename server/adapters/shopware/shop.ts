@@ -4,12 +4,15 @@ import {
   deepFreeze,
   DomainError,
   holiday,
+  moneyFromDecimal,
   MINUTES_PER_DAY,
   openingInterval,
   sortOpeningHours,
   timeOfDay,
   zonedDateTime,
   type Branch,
+  type CurrencyCode,
+  type DeliveryArea,
   type Holiday,
   type OpeningHours,
   type ShopConfig,
@@ -58,8 +61,33 @@ export const DEFAULT_PRICE_FORMAT: PriceFormat = {
   locale: "de-DE",
 };
 
+/** A delivery area as the ShopBite plugin answers it (gross amounts). */
+export type SwDeliveryArea = {
+  id: string;
+  name: string;
+  minimumOrderValue: number;
+  deliveryFee: number;
+};
+
+export function toDeliveryArea(
+  area: SwDeliveryArea,
+  currency: CurrencyCode,
+): DeliveryArea {
+  return {
+    id: area.id,
+    name: area.name,
+    minimumOrderValue: moneyFromDecimal(area.minimumOrderValue, currency),
+    deliveryFee: moneyFromDecimal(area.deliveryFee, currency),
+  };
+}
+
+type PluginConfig = Schemas["ShopBiteConfig"] & {
+  /** Missing before the plugin knew delivery areas. */
+  deliveryAreas?: { enabled?: boolean; areas?: SwDeliveryArea[] } | null;
+};
+
 export function toShopConfig(
-  config: Schemas["ShopBiteConfig"],
+  config: PluginConfig,
   timeZone: TimeZone,
   priceFormat: PriceFormat = DEFAULT_PRICE_FORMAT,
 ): ShopConfig {
@@ -74,6 +102,13 @@ export function toShopConfig(
     googleBusinessProfileUrl: text(config.googleBusinessProfileUrl),
     currency: priceFormat.currency,
     locale: priceFormat.locale,
+    ...(config.deliveryAreas?.enabled && config.deliveryAreas.areas?.length
+      ? {
+          deliveryAreas: config.deliveryAreas.areas.map((area) =>
+            toDeliveryArea(area, priceFormat.currency),
+          ),
+        }
+      : {}),
   };
 }
 
@@ -209,7 +244,7 @@ export function createShopwareShop(
   return {
     getConfig: async () => {
       const [config, format] = await Promise.all([
-        get<Schemas["ShopBiteConfig"]>("/shopbite/config"),
+        get<PluginConfig>("/shopbite/config"),
         // the price format must not take the switch that accepts orders
         // down with it: the storefront's default, asked again next time
         priceFormat().catch((error: unknown) => {
