@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { expectLabelInside } from "../support/labelFits";
 
 /**
  * Accessibility checks of the preset pages (#446): axe (WCAG 2.1 AA) on
@@ -178,7 +179,7 @@ async function mockDeliveryAreas(page: Page, minimum: object | null) {
   const area = {
     id: "town",
     name: "Stadtgebiet",
-    minimumOrderValue: eur(900000),
+    minimumOrderValue: eur(90000),
     deliveryFee: eur(250),
   };
   const amend = (url: RegExp, change: (json: object) => object) =>
@@ -227,7 +228,7 @@ test("checkout of an order that cannot be delivered", async ({ page }) => {
     ["outside", null, /Wir liefern leider nicht nach 12345 Musterstadt/],
     [
       "minimum",
-      { areaName: "Stadtgebiet", value: eur(900000), missing: eur(890000) },
+      { areaName: "Stadtgebiet", value: eur(90000), missing: eur(89000) },
       /Es fehlen noch/,
     ],
   ] as const) {
@@ -239,6 +240,10 @@ test("checkout of an order that cannot be delivered", async ({ page }) => {
       page.getByRole("status").filter({ hasText: text }),
     ).toBeVisible();
     await expectNoSeriousViolations(page, `delivery-area-${name}`);
+    await expectLabelInside(
+      page,
+      page.getByRole("button", { name: /nicht möglich|Mindestbestellwert/ }),
+    );
     await page.unrouteAll({ behavior: "wait" });
   }
 });

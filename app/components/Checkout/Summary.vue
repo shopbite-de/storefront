@@ -363,6 +363,7 @@ const checkoutButtonLabel = computed<string>(() => {
       <CheckoutOrderMessage />
       <SbButton
         block
+        wrap
         size="lg"
         class="min-h-14"
         :disabled="!isValidToProceed || isPlacingOrder"
