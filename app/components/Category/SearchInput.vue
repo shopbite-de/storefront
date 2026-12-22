@@ -13,7 +13,12 @@ function submit() {
 </script>
 
 <template>
-  <form role="search" class="flex gap-2 font-body" @submit.prevent="submit">
+  <form
+    role="search"
+    method="get"
+    class="flex gap-2 font-body"
+    @submit.prevent="submit"
+  >
     <label :for="id" class="sr-only">{{ $t("menu.searchInput.label") }}</label>
     <SbInput
       :id="id"

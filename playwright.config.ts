@@ -135,6 +135,8 @@ export default defineConfig<ConfigOptions>({
   /* Run your local dev server before starting the tests */
   webServer: {
     command: "node .output/server/index.mjs",
+    // off by default, but its form is tested too
+    env: { NUXT_PUBLIC_SHOP_BITE_FEATURE_CONTACT_FORM: "true" },
     url: process.env.NUXT_PUBLIC_STORE_URL || "http://localhost:3000",
     reuseExistingServer: !process.env.CI,
   },

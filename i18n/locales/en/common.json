@@ -146,6 +146,9 @@
     },
     "sheet": {
       "close": "Close"
+    },
+    "form": {
+      "needsJavaScript": "This form only works with JavaScript. Please switch JavaScript on in your browser and reload the page."
     }
   }
 }

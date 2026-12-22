@@ -72,7 +72,7 @@ const state = reactive(empty());
 const errors = ref<Partial<Record<Field, string>>>({});
 const sending = ref(false);
 const result = ref<{ ok: boolean; message: string } | null>(null);
-const form = ref<HTMLFormElement | null>(null);
+const form = ref<{ $el: HTMLFormElement } | null>(null);
 const resultBox = ref<HTMLElement | null>(null);
 
 async function onSubmit() {
@@ -85,7 +85,9 @@ async function onSubmit() {
     }
     errors.value = next;
     await nextTick();
-    form.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    form.value?.$el
+      .querySelector<HTMLElement>('[aria-invalid="true"]')
+      ?.focus();
     return;
   }
   errors.value = {};
@@ -138,12 +140,11 @@ async function onSubmit() {
         $t("contact.form.writeAnother")
       }}</SbButton>
     </div>
-    <form
+    <SbForm
       v-else
       ref="form"
-      novalidate
       class="relative flex flex-col gap-4"
-      @submit.prevent="onSubmit"
+      @submit="onSubmit"
     >
       <p
         v-if="result"
@@ -262,6 +263,6 @@ async function onSubmit() {
       <SbButton type="submit" size="lg" :loading="sending" class="self-start">{{
         $t("contact.form.send")
       }}</SbButton>
-    </form>
+    </SbForm>
   </div>
 </template>

@@ -183,12 +183,7 @@ async function onSubmit() {
         }}</SbButton>
       </div>
     </div>
-    <form
-      v-else
-      novalidate
-      class="flex flex-col gap-4"
-      @submit.prevent="onSubmit"
-    >
+    <SbForm v-else class="flex flex-col gap-4" @submit="onSubmit">
       <div
         v-if="failed"
         ref="resultBox"
@@ -240,6 +235,6 @@ async function onSubmit() {
       <SbButton type="submit" size="lg" block :loading="saving">{{
         $t("auth.passwordResetPage.submit")
       }}</SbButton>
-    </form>
+    </SbForm>
   </UserAuthPanel>
 </template>
