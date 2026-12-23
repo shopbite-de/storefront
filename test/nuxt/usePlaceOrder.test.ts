@@ -92,6 +92,32 @@ describe("usePlaceOrder", () => {
     }
   });
 
+  // refused before the shop saw it (a proxy's rule or limit)
+  it.each([403, 413, 429])(
+    "does not call an order unconfirmed that a proxy refused with %i",
+    async (statusCode) => {
+      mockOrders.mockReset().mockRejectedValue(createError({ statusCode }));
+      const failure = await usePlaceOrder()
+        .placeOrder({ wishedTime: { date: "2026-11-21", time: "18:40" } })
+        .catch((error: unknown) => error);
+      expect(failure).toMatchObject({ statusCode });
+      expect(domainErrorCode(failure)).toBeUndefined();
+      expect(mockOrders).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([408, 500, 502, 504])(
+    "calls an order unconfirmed after %i without the shop's answer",
+    async (statusCode) => {
+      mockOrders.mockReset().mockRejectedValue(createError({ statusCode }));
+      const failure = await usePlaceOrder()
+        .placeOrder({ wishedTime: { date: "2026-11-21", time: "18:40" } })
+        .catch((error: unknown) => error);
+      expect(domainErrorCode(failure)).toBe("order_status_unknown");
+      expect(mockOrders).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("does not retry a refusal, and the next press is a new attempt", async () => {
     mockOrders.mockRejectedValueOnce(failing(409, "ordering_closed"));
     const { placeOrder } = usePlaceOrder();

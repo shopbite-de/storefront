@@ -4,6 +4,12 @@ const newAttemptId = () =>
   globalThis.crypto?.randomUUID?.() ??
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
+/** A 4xx, except the 408 of a request that may have arrived. */
+const isRefused = (error: unknown) => {
+  const status = (error as { statusCode?: number } | null)?.statusCode ?? 0;
+  return status >= 400 && status < 500 && status !== 408;
+};
+
 /**
  * Places the visitor's cart as an order (`POST /api/checkout/orders`,
  * ADR 0001 step 5) with one attempt id per press of the order button. It
@@ -14,9 +20,10 @@ const newAttemptId = () =>
  * The server waits for an unanswered order itself and answers
  * `order_status_unknown` when it cannot tell whether the order arrived. A
  * request without the server's answer (none within `ORDER_LIMIT_MS`, the
- * connection lost, a proxy's error) rejects with the same code: the order
+ * connection lost, a proxy's 5xx or 408) rejects with the same code: the order
  * may be placed, or may still wait on the server for the visitor's other
- * requests. The next press asks behind it (`unansweredWrites`).
+ * requests. The next press asks behind it (`unansweredWrites`). Any
+ * other 4xx keeps its error: the order did not get through.
  */
 export function usePlaceOrder() {
   async function placeOrder(input: {
@@ -43,7 +50,7 @@ export function usePlaceOrder() {
         ),
       ),
     ).catch((error) => {
-      if (domainErrorCode(error)) throw error;
+      if (domainErrorCode(error) || isRefused(error)) throw error;
       throw Object.assign(new Error("The order got no answer."), {
         cause: error,
         data: { code: "order_status_unknown" },

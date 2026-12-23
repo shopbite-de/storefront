@@ -395,7 +395,7 @@ Later in 3.x, for shops that extend the layer (#604, #605, #606, #612):
 - `useOrderMode()` no longer returns `switching` (a change made while another is saved counts now) and returns `failed`; `MenuOrderMode` renders a `div` around the control, for the message under it.
 - `Checkout/PaymentAndDelivery` and the menu choose through `useMethodChoice()`; an override that calls `selectShippingMethod()` or `selectPaymentMethod()` itself handles their rejection.
 - `placeOrder()` of `usePlaceOrder()` takes `shown` (the total and the methods the page showed); the server then refuses an order that differs with `order_not_as_shown` and has ordered nothing. An override of `Checkout/Summary` that does not pass it orders as before.
-- `placeOrder()` ends after 330 s without an answer and rejects with `order_status_unknown` then, as after a lost connection or a proxy's error: the order may be placed (#612).
+- `placeOrder()` ends after 330 s without an answer and rejects with `order_status_unknown` then, as after a lost connection or a proxy's 5xx or 408: the order may be placed (#612).
 
 Open points after step 8:
 

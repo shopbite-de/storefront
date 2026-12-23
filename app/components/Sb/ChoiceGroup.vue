@@ -26,6 +26,8 @@ withDefaults(
 );
 
 const model = defineModel<T>();
+/** The checked option was clicked: the model does not change then. */
+const emit = defineEmits<{ reselect: [] }>();
 const legendId = useId();
 </script>
 
@@ -59,6 +61,7 @@ const legendId = useId();
       :value="option.value"
       :disabled="option.disabled"
       class="group flex min-h-13 items-center gap-3 rounded-sb-control border-[1.5px] border-sb-control bg-sb-surface px-4 py-3 text-left font-body text-[15px] text-sb-ink transition-colors hover:bg-sb-muted focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sb-focus disabled:opacity-60 data-[state=checked]:border-2 data-[state=checked]:border-sb-primary data-[state=checked]:bg-sb-primary-tint"
+      @select="option.value === model && emit('reselect')"
     >
       <span
         class="flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-sb-control bg-sb-surface group-data-[state=checked]:border-sb-primary"

@@ -33,14 +33,16 @@ const paymentOptions = computed(() =>
 // Either method changes the cart: the total, and which methods it blocks
 // (a blocked one disables the order button). The button loads the cart
 // again and does not order at a total the page has not shown.
-const { chosen: shippingModel, failed: shippingFailed } = useMethodChoice(
-  "shippingMethodId",
-  refreshCart,
-);
-const { chosen: paymentModel, failed: paymentFailed } = useMethodChoice(
-  "paymentMethodId",
-  refreshCart,
-);
+const {
+  chosen: shippingModel,
+  failed: shippingFailed,
+  reselect: reselectShipping,
+} = useMethodChoice("shippingMethodId", refreshCart);
+const {
+  chosen: paymentModel,
+  failed: paymentFailed,
+  reselect: reselectPayment,
+} = useMethodChoice("paymentMethodId", refreshCart);
 
 onMounted(async () => {
   try {
@@ -68,6 +70,7 @@ onMounted(async () => {
       hide-legend
       variant="cards"
       :options="shippingOptions"
+      @reselect="reselectShipping"
     />
     <SbChoiceGroup
       v-else
@@ -76,6 +79,7 @@ onMounted(async () => {
       hide-legend
       variant="cards"
       :options="paymentOptions"
+      @reselect="reselectPayment"
     />
     <CheckoutMethodNotSaved
       :failed="props.part === 'shipping' ? shippingFailed : paymentFailed"
@@ -107,6 +111,7 @@ onMounted(async () => {
         hide-legend
         variant="cards"
         :options="shippingOptions"
+        @reselect="reselectShipping"
       />
       <CheckoutMethodNotSaved :failed="shippingFailed" />
     </section>
@@ -125,6 +130,7 @@ onMounted(async () => {
         hide-legend
         variant="cards"
         :options="paymentOptions"
+        @reselect="reselectPayment"
       />
       <CheckoutMethodNotSaved :failed="paymentFailed" />
     </section>
