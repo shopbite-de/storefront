@@ -153,8 +153,13 @@ When(
     );
     await methodRadio(page, method).click();
     await sent;
+    const asked = page.waitForRequest(/\/api\/shop\/config\?fresh=1/);
     await orderButton(page).click();
     await expect(orderButton(page)).toBeDisabled();
+    // the button's own question is answered: only the save is missing (a
+    // step of the clock would end the question's limit too)
+    await (await asked).response();
+    await page.waitForTimeout(200);
     await page.clock.fastForward(31_000);
     await expect(orderButton(page)).toBeEnabled();
     await page.unroute(SELECTION);
