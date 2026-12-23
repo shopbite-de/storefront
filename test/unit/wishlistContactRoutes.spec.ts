@@ -381,6 +381,18 @@ describe("the wishlist behind the BFF", () => {
       headers: { origin: "https://evil.example" },
     });
     expect(removal.error?.statusCode).toBe(403);
+    // asked before the size of its body
+    for (const path of ["/api/wishlist/entries", "/api/wishlist/merge"]) {
+      const large = await send(client, {
+        method: "POST",
+        path,
+        headers: {
+          origin: "https://evil.example",
+          "content-length": String(70 * 1024),
+        },
+      });
+      expect(large.error?.statusCode, path).toBe(403);
+    }
   });
 
   it("never shows or removes another customer's entries", async () => {
