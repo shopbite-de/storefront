@@ -10,11 +10,23 @@ const tooLarge = () =>
     data: { code: "payload_too_large" },
   });
 
+/** The bodies `receiveBody` took in. */
+const received = new WeakMap<H3Event, string | undefined>();
+
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * A JSON body of at most `maxBytes`, refused before it is buffered (the
  * declared length) or while it streams in (413 `payload_too_large`). A
  * body that is no JSON is answered as no body (the route's checks refuse
- * it). Without a stream (tests) the parsed body is taken as it is.
+ * it). Inside `answerCart` and `answerVisitor` the body is received
+ * already: only its size is checked. Without a stream (tests) the parsed body is taken as it is.
  */
 export async function readSmallBody(
   event: H3Event,
@@ -22,6 +34,11 @@ export async function readSmallBody(
 ): Promise<unknown> {
   const declared = Number(getRequestHeader(event, "content-length") ?? 0);
   if (declared > maxBytes) throw tooLarge();
+  if (received.has(event)) {
+    const text = received.get(event) ?? "";
+    if (Buffer.byteLength(text) > maxBytes) throw tooLarge();
+    return parsed(text);
+  }
   const request = event.node?.req as
     (AsyncIterable<Uint8Array> & object) | undefined;
   if (!request || typeof request[Symbol.asyncIterator] !== "function") {
@@ -35,11 +52,7 @@ export async function readSmallBody(
     chunks.push(chunk);
   }
   if (!size) return undefined;
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } catch {
-    return undefined;
-  }
+  return parsed(Buffer.concat(chunks).toString("utf8"));
 }
 
 /**
@@ -47,12 +60,13 @@ export async function readSmallBody(
  * `readBody` then answers from it. Of a request that the browser gives up
  * while it waits, the body would never arrive any more: read inside the
  * turn, it kept the turn, and no later write of the visitor ran. A route
- * with `readSmallBody` reads its body itself before the turn.
+ * that caps its body reads it before (`readSmallBody`), else it is
+ * buffered before the cap.
  */
 export async function receiveBody(event: H3Event): Promise<void> {
   const request = event.node?.req;
   // no stream (tests), or read already
   if (!request || typeof request.on !== "function") return;
   if (request.readableEnded) return;
-  await readRawBody(event);
+  received.set(event, await readRawBody(event));
 }
