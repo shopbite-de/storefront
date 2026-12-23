@@ -66,9 +66,9 @@ const hasSession = useState("visitor-has-session", () => !import.meta.server);
 onMounted(() => {
   if (hasSession.value) return;
   hasSession.value = true;
-  queuedWrite(() => limitedFetch("/api/session", { method: "POST" })).catch(
-    (error) => console.error("[session] start", error),
-  );
+  queuedWrite(() =>
+    limitedFetch("/api/session", { method: "POST" }, SESSION_LIMIT_MS),
+  ).catch((error) => console.error("[session] start", error));
 });
 
 const route = useRoute();

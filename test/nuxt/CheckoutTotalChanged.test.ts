@@ -616,4 +616,35 @@ describe("a change that is not saved while the order button waits for it", () =>
     expect(mocks.placeOrder).not.toHaveBeenCalled();
     expect(page.total()).toContain("24,00");
   });
+
+  it("frees the button at once, also when the cart does not load", async () => {
+    const page = await mountCheckout();
+    const saved = gate();
+    answers.writeReady = saved.opened;
+    answers.writes.push("refused");
+    await page.choose("delivery");
+    await page.button().trigger("click");
+    answers.cartDelays = [new Promise(() => {}), new Promise(() => {})];
+    saved.open();
+    await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+    await page.isReady();
+  });
+
+  it("takes its message back once a new choice is saved, not on a new total", async () => {
+    const page = await mountCheckout();
+    const saved = gate();
+    answers.writeReady = saved.opened;
+    answers.writes.push("refused");
+    await page.choose("delivery");
+    await page.button().trigger("click");
+    // the cart that the message loads has another total
+    answers.cart = { ...PICKUP_CART, subtotal: eur(1300), total: eur(1300) };
+    saved.open();
+    await vi.waitFor(() => expect(page.total()).toContain("13,00"));
+    expect(page.text()).toContain(NOT_SAVED);
+
+    await page.isReady();
+    await page.choose("delivery");
+    await vi.waitFor(() => expect(page.text()).not.toContain(NOT_SAVED));
+  });
 });
