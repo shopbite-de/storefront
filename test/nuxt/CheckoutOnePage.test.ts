@@ -39,6 +39,7 @@ mockNuxtImport("useDeliveryTime", () => () => ({
   wishedTimeFor: (time: string) => ({ date: "2026-11-21", time }),
 }));
 mockNuxtImport("useCartData", () => () => ({
+  cart: ref(null),
   total: ref({ amountMinor: 1200, currency: "EUR" }),
   isEmpty: ref(false),
   refresh: vi.fn().mockResolvedValue(undefined),

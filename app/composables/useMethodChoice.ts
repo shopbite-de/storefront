@@ -15,17 +15,25 @@ export function useMethodChoice(
     useCheckoutMethods();
   const save =
     field === "shippingMethodId" ? selectShippingMethod : selectPaymentMethod;
-  const failed = ref(false);
+  // the pick that was not saved
+  const failedPick = ref<Id>();
+  // it was saved after all, only later
+  watch(
+    () => shown.value[field],
+    (id) => {
+      if (id === failedPick.value) failedPick.value = undefined;
+    },
+  );
 
   async function choose(id: Id) {
     if (id === shown.value[field]) return;
-    failed.value = false;
+    failedPick.value = undefined;
     try {
       await save(id);
     } catch (error) {
       console.error("[checkout][method]", domainErrorCode(error) ?? error);
       // the guest has picked another one since: only that one counts
-      if (!isSaving(field)) failed.value = true;
+      if (!isSaving(field)) failedPick.value = id;
     }
     if (isSaving(field)) return;
     try {
@@ -42,5 +50,5 @@ export function useMethodChoice(
     },
   });
 
-  return { chosen, failed };
+  return { chosen, failed: computed(() => !!failedPick.value) };
 }

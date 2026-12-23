@@ -261,6 +261,18 @@ describe.each([
     expect(page.chosen("pickup")).toBe(true);
     expect(page.alerts()).toEqual([]);
   });
+
+  it("takes the message back once the choice turns out to be saved", async () => {
+    const page = await show(component);
+    backend.outcomes.push("answer lost");
+    backend.readFails = true;
+    await page.pick("pickup");
+    await vi.waitFor(() => expect(page.alerts().join()).toContain(NOT_SAVED));
+    backend.readFails = false;
+    await useCheckoutMethods().refreshSelection();
+    await vi.waitFor(() => expect(page.alerts()).toEqual([]));
+    expect(page.chosen("pickup")).toBe(true);
+  });
 });
 
 describe("the payment method in the checkout", () => {
