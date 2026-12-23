@@ -684,6 +684,69 @@ describe("a change that is not saved while the order button waits for it", () =>
   });
 });
 
+// a change to the shipping method can rule out the payment method (#611)
+describe("a payment method picked instead of a blocked one", () => {
+  const CARD = { shippingMethodId: "delivery", paymentMethodId: "card" };
+  /** Delivery by card, which costs 1,00 more. */
+  const CARD_CART: Cart = { ...DELIVERY_CART, ...CARD, total: eur(1550) };
+
+  /** The checkout after the change to delivery, which cash is not for. */
+  async function mountBlocked() {
+    const page = await mountCheckout();
+    answers.cartAfterSelection = {
+      ...DELIVERY_CART,
+      messages: [
+        {
+          code: "payment_method_blocked",
+          severity: "warning",
+          text: "the backend's text",
+          subjectId: null,
+        },
+      ],
+    };
+    await page.choose("delivery");
+    await vi.waitFor(() =>
+      expect(page.button().text()).toBe("Aktuell ist keine Zahlart verfügbar"),
+    );
+    expect(page.button().attributes("disabled")).toBeDefined();
+    answers.selection = CARD;
+    answers.cartAfterSelection = CARD_CART;
+    return page;
+  }
+
+  it("frees the order button and shows the total it leads to", async () => {
+    const page = await mountBlocked();
+    await page.radio("card").trigger("click");
+    await page.isReady();
+    expect(page.total()).toContain("15,50");
+
+    await page.button().trigger("click");
+    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    expect(mocks.placeOrder.mock.calls[0]![0].shown).toEqual({
+      ...CARD,
+      total: eur(1550),
+    });
+  });
+
+  it("does not order at a surcharge that came after the press", async () => {
+    const page = await mountCheckout();
+    answers.selection = { shippingMethodId: "pickup", paymentMethodId: "card" };
+    answers.cartAfterSelection = {
+      ...PICKUP_CART,
+      paymentMethodId: "card",
+      total: eur(1300),
+    };
+    const saved = gate();
+    answers.writeReady = saved.opened;
+    await page.radio("card").trigger("click");
+    await page.button().trigger("click");
+    saved.open();
+    await vi.waitFor(() => expect(page.text()).toContain(TOTAL_CHANGED));
+    expect(mocks.placeOrder).not.toHaveBeenCalled();
+    expect(page.total()).toContain("13,00");
+  });
+});
+
 // what the guest saw when pressing the button, not what the page holds by
 // the time the order is sent (#606)
 describe("an order that is not the one shown at the press", () => {

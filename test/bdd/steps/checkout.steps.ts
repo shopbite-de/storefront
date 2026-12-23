@@ -70,6 +70,10 @@ Given("I can pay in two ways", async ({ backend }) => {
   await backend.offerTwoPayments();
 });
 
+Given("cash is taken for a pickup only", async ({ backend }) => {
+  await backend.takeCashForPickupOnly();
+});
+
 async function chooseMethod(page: Page, method: string) {
   const radio = page
     .getByRole("radiogroup", { name: "Versandarten" })
@@ -126,25 +130,62 @@ When(
   },
 );
 
+/** `act` on a throttled network, until every save and the cart after it. */
+async function onSlowConnection(page: Page, act: () => Promise<void>) {
+  const network = await page.context().newCDPSession(page);
+  await network.send("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: 400,
+    downloadThroughput: 50_000,
+    uploadThroughput: 50_000,
+  });
+  await act();
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(1_500);
+  await page.waitForLoadState("networkidle");
+  await network.detach();
+}
+
 When(
   "I choose {string} and at once {string} on a slow connection",
   async ({ page }, first: string, last: string) => {
-    const network = await page.context().newCDPSession(page);
-    await network.send("Network.emulateNetworkConditions", {
-      offline: false,
-      latency: 400,
-      downloadThroughput: 50_000,
-      uploadThroughput: 50_000,
+    await onSlowConnection(page, async () => {
+      await methodRadio(page, first).click();
+      await methodRadio(page, last).click();
     });
-    await methodRadio(page, first).click();
-    await methodRadio(page, last).click();
-    // every save and the cart after it
-    await page.waitForLoadState("networkidle");
-    await page.waitForTimeout(1_500);
-    await page.waitForLoadState("networkidle");
-    await network.detach();
   },
 );
+
+const paymentRadio = (page: Page, method: string) =>
+  page
+    .getByRole("radiogroup", { name: "Zahlungsarten" })
+    .getByRole("radio", { name: method });
+
+When("I choose to pay by {string}", async ({ page }, method: string) => {
+  await paymentRadio(page, method).click();
+  await page.waitForLoadState("networkidle");
+  await expect(paymentRadio(page, method)).toBeChecked();
+});
+
+When(
+  "I choose to pay by {string}, {string} and {string} in a row on a slow connection",
+  async ({ page }, first: string, second: string, last: string) => {
+    await onSlowConnection(page, async () => {
+      for (const method of [first, second, last]) {
+        await paymentRadio(page, method).click();
+      }
+    });
+    await expect(paymentRadio(page, last)).toBeChecked();
+  },
+);
+
+Then("I am told my payment method cannot be used", async ({ page }) => {
+  await expect(
+    orderCard(page).getByRole("button", {
+      name: "Aktuell ist keine Zahlart verfügbar",
+    }),
+  ).toBeDisabled();
+});
 
 When(
   "I choose {string} and place the order while the connection is dead",

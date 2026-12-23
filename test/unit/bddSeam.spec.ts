@@ -4,10 +4,12 @@ import { wantsTestSeams } from "../../modules/test-seams";
 import {
   middayTimeZone,
   parseScenario,
+  scenarioCart,
   scenarioCatalog,
   scenarioCheckout,
   scenarioShop,
 } from "../bdd/seam/scenario";
+import { cart } from "../support/cart";
 
 const localHour = (zone: string, at: Date) =>
   new Intl.DateTimeFormat("en-GB", {
@@ -53,6 +55,18 @@ describe("behaviour test seam: the scenario's restaurant", () => {
       holdsPaymentMethod: true,
     });
     expect(() => parseScenario({ holdsPaymentMethod: 1 })).toThrow();
+  });
+
+  it("blocks cash for a delivery when it is for a pickup only", () => {
+    const rule = parseScenario({ cashForPickupOnly: true });
+    expect(() => parseScenario({ cashForPickupOnly: 1 })).toThrow();
+    const byCash = (shippingMethodId: string) =>
+      cart({ shippingMethodId, paymentMethodId: "cash" });
+    expect(scenarioCart(byCash("delivery"), rule).messages).toMatchObject([
+      { code: "payment_method_blocked" },
+    ]);
+    expect(scenarioCart(byCash("pickup"), rule).messages).toEqual([]);
+    expect(scenarioCart(byCash("delivery"), {}).messages).toEqual([]);
   });
 
   it("gives a dish the main variant the scenario names", () => {

@@ -13,6 +13,7 @@ import {
   money,
   openingInterval,
   timeZone,
+  type Cart,
   type CurrencyCode,
   type OpeningHours,
   type TimeZone,
@@ -33,6 +34,8 @@ export type RestaurantScenario = Readonly<{
   deliveryCosts?: number;
   /** The backend does not finish saving a payment method while this is on. */
   holdsPaymentMethod?: boolean;
+  /** Cash is ruled out for a delivery: the cart then blocks it. */
+  cashForPickupOnly?: boolean;
 }>;
 
 /** Open 10:00–22:00, around the restaurant's 12:xx. */
@@ -64,6 +67,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
     mainVariant,
     deliveryCosts,
     holdsPaymentMethod,
+    cashForPickupOnly,
     ...rest
   } = body as Record<string, unknown>;
   const unknown = Object.keys(rest);
@@ -77,7 +81,14 @@ export function parseScenario(body: unknown): RestaurantScenario {
     mainVariant?: { dish: string; option: string };
     deliveryCosts?: number;
     holdsPaymentMethod?: boolean;
+    cashForPickupOnly?: boolean;
   } = {};
+  if (cashForPickupOnly !== undefined) {
+    if (typeof cashForPickupOnly !== "boolean") {
+      throw new TypeError("cashForPickupOnly is a boolean.");
+    }
+    parsed.cashForPickupOnly = cashForPickupOnly;
+  }
   if (holdsPaymentMethod !== undefined) {
     if (typeof holdsPaymentMethod !== "boolean") {
       throw new TypeError("holdsPaymentMethod is a boolean.");
@@ -153,6 +164,30 @@ export function scenarioCatalog(
     dishes: base.dishes.map((entry) =>
       entry === dish ? { ...entry, mainVariantId: main.id } : entry,
     ),
+  };
+}
+
+/** The cart as a shop answers it whose rules allow cash for a pickup only. */
+export function scenarioCart(
+  cart: Cart,
+  { cashForPickupOnly }: RestaurantScenario,
+): Cart {
+  const blocked =
+    cashForPickupOnly &&
+    cart.shippingMethodId === "delivery" &&
+    cart.paymentMethodId === "cash";
+  if (!blocked) return cart;
+  return {
+    ...cart,
+    messages: [
+      ...cart.messages,
+      {
+        code: "payment_method_blocked",
+        severity: "error",
+        text: "Cash is for a pickup only.",
+        subjectId: "cash",
+      },
+    ],
   };
 }
 

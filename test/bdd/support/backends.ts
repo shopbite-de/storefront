@@ -55,6 +55,8 @@ export interface Backend {
   holdPaymentMethod(hold: boolean): Promise<void>;
   /** During a scenario: the guest can choose between two payment methods. */
   offerTwoPayments(): Promise<void>;
+  /** During a scenario: a delivery cannot be paid in cash (memory only). */
+  takeCashForPickupOnly(): Promise<void>;
   /** After every scenario: leaves the backend as the next one expects it. */
   finish(): Promise<void>;
   /** Numbers of the orders placed with this e-mail since the scenario started. */
@@ -96,6 +98,7 @@ function memoryBackend(request: APIRequestContext): Backend {
       mainVariant?: { dish: string; option: string };
       deliveryCosts?: number;
       holdsPaymentMethod?: boolean;
+      cashForPickupOnly?: boolean;
     },
   ) => {
     const response = await request.fetch("/api/_test/scenario", {
@@ -111,6 +114,9 @@ function memoryBackend(request: APIRequestContext): Backend {
         }),
         ...(scenario.holdsPaymentMethod !== undefined && {
           holdsPaymentMethod: scenario.holdsPaymentMethod,
+        }),
+        ...(scenario.cashForPickupOnly !== undefined && {
+          cashForPickupOnly: scenario.cashForPickupOnly,
         }),
       },
     });
@@ -137,6 +143,7 @@ function memoryBackend(request: APIRequestContext): Backend {
       send("PATCH", { holdsPaymentMethod }),
     // the demo restaurant takes cash and card
     offerTwoPayments: async () => {},
+    takeCashForPickupOnly: () => send("PATCH", { cashForPickupOnly: true }),
     finish: async () => {},
     async ordersBy(email) {
       const response = await request.get("/api/_test/orders");
@@ -358,6 +365,9 @@ function shopwareBackend(request: APIRequestContext): Backend {
     setDeliveryCosts: putDeliveryCosts,
     async holdPaymentMethod() {
       throw new Error("A Shopware cannot be held (@memory-only).");
+    },
+    async takeCashForPickupOnly() {
+      throw new Error("The quickstart has no such rule (@memory-only).");
     },
     async offerTwoPayments() {
       const found = await admin("POST", "/search/payment-method", {

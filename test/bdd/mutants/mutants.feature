@@ -375,6 +375,14 @@ Feature: Mutants of the behaviour scenarios
     When I place the order
     Then I am told a change may not have been saved
 
+  @fail
+  Scenario: M61 a payment method ruled out although it is allowed
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    Then I am told my payment method cannot be used
+
   # --- compression.feature
 
   @fail

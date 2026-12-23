@@ -130,6 +130,22 @@ Feature: Ordering
     Then my order is confirmed
     And the confirmation shows the delivery costs "2,50 €"
 
+  # the quickstart has no rule for its payment methods
+  @memory-only
+  Scenario: The change to delivery rules out the payment method
+    Given the restaurant is open
+    And cash is taken for a pickup only
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I choose "Abholung"
+    And I choose to pay by "Barzahlung"
+    And I enter my details as a guest
+    And I choose "Lieferung"
+    Then I am told my payment method cannot be used
+    When I choose to pay by "Kartenzahlung", "Barzahlung" and "Kartenzahlung" in a row on a slow connection
+    And I place the order
+    Then my order is confirmed
+
   Scenario: The connection dies while the guest changes to pickup
     Given the restaurant is open
     And a delivery costs "2,50 €"

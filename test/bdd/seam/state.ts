@@ -13,6 +13,7 @@ import {
 } from "../../../server/adapters/memory";
 import {
   middayTimeZone,
+  scenarioCart,
   scenarioCatalog,
   scenarioCheckout,
   scenarioShop,
@@ -101,7 +102,15 @@ export function startScenario(
       return order;
     },
   };
-  Object.assign(backend, { ...memory, checkout, shop: liveShop(shop) });
+  const cart: Backend["cart"] = {
+    ...memory.cart,
+    getCart: async (session) =>
+      scenarioCart(
+        await memory.cart.getCart(session),
+        running?.scenario ?? scenario,
+      ),
+  };
+  Object.assign(backend, { ...memory, cart, checkout, shop: liveShop(shop) });
   running = { scenario, shop, checkout: seedCheckout };
   return running;
 }
