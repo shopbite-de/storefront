@@ -27,6 +27,10 @@ mockNuxtImport("useCheckoutMethods", () => () => ({
   selectedShippingMethod: ref({ id: "sm1", name: "Lieferung" }),
   confirmSelection: vi.fn().mockResolvedValue(true),
   refreshSelection: vi.fn().mockResolvedValue(undefined),
+  followShown: () => () => ({
+    shippingMethodId: "sm1",
+    paymentMethodId: "pm1",
+  }),
 }));
 mockNuxtImport("useCheckoutOrderer", () => () => ({
   orderer: ref(state.guest ? { customer: { guest: true } } : null),

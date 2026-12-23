@@ -59,8 +59,15 @@ When("I go to the checkout", async ({ page }) => {
   ).toBeVisible();
 });
 
+/** "2,50 €" as 2.5. */
+const amountOf = (costs: string) => Number(costs.replace(/[^\d]/g, "")) / 100;
+
 Given("a delivery costs {string}", async ({ backend }, costs: string) => {
-  await backend.setDeliveryCosts(Number(costs.replace(/[^\d]/g, "")) / 100);
+  await backend.setDeliveryCosts(amountOf(costs));
+});
+
+Given("I can pay in two ways", async ({ backend }) => {
+  await backend.offerTwoPayments();
 });
 
 async function chooseMethod(page: Page, method: string) {
@@ -333,6 +340,77 @@ When("I place the order", async ({ page, world }) => {
   await expect(button).toBeEnabled();
   await button.click();
 });
+
+/** Another tab of the same browser saves a shipping method. */
+async function chooseElsewhere(page: Page, method: string) {
+  const methods = (await (
+    await page.request.get("/api/checkout/shipping-methods")
+  ).json()) as { id: string; name: string }[];
+  const saved = await page.request.post("/api/checkout/selection", {
+    headers: { origin: new URL(page.url()).origin },
+    data: {
+      shippingMethodId: methods.find((entry) => entry.name === method)?.id,
+    },
+  });
+  expect(saved.ok()).toBe(true);
+}
+
+/** Presses the button; `change` happens once the page has sent the order. */
+async function placeOrderDuring(page: Page, change: () => Promise<void>) {
+  await page.route(
+    "**/api/checkout/orders",
+    async (route) => {
+      await change();
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await orderButton(page).click();
+}
+
+When(
+  "I place the order but a delivery costs {string} before it arrives",
+  async ({ page, backend }, costs: string) => {
+    await placeOrderDuring(page, () =>
+      backend.setDeliveryCosts(amountOf(costs)),
+    );
+  },
+);
+
+When(
+  "I place the order but another tab changes to {string} before it arrives",
+  async ({ page }, method: string) => {
+    await placeOrderDuring(page, () => chooseElsewhere(page, method));
+  },
+);
+
+When(
+  "I place the order and change the payment method while another tab changes to {string}",
+  async ({ page }, method: string) => {
+    // the button's first question waits until both changes are saved
+    let release = () => {};
+    const changed = new Promise<void>((resolve) => (release = resolve));
+    await page.route(/\/api\/shop\/config\?fresh=1/, async (route) => {
+      await changed;
+      await route.continue();
+    });
+    await orderButton(page).click();
+    await expect(orderButton(page)).toBeDisabled();
+    await chooseElsewhere(page, method);
+    const saved = page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/checkout/selection") &&
+        response.request().method() === "POST",
+    );
+    await page
+      .getByRole("radiogroup", { name: "Zahlungsarten" })
+      .getByRole("radio", { checked: false })
+      .first()
+      .click();
+    expect((await saved).ok()).toBe(true);
+    release();
+  },
+);
 
 Then("my order is confirmed", async ({ page, backend, world }) => {
   // a deadline of its own: no confirmation is a failure, not a timeout

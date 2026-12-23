@@ -35,6 +35,10 @@ mockNuxtImport("useCheckoutMethods", () => () => ({
   selectedShippingMethod: ref({ id: "sm1", name: "Lieferung" }),
   confirmSelection: vi.fn().mockResolvedValue(true),
   refreshSelection: vi.fn().mockResolvedValue(undefined),
+  followShown: () => () => ({
+    shippingMethodId: "sm1",
+    paymentMethodId: "pm1",
+  }),
 }));
 
 mockNuxtImport("useCheckoutOrderer", () => () => ({
@@ -244,6 +248,11 @@ describe("Checkout Summary order button", () => {
 
     expect(mocks.placeOrder).toHaveBeenCalledWith({
       wishedTime: { date: "2026-11-21", time: "19:15" },
+      shown: {
+        total: { amountMinor: 1200, currency: "EUR" },
+        shippingMethodId: "sm1",
+        paymentMethodId: "pm1",
+      },
     });
     // by route name, at the German path
     expect(useRouter().resolve(mocks.navigateTo.mock.calls[0]![0]).path).toBe(

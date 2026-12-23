@@ -2,10 +2,13 @@ import { bypassOutageBreaker } from "./outageBreaker";
 import {
   DomainError,
   isDomainError,
+  type Cart,
+  type CheckoutSelection,
   type Order,
   type PlacedOrder,
   type ServiceSchedule,
   type ShippingMethod,
+  type ShownOrder,
   type WishedTime,
 } from "../../shared/domain";
 import {
@@ -15,6 +18,7 @@ import {
   wishedTimeWindow,
 } from "../../app/utils/restaurantTime";
 import { shippingLeadTime } from "../../app/utils/leadTime";
+import { isSameMoney } from "../../app/utils/money";
 import type { Backend, BackendSession } from "../ports";
 import type { PlaceOrderInput } from "./checkoutRoutes";
 
@@ -61,6 +65,38 @@ export function checkWishedTime(
   }
 }
 
+/**
+ * The cart about to be ordered has the total and the methods the guest's
+ * page showed (#606). What the page or the cart does not name counts as
+ * the same. Where the cart names another method, the saved selection
+ * decides, as on the page: it is what the page shows, so a cart that names
+ * another one for good does not refuse every press. Only then is it read.
+ */
+async function checkShown(
+  shown: ShownOrder | null,
+  cart: Cart,
+  selection: () => Promise<CheckoutSelection>,
+): Promise<void> {
+  if (!shown) return;
+  const otherThan = (actual: CheckoutSelection) =>
+    (["shippingMethodId", "paymentMethodId"] as const).filter(
+      (field) =>
+        shown[field] && actual[field] && shown[field] !== actual[field],
+    );
+  let methods = otherThan(cart);
+  if (methods.length) methods = otherThan(await selection());
+  const differs = [
+    ...methods,
+    ...(shown.total && !isSameMoney(shown.total, cart.total) ? ["total"] : []),
+  ];
+  if (!differs.length) return;
+  throw new DomainError(
+    "order_not_as_shown",
+    "The cart is not the one the guest saw; nothing was ordered.",
+    { differs },
+  );
+}
+
 type Attempt = { at: number; placed?: PlacedOrder };
 
 /** An order request that got no answer: the order may still land. */
@@ -90,6 +126,8 @@ const statusUnknown = () =>
  * - A new attempt with an empty cart is `order_already_placed` with the
  *   session's order of the last 15 minutes (another tab, a reload), never
  *   a new success; without one it is `cart_empty`.
+ * - A cart with another total or method than the page showed is
+ *   `order_not_as_shown`, before anything is sent (`checkShown`).
  * - A placed order whose payment cannot be started is still answered,
  *   `paymentFailed`, so the guest goes to the payment retry.
  *
@@ -273,6 +311,9 @@ export function createOrderPlacement(
         "The restaurant does not take orders now.",
       );
     }
+    await checkShown(input.shown, cart, () =>
+      backend.checkout.getSelection(session),
+    );
     const [schedule, methods] = await Promise.all([
       gates.schedule(),
       gates.shippingMethods(),

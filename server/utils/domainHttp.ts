@@ -14,6 +14,7 @@ export const DOMAIN_ERROR_STATUS: Readonly<Record<DomainErrorCode, number>> = {
   cart_empty: 409,
   order_status_unknown: 409,
   order_already_placed: 409,
+  order_not_as_shown: 409,
   dish_unavailable: 409,
   shipping_method_blocked: 409,
   payment_method_blocked: 409,

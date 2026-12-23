@@ -53,6 +53,8 @@ export interface Backend {
    * payment method (memory only).
    */
   holdPaymentMethod(hold: boolean): Promise<void>;
+  /** During a scenario: the guest can choose between two payment methods. */
+  offerTwoPayments(): Promise<void>;
   /** After every scenario: leaves the backend as the next one expects it. */
   finish(): Promise<void>;
   /** Numbers of the orders placed with this e-mail since the scenario started. */
@@ -133,6 +135,8 @@ function memoryBackend(request: APIRequestContext): Backend {
     setDeliveryCosts: (deliveryCosts) => send("PATCH", { deliveryCosts }),
     holdPaymentMethod: (holdsPaymentMethod) =>
       send("PATCH", { holdsPaymentMethod }),
+    // the demo restaurant takes cash and card
+    offerTwoPayments: async () => {},
     finish: async () => {},
     async ordersBy(email) {
       const response = await request.get("/api/_test/orders");
@@ -309,6 +313,9 @@ function shopwareBackend(request: APIRequestContext): Backend {
     }
   }
 
+  /** A payment method added; the quickstart takes only cash. */
+  let addedPayment: string | undefined;
+
   const open = { hours: "open", acceptsOrders: true } as const;
   return {
     name: "shopware",
@@ -352,7 +359,32 @@ function shopwareBackend(request: APIRequestContext): Backend {
     async holdPaymentMethod() {
       throw new Error("A Shopware cannot be held (@memory-only).");
     },
+    async offerTwoPayments() {
+      const found = await admin("POST", "/search/payment-method", {
+        filter: [
+          {
+            type: "equals",
+            field: "technicalName",
+            value: "payment_invoicepayment",
+          },
+        ],
+      });
+      const id = found.data[0]?.id;
+      if (!id) throw new Error('No payment method "payment_invoicepayment".');
+      await admin("PATCH", `/payment-method/${id}`, { active: true });
+      await admin("PATCH", `/sales-channel/${await channel()}`, {
+        paymentMethods: [{ id }],
+      });
+      addedPayment = id;
+    },
     async finish() {
+      if (addedPayment) {
+        await admin(
+          "DELETE",
+          `/sales-channel/${await channel()}/payment-methods/${addedPayment}`,
+        );
+        addedPayment = undefined;
+      }
       if (hasDeliveryCosts) await putDeliveryCosts(0);
       for (const dishId of withMainVariant) await putMainVariant(dishId, null);
       withMainVariant.clear();

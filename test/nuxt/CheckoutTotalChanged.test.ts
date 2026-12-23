@@ -683,3 +683,157 @@ describe("a change that is not saved while the order button waits for it", () =>
     await vi.waitFor(() => expect(page.text()).not.toContain(NOT_SAVED));
   });
 });
+
+// what the guest saw when pressing the button, not what the page holds by
+// the time the order is sent (#606)
+describe("an order that is not the one shown at the press", () => {
+  const SHOWN = {
+    total: eur(1200),
+    shippingMethodId: "pickup",
+    paymentMethodId: "cash",
+  };
+  const ordered = () => mocks.placeOrder.mock.calls.map(([order]) => order);
+  /** Another tab: delivery at the price of the pickup. */
+  const deliveryElsewhere = (paymentMethodId = "cash") => {
+    const saved = { shippingMethodId: "delivery", paymentMethodId };
+    answers.savedSelection = answers.selection = saved;
+    answers.cartAfterSelection = { ...PICKUP_CART, ...saved };
+  };
+  const refusal = (...differs: string[]) =>
+    Object.assign(new Error("409"), {
+      statusCode: 409,
+      data: { data: { code: "order_not_as_shown", details: { differs } } },
+    });
+
+  it("sends the total and the methods shown", async () => {
+    const page = await mountCheckout();
+    await page.button().trigger("click");
+    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    expect(ordered()[0].shown).toEqual(SHOWN);
+  });
+
+  it("does not take over a shipping method that came with the guest's payment method", async () => {
+    const page = await mountCheckout();
+    const accepts = gate();
+    mocks.checkAcceptsOrders.mockImplementationOnce(async () => {
+      await accepts.opened;
+      return true;
+    });
+    await page.button().trigger("click");
+    deliveryElsewhere("card");
+    await page.radio("card").trigger("click");
+    await vi.waitFor(() => expect(answers.selected).toHaveLength(1));
+    accepts.open();
+
+    await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+    expect(mocks.placeOrder).not.toHaveBeenCalled();
+    expect(page.radio("delivery").attributes("aria-checked")).toBe("true");
+
+    await page.isReady();
+    await page.button().trigger("click");
+    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    expect(ordered()[0].shown).toEqual({
+      ...SHOWN,
+      shippingMethodId: "delivery",
+      paymentMethodId: "card",
+    });
+  });
+
+  it("does not take over a shipping method that came with a blocked payment method's replacement", async () => {
+    const page = await mountCheckout();
+    answers.cart = {
+      ...PICKUP_CART,
+      messages: [
+        {
+          code: "payment_method_blocked",
+          severity: "warning",
+          text: "the backend's text",
+          subjectId: null,
+        },
+      ],
+    };
+    deliveryElsewhere("card");
+    await page.button().trigger("click");
+    await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+    expect(mocks.placeOrder).not.toHaveBeenCalled();
+    expect(page.radio("delivery").attributes("aria-checked")).toBe("true");
+  });
+
+  it("does not take over a selection that another read brought", async () => {
+    const page = await mountCheckout();
+    const accepts = gate();
+    mocks.checkAcceptsOrders.mockImplementationOnce(async () => {
+      await accepts.opened;
+      return true;
+    });
+    await page.button().trigger("click");
+    deliveryElsewhere();
+    answers.cart = answers.cartAfterSelection;
+    await useCheckoutMethods().refreshSelection();
+    accepts.open();
+    await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+    expect(mocks.placeOrder).not.toHaveBeenCalled();
+  });
+
+  it("orders with one press by a method the guest picks during the check", async () => {
+    const page = await mountCheckout();
+    const accepts = gate();
+    mocks.checkAcceptsOrders.mockImplementationOnce(async () => {
+      await accepts.opened;
+      return true;
+    });
+    await page.button().trigger("click");
+    answers.selection = {
+      shippingMethodId: "delivery",
+      paymentMethodId: "cash",
+    };
+    answers.cartAfterSelection = {
+      ...PICKUP_CART,
+      shippingMethodId: "delivery",
+    };
+    await page.choose("delivery");
+    accepts.open();
+    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    expect(ordered()[0].shown).toEqual({
+      ...SHOWN,
+      shippingMethodId: "delivery",
+    });
+  });
+
+  it("shows the method the backend refused the order for, and orders by it on the next press", async () => {
+    const page = await mountCheckout();
+    mocks.placeOrder.mockImplementationOnce(async () => {
+      deliveryElsewhere();
+      answers.cart = answers.cartAfterSelection;
+      throw refusal("shippingMethodId");
+    });
+    await page.button().trigger("click");
+    await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+    expect(mocks.placeOrder).toHaveBeenCalledOnce();
+    await page.isReady();
+    expect(page.radio("delivery").attributes("aria-checked")).toBe("true");
+
+    await page.button().trigger("click");
+    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledTimes(2));
+    expect(ordered()[1].shown).toEqual({
+      ...SHOWN,
+      shippingMethodId: "delivery",
+    });
+  });
+
+  it("shows the total the backend refused the order for, and orders at it on the next press", async () => {
+    const page = await mountCheckout();
+    mocks.placeOrder.mockImplementationOnce(async () => {
+      answers.cart = { ...PICKUP_CART, subtotal: eur(1300), total: eur(1300) };
+      throw refusal("total");
+    });
+    await page.button().trigger("click");
+    await vi.waitFor(() => expect(page.text()).toContain(TOTAL_CHANGED));
+    expect(page.total()).toContain("13,00");
+    await page.isReady();
+
+    await page.button().trigger("click");
+    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledTimes(2));
+    expect(ordered()[1].shown).toEqual({ ...SHOWN, total: eur(1300) });
+  });
+});

@@ -29,6 +29,12 @@ export const DOMAIN_ERROR_CODES = [
    * (another tab, a reload); `details.orderId` names it. Not a new order.
    */
   "order_already_placed",
+  /**
+   * The cart has another total or method than the guest's page showed
+   * (another tab, a late save); `details.differs` names them (`total`,
+   * `shippingMethodId`, `paymentMethodId`). Nothing was ordered.
+   */
+  "order_not_as_shown",
   /** A dish (or extra) of the cart can no longer be ordered. */
   "dish_unavailable",
   /** The shipping method cannot be used for this cart or address. */
