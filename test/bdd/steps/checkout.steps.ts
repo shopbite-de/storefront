@@ -425,6 +425,61 @@ When(
   },
 );
 
+/**
+ * Presses the button on a connection that dies without an error: `arrives`
+ * tells whether the request still got through.
+ */
+async function placeOrderUnanswered(page: Page, arrives: boolean) {
+  let sent = 0;
+  let done = () => {};
+  const over = new Promise<void>((resolve) => (done = resolve));
+  await page.route("**/api/checkout/orders", async (route) => {
+    sent++;
+    if (arrives) await route.fetch();
+    done();
+  });
+  await page.clock.install();
+  await orderButton(page).click();
+  await over;
+  // the order's limit (ORDER_LIMIT_MS)
+  await page.clock.fastForward(331_000);
+  await expect(notConfirmed(page)).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(sent, "order requests").toBe(1);
+  await page.unroute("**/api/checkout/orders");
+}
+
+const notConfirmed = (page: Page) =>
+  page
+    .getByRole("main")
+    .getByRole("alert")
+    .filter({ hasText: "Bestellung nicht bestätigt" });
+
+When(
+  "I place the order but the connection dies before it arrives",
+  async ({ page }) => {
+    await placeOrderUnanswered(page, false);
+  },
+);
+
+When(
+  "I place the order but the connection dies before its answer",
+  async ({ page }) => {
+    await placeOrderUnanswered(page, true);
+  },
+);
+
+Then("I am told my order is not confirmed", async ({ page }) => {
+  await expect(notConfirmed(page)).toBeVisible();
+});
+
+Then("my order is placed once", async ({ backend, world }) => {
+  expect(
+    await backend.ordersBy(world.email),
+    "orders in the backend",
+  ).toHaveLength(1);
+});
+
 When(
   "I place the order and change the payment method while another tab changes to {string}",
   async ({ page }, method: string) => {

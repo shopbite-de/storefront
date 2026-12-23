@@ -27,6 +27,24 @@ export const WRITE_LIMIT_MS = 60_000;
 export const SELECTION_LIMIT_MS = 30_000;
 /** The payment retry: the order, its new method, the order, the payment. */
 export const PAYMENT_LIMIT_MS = 90_000;
+/**
+ * The order. The server works on it for at most 310 s
+ * (`test/unit/orderLimit.spec.ts` measures it), each backend request at its
+ * deadline of 10 s (`REQUEST_TIMEOUT_MS`), the order's at 60 s
+ * (`ORDER_TIMEOUT_MS`):
+ *
+ * -  50 s before the order: the cart (2), the switch, the selection, the
+ *   opening hours and shipping methods
+ * -  90 s the order and reading it (3)
+ * - 160 s looking for an order without an answer: 30 s of pauses, six looks
+ *   of 20 s, one of them 10 s longer (`pollDelaysMs` in
+ *   `server/utils/orderPlacement.ts`)
+ * -  10 s the payment
+ *
+ * A Shopware that falls silent on the order is answered after 150 s and
+ * the checks before.
+ */
+export const ORDER_LIMIT_MS = 330_000;
 /** The start of a session: no backend is asked. */
 export const SESSION_LIMIT_MS = 10_000;
 /** A read that a write or the order button waits for: two in a row. */
@@ -67,11 +85,7 @@ let unanswered = 0;
  */
 export const unansweredWrites = (): number => unanswered;
 
-/**
- * A BFF request that ends after `ms` without an answer. Every write but
- * the order goes through it (`usePlaceOrder`: the server itself waits for
- * an unanswered order and says whether it arrived).
- */
+/** A BFF request that ends after `ms` without an answer: every write. */
 export const limitedFetch = <T>(
   path: string,
   options: {
