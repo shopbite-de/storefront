@@ -49,7 +49,7 @@ The 720p files are not in a repository; they need to be uploaded to the respecti
 
 Lighthouse against the bare `node .output/server/index.mjs` is not comparable with production:
 
-- Nitro does not compress SSR HTML (`compressPublicAssets` only covers static files); the reverse proxy in front of production does. Lighthouse then flags 130–480 KB of uncompressed HTML.
+- Nitro does not compress SSR HTML (`compressPublicAssets` only covers static files). Corrected 2026-12-23 (#603): this note said the reverse proxy in front of production does; it did not, pages were sent uncompressed there too (223 KB for the demo's menu). Since #603 the storefront compresses them itself (`server/plugins/compress-html.ts`).
 - Over HTTP/1.1 the ~110 `modulepreload` links Nuxt emits queue behind six connections and delay the CSS; production is HTTP/2. `scratchpad/h2-proxy.cjs` (TLS + h2 + gzip in front of :3099) fixes both.
 - TTFB is 450–680 ms here (SSR calls the Store API in another data centre) vs 190 ms live.
 - The observed (unthrottled) first paint of the local headless Chrome is ~1.5 s although HTML, CSS and poster are loaded at 0.45 s, while the live site paints at 0.4 s; nothing in the HTML hides the page. Simulated mobile FCP therefore stays around 3.2 s locally regardless of media, and mobile LCP (poster loaded at 1.6 s) is reported as 5.6 s ("render delay" ~4 s). The mobile acceptance numbers need a run against the deployed shop.
