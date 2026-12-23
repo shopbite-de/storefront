@@ -316,7 +316,7 @@ describe("Checkout Summary order button", () => {
     expect(mocks.placeOrder).toHaveBeenCalledTimes(1);
     expect(mocks.navigateTo).not.toHaveBeenCalled();
     expect(button.element.closest(".grid")!.textContent).toContain(
-      "Wir konnten nicht feststellen, ob deine Bestellung eingegangen ist. Bitte prüfe dein E-Mail-Postfach oder ruf uns an, bevor du erneut bestellst.",
+      "Wir konnten nicht feststellen, ob Ihre Bestellung eingegangen ist. Bitte prüfen Sie Ihr E-Mail-Postfach oder rufen Sie uns an, bevor Sie erneut bestellen.",
     );
   });
 
@@ -339,7 +339,7 @@ describe("Checkout Summary order button", () => {
 
     const page = button.element.closest(".grid")!;
     expect(page.textContent).toContain(
-      "Deine Bestellung ist bereits eingegangen.",
+      "Ihre Bestellung ist bereits eingegangen.",
     );
     expect(page.textContent).not.toContain("Bestellung fehlgeschlagen");
     expect(page.querySelector('[role="alert"] a')?.getAttribute("href")).toBe(
@@ -365,7 +365,7 @@ describe("Checkout Summary order button", () => {
 
     expect(mocks.navigateTo).not.toHaveBeenCalled();
     expect(button.element.closest(".grid")!.textContent).toContain(
-      "Deine Bestellung konnte nicht aufgegeben werden",
+      "Ihre Bestellung konnte nicht aufgegeben werden",
     );
   });
 });

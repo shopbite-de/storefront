@@ -102,35 +102,35 @@
       },
       "noPaymentMethod": {
         "title": "Keine Zahlart verfügbar",
-        "description": "Für deine Bestellung ist aktuell keine Zahlart verfügbar. Bitte prüfe deine Adresse und deinen Warenkorb."
+        "description": "Für Ihre Bestellung ist aktuell keine Zahlart verfügbar. Bitte prüfen Sie Ihre Adresse und Ihren Warenkorb."
       },
       "checkFailed": {
         "title": "Versand- und Zahlart konnten nicht geprüft werden",
-        "description": "Bitte versuche es in einem Moment erneut."
+        "description": "Bitte versuchen Sie es in einem Moment erneut."
       },
       "totalChanged": {
         "title": "Die Gesamtsumme hat sich geändert",
-        "description": "Deine Bestellung wurde noch nicht aufgegeben. Bitte prüfe die neue Gesamtsumme und bestelle dann erneut."
+        "description": "Ihre Bestellung wurde noch nicht aufgegeben. Bitte prüfen Sie die neue Gesamtsumme und bestellen Sie dann erneut."
       },
       "changeNotSaved": {
         "title": "Eine Änderung wurde eventuell nicht gespeichert",
-        "description": "Deine Bestellung wurde noch nicht aufgegeben. Bitte prüfe Bestellart, Zahlungsart und Warenkorb und bestelle dann erneut."
+        "description": "Ihre Bestellung wurde noch nicht aufgegeben. Bitte prüfen Sie Bestellart, Zahlungsart und Warenkorb und bestellen Sie dann erneut."
       },
       "notPossible": "Bestellung nicht möglich",
       "notAccepting": "Es werden aktuell keine weiteren Bestellungen mehr aufgenommen.",
-      "acceptingUnknown": "Ob gerade Bestellungen angenommen werden, konnte nicht geprüft werden. Bitte versuche es in einem Moment erneut.",
+      "acceptingUnknown": "Ob gerade Bestellungen angenommen werden, konnte nicht geprüft werden. Bitte versuchen Sie es in einem Moment erneut.",
       "alreadyPlaced": {
-        "title": "Deine Bestellung ist bereits eingegangen.",
-        "description": "Du musst nicht erneut bestellen.",
+        "title": "Ihre Bestellung ist bereits eingegangen.",
+        "description": "Sie müssen nicht erneut bestellen.",
         "link": "Zur Bestellung"
       },
       "statusUnknown": {
         "title": "Bestellung nicht bestätigt",
-        "description": "Wir konnten nicht feststellen, ob deine Bestellung eingegangen ist. Bitte prüfe dein E-Mail-Postfach oder ruf uns an, bevor du erneut bestellst."
+        "description": "Wir konnten nicht feststellen, ob Ihre Bestellung eingegangen ist. Bitte prüfen Sie Ihr E-Mail-Postfach oder rufen Sie uns an, bevor Sie erneut bestellen."
       },
       "failed": {
         "title": "Bestellung fehlgeschlagen",
-        "description": "Deine Bestellung konnte nicht aufgegeben werden. Bitte prüfe deine Angaben und versuche es erneut."
+        "description": "Ihre Bestellung konnte nicht aufgegeben werden. Bitte prüfen Sie Ihre Angaben und versuchen Sie es erneut."
       },
       "button": {
         "saveDetailsFirst": "Bitte zuerst Ihre Angaben speichern",

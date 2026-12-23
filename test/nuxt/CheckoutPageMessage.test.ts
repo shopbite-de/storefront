@@ -15,13 +15,13 @@ describe("checkout page after an order of another tab", () => {
   it("shows the order already placed above the empty cart", async () => {
     const wrapper = await mountSuspended(Kasse);
     useState("checkout-order-message").value = {
-      title: "Deine Bestellung ist bereits eingegangen.",
-      description: "Du musst nicht erneut bestellen.",
+      title: "Ihre Bestellung ist bereits eingegangen.",
+      description: "Sie müssen nicht erneut bestellen.",
       link: { to: "/bestellung/o-7", label: "Zur Bestellung" },
     };
     await flushPromises();
     expect(wrapper.text()).toContain(
-      "Deine Bestellung ist bereits eingegangen.",
+      "Ihre Bestellung ist bereits eingegangen.",
     );
     expect(wrapper.get('[role="alert"] a').attributes("href")).toBe(
       "/bestellung/o-7",
