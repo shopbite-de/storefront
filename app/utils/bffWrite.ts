@@ -27,6 +27,8 @@ export const WRITE_LIMIT_MS = 60_000;
 export const SELECTION_LIMIT_MS = 30_000;
 /** The payment retry: the order, its new method, the order, the payment. */
 export const PAYMENT_LIMIT_MS = 90_000;
+/** The start of a session: no backend is asked. */
+export const SESSION_LIMIT_MS = 10_000;
 /** A read that a write or the order button waits for: two in a row. */
 export const READ_LIMIT_MS = 30_000;
 

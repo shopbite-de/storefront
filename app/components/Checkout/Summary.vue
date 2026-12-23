@@ -39,12 +39,13 @@ function reportError(message: CheckoutOrderMessage) {
  * A change was not saved, or only the backend knew: shows what it has and
  * leaves the next press to the guest.
  */
-async function reportNotSaved() {
+function reportNotSaved() {
   reportError({
     title: t("order.summary.changeNotSaved.title"),
     description: t("order.summary.changeNotSaved.description"),
   });
-  await refreshCart().catch(() => {});
+  // not waited for: the button is free, a press compares the total again
+  refreshCart().catch(() => {});
 }
 
 function loadOrderer() {
@@ -99,7 +100,7 @@ async function hasAvailableCheckoutMethods(): Promise<boolean> {
   try {
     // a method whose save got no answer may be another one than shown
     if (!(await confirmSelection())) {
-      await reportNotSaved();
+      reportNotSaved();
       return false;
     }
     if (await ensureAvailableCheckoutMethods()) return true;
@@ -184,7 +185,7 @@ async function handleCreateOrder() {
       checked = newestWrite();
       await checked;
       if (failedWrites() !== failedBefore) {
-        await reportNotSaved();
+        reportNotSaved();
         return;
       }
       if (!(await hasAvailableCheckoutMethods())) return;
@@ -254,6 +255,21 @@ async function handleCreateOrder() {
     isPlacingOrder.value = false;
   }
 }
+
+// the guest has picked again and that is saved. Not on a new total: the cart
+// that the message itself loads would take it back
+watch(
+  [
+    () => selection.value?.shippingMethodId,
+    () => selection.value?.paymentMethodId,
+  ],
+  () => {
+    if (orderError.value?.title === t("order.summary.changeNotSaved.title")) {
+      orderError.value = null;
+    }
+  },
+  { flush: "sync" },
+);
 
 // "total changed" is about the total and the methods it was said for (sync:
 // before the message that a change leads to)

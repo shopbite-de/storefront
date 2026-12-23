@@ -389,6 +389,11 @@ For shops that extend the layer (release notes of 3.0.0; breaking):
 - **Removed server utils**: `storeApiGet`, `storeApiPost`, `storeApiForVisitor` (Nitro auto-imports of `server/utils/storeApi.ts`); server code of a shop that calls Shopware goes through a port, or brings its own client. Removed: `app/plugins/shopware-layer-offline.ts` (`cutOffLayerClient`, `OFFLINE_BASE_URL`), the registration form's `storefrontUrl` field (state and `registrationSchema`).
 - **Changed**: the report-only CSP names no Shopware host (`imgSrc` for media hosts that are not https); `shopwareFromRuntimeConfig(config, env?)`; `BackendRuntimeConfig.shopware`; new `checkBackendConfig()`, `server/plugins/backend-config.ts`, `createShopwareTransport()`, `resolveShopwareConnection()`, `shopwareConnection()`.
 
+Later in 3.x, for shops that extend the layer (#604, #605):
+
+- `useOrderMode()` no longer returns `switching` (a change made while another is saved counts now) and returns `failed`; `MenuOrderMode` renders a `div` around the control, for the message under it.
+- `Checkout/PaymentAndDelivery` and the menu choose through `useMethodChoice()`; an override that calls `selectShippingMethod()` or `selectPaymentMethod()` itself handles their rejection.
+
 Open points after step 8:
 
 - The order e-mail deep link (step 5).
