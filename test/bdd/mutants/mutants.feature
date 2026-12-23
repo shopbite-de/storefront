@@ -355,3 +355,29 @@ Feature: Mutants of the behaviour scenarios
     And I enter my details as a guest
     And I place the order
     Then I am told the total has changed
+
+  # --- compression.feature
+
+  @fail
+  Scenario: M55 a compressed page for a client that reads none
+    Given the restaurant is open
+    When a client that accepts "identity" asks for the menu
+    Then the page arrives compressed as "br"
+
+  @fail
+  Scenario: M56 an uncompressed page for a browser
+    Given the restaurant is open
+    When a client that accepts "br" asks for the menu
+    Then the page arrives uncompressed
+
+  @fail
+  Scenario: M57 a dish the menu does not have
+    Given the restaurant is open
+    When a client that accepts "br" asks for the menu
+    Then the page lists the dish "Burger"
+
+  @fail
+  Scenario: M58 the menu as a page that does not exist
+    Given the restaurant is open
+    When a client that accepts "br" asks for the menu
+    Then the client reads that the page does not exist
