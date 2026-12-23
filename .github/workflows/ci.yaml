@@ -213,14 +213,8 @@ jobs:
             .output
           key: workspace-${{ runner.os }}-${{ github.sha }}
 
-      - name: Cache Playwright browsers
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
-
       - name: Install Playwright browsers
-        run: pnpm exec playwright install --with-deps chromium
+        run: scripts/install-browsers.sh
 
       # playwright.config.ts starts .output/server/index.mjs (webServer)
       # one build serves every preset, chosen at runtime
@@ -272,14 +266,8 @@ jobs:
           SHOPBITE_TEST_SEAMS: '1'
         run: pnpm run build
 
-      - name: Cache Playwright browsers
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
-
       - name: Install Playwright browsers
-        run: pnpm exec playwright install --with-deps chromium
+        run: scripts/install-browsers.sh
 
       # playwright.config.ts starts .output/server/index.mjs (webServer)
       - name: Behaviour tests
@@ -334,14 +322,8 @@ jobs:
           SHOPBITE_TEST_SEAMS: '1'
         run: pnpm run build
 
-      - name: Cache Playwright browsers
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
-
       - name: Install Playwright browsers
-        run: pnpm exec playwright install --with-deps chromium
+        run: scripts/install-browsers.sh
 
       - name: English flows
         run: pnpm test:i18n:en --reporter=list,html

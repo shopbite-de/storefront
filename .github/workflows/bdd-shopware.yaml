@@ -70,7 +70,7 @@ jobs:
         run: pnpm run build
 
       - name: Install Playwright browsers
-        run: pnpm exec playwright install --with-deps chromium
+        run: scripts/install-browsers.sh
 
       # playwright.config.ts starts the build on :3001 with .bdd-stack/storefront.env
       - name: Behaviour tests

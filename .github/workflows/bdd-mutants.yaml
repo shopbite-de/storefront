@@ -45,7 +45,7 @@ jobs:
         run: pnpm run build
 
       - name: Install Playwright browsers
-        run: pnpm exec playwright install --with-deps chromium
+        run: scripts/install-browsers.sh
 
       - name: Mutants
         env:
