@@ -10,6 +10,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      # "latest", or "next" for a prerelease: Docker and npm follow it
+      dist-tag: ${{ steps.guard.outputs.dist-tag }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -18,6 +21,7 @@ jobs:
           persist-credentials: false
 
       - name: Check release tag and commit
+        id: guard
         run: scripts/release-guard.sh
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
@@ -48,13 +52,15 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}-app
+          # not by the action's own reading of the version: the guard decides
+          flavor: latest=false
           tags: |
             type=ref,event=branch
             type=ref,event=pr
             type=semver,pattern={{version}},event=release
             type=semver,pattern={{major}}.{{minor}},event=release
             type=sha
-            type=raw,value=latest,enable=${{ github.event_name == 'release' }}
+            type=raw,value=latest,enable=${{ needs.release-guard.outputs.dist-tag == 'latest' }}
 
       - name: Build and push Docker app image
         uses: docker/build-push-action@v7
@@ -102,4 +108,6 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
 
       - name: Publish to npm
-        run: pnpm publish --no-git-checks --access public --provenance
+        run: pnpm publish --no-git-checks --access public --provenance --tag "${DIST_TAG:?}"
+        env:
+          DIST_TAG: ${{ needs.release-guard.outputs.dist-tag }}
