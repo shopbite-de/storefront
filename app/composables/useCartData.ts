@@ -37,7 +37,9 @@ export function useCartData() {
    */
   async function refresh(): Promise<Cart> {
     const counts = order.ask();
-    const next = await $fetch<Cart>("/api/cart");
+    const next = await answeredWithin(READ_LIMIT_MS, (signal) =>
+      $fetch<Cart>("/api/cart", { signal }),
+    );
     if (!counts() && cart.value) return cart.value;
     cart.value = next;
     return next;

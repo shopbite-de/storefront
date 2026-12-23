@@ -90,6 +90,20 @@ Feature: Ordering
     Then my order is confirmed
     And the confirmation shows the delivery costs "2,50 €"
 
+  Scenario: The connection dies while the guest changes to pickup
+    Given the restaurant is open
+    And a delivery costs "2,50 €"
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose "Abholung" and place the order while the connection is dead
+    Then I am told a change may not have been saved
+    And "Lieferung" is chosen
+    And no order is placed
+    When I place the order
+    Then my order is confirmed
+    And the confirmation shows the delivery costs "2,50 €"
+
   Scenario: The new cart does not arrive after the guest changes to delivery
     Given the restaurant is open
     And a delivery costs "2,50 €"

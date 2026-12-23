@@ -2,12 +2,78 @@
  * Writes to the storefront's BFF routes (ADR 0001): the answer's domain
  * error code, and a write sent again when it carried an outdated session
  * (409 `stale_session`, a parallel request replaced it; by then the
- * browser has the new cookie).
+ * browser has the new cookie). A request without an answer ends after a
+ * limit.
  */
 
 /** Retries of a write that carried an outdated session, and the pause. */
 export const STALE_RETRIES = 2;
 export const STALE_RETRY_MS = 150;
+
+/*
+ * How long the browser waits for an answer. `fetch` has no limit of its
+ * own: on a connection that died without an error (a phone changing the
+ * network) a request never settles. Each limit is longer than the server
+ * can need for the same request, its backend requests in a row at 10 s
+ * each, so a write given up here has ended there too: it no longer holds
+ * the visitor's lock and cannot land behind a later one.
+ */
+
+/** A write: at most five in a row (a dish with extras) and a lock's pause. */
+export const WRITE_LIMIT_MS = 60_000;
+/** The shipping or payment method: two in a row. */
+export const SELECTION_LIMIT_MS = 30_000;
+/** The payment retry: the order, its new method, the order, the payment. */
+export const PAYMENT_LIMIT_MS = 90_000;
+/** A read that a write or the order button waits for: two in a row. */
+export const READ_LIMIT_MS = 30_000;
+
+/**
+ * `request`'s answer, or a TimeoutError after `ms`; the request is then
+ * aborted. The limit covers the answer's body and every retry inside
+ * (ofetch's `timeout` ends with the headers).
+ */
+export async function answeredWithin<T>(
+  ms: number,
+  request: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const error = Object.assign(new Error("No answer in time."), {
+        name: "TimeoutError",
+      });
+      reject(error);
+      controller.abort(error);
+    }, ms);
+  });
+  try {
+    return await Promise.race([request(controller.signal), limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * A BFF request that ends after `ms` without an answer. Every write but
+ * the order goes through it (`usePlaceOrder`: the server itself waits for
+ * an unanswered order and says whether it arrived).
+ */
+export const limitedFetch = <T>(
+  path: string,
+  options: {
+    method?: "POST" | "PATCH" | "DELETE";
+    body?: Record<string, unknown>;
+    keepalive?: boolean;
+  } = {},
+  ms: number = WRITE_LIMIT_MS,
+): Promise<T> =>
+  answeredWithin(
+    ms,
+    // the routes answer domain types; Nitro's route typing does not know them
+    (signal) => $fetch(path, { ...options, signal }) as Promise<T>,
+  );
 
 /** The domain error code of a failed BFF request (`data.code`), if any. */
 export function domainErrorCode(error: unknown): string | undefined {

@@ -24,7 +24,7 @@ export function useVoucherCode() {
     try {
       const cart = await queuedWrite(() =>
         withStaleRetry(() =>
-          $fetch<Cart>("/api/cart/vouchers", {
+          limitedFetch<Cart>("/api/cart/vouchers", {
             method: "POST",
             body: { code },
           }),
@@ -57,9 +57,12 @@ export function useVoucherCode() {
       setCart(
         await queuedWrite(() =>
           withStaleRetry(() =>
-            $fetch<Cart>(`/api/cart/vouchers/${encodeURIComponent(code)}`, {
-              method: "DELETE",
-            }),
+            limitedFetch<Cart>(
+              `/api/cart/vouchers/${encodeURIComponent(code)}`,
+              {
+                method: "DELETE",
+              },
+            ),
           ),
         ),
       );

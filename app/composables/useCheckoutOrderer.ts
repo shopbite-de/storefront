@@ -50,7 +50,7 @@ export function useCheckoutOrderer() {
   async function registerGuest(details: GuestDetails): Promise<Orderer> {
     const next = await queuedWrite(() =>
       withStaleRetry(() =>
-        $fetch<Orderer>("/api/checkout/guest", {
+        limitedFetch<Orderer>("/api/checkout/guest", {
           method: "POST",
           body: details,
         }),
@@ -65,7 +65,7 @@ export function useCheckoutOrderer() {
     const { id, ...fields } = address;
     const next = await queuedWrite(() =>
       withStaleRetry(() =>
-        $fetch<Orderer>(
+        limitedFetch<Orderer>(
           `/api/checkout/orderer/addresses/${encodeURIComponent(id ?? "")}`,
           { method: "PATCH", body: fields },
         ),

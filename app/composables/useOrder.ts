@@ -24,9 +24,10 @@ export function useOrder(orderId: Id) {
   ): Promise<string | null> {
     const answer = await queuedWrite(() =>
       withStaleRetry(() =>
-        $fetch<{ redirectUrl: string | null }>(
+        limitedFetch<{ redirectUrl: string | null }>(
           `/api/orders/${encodeURIComponent(orderId)}/payment`,
           { method: "POST", body: { paymentMethodId } },
+          PAYMENT_LIMIT_MS,
         ),
       ),
     );

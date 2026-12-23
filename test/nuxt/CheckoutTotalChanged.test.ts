@@ -486,6 +486,37 @@ describe("a change that is not saved while the order button waits for it", () =>
     await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
   });
 
+  it.each(CHANGES)(
+    "frees the button after %s that never answers",
+    async (_, change) => {
+      const page = await mountCheckout();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      answers.writes.push("never");
+      await change(page);
+      await page.button().trigger("click");
+      await vi.advanceTimersByTimeAsync(61_000);
+      await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+      await page.isReady();
+      expect(mocks.placeOrder).not.toHaveBeenCalled();
+
+      await page.button().trigger("click");
+      await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    },
+  );
+
+  it("frees the button when the cart itself never answers", async () => {
+    const page = await mountCheckout();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    answers.cartDelays = [new Promise(() => {})];
+    await page.button().trigger("click");
+    await vi.advanceTimersByTimeAsync(31_000);
+    await vi.waitFor(() =>
+      expect(page.text()).toContain("konnten nicht geprüft werden"),
+    );
+    await page.isReady();
+    expect(mocks.placeOrder).not.toHaveBeenCalled();
+  });
+
   it("does not order by a method the page has not shown, also at the same total", async () => {
     const page = await mountCheckout();
     // saved, but neither the answer nor the selection reached the browser

@@ -66,8 +66,8 @@ const hasSession = useState("visitor-has-session", () => !import.meta.server);
 onMounted(() => {
   if (hasSession.value) return;
   hasSession.value = true;
-  queuedWrite(() => $fetch("/api/session", { method: "POST" })).catch((error) =>
-    console.error("[session] start", error),
+  queuedWrite(() => limitedFetch("/api/session", { method: "POST" })).catch(
+    (error) => console.error("[session] start", error),
   );
 });
 

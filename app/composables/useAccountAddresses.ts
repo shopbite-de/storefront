@@ -33,11 +33,14 @@ export function useAccountAddresses() {
     const { id, ...fields } = address;
     const saved = await write(() =>
       id
-        ? $fetch<Address>(`/api/account/addresses/${encodeURIComponent(id)}`, {
-            method: "PATCH",
-            body: fields,
-          })
-        : $fetch<Address>("/api/account/addresses", {
+        ? limitedFetch<Address>(
+            `/api/account/addresses/${encodeURIComponent(id)}`,
+            {
+              method: "PATCH",
+              body: fields,
+            },
+          )
+        : limitedFetch<Address>("/api/account/addresses", {
             method: "POST",
             body: fields,
           }),
@@ -48,7 +51,7 @@ export function useAccountAddresses() {
 
   async function remove(addressId: string): Promise<void> {
     await write(() =>
-      $fetch(`/api/account/addresses/${encodeURIComponent(addressId)}`, {
+      limitedFetch(`/api/account/addresses/${encodeURIComponent(addressId)}`, {
         method: "DELETE",
       }),
     );
@@ -60,7 +63,7 @@ export function useAccountAddresses() {
     use: "billing" | "delivery",
   ): Promise<void> {
     const next = await write(() =>
-      $fetch<Customer>(
+      limitedFetch<Customer>(
         `/api/account/addresses/${encodeURIComponent(addressId)}/default`,
         { method: "POST", body: { use } },
       ),
