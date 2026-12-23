@@ -41,3 +41,18 @@ export async function readSmallBody(
     return undefined;
   }
 }
+
+/**
+ * Takes in a write's body before it waits for the visitor's turn;
+ * `readBody` then answers from it. Of a request that the browser gives up
+ * while it waits, the body would never arrive any more: read inside the
+ * turn, it kept the turn, and no later write of the visitor ran. A route
+ * with `readSmallBody` reads its body itself before the turn.
+ */
+export async function receiveBody(event: H3Event): Promise<void> {
+  const request = event.node?.req;
+  // no stream (tests), or read already
+  if (!request || typeof request.on !== "function") return;
+  if (request.readableEnded) return;
+  await readRawBody(event);
+}

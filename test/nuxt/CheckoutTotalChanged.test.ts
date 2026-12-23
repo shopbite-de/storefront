@@ -4,6 +4,7 @@ import {
   mountSuspended,
   registerEndpoint,
 } from "@nuxt/test-utils/runtime";
+import { getQuery, type H3Event } from "h3";
 import { flushPromises } from "@vue/test-utils";
 import { defineComponent, h, onMounted, ref } from "vue";
 import Summary from "~/components/Checkout/Summary.vue";
@@ -29,11 +30,14 @@ const { answers, mocks } = vi.hoisted(() => ({
     /** How long each of the next cart answers takes. */
     cartDelays: [] as Promise<void>[],
     cartsAsked: 0,
+    selectionsAsked: 0,
     selection: undefined as unknown,
     /** The backend saves a method, quantity or voucher only then. */
     writeReady: Promise.resolve() as Promise<void>,
     /** The next writes: refused, or without an answer. */
-    writes: [] as ("refused" | "never" | "lost")[],
+    writes: [] as ("refused" | "never" | "lost" | "late")[],
+    /** What a "late" write waits for on the server. */
+    turn: Promise.resolve() as Promise<void>,
     /** The selection as the backend has it; undefined: it does not answer. */
     savedSelection: undefined as unknown,
     /** The backend's cart once a method was chosen. */
@@ -48,6 +52,7 @@ const { answers, mocks } = vi.hoisted(() => ({
 async function writeOutcome() {
   await answers.writeReady;
   const outcome = answers.writes.shift();
+  if (outcome === "late") await answers.turn;
   if (outcome === "never") await new Promise(() => {});
   if (outcome === "refused") {
     throw Object.assign(new Error(), { statusCode: 503 });
@@ -98,7 +103,9 @@ registerEndpoint("/api/checkout/selection", {
 
 registerEndpoint("/api/checkout/selection", {
   method: "GET",
-  handler: () => {
+  handler: async (event: H3Event) => {
+    answers.selectionsAsked++;
+    if (getQuery(event).settled === "1") await answers.turn;
     if (answers.savedSelection) return answers.savedSelection;
     throw Object.assign(new Error(), { statusCode: 503 });
   },
@@ -244,12 +251,14 @@ beforeEach(() => {
   answers.cartFails = false;
   answers.cartDelays.length = 0;
   answers.cartsAsked = 0;
+  answers.selectionsAsked = 0;
   answers.selection = {
     shippingMethodId: "delivery",
     paymentMethodId: "cash",
   };
   answers.writeReady = Promise.resolve();
   answers.writes.length = 0;
+  answers.turn = Promise.resolve();
   answers.savedSelection = {
     shippingMethodId: "pickup",
     paymentMethodId: "cash",
@@ -540,5 +549,71 @@ describe("a change that is not saved while the order button waits for it", () =>
     await page.isReady();
     await page.button().trigger("click");
     await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+  });
+
+  // the save and the read after it wait for the visitor's turn on the server
+  it("does not order by a method that is saved after it was given up", async () => {
+    const page = await mountCheckout();
+    const turn = gate();
+    answers.turn = turn.opened;
+    answers.writes.push("late");
+    answers.cartAfterSelection = {
+      ...PICKUP_CART,
+      shippingMethodId: "delivery",
+    };
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await page.choose("delivery");
+    await vi.advanceTimersByTimeAsync(31_000);
+    // the read after the save: answered, if it does not wait for its turn
+    await vi.waitFor(() => expect(answers.selectionsAsked).toBe(1));
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(100);
+    await vi.advanceTimersByTimeAsync(31_000);
+    await vi.waitFor(() =>
+      expect(page.text()).toContain("konnte nicht gespeichert werden"),
+    );
+    expect(page.radio("pickup").attributes("aria-checked")).toBe("true");
+
+    // nobody can tell yet: no order
+    await page.button().trigger("click");
+    await vi.waitFor(() => expect(answers.selectionsAsked).toBe(2));
+    await vi.advanceTimersByTimeAsync(31_000);
+    await vi.waitFor(() =>
+      expect(page.text()).toContain("konnten nicht geprüft werden"),
+    );
+    expect(mocks.placeOrder).not.toHaveBeenCalled();
+
+    // the save lands: the page shows it before anything is ordered
+    answers.savedSelection = answers.selection;
+    turn.open();
+    await page.isReady();
+    await page.button().trigger("click");
+    await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+    expect(mocks.placeOrder).not.toHaveBeenCalled();
+    expect(page.radio("delivery").attributes("aria-checked")).toBe("true");
+
+    await page.isReady();
+    await page.button().trigger("click");
+    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+  });
+
+  it("does not order at the total of a quantity saved after it was given up", async () => {
+    const page = await mountCheckout();
+    const turn = gate();
+    answers.turn = turn.opened;
+    answers.writes.push("late");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const change = useCartMutations().setQuantity("line-1", 2);
+    await vi.advanceTimersByTimeAsync(61_000);
+    await change;
+    expect(page.total()).toContain("12,00");
+
+    await page.button().trigger("click");
+    // long enough for a check that does not wait for the quantity
+    await vi.advanceTimersByTimeAsync(1_000);
+    turn.open();
+    await vi.waitFor(() => expect(page.text()).toContain(TOTAL_CHANGED));
+    expect(mocks.placeOrder).not.toHaveBeenCalled();
+    expect(page.total()).toContain("24,00");
   });
 });

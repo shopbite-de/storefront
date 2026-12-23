@@ -48,6 +48,11 @@ export interface Backend {
   namesMainVariant(): Promise<boolean>;
   /** During a scenario: what "Lieferung" costs; "Abholung" is free. */
   setDeliveryCosts(amount: number): Promise<void>;
+  /**
+   * During a scenario: whether the backend takes endlessly to save a
+   * payment method (memory only).
+   */
+  holdPaymentMethod(hold: boolean): Promise<void>;
   /** After every scenario: leaves the backend as the next one expects it. */
   finish(): Promise<void>;
   /** Numbers of the orders placed with this e-mail since the scenario started. */
@@ -88,6 +93,7 @@ function memoryBackend(request: APIRequestContext): Backend {
     scenario: RestaurantScenario & {
       mainVariant?: { dish: string; option: string };
       deliveryCosts?: number;
+      holdsPaymentMethod?: boolean;
     },
   ) => {
     const response = await request.fetch("/api/_test/scenario", {
@@ -100,6 +106,9 @@ function memoryBackend(request: APIRequestContext): Backend {
         ...(scenario.mainVariant && { mainVariant: scenario.mainVariant }),
         ...(scenario.deliveryCosts !== undefined && {
           deliveryCosts: scenario.deliveryCosts,
+        }),
+        ...(scenario.holdsPaymentMethod !== undefined && {
+          holdsPaymentMethod: scenario.holdsPaymentMethod,
         }),
       },
     });
@@ -122,6 +131,8 @@ function memoryBackend(request: APIRequestContext): Backend {
       send("PATCH", { mainVariant: { dish, option } }),
     namesMainVariant: async () => true,
     setDeliveryCosts: (deliveryCosts) => send("PATCH", { deliveryCosts }),
+    holdPaymentMethod: (holdsPaymentMethod) =>
+      send("PATCH", { holdsPaymentMethod }),
     finish: async () => {},
     async ordersBy(email) {
       const response = await request.get("/api/_test/orders");
@@ -338,6 +349,9 @@ function shopwareBackend(request: APIRequestContext): Backend {
       return "shopbiteMainVariant" in (product.extensions ?? {});
     },
     setDeliveryCosts: putDeliveryCosts,
+    async holdPaymentMethod() {
+      throw new Error("A Shopware cannot be held (@memory-only).");
+    },
     async finish() {
       if (hasDeliveryCosts) await putDeliveryCosts(0);
       for (const dishId of withMainVariant) await putMainVariant(dishId, null);

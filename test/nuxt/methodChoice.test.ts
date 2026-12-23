@@ -4,7 +4,7 @@ import {
   mountSuspended,
   registerEndpoint,
 } from "@nuxt/test-utils/runtime";
-import { createError, readBody, type H3Event } from "h3";
+import { createError, getQuery, readBody, type H3Event } from "h3";
 import { ref } from "vue";
 import type { VueWrapper } from "@vue/test-utils";
 import OrderMode from "~/components/Menu/OrderMode.vue";
@@ -18,7 +18,8 @@ import { eur } from "../support/dishes";
  * will use (#604): the real composables with a backend that saves late, not
  * at all, or without its answer reaching the browser.
  */
-type Outcome = "saved" | "refused" | "answer lost" | "never answered";
+type Outcome =
+  "saved" | "refused" | "answer lost" | "never answered" | "saved in its turn";
 const { backend } = vi.hoisted(() => ({
   backend: {
     selection: {} as { shippingMethodId: string; paymentMethodId: string },
@@ -30,6 +31,9 @@ const { backend } = vi.hoisted(() => ({
     reads: [] as Promise<void>[],
     asked: [] as unknown[],
     readFails: false,
+    /** What the visitor's writes wait for on the server. */
+    turn: Promise.resolve() as Promise<void>,
+    queries: [] as unknown[],
     paymentBlocked: false,
   },
 }));
@@ -68,7 +72,10 @@ registerEndpoint("/api/checkout/payment-methods", () =>
 );
 registerEndpoint("/api/checkout/selection", {
   method: "GET",
-  handler: async () => {
+  handler: async (event: H3Event) => {
+    const query = getQuery(event);
+    backend.queries.push(query);
+    if (query.settled === "1") await backend.turn;
     if (backend.readFails) throw createError({ statusCode: 503 });
     const now = { ...backend.selection };
     await backend.reads.shift();
@@ -82,6 +89,7 @@ registerEndpoint("/api/checkout/selection", {
     backend.asked.push(change);
     const outcome = (backend.outcomes.shift() ?? "saved") as Outcome;
     await backend.saves.shift();
+    if (outcome === "saved in its turn") await backend.turn;
     if (outcome === "never answered") return new Promise(() => {});
     if (outcome === "refused") throw createError({ statusCode: 503 });
     Object.assign(backend.selection, change);
@@ -132,6 +140,8 @@ beforeEach(() => {
   backend.reads.length = 0;
   backend.asked.length = 0;
   backend.readFails = false;
+  backend.turn = Promise.resolve();
+  backend.queries.length = 0;
   backend.paymentBlocked = false;
   vi.spyOn(console, "error").mockImplementation(() => {});
   useCartData().setCart(theCart());
@@ -230,6 +240,27 @@ describe.each([
     await vi.waitFor(() => expect(page.alerts().join()).toContain(NOT_SAVED));
     expect(page.chosen("delivery")).toBe(true);
   });
+
+  // it waited on the server for another request of the visitor
+  it("shows a method saved after the browser gave the save up", async () => {
+    const page = await show(component);
+    const turn = gate();
+    backend.turn = turn.opened;
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    backend.outcomes.push("saved in its turn");
+    await page.pick("pickup");
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(backend.queries.at(-1)).toEqual({ settled: "1" });
+    turn.open();
+    await vi.waitFor(() =>
+      expect(useCheckoutMethods().selection.value?.shippingMethodId).toBe(
+        "pickup",
+      ),
+    );
+    await vi.advanceTimersByTimeAsync(100);
+    expect(page.chosen("pickup")).toBe(true);
+    expect(page.alerts()).toEqual([]);
+  });
 });
 
 describe("the payment method in the checkout", () => {
@@ -279,4 +310,16 @@ it("drops a selection read before a save and answered after it", async () => {
   late.open();
   await read;
   expect(selection.value?.shippingMethodId).toBe("pickup");
+});
+
+it("does not wait for the visitor's writes with an ordinary read", async () => {
+  const { refreshSelection, selectShippingMethod, confirmSelection } =
+    useCheckoutMethods();
+  await selectShippingMethod("pickup");
+  // writes of the tests before may have ended without an answer
+  await confirmSelection();
+  backend.queries.length = 0;
+  await refreshSelection();
+  expect(await confirmSelection()).toBe(true);
+  expect(backend.queries).toEqual([{}]);
 });
