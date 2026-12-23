@@ -30,14 +30,17 @@ const paymentOptions = computed(() =>
     description: method.description ?? undefined,
   })),
 );
+// Either method changes the cart: the total, and which methods it blocks
+// (a blocked one disables the order button). The button loads the cart
+// again and does not order at a total the page has not shown.
 const { chosen: shippingModel, failed: shippingFailed } = useMethodChoice(
   "shippingMethodId",
-  // the order button loads the cart again and does not order at a total
-  // the page has not shown
   refreshCart,
 );
-const { chosen: paymentModel, failed: paymentFailed } =
-  useMethodChoice("paymentMethodId");
+const { chosen: paymentModel, failed: paymentFailed } = useMethodChoice(
+  "paymentMethodId",
+  refreshCart,
+);
 
 onMounted(async () => {
   try {

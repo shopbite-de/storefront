@@ -40,11 +40,13 @@ const { backend } = vi.hoisted(() => ({
 
 const theCart = (): Cart => {
   const delivery = backend.selection.shippingMethodId === "delivery";
+  // paying by card costs 1,00 more
+  const surcharge = backend.selection.paymentMethodId === "card" ? 100 : 0;
   return cart({
     lines: [cartLine({ totalPrice: eur(1200) })],
     subtotal: eur(1200),
     shippingCosts: eur(delivery ? 250 : 0),
-    total: eur(delivery ? 1450 : 1200),
+    total: eur((delivery ? 1450 : 1200) + surcharge),
     ...backend.selection,
     messages: backend.paymentBlocked
       ? [
@@ -300,6 +302,46 @@ describe("the payment method in the checkout", () => {
     await wait();
     expect(page.chosen("card")).toBe(true);
     expect(page.chosen("delivery")).toBe(true);
+  });
+
+  it("shows the cart as it is after every pick, saved or not", async () => {
+    const page = await show(PaymentAndDelivery);
+    await page.pick("card");
+    await vi.waitFor(() =>
+      expect(useCartData().total.value).toEqual(eur(1550)),
+    );
+    // saved, but neither the answer nor the selection reaches the browser
+    backend.outcomes.push("answer lost");
+    backend.readFails = true;
+    await page.pick("cash");
+    await vi.waitFor(() =>
+      expect(useCartData().total.value).toEqual(eur(1450)),
+    );
+  });
+
+  it("ends on the last of two fast picks, with its cart", async () => {
+    const page = await show(PaymentAndDelivery);
+    await page.pick("card");
+    await vi.waitFor(() => expect(page.chosen("card")).toBe(true));
+    await wait();
+    const [first, second] = [gate(), gate()];
+    backend.saves.push(first.opened, second.opened);
+    await page.pick("cash");
+    await page.pick("card");
+    first.open();
+    await vi.waitFor(() => expect(backend.asked).toHaveLength(3));
+    await wait();
+    // the first answer is there, the second save still runs
+    expect(page.chosen("card")).toBe(true);
+    second.open();
+    await vi.waitFor(() =>
+      expect(useCartData().total.value).toEqual(eur(1550)),
+    );
+    await wait(80);
+    expect(page.chosen("card")).toBe(true);
+    expect(backend.selection.paymentMethodId).toBe("card");
+    expect(useCheckoutMethods().selection.value).toEqual(backend.selection);
+    expect(page.alerts()).toEqual([]);
   });
 
   it("shows the method the checkout took instead of a blocked one", async () => {
