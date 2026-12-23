@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mountSuspended, mockNuxtImport } from "@nuxt/test-utils/runtime";
 import PaymentAndDelivery from "~/components/Checkout/PaymentAndDelivery.vue";
+import type { VueWrapper } from "@vue/test-utils";
 import { ref } from "vue";
 
 const {
@@ -31,6 +32,8 @@ const payment = (id: string, name: string) => ({
 // the checkout's methods from the BFF (ADR 0001, step 5)
 mockNuxtImport("useCheckoutMethods", () => () => ({
   selection,
+  shown: selection,
+  isSaving: () => false,
   paymentMethods: ref([
     payment("pm1", "Payment 1"),
     payment("pm2", "Payment 2"),
@@ -62,6 +65,11 @@ mockNuxtImport("useCheckoutMethodGuard", () => () => ({
   isResolving: ref(false),
 }));
 
+const radio = (wrapper: VueWrapper, id: string) =>
+  wrapper.get(`[role="radio"][value="${id}"]`);
+const chosen = (wrapper: VueWrapper, id: string) =>
+  radio(wrapper, id).attributes("aria-checked");
+
 describe("PaymentAndDelivery", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -81,8 +89,7 @@ describe("PaymentAndDelivery", () => {
     selection.value = { ...selection.value, paymentMethodId: "pm2" };
     await new Promise((resolve) => setTimeout(resolve, 50));
 
-    // @ts-expect-error - access internal state
-    expect(wrapper.vm.selectedPaymentMethodId).toBe("pm2");
+    expect(chosen(wrapper, "pm2")).toBe("true");
     expect(mockSetPaymentMethod).not.toHaveBeenCalled();
   });
 
@@ -92,8 +99,7 @@ describe("PaymentAndDelivery", () => {
     selection.value = { ...selection.value, shippingMethodId: "sm2" };
     await new Promise((resolve) => setTimeout(resolve, 50));
 
-    // @ts-expect-error - access internal state
-    expect(wrapper.vm.selectedShippingMethodId).toBe("sm2");
+    expect(chosen(wrapper, "sm2")).toBe("true");
     expect(mockSetShippingMethod).not.toHaveBeenCalled();
   });
 
@@ -107,8 +113,7 @@ describe("PaymentAndDelivery", () => {
   it("updates payment method when changed", async () => {
     const wrapper = await mountSuspended(PaymentAndDelivery);
 
-    // @ts-expect-error - access internal state
-    wrapper.vm.selectedPaymentMethodId = "pm2";
+    await radio(wrapper, "pm2").trigger("click");
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     expect(mockSetPaymentMethod).toHaveBeenCalledWith("pm2");
@@ -117,8 +122,7 @@ describe("PaymentAndDelivery", () => {
   it("updates shipping method and refreshes cart when changed", async () => {
     const wrapper = await mountSuspended(PaymentAndDelivery);
 
-    // @ts-expect-error - access internal state
-    wrapper.vm.selectedShippingMethodId = "sm2";
+    await radio(wrapper, "sm2").trigger("click");
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     expect(mockSetShippingMethod).toHaveBeenCalledWith("sm2");

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   mockNuxtImport,
   mountSuspended,
@@ -32,6 +32,10 @@ const { answers, mocks } = vi.hoisted(() => ({
     selection: undefined as unknown,
     /** The backend saves a method, quantity or voucher only then. */
     writeReady: Promise.resolve() as Promise<void>,
+    /** The next writes: refused, or without an answer. */
+    writes: [] as ("refused" | "never" | "lost")[],
+    /** The selection as the backend has it; undefined: it does not answer. */
+    savedSelection: undefined as unknown,
     /** The backend's cart once a method was chosen. */
     cartAfterSelection: undefined as unknown,
     paymentMethods: [] as unknown[],
@@ -39,6 +43,17 @@ const { answers, mocks } = vi.hoisted(() => ({
   },
   mocks: { placeOrder: vi.fn(), checkAcceptsOrders: vi.fn() },
 }));
+
+/** What becomes of a write before the backend saves it. */
+async function writeOutcome() {
+  await answers.writeReady;
+  const outcome = answers.writes.shift();
+  if (outcome === "never") await new Promise(() => {});
+  if (outcome === "refused") {
+    throw Object.assign(new Error(), { statusCode: 503 });
+  }
+  return outcome;
+}
 
 registerEndpoint("/api/cart", async () => {
   answers.cartsAsked++;
@@ -51,7 +66,7 @@ registerEndpoint("/api/cart", async () => {
 registerEndpoint("/api/cart/lines/line-1", {
   method: "PATCH",
   handler: async () => {
-    await answers.writeReady;
+    await writeOutcome();
     return (answers.cart = TWO_CART);
   },
 });
@@ -62,6 +77,7 @@ registerEndpoint("/api/cart/vouchers", {
     return (answers.cart = VOUCHER_CART);
   },
 });
+registerEndpoint("/api/checkout/shipping-methods", () => SHIPPING_METHODS);
 registerEndpoint("/api/checkout/orderer", () => ({ orderer: ORDERER }));
 registerEndpoint(
   "/api/checkout/payment-methods",
@@ -70,10 +86,21 @@ registerEndpoint(
 registerEndpoint("/api/checkout/selection", {
   method: "POST",
   handler: async () => {
-    await answers.writeReady;
+    const outcome = await writeOutcome();
     answers.selected.push(answers.selection);
     answers.cart = answers.cartAfterSelection;
+    if (outcome === "lost") {
+      throw Object.assign(new Error(), { statusCode: 502 });
+    }
     return answers.selection;
+  },
+});
+
+registerEndpoint("/api/checkout/selection", {
+  method: "GET",
+  handler: () => {
+    if (answers.savedSelection) return answers.savedSelection;
+    throw Object.assign(new Error(), { statusCode: 503 });
   },
 });
 
@@ -111,6 +138,10 @@ const shipping = (
   leadTime: null,
   media: null,
 });
+const SHIPPING_METHODS = [
+  shipping("pickup", "Abholung", "pickup"),
+  shipping("delivery", "Lieferung", "delivery"),
+];
 const payment = (id: string, name: string): PaymentMethod => ({
   id,
   name,
@@ -146,6 +177,7 @@ const VOUCHER_CART: Cart = {
   subtotal: eur(1000),
   total: eur(1000),
 };
+const NOT_SAVED = "Eine Änderung wurde eventuell nicht gespeichert";
 const TOTAL_CHANGED = "Die Gesamtsumme hat sich geändert";
 
 function gate() {
@@ -194,6 +226,7 @@ async function mountCheckout() {
     isReady,
     text: () => wrapper.text().replace(/\s+/g, " "),
     total: () => wrapper.get("dl").text().replace(/\s+/g, " "),
+    radio: (id: string) => wrapper.get(`[role="radio"][value="${id}"]`),
     choose: (id: "delivery" | "pickup") =>
       wrapper.get(`[role="radio"][value="${id}"]`).trigger("click"),
   };
@@ -201,7 +234,12 @@ async function mountCheckout() {
 
 type Checkout = Awaited<ReturnType<typeof mountCheckout>>;
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
+  useState("checkout-selection-unsure").value = false;
   answers.cart = PICKUP_CART;
   answers.cartFails = false;
   answers.cartDelays.length = 0;
@@ -211,6 +249,11 @@ beforeEach(() => {
     paymentMethodId: "cash",
   };
   answers.writeReady = Promise.resolve();
+  answers.writes.length = 0;
+  answers.savedSelection = {
+    shippingMethodId: "pickup",
+    paymentMethodId: "cash",
+  };
   answers.cartAfterSelection = DELIVERY_CART;
   answers.paymentMethods = [payment("cash", "Bar"), payment("card", "Karte")];
   answers.selected.length = 0;
@@ -222,10 +265,7 @@ beforeEach(() => {
   });
 
   const { payload } = useNuxtApp();
-  payload.data["shipping-methods"] = [
-    shipping("pickup", "Abholung", "pickup"),
-    shipping("delivery", "Lieferung", "delivery"),
-  ];
+  payload.data["shipping-methods"] = SHIPPING_METHODS;
   useNuxtData("shipping-methods").data.value = payload.data["shipping-methods"];
   useCartData().setCart(PICKUP_CART);
   useState("checkout-orderer").value = ORDERER;
@@ -417,5 +457,57 @@ describe("the total when the order button is pressed", () => {
     // another method at the same total
     await page.choose("delivery");
     await vi.waitFor(() => expect(page.text()).not.toContain(TOTAL_CHANGED));
+  });
+});
+
+// the order would be another one than the guest meant (#604, #605)
+describe("a change that is not saved while the order button waits for it", () => {
+  const CHANGES: [string, (page: Checkout) => unknown][] = [
+    ["a method switch", (page) => page.choose("delivery")],
+    [
+      "a quantity change",
+      () => void useCartMutations().setQuantity("line-1", 2),
+    ],
+  ];
+
+  it.each(CHANGES)("does not order after %s that failed", async (_, change) => {
+    const page = await mountCheckout();
+    const saved = gate();
+    answers.writeReady = saved.opened;
+    answers.writes.push("refused");
+    await change(page);
+    await page.button().trigger("click");
+    saved.open();
+    await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+    await page.isReady();
+    expect(mocks.placeOrder).not.toHaveBeenCalled();
+
+    await page.button().trigger("click");
+    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+  });
+
+  it("does not order by a method the page has not shown, also at the same total", async () => {
+    const page = await mountCheckout();
+    // saved, but neither the answer nor the selection reached the browser
+    answers.cartAfterSelection = {
+      ...PICKUP_CART,
+      shippingMethodId: "delivery",
+    };
+    answers.writes.push("lost");
+    answers.savedSelection = undefined;
+    await page.choose("delivery");
+    await vi.waitFor(() =>
+      expect(page.text()).toContain("konnte nicht gespeichert werden"),
+    );
+
+    answers.savedSelection = answers.selection;
+    await page.button().trigger("click");
+    await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+    expect(mocks.placeOrder).not.toHaveBeenCalled();
+    expect(page.radio("delivery").attributes("aria-checked")).toBe("true");
+
+    await page.isReady();
+    await page.button().trigger("click");
+    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
   });
 });

@@ -7,14 +7,8 @@ const props = withDefaults(
   { part: "both" },
 );
 
-const {
-  selection,
-  paymentMethods,
-  loadPaymentMethods,
-  refreshSelection,
-  selectPaymentMethod,
-  selectShippingMethod,
-} = useCheckoutMethods();
+const { selection, paymentMethods, loadPaymentMethods, refreshSelection } =
+  useCheckoutMethods();
 
 const { methods: shippingMethods, load: loadShippingMethods } =
   useShippingMethodChoice();
@@ -36,18 +30,14 @@ const paymentOptions = computed(() =>
     description: method.description ?? undefined,
   })),
 );
-const shippingModel = computed({
-  get: () => selectedShippingMethodId.value ?? undefined,
-  set: (value: string | undefined) => {
-    selectedShippingMethodId.value = value;
-  },
-});
-const paymentModel = computed({
-  get: () => selectedPaymentMethodId.value ?? undefined,
-  set: (value: string | undefined) => {
-    selectedPaymentMethodId.value = value;
-  },
-});
+const { chosen: shippingModel, failed: shippingFailed } = useMethodChoice(
+  "shippingMethodId",
+  // the order button loads the cart again and does not order at a total
+  // the page has not shown
+  refreshCart,
+);
+const { chosen: paymentModel, failed: paymentFailed } =
+  useMethodChoice("paymentMethodId");
 
 onMounted(async () => {
   try {
@@ -59,49 +49,6 @@ onMounted(async () => {
     await ensureAvailableCheckoutMethods();
   } catch (error) {
     console.error("[checkout][PaymentAndDelivery][onMounted]", error);
-  }
-});
-
-const selectedPaymentMethodId = ref<string | undefined>(
-  selection.value?.paymentMethodId ?? undefined,
-);
-const selectedShippingMethodId = ref<string | undefined>(
-  selection.value?.shippingMethodId ?? undefined,
-);
-
-// Keep the radios in sync when the session's methods change elsewhere
-// (e.g. the guard switched away from a blocked method).
-watch(
-  () => selection.value?.paymentMethodId,
-  (id) => {
-    selectedPaymentMethodId.value = id ?? undefined;
-  },
-);
-watch(
-  () => selection.value?.shippingMethodId,
-  (id) => {
-    selectedShippingMethodId.value = id ?? undefined;
-  },
-);
-
-watch(selectedPaymentMethodId, async (newValue: string | undefined) => {
-  if (newValue === undefined) return;
-  if (!selection.value) return;
-  if (newValue === selection.value.paymentMethodId) return;
-  await selectPaymentMethod(newValue);
-});
-
-watch(selectedShippingMethodId, async (newValue: string | undefined) => {
-  if (newValue === undefined) return;
-  if (!selection.value) return;
-  if (newValue === selection.value.shippingMethodId) return;
-  await selectShippingMethod(newValue);
-  // the order button loads the cart again and does not order at a total
-  // the page has not shown
-  try {
-    await refreshCart();
-  } catch (error) {
-    console.error("[checkout][PaymentAndDelivery][refreshCart]", error);
   }
 });
 </script>
@@ -126,6 +73,9 @@ watch(selectedShippingMethodId, async (newValue: string | undefined) => {
       hide-legend
       variant="cards"
       :options="paymentOptions"
+    />
+    <CheckoutMethodNotSaved
+      :failed="props.part === 'shipping' ? shippingFailed : paymentFailed"
     />
     <NuxtLink
       :to="shopLocale.contentPaths.shipping"
@@ -155,6 +105,7 @@ watch(selectedShippingMethodId, async (newValue: string | undefined) => {
         variant="cards"
         :options="shippingOptions"
       />
+      <CheckoutMethodNotSaved :failed="shippingFailed" />
     </section>
     <section class="flex flex-col gap-3" aria-labelledby="checkout-payment">
       <div class="flex items-center justify-between gap-3">
@@ -172,6 +123,7 @@ watch(selectedShippingMethodId, async (newValue: string | undefined) => {
         variant="cards"
         :options="paymentOptions"
       />
+      <CheckoutMethodNotSaved :failed="paymentFailed" />
     </section>
   </div>
 </template>

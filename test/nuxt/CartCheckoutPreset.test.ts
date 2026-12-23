@@ -39,6 +39,8 @@ mockNuxtImport("useCommercePrice", () => () => ({
 // the checkout's methods from the BFF (ADR 0001, step 5)
 mockNuxtImport("useCheckoutMethods", () => () => ({
   selection,
+  shown: selection,
+  isSaving: () => false,
   paymentMethods: ref([
     { id: "cash", name: "Bar", description: null },
     { id: "ec", name: "EC-Karte", description: null },

@@ -1,0 +1,270 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  mockNuxtImport,
+  mountSuspended,
+  registerEndpoint,
+} from "@nuxt/test-utils/runtime";
+import { createError, readBody, type H3Event } from "h3";
+import { ref } from "vue";
+import type { VueWrapper } from "@vue/test-utils";
+import OrderMode from "~/components/Menu/OrderMode.vue";
+import PaymentAndDelivery from "~/components/Checkout/PaymentAndDelivery.vue";
+import type { Cart, CheckoutSelection } from "../../shared/domain";
+import { cart, cartLine } from "../support/cart";
+import { eur } from "../support/dishes";
+
+/**
+ * The choice of delivery or pickup and of the payment shows what the order
+ * will use (#604): the real composables with a backend that saves late, not
+ * at all, or without its answer reaching the browser.
+ */
+type Outcome = "saved" | "refused" | "answer lost" | "never answered";
+const { backend } = vi.hoisted(() => ({
+  backend: {
+    selection: {} as { shippingMethodId: string; paymentMethodId: string },
+    /** What the next saves do, "saved" after the last one. */
+    outcomes: [] as string[],
+    /** How long each of the next saves takes. */
+    saves: [] as Promise<void>[],
+    /** How long the next read of the selection takes, once it has it. */
+    reads: [] as Promise<void>[],
+    asked: [] as unknown[],
+    readFails: false,
+    paymentBlocked: false,
+  },
+}));
+
+const theCart = (): Cart => {
+  const delivery = backend.selection.shippingMethodId === "delivery";
+  return cart({
+    lines: [cartLine({ totalPrice: eur(1200) })],
+    subtotal: eur(1200),
+    shippingCosts: eur(delivery ? 250 : 0),
+    total: eur(delivery ? 1450 : 1200),
+    ...backend.selection,
+    messages: backend.paymentBlocked
+      ? [
+          {
+            code: "payment_method_blocked",
+            severity: "warning",
+            text: "the backend's text",
+            subjectId: null,
+          },
+        ]
+      : [],
+  });
+};
+
+registerEndpoint("/api/cart", () => theCart());
+registerEndpoint("/api/checkout/payment-methods", () =>
+  ["cash", "card"].map((id) => ({
+    id,
+    name: id === "cash" ? "Bar" : "Karte",
+    description: null,
+    media: null,
+    redirects: false,
+    preferred: false,
+  })),
+);
+registerEndpoint("/api/checkout/selection", {
+  method: "GET",
+  handler: async () => {
+    if (backend.readFails) throw createError({ statusCode: 503 });
+    const now = { ...backend.selection };
+    await backend.reads.shift();
+    return now;
+  },
+});
+registerEndpoint("/api/checkout/selection", {
+  method: "POST",
+  handler: async (event: H3Event) => {
+    const change = await readBody(event);
+    backend.asked.push(change);
+    const outcome = (backend.outcomes.shift() ?? "saved") as Outcome;
+    await backend.saves.shift();
+    if (outcome === "never answered") return new Promise(() => {});
+    if (outcome === "refused") throw createError({ statusCode: 503 });
+    Object.assign(backend.selection, change);
+    if (change.paymentMethodId) backend.paymentBlocked = false;
+    if (outcome === "answer lost") throw createError({ statusCode: 502 });
+    return { ...backend.selection };
+  },
+});
+
+mockNuxtImport("useShippingMethodChoice", () => () => ({
+  methods: ref([
+    { id: "delivery", name: "Lieferung" },
+    { id: "pickup", name: "Abholung" },
+  ]),
+  load: vi.fn(),
+}));
+mockNuxtImport("useShopConfig", () => () => ({ acceptsOrders: ref(true) }));
+
+const NOT_SAVED = "konnte nicht gespeichert werden";
+
+function gate() {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => (open = resolve));
+  return { opened, open: () => open() };
+}
+
+const wait = (ms = 30) => new Promise((resolve) => setTimeout(resolve, ms));
+
+let wrapper: VueWrapper | undefined;
+
+async function show(component: typeof OrderMode | typeof PaymentAndDelivery) {
+  wrapper = await mountSuspended(component as typeof OrderMode);
+  const page = wrapper;
+  const radio = (id: string) => page.get(`[role="radio"][value="${id}"]`);
+  await vi.waitFor(() => radio("delivery"));
+  await wait();
+  return {
+    pick: (id: string) => radio(id).trigger("click"),
+    chosen: (id: string) => radio(id).attributes("aria-checked") === "true",
+    alerts: () => page.findAll('[role="alert"]').map((node) => node.text()),
+  };
+}
+
+beforeEach(() => {
+  backend.selection = { shippingMethodId: "delivery", paymentMethodId: "cash" };
+  backend.outcomes.length = 0;
+  backend.saves.length = 0;
+  backend.reads.length = 0;
+  backend.asked.length = 0;
+  backend.readFails = false;
+  backend.paymentBlocked = false;
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  useCartData().setCart(theCart());
+  useState<CheckoutSelection>("checkout-selection").value = {
+    ...backend.selection,
+  };
+});
+
+afterEach(() => {
+  wrapper?.unmount();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe.each([
+  ["the checkout", PaymentAndDelivery],
+  ["the menu page", OrderMode],
+])("delivery or pickup in %s", (_, component) => {
+  it("goes back to the saved method and says so when saving fails", async () => {
+    const page = await show(component);
+    backend.outcomes.push("refused");
+    await page.pick("pickup");
+    await vi.waitFor(() => expect(page.alerts().join()).toContain(NOT_SAVED));
+    expect(page.chosen("delivery")).toBe(true);
+    expect(page.chosen("pickup")).toBe(false);
+
+    await page.pick("pickup");
+    await vi.waitFor(() =>
+      expect(backend.selection.shippingMethodId).toBe("pickup"),
+    );
+    await vi.waitFor(() => expect(page.alerts()).toEqual([]));
+    expect(page.chosen("pickup")).toBe(true);
+  });
+
+  it("keeps the last method after fast changes", async () => {
+    const page = await show(component);
+    const [first, second] = [gate(), gate()];
+    backend.saves.push(first.opened, second.opened);
+    await page.pick("pickup");
+    await page.pick("delivery");
+    first.open();
+    await vi.waitFor(() => expect(backend.asked).toHaveLength(2));
+    await wait();
+    // the first answer is there, the second save still runs
+    expect(page.chosen("delivery")).toBe(true);
+    second.open();
+    await wait(80);
+    expect(backend.selection.shippingMethodId).toBe("delivery");
+    expect(page.chosen("delivery")).toBe(true);
+    expect(useCheckoutMethods().selection.value).toEqual(backend.selection);
+    expect(useCartData().shippingCosts.value).toEqual(eur(250));
+    expect(useCartData().total.value).toEqual(eur(1450));
+    expect(page.alerts()).toEqual([]);
+  });
+
+  it("does not report a failed save of a method picked before the last", async () => {
+    const page = await show(component);
+    backend.outcomes.push("refused");
+    const first = gate();
+    backend.saves.push(first.opened);
+    await page.pick("pickup");
+    await page.pick("delivery");
+    await page.pick("pickup");
+    first.open();
+    await vi.waitFor(() => expect(backend.asked).toHaveLength(3));
+    await wait(80);
+    expect(page.chosen("pickup")).toBe(true);
+    expect(backend.selection.shippingMethodId).toBe("pickup");
+    expect(page.alerts()).toEqual([]);
+  });
+
+  it("shows the method that was saved although the answer was lost", async () => {
+    const page = await show(component);
+    backend.outcomes.push("answer lost");
+    await page.pick("pickup");
+    await vi.waitFor(() =>
+      expect(useCheckoutMethods().selection.value?.shippingMethodId).toBe(
+        "pickup",
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(useCartData().total.value).toEqual(eur(1200)),
+    );
+    expect(page.chosen("pickup")).toBe(true);
+    expect(page.alerts()).toEqual([]);
+  });
+});
+
+describe("the payment method in the checkout", () => {
+  it("goes back to the saved method and says so when saving fails", async () => {
+    const page = await show(PaymentAndDelivery);
+    backend.outcomes.push("refused");
+    await page.pick("card");
+    await vi.waitFor(() => expect(page.alerts()).toHaveLength(1));
+    expect(page.alerts()[0]).toContain(NOT_SAVED);
+    expect(page.chosen("cash")).toBe(true);
+  });
+
+  it("keeps a payment method picked while the shipping method is saved", async () => {
+    const page = await show(PaymentAndDelivery);
+    backend.outcomes.push("refused");
+    const first = gate();
+    backend.saves.push(first.opened);
+    await page.pick("pickup");
+    await page.pick("card");
+    first.open();
+    await vi.waitFor(() => expect(page.alerts()).toHaveLength(1));
+    await vi.waitFor(() =>
+      expect(backend.selection.paymentMethodId).toBe("card"),
+    );
+    await wait();
+    expect(page.chosen("card")).toBe(true);
+    expect(page.chosen("delivery")).toBe(true);
+  });
+
+  it("shows the method the checkout took instead of a blocked one", async () => {
+    backend.paymentBlocked = true;
+    const page = await show(PaymentAndDelivery);
+    await vi.waitFor(() => expect(page.chosen("card")).toBe(true));
+    expect(backend.asked).toEqual([{ paymentMethodId: "card" }]);
+    expect(page.alerts()).toEqual([]);
+  });
+});
+
+it("drops a selection read before a save and answered after it", async () => {
+  const late = gate();
+  backend.reads.push(late.opened);
+  const { refreshSelection, selectShippingMethod, selection } =
+    useCheckoutMethods();
+  const read = refreshSelection();
+  await wait();
+  await selectShippingMethod("pickup");
+  late.open();
+  await read;
+  expect(selection.value?.shippingMethodId).toBe("pickup");
+});
