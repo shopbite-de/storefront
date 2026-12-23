@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import type { Backend } from "../support/backends";
 import { Given, Then, When, type World } from "./fixtures";
 import {
   definitionOf,
@@ -166,17 +167,45 @@ When(
   },
 );
 
-// the other request (another tab's payment method) has the visitor's turn on
-// the server, the choice waits behind it
+/** Another tab's payment method takes the visitor's turn on the server. */
+async function holdTheTurn(page: Page, backend: Backend) {
+  await backend.holdPaymentMethod(true);
+  const other = page.request.post("/api/checkout/selection", {
+    headers: { origin: new URL(page.url()).origin },
+    data: { paymentMethodId: "cash" },
+  });
+  await page.waitForTimeout(300);
+  return { other };
+}
+
+When(
+  "I choose {string} and reload the page before it is saved",
+  async ({ page, backend }, method: string) => {
+    const { other } = await holdTheTurn(page, backend);
+    other.catch(() => {});
+    const sent = page.waitForRequest(
+      (request) =>
+        request.url().includes("/api/checkout/selection") &&
+        request.method() === "POST",
+    );
+    await methodRadio(page, method).click();
+    await sent;
+    await page.waitForTimeout(300);
+    await page.reload({ waitUntil: "networkidle" });
+  },
+);
+
+When("my change is saved", async ({ page, backend }) => {
+  await backend.holdPaymentMethod(false);
+  const saved = await page.request.get("/api/checkout/selection?settled=1");
+  expect(saved.ok()).toBe(true);
+});
+
+// the choice waits behind the other tab's request
 When(
   "I choose {string} while another request of mine holds it up for too long",
   async ({ page, backend }, method: string) => {
-    await backend.holdPaymentMethod(true);
-    const other = page.request.post("/api/checkout/selection", {
-      headers: { origin: new URL(page.url()).origin },
-      data: { paymentMethodId: "cash" },
-    });
-    await page.waitForTimeout(300);
+    const { other } = await holdTheTurn(page, backend);
     await page.clock.install();
     const selection = (kind: string) =>
       page.waitForRequest(

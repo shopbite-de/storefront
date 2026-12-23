@@ -12,7 +12,7 @@ const {
   refreshSelection,
   confirmSelection,
 } = useCheckoutMethods();
-const { total, isEmpty, refresh: refreshCart } = useCartData();
+const { cart, total, isEmpty, refresh: refreshCart } = useCartData();
 const { orderer, refresh: refreshOrderer } = useCheckoutOrderer();
 // a login or an account registration in the checkout (ADR 0001, step 6)
 const { isLoggedIn } = useCustomer();
@@ -97,13 +97,22 @@ const { wishedTimeFor } = useDeliveryTime(clock);
  * See issues #240 and #276.
  */
 async function hasAvailableCheckoutMethods(): Promise<boolean> {
+  const write = newestWrite();
   try {
     // a method whose save got no answer may be another one than shown
     if (!(await confirmSelection())) {
       reportNotSaved();
       return false;
     }
-    if (await ensureAvailableCheckoutMethods()) return true;
+    if (await ensureAvailableCheckoutMethods()) {
+      // a method chosen or switched meanwhile: the caller checks again
+      if (write !== newestWrite()) return true;
+      // the cart just loaded is the one ordered: its methods are shown
+      if (await confirmSelection(cart.value)) return true;
+      if (write !== newestWrite()) return true;
+      reportNotSaved();
+      return false;
+    }
     if (isShippingMethodBlocked.value) {
       const method = shippingMethodName.value;
       reportError({

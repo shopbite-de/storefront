@@ -377,6 +377,41 @@ describe("the total when the order button is pressed", () => {
     expect(page.text()).not.toContain(TOTAL_CHANGED);
   });
 
+  // nothing on this page knows of the change: a save from before a reload
+  // that landed late, or another tab
+  describe.each([
+    ["shipping", { shippingMethodId: "delivery" }, "delivery"],
+    ["payment", { paymentMethodId: "card" }, "card"],
+  ])("a %s method the page does not show", (_, change, id) => {
+    it("is shown first, also at the same total, and ordered on the next press", async () => {
+      const page = await mountCheckout();
+      answers.cart = { ...PICKUP_CART, ...change };
+      answers.savedSelection = {
+        ...(answers.savedSelection as object),
+        ...change,
+      };
+      await page.button().trigger("click");
+      await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+      expect(mocks.placeOrder).not.toHaveBeenCalled();
+      expect(page.radio(id).attributes("aria-checked")).toBe("true");
+
+      await page.isReady();
+      await page.button().trigger("click");
+      await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    });
+  });
+
+  it.each([
+    ["names no methods", { shippingMethodId: null, paymentMethodId: null }],
+    ["differs from the saved selection shown", { paymentMethodId: "card" }],
+  ])("orders with one press when the cart %s", async (_, change) => {
+    const page = await mountCheckout();
+    answers.cart = { ...PICKUP_CART, ...change };
+    await page.button().trigger("click");
+    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    expect(page.text()).not.toContain(NOT_SAVED);
+  });
+
   // the backend then names the order already placed
   it("leaves a cart another tab has ordered to the backend's answer", async () => {
     const page = await mountCheckout();

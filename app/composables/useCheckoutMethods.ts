@@ -151,10 +151,23 @@ export function useCheckoutMethods() {
   /**
    * Whether the methods shown are the saved ones. Asks the backend only
    * after a write whose outcome is unknown (also one of the cart: the cart
-   * loaded next then has it); rejects when it cannot tell.
+   * loaded next then has it), or when `seen`, the methods of a cart just
+   * loaded, has another one (null says nothing): a save from before a
+   * reload landed late, or another tab changed it. Rejects when it cannot
+   * tell.
    */
-  async function confirmSelection(): Promise<boolean> {
-    if (!mayChange()) return true;
+  async function confirmSelection(
+    seen?: CheckoutSelection | null,
+  ): Promise<boolean> {
+    const differs = (field: MethodField) =>
+      !!seen?.[field] && seen[field] !== selection.value?.[field];
+    if (
+      !mayChange() &&
+      !differs("shippingMethodId") &&
+      !differs("paymentMethodId")
+    ) {
+      return true;
+    }
     const before = selection.value;
     const saved = await readSelection();
     return (
