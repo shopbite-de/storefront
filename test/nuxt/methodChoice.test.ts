@@ -35,6 +35,9 @@ const { backend } = vi.hoisted(() => ({
     turn: Promise.resolve() as Promise<void>,
     queries: [] as unknown[],
     paymentBlocked: false,
+    /** The cart cannot be loaded while this is on. */
+    cartFails: false,
+    cartLoads: 0,
   },
 }));
 
@@ -61,7 +64,11 @@ const theCart = (): Cart => {
   });
 };
 
-registerEndpoint("/api/cart", () => theCart());
+registerEndpoint("/api/cart", () => {
+  backend.cartLoads++;
+  if (backend.cartFails) throw createError({ statusCode: 500 });
+  return theCart();
+});
 registerEndpoint("/api/checkout/payment-methods", () =>
   ["cash", "card"].map((id) => ({
     id,
@@ -145,6 +152,8 @@ beforeEach(() => {
   backend.turn = Promise.resolve();
   backend.queries.length = 0;
   backend.paymentBlocked = false;
+  backend.cartFails = false;
+  backend.cartLoads = 0;
   vi.spyOn(console, "error").mockImplementation(() => {});
   useCartData().setCart(theCart());
   useState<CheckoutSelection>("checkout-selection").value = {
@@ -274,6 +283,66 @@ describe.each([
     await useCheckoutMethods().refreshSelection();
     await vi.waitFor(() => expect(page.alerts()).toEqual([]));
     expect(page.chosen("pickup")).toBe(true);
+  });
+});
+
+// without the cart the order button stays as it was, e.g. blocked
+describe.each([
+  ["shipping", "pickup", 1200],
+  ["payment", "card", 1550],
+])("the cart after a new %s method", (_, method, total) => {
+  async function pickWithoutCart() {
+    const page = await show(PaymentAndDelivery);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    backend.cartLoads = 0;
+    backend.cartFails = true;
+    await page.pick(method);
+    await vi.waitFor(() => expect(backend.cartLoads).toBeGreaterThan(0));
+    return page;
+  }
+
+  it("is loaded again on its own when the load failed", async () => {
+    await pickWithoutCart();
+    backend.cartFails = false;
+    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.waitFor(() =>
+      expect(useCartData().total.value).toEqual(eur(total)),
+    );
+    const loads = backend.cartLoads;
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(backend.cartLoads).toBe(loads);
+  });
+
+  it("is loaded by a click on the shown method when no load came through", async () => {
+    const page = await pickWithoutCart();
+    for (let i = 0; i < 60; i++) await vi.advanceTimersByTimeAsync(1_000);
+    const loads = backend.cartLoads;
+    // four loads, each asked twice by $fetch
+    expect(loads).toBe(8);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(backend.cartLoads).toBe(loads);
+
+    backend.cartFails = false;
+    expect(page.chosen(method)).toBe(true);
+    await page.pick(method);
+    await vi.waitFor(() =>
+      expect(useCartData().total.value).toEqual(eur(total)),
+    );
+    // the cart is there: another click asks nothing
+    await page.pick(method);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(backend.cartLoads).toBe(loads + 1);
+    expect(backend.asked).toHaveLength(1);
+  });
+
+  it("is not loaded any more once the page is left", async () => {
+    await pickWithoutCart();
+    await vi.advanceTimersByTimeAsync(100);
+    const loads = backend.cartLoads;
+    wrapper?.unmount();
+    wrapper = undefined;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(backend.cartLoads).toBe(loads);
   });
 });
 
