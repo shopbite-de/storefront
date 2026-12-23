@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { SITE_TEXTS } from "../../i18n/shopLocale";
 import { germanWords } from "../support/germanText.mjs";
 
 /**
@@ -42,6 +43,32 @@ const placeholders = (message: string) =>
 /** vue-i18n splits a message at `|` into plural forms. */
 const pluralForms = (message: string) => message.split("|").length;
 
+const INFORMAL_PRONOUN =
+  /^(du|dich|dir|dein(e[mnrs]?)?|euch|euer|eure[mnrs]?)$/;
+/** Commands to one person ("prüfe"), as messages would use them. */
+const INFORMAL_COMMANDS = new Set(
+  `achte aktiviere bestelle bestätige bezahle entferne ergänze
+  fordere füge gehe geh gib klicke komm korrigiere lies melde nimm nutze öffne
+  probiere prüfe reduziere registriere ruf rufe schalte schau schaue schließe schreib
+  schreibe setze sieh speichere steigere tippe überprüfe verwende versuch versuche
+  wähle warte wende wiederhole`.split(/\s+/),
+);
+
+/**
+ * The words of a German message that address the guest as "du": the shop
+ * says "Sie" (#613). A command counts in lower case or at the start of a
+ * sentence, elsewhere it is a noun ("Zu viele Versuche").
+ */
+const informalWords = (message: string) =>
+  message
+    .replace(/(^|[.!?:|]\s+)(\p{Lu})/gu, (start) => start.toLowerCase())
+    .split(/[^\p{L}]+/u)
+    .filter(
+      (word) =>
+        INFORMAL_PRONOUN.test(word.toLowerCase()) ||
+        INFORMAL_COMMANDS.has(word),
+    );
+
 const de = flatten(load("de"));
 const en = flatten(load("en"));
 
@@ -80,6 +107,25 @@ describe("locale messages", () => {
       .map(([key, message]) => [key, germanWords(message).join(" ")])
       .filter(([, words]) => words);
     expect(german).toEqual([]);
+  });
+
+  it("no German message says du", () => {
+    const informal = [...de, ...Object.entries(SITE_TEXTS.de!)]
+      .map(([key, message]) => [key, informalWords(message).join(" ")])
+      .filter(([, words]) => words);
+    expect(informal).toEqual([]);
+  });
+
+  it.each([
+    ["Bitte prüfe deine Angaben.", "prüfe deine"],
+    ["Du musst nicht erneut bestellen.", "du"],
+    ["Bitte versuche es erneut.", "versuche"],
+    ["Prüfe das Postfach oder ruf uns an.", "prüfe ruf"],
+    ["Wir liefern zu euch.", "euch"],
+    ["Zu viele Versuche. Bitte warten Sie einen Moment.", ""],
+    ["Bitte prüfen Sie Ihre Angaben.", ""],
+  ])("finds the informal words of %j", (message, words) => {
+    expect(informalWords(message).join(" ")).toBe(words);
   });
 
   it("no message is empty", () => {

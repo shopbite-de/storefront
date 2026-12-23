@@ -306,7 +306,7 @@ export const SITE_TEXTS: Readonly<
   Record<string, { description: string; titleTemplate: string }>
 > = {
   de: {
-    description: "Reduziere deine Kosten und steigere deinen Umsatz",
+    description: "Reduzieren Sie Ihre Kosten und steigern Sie Ihren Umsatz",
     titleTemplate: "%s | %siteName – Online bestellen",
   },
   en: {
