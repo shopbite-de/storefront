@@ -289,9 +289,10 @@ async function handleCreateOrder() {
               description: t("order.summary.failed.description"),
             },
     );
-    // an empty cart would replace this page (and the message) with the
-    // empty state: keep it for the order already placed
-    if (code !== "order_already_placed") await refreshCart().catch(() => {});
+    // an empty cart would replace this page with the empty state: keep it
+    // for the order already placed. Not waited for: the button is free, a
+    // press compares the cart again
+    if (code !== "order_already_placed") refreshCart().catch(() => {});
   } finally {
     isPlacingOrder.value = false;
   }

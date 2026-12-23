@@ -160,6 +160,26 @@ Feature: Ordering
     Then my order is confirmed
     And the confirmation shows the delivery costs "2,50 €"
 
+  Scenario: The connection dies before my order arrives
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order but the connection dies before it arrives
+    Then I am told my order is not confirmed
+    And no order is placed
+    When I place the order
+    Then my order is confirmed
+
+  Scenario: The connection dies before my order is answered
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order but the connection dies before its answer
+    Then I am told my order is not confirmed
+    And my order is placed once
+
   # a Shopware cannot be told to answer one request late
   @memory-only
   Scenario: The change to pickup is saved after the browser gave it up

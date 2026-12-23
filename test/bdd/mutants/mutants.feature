@@ -383,6 +383,22 @@ Feature: Mutants of the behaviour scenarios
     And I enter my details as a guest
     Then I am told my payment method cannot be used
 
+  @fail
+  Scenario: M62 an order not confirmed although none was sent
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    Then I am told my order is not confirmed
+
+  @fail
+  Scenario: M63 an order placed although none was sent
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    Then my order is placed once
+
   # --- compression.feature
 
   @fail

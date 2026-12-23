@@ -86,6 +86,15 @@ describe("a write without an answer", () => {
       () => useAccountAddresses().remove("a-1"),
     ],
     ["the payment retry", 90, () => useOrder("o-1").retryPayment(null)],
+    // longer than the server works on it (test/unit/orderLimit.spec.ts)
+    [
+      "the order",
+      330,
+      () =>
+        usePlaceOrder().placeOrder({
+          wishedTime: { date: "2026-12-22", time: "19:15" },
+        }),
+    ],
   ])("%s ends after its limit of %i s", async (_, seconds, write) => {
     const state = watched(write());
     const next = vi.fn().mockResolvedValue("sent");
@@ -96,18 +105,6 @@ describe("a write without an answer", () => {
     await vi.advanceTimersByTimeAsync(2_000);
     await vi.waitFor(() => expect(state.settled).toBe(true));
     expect(await later).toBe("sent");
-  });
-
-  // the server answers for an order that got lost (`order_status_unknown`)
-  it("is no reason to give up the order request", async () => {
-    // last in this file's queue: nothing waits behind it
-    const state = watched(
-      usePlaceOrder().placeOrder({
-        wishedTime: { date: "2026-12-22", time: "19:15" },
-      }),
-    );
-    await vi.advanceTimersByTimeAsync(10 * 60_000);
-    expect(state.settled).toBe(false);
   });
 });
 
