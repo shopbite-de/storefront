@@ -7,6 +7,9 @@
 # - the checked-out commit is the tag's commit
 # - that commit is on main (an ancestor of origin/main)
 #
+# A release that passes gets its dist-tag, as step output in Actions: "latest",
+# or "next" for a prerelease, which must not move "latest" (npm and Docker).
+#
 # Needs the full history (actions/checkout with fetch-depth: 0): in a shallow
 # clone the ancestor check refuses commits that are on main.
 set -euo pipefail
@@ -38,4 +41,8 @@ git rev-parse --verify --quiet "refs/remotes/origin/main^{commit}" >/dev/null ||
 git merge-base --is-ancestor "$commit" refs/remotes/origin/main ||
   refuse "commit $commit of $tag is not on main"
 
-echo "Release $tag: commit $commit is on main"
+dist_tag=latest
+[[ $tag != *-* ]] || dist_tag=next
+echo "dist-tag=$dist_tag" >>"${GITHUB_OUTPUT:-/dev/null}"
+
+echo "Release $tag: commit $commit is on main, published as $dist_tag"

@@ -1,5 +1,11 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +13,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const script = fileURLToPath(
   new URL("../../scripts/release-guard.sh", import.meta.url),
+);
+
+const workflow = readFileSync(
+  new URL("../../.github/workflows/build.yaml", import.meta.url),
+  "utf8",
 );
 
 /** Git without the developer's configuration (hooks, signing). */
@@ -35,13 +46,20 @@ function release(tag: string, commit: string, checkedOut = commit) {
     env,
   });
   git("checkout", "-q", "--detach", checkedOut);
+  const outputFile = join(repo, ".git", "github-output");
+  writeFileSync(outputFile, "");
   const guard = spawnSync(script, {
     cwd: repo,
-    env: { ...env, RELEASE_TAG: tag },
+    env: { ...env, RELEASE_TAG: tag, GITHUB_OUTPUT: outputFile },
     encoding: "utf8",
   });
   if (tagged.status === 0) git("tag", "-d", tag);
-  return { status: guard.status, stdout: guard.stdout, stderr: guard.stderr };
+  return {
+    status: guard.status,
+    stdout: guard.stdout,
+    stderr: guard.stderr,
+    output: readFileSync(outputFile, "utf8"),
+  };
 }
 
 beforeAll(() => {
@@ -100,8 +118,17 @@ describe("release guard", () => {
     expect(existsSync(join(repo, "pwned"))).toBe(false);
   });
 
+  it.each([
+    ["v3.1.2", "latest"],
+    ["v3.2.0-rc.1", "next"],
+    ["v4.0.0-0", "next"],
+  ])("publishes %s as %s", (tag, distTag) => {
+    expect(release(tag, onMain).output).toBe(`dist-tag=${distTag}\n`);
+  });
+
   it("refuses a commit that is not on main", () => {
-    const { status, stderr } = release("v3.1.2", offMain);
+    const { status, stderr, output } = release("v3.1.2", offMain);
+    expect(output).toBe("");
     expect(stderr).toContain(`commit ${offMain} of v3.1.2 is not on main`);
     expect(status).toBe(1);
   });
@@ -110,5 +137,28 @@ describe("release guard", () => {
     const { status, stderr } = release("v3.1.2", onMain, offMain);
     expect(stderr).toContain("is not the commit of v3.1.2");
     expect(status).toBe(1);
+  });
+});
+
+describe("release workflow", () => {
+  it("moves the Docker tag latest only when the guard says so", () => {
+    expect(workflow).toContain("dist-tag: ${{ steps.guard.outputs.dist-tag }}");
+    const latest = workflow
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => /latest/.test(line) && !/^#|runs-on/.test(line));
+    expect(latest).toEqual([
+      "flavor: latest=false",
+      "type=raw,value=latest,enable=${{ needs.release-guard.outputs.dist-tag == 'latest' }}",
+    ]);
+  });
+
+  it("publishes to npm under the guard's dist-tag", () => {
+    expect(workflow.match(/pnpm publish.*/g)).toEqual([
+      'pnpm publish --no-git-checks --access public --provenance --tag "${DIST_TAG:?}"',
+    ]);
+    expect(workflow).toContain(
+      "DIST_TAG: ${{ needs.release-guard.outputs.dist-tag }}",
+    );
   });
 });
