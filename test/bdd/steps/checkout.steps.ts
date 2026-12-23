@@ -96,6 +96,57 @@ When(
   },
 );
 
+const SELECTION = "**/api/checkout/selection";
+
+const methodRadio = (page: Page, method: string) =>
+  page
+    .getByRole("radiogroup", { name: "Versandarten" })
+    .getByRole("radio", { name: method });
+
+When(
+  "I choose {string} but it is not saved",
+  async ({ page }, method: string) => {
+    await page.route(SELECTION, (route) =>
+      route.request().method() === "POST" ? route.abort() : route.continue(),
+    );
+    const failed = page.waitForEvent("requestfailed", (request) =>
+      request.url().includes("/api/checkout/selection"),
+    );
+    await methodRadio(page, method).click();
+    await failed;
+    await page.unroute(SELECTION);
+  },
+);
+
+When(
+  "I choose {string} and at once {string} on a slow connection",
+  async ({ page }, first: string, last: string) => {
+    const network = await page.context().newCDPSession(page);
+    await network.send("Network.emulateNetworkConditions", {
+      offline: false,
+      latency: 400,
+      downloadThroughput: 50_000,
+      uploadThroughput: 50_000,
+    });
+    await methodRadio(page, first).click();
+    await methodRadio(page, last).click();
+    // every save and the cart after it
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(1_500);
+    await page.waitForLoadState("networkidle");
+    await network.detach();
+  },
+);
+
+Then("I am told my choice was not saved", async ({ page }) => {
+  await expect(
+    page
+      .getByRole("region", { name: /Lieferung oder Abholung/ })
+      .getByRole("alert")
+      .filter({ hasText: "Ihre Auswahl konnte nicht gespeichert werden" }),
+  ).toBeVisible();
+});
+
 Then("{string} is chosen", async ({ page }, method: string) => {
   await expect(
     page

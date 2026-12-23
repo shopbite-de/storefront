@@ -7,7 +7,8 @@
       "deliveryOrPickup": "Lieferung oder Abholung",
       "payment": "Bezahlung",
       "loadingOrder": "Bestellung wird geladen …",
-      "hoursFailed": "Öffnungszeiten konnten nicht geladen werden"
+      "hoursFailed": "Öffnungszeiten konnten nicht geladen werden",
+      "methodNotSaved": "Ihre Auswahl konnte nicht gespeichert werden. Bitte versuchen Sie es noch einmal."
     },
     "fulfillment": {
       "delivery": {
@@ -110,6 +111,10 @@
       "totalChanged": {
         "title": "Die Gesamtsumme hat sich geändert",
         "description": "Deine Bestellung wurde noch nicht aufgegeben. Bitte prüfe die neue Gesamtsumme und bestelle dann erneut."
+      },
+      "changeNotSaved": {
+        "title": "Eine Änderung wurde eventuell nicht gespeichert",
+        "description": "Deine Bestellung wurde noch nicht aufgegeben. Bitte prüfe Bestellart, Zahlungsart und Warenkorb und bestelle dann erneut."
       },
       "notPossible": "Bestellung nicht möglich",
       "notAccepting": "Es werden aktuell keine weiteren Bestellungen mehr aufgenommen.",

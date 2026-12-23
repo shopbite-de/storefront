@@ -356,6 +356,14 @@ Feature: Mutants of the behaviour scenarios
     And I place the order
     Then I am told the total has changed
 
+  @fail
+  Scenario: M59 a choice that was saved said not to be
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I choose "Abholung"
+    Then I am told my choice was not saved
+
   # --- compression.feature
 
   @fail

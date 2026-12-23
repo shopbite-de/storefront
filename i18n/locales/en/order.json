@@ -7,7 +7,8 @@
       "deliveryOrPickup": "Delivery or pickup",
       "payment": "Payment",
       "loadingOrder": "Loading your order …",
-      "hoursFailed": "Opening hours could not be loaded"
+      "hoursFailed": "Opening hours could not be loaded",
+      "methodNotSaved": "Your choice could not be saved. Please try again."
     },
     "fulfillment": {
       "delivery": {
@@ -110,6 +111,10 @@
       "totalChanged": {
         "title": "The total has changed",
         "description": "Your order has not been placed yet. Please check the new total and then order again."
+      },
+      "changeNotSaved": {
+        "title": "A change may not have been saved",
+        "description": "Your order has not been placed yet. Please check the order type, the payment method and your basket and then order again."
       },
       "notPossible": "Ordering is not possible",
       "notAccepting": "We are not taking any more orders at the moment.",

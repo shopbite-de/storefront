@@ -6,8 +6,12 @@ import { useIntervalFn } from "@vueuse/core";
 
 const { t } = useI18n();
 
-const { selectedShippingMethod, selection, refreshSelection } =
-  useCheckoutMethods();
+const {
+  selectedShippingMethod,
+  selection,
+  refreshSelection,
+  confirmSelection,
+} = useCheckoutMethods();
 const { total, isEmpty, refresh: refreshCart } = useCartData();
 const { orderer, refresh: refreshOrderer } = useCheckoutOrderer();
 // a login or an account registration in the checkout (ADR 0001, step 6)
@@ -29,6 +33,18 @@ const { message: orderError } = useCheckoutOrderMessage();
 
 function reportError(message: CheckoutOrderMessage) {
   orderError.value = message;
+}
+
+/**
+ * A change was not saved, or only the backend knew: shows what it has and
+ * leaves the next press to the guest.
+ */
+async function reportNotSaved() {
+  reportError({
+    title: t("order.summary.changeNotSaved.title"),
+    description: t("order.summary.changeNotSaved.description"),
+  });
+  await refreshCart().catch(() => {});
 }
 
 function loadOrderer() {
@@ -81,6 +97,11 @@ const { wishedTimeFor } = useDeliveryTime(clock);
  */
 async function hasAvailableCheckoutMethods(): Promise<boolean> {
   try {
+    // a method whose save got no answer may be another one than shown
+    if (!(await confirmSelection())) {
+      await reportNotSaved();
+      return false;
+    }
     if (await ensureAvailableCheckoutMethods()) return true;
     if (isShippingMethodBlocked.value) {
       const method = shippingMethodName.value;
@@ -139,12 +160,14 @@ const isSameMoney = (a: Money | null, b: Money | null) =>
  * compared is the one ordered: a write sent before or during the check (a
  * method, a quantity, a voucher, from anywhere on the page) is waited for
  * and checked again, and one sent after the comparison queues behind the
- * order. So nothing is awaited between the last look at the queue and
- * `placeOrder`.
+ * order. A change that could not be saved while the guest waits ends the
+ * attempt: it would order something else than the guest meant. So nothing
+ * is awaited between the last look at the queue and `placeOrder`.
  */
 async function handleCreateOrder() {
   // before anything here loads the cart: what the guest agreed to pay
   const shownTotal = total.value;
+  const failedBefore = failedWrites();
   isPlacingOrder.value = true;
   orderError.value = null;
   try {
@@ -160,6 +183,10 @@ async function handleCreateOrder() {
       }
       checked = newestWrite();
       await checked;
+      if (failedWrites() !== failedBefore) {
+        await reportNotSaved();
+        return;
+      }
       if (!(await hasAvailableCheckoutMethods())) return;
     }
     // An empty cart was ordered elsewhere: the backend names that order.

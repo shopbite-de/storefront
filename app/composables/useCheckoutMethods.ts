@@ -6,6 +6,13 @@ import type {
 } from "../../shared/domain";
 
 let pendingSelection: Promise<CheckoutSelection> | undefined;
+// one selection in the browser; the server never writes it
+const order = answerOrder();
+let picks = 0;
+
+type MethodField = keyof CheckoutSelection;
+/** The methods picked and not answered yet, each with its pick's number. */
+type Picked = Partial<Record<MethodField, { id: Id; pick: number }>>;
 
 /**
  * The shipping and payment method of the visitor's next order (ADR 0001,
@@ -13,12 +20,17 @@ let pendingSelection: Promise<CheckoutSelection> | undefined;
  * anything is in the cart) and the payment methods the visitor can use
  * now (`/api/checkout/payment-methods`). Shared app-wide; loaded in the
  * browser by the components that show them (menu order mode, checkout).
+ * `selection` is what the backend saved, `shown` what a choice shows: the
+ * guest's newest pick until its answer, then the saved method.
  */
 export function useCheckoutMethods() {
   const selection = useState<CheckoutSelection | null>(
     "checkout-selection",
     () => null,
   );
+  const picked = useState<Picked>("checkout-picked-methods", () => ({}));
+  // a save got no answer and the selection could not be read since
+  const isUnsure = useState("checkout-selection-unsure", () => false);
   const paymentMethods = useState<readonly PaymentMethod[]>(
     "checkout-payment-methods",
     () => [],
@@ -38,16 +50,36 @@ export function useCheckoutMethods() {
       ) ?? null,
   );
 
+  const shown = computed<CheckoutSelection>(() => ({
+    shippingMethodId:
+      picked.value.shippingMethodId?.id ??
+      selection.value?.shippingMethodId ??
+      null,
+    paymentMethodId:
+      picked.value.paymentMethodId?.id ??
+      selection.value?.paymentMethodId ??
+      null,
+  }));
+
+  function adopt(next: CheckoutSelection): CheckoutSelection {
+    selection.value = next;
+    isUnsure.value = false;
+    return next;
+  }
+
+  /** Reads the saved selection; older than a save's answer it is dropped. */
+  async function readSelection(): Promise<CheckoutSelection> {
+    const counts = order.ask();
+    const next = await $fetch<CheckoutSelection>("/api/checkout/selection");
+    if (!counts() && selection.value) return selection.value;
+    return adopt(next);
+  }
+
   /** Loads the selection; components asking at once share one request. */
   function refreshSelection(): Promise<CheckoutSelection> {
-    const load = async () => {
-      const next = await $fetch<CheckoutSelection>("/api/checkout/selection");
-      selection.value = next;
-      return next;
-    };
     // no shared request on the server: it would span unrelated requests
-    if (import.meta.server) return load();
-    pendingSelection ??= load().finally(() => {
+    if (import.meta.server) return readSelection();
+    pendingSelection ??= readSelection().finally(() => {
       pendingSelection = undefined;
     });
     return pendingSelection;
@@ -61,29 +93,69 @@ export function useCheckoutMethods() {
     return next;
   }
 
-  async function select(
-    body: { shippingMethodId: Id } | { paymentMethodId: Id },
-  ): Promise<CheckoutSelection> {
-    const next = await queuedWrite(() =>
-      withStaleRetry(() =>
+  /**
+   * Saves a method. A save that failed may have landed all the same (its
+   * answer was lost), so the selection is read again, before the next
+   * write: rejects unless it holds the method.
+   */
+  async function save(field: MethodField, id: Id): Promise<CheckoutSelection> {
+    try {
+      const next = await withStaleRetry(() =>
         $fetch<CheckoutSelection>("/api/checkout/selection", {
           method: "POST",
-          body,
+          body: { [field]: id },
         }),
-      ),
+      );
+      order.outdate();
+      return adopt(next);
+    } catch (error) {
+      order.outdate();
+      isUnsure.value = true;
+      const saved = await readSelection().catch(() => null);
+      if (saved?.[field] !== id) throw error;
+      return saved;
+    }
+  }
+
+  async function select(field: MethodField, id: Id) {
+    const pick = ++picks;
+    picked.value = { ...picked.value, [field]: { id, pick } };
+    try {
+      return await queuedWrite(() => save(field, id));
+    } finally {
+      // a newer pick stays shown until its own answer
+      if (picked.value[field]?.pick === pick) {
+        picked.value = { ...picked.value, [field]: undefined };
+      }
+    }
+  }
+
+  /**
+   * Whether the methods shown are the saved ones. Asks the backend only
+   * after a save whose outcome is unknown; rejects when it cannot tell.
+   */
+  async function confirmSelection(): Promise<boolean> {
+    if (!isUnsure.value) return true;
+    const before = selection.value;
+    const saved = await readSelection();
+    return (
+      saved.shippingMethodId === before?.shippingMethodId &&
+      saved.paymentMethodId === before?.paymentMethodId
     );
-    selection.value = next;
-    return next;
   }
 
   return {
     selection: computed(() => selection.value),
+    shown,
+    /** Whether a pick of this method waits for its answer. */
+    isSaving: (field: MethodField) => !!picked.value[field],
     paymentMethods: computed(() => paymentMethods.value),
     selectedShippingMethod,
     selectedPaymentMethod,
     refreshSelection,
+    confirmSelection,
     loadPaymentMethods,
-    selectShippingMethod: (id: Id) => select({ shippingMethodId: id }),
-    selectPaymentMethod: (id: Id) => select({ paymentMethodId: id }),
+    selectShippingMethod: (id: Id) => select("shippingMethodId", id),
+    selectPaymentMethod: (id: Id) => select("paymentMethodId", id),
   };
 }

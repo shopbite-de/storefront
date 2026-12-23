@@ -7,14 +7,11 @@
  * the guest has not entered yet.
  */
 export function useOrderMode() {
-  const { selection, refreshSelection, selectShippingMethod } =
-    useCheckoutMethods();
+  const { selection, refreshSelection } = useCheckoutMethods();
   const { methods: shippingMethods, load: loadShippingMethods } =
     useShippingMethodChoice();
   const { refresh: refreshCart } = useCartData();
   const { ensureAvailableCheckoutMethods } = useCheckoutMethodGuard();
-
-  const switching = ref(false);
 
   const options = computed(() =>
     shippingMethods.value.map((method) => ({
@@ -29,26 +26,16 @@ export function useOrderMode() {
     () => options.value.length >= 2 && options.value.length <= 4,
   );
 
+  const { chosen, failed } = useMethodChoice("shippingMethodId", async () => {
+    await ensureAvailableCheckoutMethods();
+    await refreshCart();
+  });
   const selectedId = computed({
-    get: () => selection.value?.shippingMethodId ?? "",
+    get: () => chosen.value ?? "",
     set: (id: string) => {
-      void select(id);
+      chosen.value = id;
     },
   });
-
-  async function select(id: string) {
-    if (!id || id === selection.value?.shippingMethodId || switching.value) {
-      return;
-    }
-    switching.value = true;
-    try {
-      await selectShippingMethod(id);
-      await ensureAvailableCheckoutMethods();
-      await refreshCart();
-    } finally {
-      switching.value = false;
-    }
-  }
 
   async function load() {
     try {
@@ -61,5 +48,5 @@ export function useOrderMode() {
     }
   }
 
-  return { options, selectable, selectedId, switching, load };
+  return { options, selectable, selectedId, failed, load };
 }

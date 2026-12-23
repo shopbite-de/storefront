@@ -33,6 +33,7 @@ mockNuxtImport("useOpeningHoursData", () => () => ({
 mockNuxtImport("useCheckoutMethods", () => () => ({
   selection: ref({ shippingMethodId: "sm1", paymentMethodId: "pm1" }),
   selectedShippingMethod: ref({ id: "sm1", name: "Lieferung" }),
+  confirmSelection: vi.fn().mockResolvedValue(true),
   refreshSelection: vi.fn().mockResolvedValue(undefined),
 }));
 

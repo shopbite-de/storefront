@@ -67,19 +67,19 @@ export function useCartMutations() {
    */
   function enqueue<T>(task: () => Promise<T>): Promise<T | undefined> {
     pendingCount.value++;
-    const run = async (): Promise<T | undefined> => {
+    const run = async (): Promise<T> => {
       try {
         return await task();
       } catch (error) {
         console.error("[cart][mutation]", error);
         await refresh().catch(() => {});
-        return undefined;
+        throw error;
       } finally {
         pendingCount.value--;
       }
     };
     // one queue with every other write of the storefront (`queuedWrite`)
-    return queuedWrite(run);
+    return queuedWrite(run).catch(() => undefined);
   }
 
   const changeQuantity = (lineId: Id, quantity: number) =>

@@ -47,6 +47,7 @@ export async function withStaleRetry<T>(request: () => Promise<T>): Promise<T> {
 // Module-level, so the whole page shares it. On the server this state
 // would span unrelated requests, so server-side writes bypass it.
 let writes: Promise<unknown> = Promise.resolve();
+let failures = 0;
 
 /**
  * Runs a BFF write after every write sent before it has its answer (ADR
@@ -60,7 +61,9 @@ let writes: Promise<unknown> = Promise.resolve();
 export function queuedWrite<T>(task: () => Promise<T>): Promise<T> {
   if (import.meta.server) return task();
   const result = writes.then(task, task);
-  writes = result.catch(() => {});
+  writes = result.catch(() => {
+    failures++;
+  });
   return result;
 }
 
@@ -70,6 +73,12 @@ export function queuedWrite<T>(task: () => Promise<T>): Promise<T> {
  * one is sent. Not to be awaited inside a queued write (it waits for it).
  */
 export const newestWrite = (): Promise<unknown> => writes;
+
+/**
+ * How many writes of the queue have failed so far: whoever waited for
+ * `newestWrite()` sees from it whether what the guest changed was saved.
+ */
+export const failedWrites = (): number => failures;
 
 const CART_WRITE_KEY = "shopbite-cart-write";
 

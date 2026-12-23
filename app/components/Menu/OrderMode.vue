@@ -4,17 +4,22 @@
  * the shipping methods on mount (client only: they depend on the session)
  * and renders nothing when there is no choice.
  */
-const { options, selectable, selectedId, load } = useOrderMode();
+const { options, selectable, selectedId, failed, load } = useOrderMode();
 const { acceptsOrders } = useShopConfig();
 
 onMounted(load);
 </script>
 
 <template>
-  <SbSegmentedControl
+  <div
     v-if="acceptsOrders && selectable && selectedId"
-    v-model="selectedId"
-    :label="$t('order.orderMode.label')"
-    :options="options"
-  />
+    class="flex flex-col gap-3"
+  >
+    <SbSegmentedControl
+      v-model="selectedId"
+      :label="$t('order.orderMode.label')"
+      :options="options"
+    />
+    <CheckoutMethodNotSaved :failed="failed" />
+  </div>
 </template>
