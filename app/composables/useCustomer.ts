@@ -14,7 +14,7 @@ const write = <T>(
 ) =>
   queuedWrite(() =>
     withStaleRetry(() =>
-      $fetch<T>(path, {
+      limitedFetch<T>(path, {
         method,
         ...(body === undefined
           ? {}

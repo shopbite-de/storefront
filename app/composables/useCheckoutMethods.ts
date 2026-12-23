@@ -70,7 +70,9 @@ export function useCheckoutMethods() {
   /** Reads the saved selection; older than a save's answer it is dropped. */
   async function readSelection(): Promise<CheckoutSelection> {
     const counts = order.ask();
-    const next = await $fetch<CheckoutSelection>("/api/checkout/selection");
+    const next = await answeredWithin(READ_LIMIT_MS, (signal) =>
+      $fetch<CheckoutSelection>("/api/checkout/selection", { signal }),
+    );
     if (!counts() && selection.value) return selection.value;
     return adopt(next);
   }
@@ -86,8 +88,10 @@ export function useCheckoutMethods() {
   }
 
   async function loadPaymentMethods(): Promise<readonly PaymentMethod[]> {
-    const next = await $fetch<readonly PaymentMethod[]>(
-      "/api/checkout/payment-methods",
+    const next = await answeredWithin(READ_LIMIT_MS, (signal) =>
+      $fetch<readonly PaymentMethod[]>("/api/checkout/payment-methods", {
+        signal,
+      }),
     );
     paymentMethods.value = next;
     return next;
@@ -101,10 +105,11 @@ export function useCheckoutMethods() {
   async function save(field: MethodField, id: Id): Promise<CheckoutSelection> {
     try {
       const next = await withStaleRetry(() =>
-        $fetch<CheckoutSelection>("/api/checkout/selection", {
-          method: "POST",
-          body: { [field]: id },
-        }),
+        limitedFetch<CheckoutSelection>(
+          "/api/checkout/selection",
+          { method: "POST", body: { [field]: id } },
+          SELECTION_LIMIT_MS,
+        ),
       );
       order.outdate();
       return adopt(next);

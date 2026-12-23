@@ -218,6 +218,18 @@ describe.each([
     expect(page.chosen("pickup")).toBe(true);
     expect(page.alerts()).toEqual([]);
   });
+
+  it("ends a save that never answers like a failed one", async () => {
+    const page = await show(component);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    backend.outcomes.push("never answered");
+    await page.pick("pickup");
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(page.alerts()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.waitFor(() => expect(page.alerts().join()).toContain(NOT_SAVED));
+    expect(page.chosen("delivery")).toBe(true);
+  });
 });
 
 describe("the payment method in the checkout", () => {

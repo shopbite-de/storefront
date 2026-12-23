@@ -12,9 +12,17 @@ export async function loadShopData<T>(
 ): Promise<T> {
   // the routes answer domain types; Nitro's route typing does not know them
   if (!fresh) return (await $fetch(path)) as T;
-  // the retries are ours (withRetries), not ofetch's
-  return await withRetries(
-    () => $fetch(path, { query: { fresh: "1" }, retry: 0 }) as Promise<T>,
-    retryDelays,
+  // the retries are ours (withRetries), not ofetch's; the order button
+  // waits for the answer, so all of them together have a limit
+  return await answeredWithin(READ_LIMIT_MS, (signal) =>
+    withRetries(
+      () =>
+        $fetch(path, {
+          query: { fresh: "1" },
+          retry: 0,
+          signal,
+        }) as Promise<T>,
+      retryDelays,
+    ),
   );
 }

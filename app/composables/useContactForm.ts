@@ -39,7 +39,7 @@ export function useContactForm() {
       console.warn("Honeypot filled, submission ignored.");
       return fallbackMessage;
     }
-    const answer = await $fetch<{ confirmation: string | null }>(
+    const answer = await limitedFetch<{ confirmation: string | null }>(
       "/api/contact",
       {
         method: "POST",

@@ -138,12 +138,43 @@ When(
   },
 );
 
+When(
+  "I choose {string} and place the order while the connection is dead",
+  async ({ page }, method: string) => {
+    // a request that is never answered and never fails
+    await page.route(SELECTION, (route) =>
+      route.request().method() === "POST" ? undefined : route.continue(),
+    );
+    await page.clock.install();
+    const sent = page.waitForRequest(
+      (request) =>
+        request.url().includes("/api/checkout/selection") &&
+        request.method() === "POST",
+    );
+    await methodRadio(page, method).click();
+    await sent;
+    await orderButton(page).click();
+    await expect(orderButton(page)).toBeDisabled();
+    await page.clock.fastForward(31_000);
+    await expect(orderButton(page)).toBeEnabled();
+    await page.unroute(SELECTION);
+  },
+);
+
 Then("I am told my choice was not saved", async ({ page }) => {
   await expect(
     page
       .getByRole("region", { name: /Lieferung oder Abholung/ })
       .getByRole("alert")
       .filter({ hasText: "Ihre Auswahl konnte nicht gespeichert werden" }),
+  ).toBeVisible();
+});
+
+Then("I am told a change may not have been saved", async ({ page }) => {
+  await expect(
+    orderCard(page)
+      .getByRole("alert")
+      .filter({ hasText: "Eine Änderung wurde eventuell nicht gespeichert" }),
   ).toBeVisible();
 });
 

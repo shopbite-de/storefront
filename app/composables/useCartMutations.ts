@@ -84,7 +84,7 @@ export function useCartMutations() {
 
   const changeQuantity = (lineId: Id, quantity: number) =>
     write(() =>
-      $fetch<Cart>(`/api/cart/lines/${encodeURIComponent(lineId)}`, {
+      limitedFetch<Cart>(`/api/cart/lines/${encodeURIComponent(lineId)}`, {
         method: "PATCH",
         body: { quantity },
       }),
@@ -126,7 +126,7 @@ export function useCartMutations() {
   function removeLine(lineId: Id) {
     return enqueue(() =>
       write(() =>
-        $fetch<Cart>(`/api/cart/lines/${encodeURIComponent(lineId)}`, {
+        limitedFetch<Cart>(`/api/cart/lines/${encodeURIComponent(lineId)}`, {
           method: "DELETE",
         }),
       ),
@@ -140,7 +140,7 @@ export function useCartMutations() {
         // also completes when the guest leaves the page right away; the
         // checkout looks again when it loads while the write still lands
         noteCartWrite();
-        return $fetch<Cart>("/api/cart/lines", {
+        return limitedFetch<Cart>("/api/cart/lines", {
           method: "POST",
           body: line,
           keepalive: true,

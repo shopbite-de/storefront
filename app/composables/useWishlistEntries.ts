@@ -241,7 +241,7 @@ export function useWishlistEntries() {
         .map((entry) => entry.configuration);
       const answer = await guardedAccountRead(() =>
         write(() =>
-          $fetch<WishlistEntry[]>("/api/wishlist/merge", {
+          limitedFetch<WishlistEntry[]>("/api/wishlist/merge", {
             method: "POST",
             body: { configurations },
           }),
@@ -271,7 +271,7 @@ export function useWishlistEntries() {
     if (find(selection.configuration)) return;
     if (remote.value) {
       const entry = await write(() =>
-        $fetch<WishlistEntry>("/api/wishlist/entries", {
+        limitedFetch<WishlistEntry>("/api/wishlist/entries", {
           method: "POST",
           body: selection.configuration,
         }),
@@ -304,7 +304,7 @@ export function useWishlistEntries() {
   const removeRemote = async (id: string) => {
     try {
       await write(() =>
-        $fetch(`/api/wishlist/entries/${encodeURIComponent(id)}`, {
+        limitedFetch(`/api/wishlist/entries/${encodeURIComponent(id)}`, {
           method: "DELETE",
         }),
       );

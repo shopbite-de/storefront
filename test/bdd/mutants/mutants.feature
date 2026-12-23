@@ -364,6 +364,17 @@ Feature: Mutants of the behaviour scenarios
     And I choose "Abholung"
     Then I am told my choice was not saved
 
+  @fail
+  Scenario: M60 a change not saved although none was made
+    Given the restaurant is open
+    And a delivery costs "2,50 €"
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    But a delivery costs "4,00 €"
+    When I place the order
+    Then I am told a change may not have been saved
+
   # --- compression.feature
 
   @fail
