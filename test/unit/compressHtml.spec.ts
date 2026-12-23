@@ -297,7 +297,39 @@ describe("a page with a customer's data", () => {
     },
   );
 
-  it("does not keep other visitors' pages from being compressed", async () => {
-    expect(await encodingFrom(page(), "cross-site")).toBe("br");
+  // the plugin that sets the flag did not run: a page from Nitro's cache
+  // (`varies: ["cookie"]` stores one per visitor), a page without rendering
+  describe("when nobody said whether it holds any", () => {
+    const answerTo = (headers: Record<string, string>) =>
+      ask(page(), { ...BROWSER, "sec-fetch-site": "cross-site", ...headers });
+
+    it("counts as holding it for a request with a cookie", async () => {
+      const answer = await answerTo({ cookie: "shopbite-session=v1.a.b.c" });
+
+      expect(answer.headers).not.toHaveProperty("content-encoding");
+      expect(answer.body.toString()).toBe(HTML);
+    });
+
+    it("is compressed for a request without a cookie", async () => {
+      const answer = await answerTo({});
+
+      expect(answer.headers["content-encoding"]).toBe("br");
+    });
+  });
+
+  it("a page known to hold none is compressed, also with a cookie", async () => {
+    const answer = await ask(
+      (event) => {
+        event.context.shopbitePageHoldsCustomer = false;
+        return page()(event);
+      },
+      {
+        ...BROWSER,
+        "sec-fetch-site": "cross-site",
+        cookie: "shopbite-session=v1.a.b.c",
+      },
+    );
+
+    expect(answer.headers["content-encoding"]).toBe("br");
   });
 });

@@ -64,14 +64,16 @@ function preferredEncoding(accepts: string): Encoding | undefined {
  * open a page with the visitor's session (a navigation sends the
  * SameSite=Lax cookie) and an address of its choice, over and over, so a
  * page with a customer's data (`app/plugins/page-holds-customer.server.ts`)
- * is only compressed for a request that no other site caused. Without
- * `Sec-Fetch-Site` (an old browser, plain http) nobody knows.
+ * is only compressed when `Sec-Fetch-Site` says that no other site opened
+ * it. Without the header (an old browser, plain http) nobody knows.
+ *
+ * Without the flag the page was not rendered for this request (Nitro's
+ * cache, which can keep a page per cookie): a visitor with a cookie may
+ * get a customer's data then.
  */
-const mayLeak = (event: H3Event) =>
-  event.context.shopbitePageHoldsCustomer === true &&
-  !["same-origin", "none"].includes(
-    String(event.node.req.headers["sec-fetch-site"]),
-  );
+const mayLeak = ({ context, node: { req } }: H3Event) =>
+  (context.shopbitePageHoldsCustomer ?? Boolean(req.headers.cookie)) &&
+  !["same-origin", "none"].includes(String(req.headers["sec-fetch-site"]));
 
 function varyByEncoding(res: ServerResponse) {
   const vary = [res.getHeader("vary") ?? []].flat().join(", ");
