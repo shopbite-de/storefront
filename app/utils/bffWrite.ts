@@ -14,9 +14,11 @@ export const STALE_RETRY_MS = 150;
  * How long the browser waits for an answer. `fetch` has no limit of its
  * own: on a connection that died without an error (a phone changing the
  * network) a request never settles. Each limit is longer than the server
- * can need for the same request, its backend requests in a row at 10 s
- * each, so a write given up here has ended there too: it no longer holds
- * the visitor's lock and cannot land behind a later one.
+ * works on the same request, its backend requests in a row at 10 s each.
+ * Before that the request may wait for the visitor's other requests (a
+ * wishlist read, another tab's order), and that wait has no limit here: a
+ * write given up may still land later. `unansweredWrites()` counts them;
+ * the order button then asks for the selection behind them (`?settled=1`).
  */
 
 /** A write: at most five in a row (a dish with extras) and a lock's pause. */
@@ -55,6 +57,14 @@ export async function answeredWithin<T>(
   }
 }
 
+let unanswered = 0;
+
+/**
+ * How many writes ended without an answer of the BFF so far (given up, the
+ * connection lost, a proxy's error): each may still be landing.
+ */
+export const unansweredWrites = (): number => unanswered;
+
 /**
  * A BFF request that ends after `ms` without an answer. Every write but
  * the order goes through it (`usePlaceOrder`: the server itself waits for
@@ -73,7 +83,10 @@ export const limitedFetch = <T>(
     ms,
     // the routes answer domain types; Nitro's route typing does not know them
     (signal) => $fetch(path, { ...options, signal }) as Promise<T>,
-  );
+  ).catch((error) => {
+    if (!domainErrorCode(error)) unanswered++;
+    throw error;
+  });
 
 /** The domain error code of a failed BFF request (`data.code`), if any. */
 export function domainErrorCode(error: unknown): string | undefined {

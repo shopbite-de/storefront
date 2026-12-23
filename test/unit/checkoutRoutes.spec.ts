@@ -1,3 +1,5 @@
+import { Readable } from "node:stream";
+import { readBody, readRawBody } from "h3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Backend } from "../../server/ports";
 import { demoSeed } from "../../server/adapters/memory";
@@ -21,6 +23,9 @@ type Request = {
   params?: Record<string, string>;
   body?: unknown;
   headers?: Record<string, string>;
+  query?: Record<string, unknown>;
+  /** A real request stream, for routes that read the body from it. */
+  req?: Readable;
 };
 
 function eventOf(client: Client, request: Request) {
@@ -34,7 +39,10 @@ function eventOf(client: Client, request: Request) {
       ...(request.method === "GET" ? {} : { origin: "http://localhost:3000" }),
       ...request.headers,
     } as Record<string, string>,
-    node: { req: { socket: { remoteAddress: "10.0.0.5" } } },
+    query: request.query,
+    node: {
+      req: request.req ?? { socket: { remoteAddress: "10.0.0.5" } },
+    },
     client,
     setCookies: [] as Cookie[],
     responseHeaders: {} as Record<string, string>,
@@ -573,4 +581,84 @@ describe("the storefront URL of the backend's e-mail links", () => {
   it("is the store URL without an origin", async () => {
     await expect(storefrontUrlWith({})).resolves.toBe("https://shop.example");
   });
+});
+
+describe("requests that wait for the visitor's turn", () => {
+  const SELECTION = { path: "/api/checkout/selection" };
+
+  /** A visitor whose choice of card has the turn until `release`. */
+  async function busyVisitor() {
+    const { createMemoryBackend } =
+      await import("../../server/adapters/memory");
+    const backend = createMemoryBackend();
+    await setup(backend);
+    const client = await guestWithCola();
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let started = () => {};
+    const hasTurn = new Promise<void>((resolve) => (started = resolve));
+    const save = backend.checkout.selectPaymentMethod;
+    backend.checkout.selectPaymentMethod = async (session, id) => {
+      started();
+      await released;
+      return save(session, id);
+    };
+    const holder = send(client, {
+      ...SELECTION,
+      method: "POST",
+      body: { paymentMethodId: "card" },
+    });
+    await hasTurn;
+    return { client, release, holder };
+  }
+
+  it("lets only the read that asks for settled writes wait", async () => {
+    const { client, release, holder } = await busyVisitor();
+    const read = (settled?: string) =>
+      send(client, { ...SELECTION, method: "GET", query: { settled } });
+    const settled = read("1");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect((await read()).body).toMatchObject({ paymentMethodId: "cash" });
+    release();
+    expect((await settled).body).toMatchObject({ paymentMethodId: "card" });
+    expect((await holder).error).toBeUndefined();
+  });
+
+  it("saves a choice given up while it waited, and the next one", async () => {
+    const { client, release, holder } = await busyVisitor();
+    vi.stubGlobal("readRawBody", readRawBody);
+    vi.stubGlobal("readBody", readBody);
+    const body = JSON.stringify({ shippingMethodId: "pickup" });
+    const post = () => {
+      const req = Object.assign(new Readable({ read() {} }), {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "content-length": `${body.length}`,
+        },
+        socket: { remoteAddress: "10.0.0.5" },
+      });
+      req.push(body);
+      req.push(null);
+      req.on("error", () => {});
+      return {
+        req,
+        answer: send(client, { ...SELECTION, method: "POST", req }),
+      };
+    };
+    const givenUp = post();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    givenUp.req.destroy();
+    release();
+    await holder;
+    const read = await send(client, {
+      ...SELECTION,
+      method: "GET",
+      query: { settled: "1" },
+    });
+    expect(read.body).toEqual({
+      shippingMethodId: "pickup",
+      paymentMethodId: "card",
+    });
+  }, 2_000);
 });

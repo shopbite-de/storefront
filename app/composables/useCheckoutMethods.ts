@@ -9,6 +9,8 @@ let pendingSelection: Promise<CheckoutSelection> | undefined;
 // one selection in the browser; the server never writes it
 const order = answerOrder();
 let picks = 0;
+// the unanswered writes (`unansweredWrites`) a read has waited for
+let settled = 0;
 
 type MethodField = keyof CheckoutSelection;
 /** The methods picked and not answered yet, each with its pick's number. */
@@ -67,12 +69,23 @@ export function useCheckoutMethods() {
     return next;
   }
 
-  /** Reads the saved selection; older than a save's answer it is dropped. */
+  /** Whether a write that got no answer may still change what is saved. */
+  const mayChange = () => isUnsure.value || unansweredWrites() !== settled;
+
+  /**
+   * Reads the saved selection; older than a save's answer it is dropped.
+   * After a write without an answer the read waits on the server until that
+   * write is through; when that takes too long, it rejects and the
+   * selection stays unsure.
+   */
   async function readSelection(): Promise<CheckoutSelection> {
     const counts = order.ask();
+    const waitsFor = unansweredWrites();
+    const query = mayChange() ? { settled: "1" } : undefined;
     const next = await answeredWithin(READ_LIMIT_MS, (signal) =>
-      $fetch<CheckoutSelection>("/api/checkout/selection", { signal }),
+      $fetch<CheckoutSelection>("/api/checkout/selection", { query, signal }),
     );
+    if (query) settled = Math.max(settled, waitsFor);
     if (!counts() && selection.value) return selection.value;
     return adopt(next);
   }
@@ -137,13 +150,15 @@ export function useCheckoutMethods() {
 
   /**
    * Whether the methods shown are the saved ones. Asks the backend only
-   * after a save whose outcome is unknown; rejects when it cannot tell.
+   * after a write whose outcome is unknown (also one of the cart: the cart
+   * loaded next then has it); rejects when it cannot tell.
    */
   async function confirmSelection(): Promise<boolean> {
-    if (!isUnsure.value) return true;
+    if (!mayChange()) return true;
     const before = selection.value;
     const saved = await readSelection();
     return (
+      !isUnsure.value &&
       saved.shippingMethodId === before?.shippingMethodId &&
       saved.paymentMethodId === before?.paymentMethodId
     );

@@ -3,11 +3,10 @@
  * removedIngredientIds? }`) and answers its `WishlistEntry`; an equal one
  * is answered as it is.
  */
-export default defineEventHandler((event) =>
-  answerVisitor(event, "write", async (backend, session) =>
-    backend.wishlist.addEntry(
-      session,
-      wishlistEntryBody(await readSmallBody(event)),
-    ),
-  ),
-);
+export default defineEventHandler(async (event) => {
+  // before the visitor's turn (`receiveBody`), with its own cap
+  const body = await readSmallBody(event);
+  return answerVisitor(event, "write", async (backend, session) =>
+    backend.wishlist.addEntry(session, wishlistEntryBody(body)),
+  );
+});

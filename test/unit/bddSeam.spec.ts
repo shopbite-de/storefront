@@ -48,6 +48,13 @@ describe("behaviour test seam: the scenario's restaurant", () => {
     expect(shop.config.acceptsOrders).toBe(false);
   });
 
+  it("takes only a yes or no for a payment method that is held", () => {
+    expect(parseScenario({ holdsPaymentMethod: true })).toMatchObject({
+      holdsPaymentMethod: true,
+    });
+    expect(() => parseScenario({ holdsPaymentMethod: 1 })).toThrow();
+  });
+
   it("gives a dish the main variant the scenario names", () => {
     const { catalog } = demoSeed();
     const mainVariant = { dish: "Pizza Margherita", option: "Groß 40 cm" };

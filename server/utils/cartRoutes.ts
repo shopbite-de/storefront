@@ -6,6 +6,7 @@ import {
   type DishConfiguration,
 } from "../../shared/domain";
 import type { BackendSession, CartPort } from "../ports";
+import { receiveBody } from "./requestBody";
 
 /**
  * The cart behind the BFF (ADR 0001, step 4): `/api/cart` and its write
@@ -25,6 +26,7 @@ export async function answerCart(
   answerPrivately(event);
   const backend = useBackend(event);
   return answerDomain(async () => {
+    if (access === "write") await receiveBody(event);
     const session = await backendSession(event, backend.name, {
       create: access === "write",
     });

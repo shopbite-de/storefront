@@ -166,6 +166,39 @@ When(
   },
 );
 
+// the other request (another tab's payment method) has the visitor's turn on
+// the server, the choice waits behind it
+When(
+  "I choose {string} while another request of mine holds it up for too long",
+  async ({ page, backend }, method: string) => {
+    await backend.holdPaymentMethod(true);
+    const other = page.request.post("/api/checkout/selection", {
+      headers: { origin: new URL(page.url()).origin },
+      data: { paymentMethodId: "cash" },
+    });
+    await page.waitForTimeout(300);
+    await page.clock.install();
+    const selection = (kind: string) =>
+      page.waitForRequest(
+        (sent) =>
+          sent.url().includes("/api/checkout/selection") &&
+          sent.method() === kind,
+      );
+    const sent = selection("POST");
+    await methodRadio(page, method).click();
+    await sent;
+    await page.waitForTimeout(300);
+    const readAgain = selection("GET");
+    await page.clock.fastForward(31_000);
+    await readAgain;
+    // long enough for a read that does not wait
+    await page.waitForTimeout(500);
+    await backend.holdPaymentMethod(false);
+    expect((await other).ok()).toBe(true);
+    await page.waitForLoadState("networkidle");
+  },
+);
+
 Then("I am told my choice was not saved", async ({ page }) => {
   await expect(
     page

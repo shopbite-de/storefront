@@ -39,6 +39,15 @@ export const placedOrders: { number: string; email: string }[] = [];
 
 let running: Running | undefined;
 
+/** Ends the wait of the payment methods held (`holdsPaymentMethod`). */
+let release = () => {};
+let released = Promise.resolve();
+
+function holdPaymentMethod(hold: boolean) {
+  release();
+  if (hold) released = new Promise((resolve) => (release = resolve));
+}
+
 /** A ShopPort that answers the running scenario's restaurant. */
 function liveShop(shop: Shop): ShopPort {
   return {
@@ -66,6 +75,7 @@ export function startScenario(
   const seedCheckout = {
     ...scenarioCheckout(demo.checkout, scenario, shop.config.currency),
   };
+  holdPaymentMethod(false);
   outbox.length = 0;
   placedOrders.length = 0;
   // the memory checkout reads `seed.shop.config.acceptsOrders` on every
@@ -81,6 +91,10 @@ export function startScenario(
   );
   const checkout: Backend["checkout"] = {
     ...memory.checkout,
+    selectPaymentMethod: async (session, id) => {
+      await released;
+      return memory.checkout.selectPaymentMethod(session, id);
+    },
     placeOrder: async (session, command) => {
       const order = await memory.checkout.placeOrder(session, command);
       placedOrders.push({ number: order.number, email: order.email });
@@ -103,6 +117,9 @@ export function changeScenario(
   change: RestaurantScenario,
 ): Running {
   if (!running) return startScenario(backend, change);
+  if (change.holdsPaymentMethod !== undefined) {
+    holdPaymentMethod(change.holdsPaymentMethod);
+  }
   const scenario = { ...running.scenario, ...change };
   Object.assign(
     running.shop,

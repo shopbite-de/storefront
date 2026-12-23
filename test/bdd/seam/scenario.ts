@@ -31,6 +31,8 @@ export type RestaurantScenario = Readonly<{
   mainVariant?: Readonly<{ dish: string; option: string }>;
   /** What a delivery costs (a pickup is free); none: nothing. */
   deliveryCosts?: number;
+  /** The backend does not finish saving a payment method while this is on. */
+  holdsPaymentMethod?: boolean;
 }>;
 
 /** Open 10:00–22:00, around the restaurant's 12:xx. */
@@ -56,8 +58,14 @@ export function parseScenario(body: unknown): RestaurantScenario {
   if (typeof body !== "object" || Array.isArray(body)) {
     throw new TypeError("The scenario is an object.");
   }
-  const { openingHours, acceptsOrders, mainVariant, deliveryCosts, ...rest } =
-    body as Record<string, unknown>;
+  const {
+    openingHours,
+    acceptsOrders,
+    mainVariant,
+    deliveryCosts,
+    holdsPaymentMethod,
+    ...rest
+  } = body as Record<string, unknown>;
   const unknown = Object.keys(rest);
   if (unknown.length) {
     throw new TypeError(`Unknown scenario keys: ${unknown.join(", ")}.`);
@@ -68,7 +76,14 @@ export function parseScenario(body: unknown): RestaurantScenario {
   const parsed: {
     mainVariant?: { dish: string; option: string };
     deliveryCosts?: number;
+    holdsPaymentMethod?: boolean;
   } = {};
+  if (holdsPaymentMethod !== undefined) {
+    if (typeof holdsPaymentMethod !== "boolean") {
+      throw new TypeError("holdsPaymentMethod is a boolean.");
+    }
+    parsed.holdsPaymentMethod = holdsPaymentMethod;
+  }
   if (deliveryCosts !== undefined) {
     if (typeof deliveryCosts !== "number" || !(deliveryCosts >= 0)) {
       throw new TypeError("deliveryCosts is an amount, e.g. 2.5.");

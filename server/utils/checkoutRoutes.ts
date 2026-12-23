@@ -10,6 +10,7 @@ import {
   type WishedTime,
 } from "../../shared/domain";
 import type { Backend, BackendSession } from "../ports";
+import { receiveBody } from "./requestBody";
 import { shopPath } from "./shopPaths";
 
 /**
@@ -32,8 +33,10 @@ export async function answerVisitor<T>(
     known?: (backend: Backend, session: BackendSession) => T | undefined;
     /**
      * A read that may change the backend (the wishlist's read moves
-     * Shopware's own wishlist): it runs one after the visitor's writes,
-     * without a staleness check and without creating a session.
+     * Shopware's own wishlist) or that must see the writes still running
+     * (the selection after a write the browser gave up): it runs after
+     * the visitor's writes, without a staleness check and without creating
+     * a session.
      */
     exclusiveRead?: boolean;
   } = {},
@@ -42,6 +45,7 @@ export async function answerVisitor<T>(
   answerPrivately(event);
   const backend = useBackend(event);
   return answerDomain(async () => {
+    if (access === "write") await receiveBody(event);
     const session = await backendSession(event, backend.name, {
       create: access === "write",
     });

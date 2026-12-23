@@ -104,6 +104,19 @@ Feature: Ordering
     Then my order is confirmed
     And the confirmation shows the delivery costs "2,50 €"
 
+  # a Shopware cannot be told to answer one request late
+  @memory-only
+  Scenario: The change to pickup is saved after the browser gave it up
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose "Abholung" while another request of mine holds it up for too long
+    Then "Abholung" is chosen
+    And I am asked for my wished pickup time
+    When I place the order
+    Then my order is confirmed
+
   Scenario: The new cart does not arrive after the guest changes to delivery
     Given the restaurant is open
     And a delivery costs "2,50 €"
