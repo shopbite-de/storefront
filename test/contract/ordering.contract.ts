@@ -2,11 +2,19 @@ import { describe, expect, it } from "vitest";
 import {
   dishConfiguration,
   isDomainError,
+  openingInterval,
+  timeZone,
   wishedTime,
   type Address,
   type GuestDetails,
   type Order,
+  type ShownOrder,
+  type Weekday,
 } from "../../shared/domain";
+import {
+  createOrderPlacement,
+  type PlacementGates,
+} from "../../server/utils/orderPlacement";
 import type { Backend, PlaceOrderCommand } from "../../server/ports";
 import {
   CHEESE,
@@ -592,6 +600,121 @@ function orderingSuite(
       expect(
         Object.isFrozen(await backend.checkout.listPaymentMethods(session)),
       ).toBe(true);
+    });
+  });
+
+  // the storefront compares the cart it is about to order with what the
+  // guest's page showed (#606)
+  describe("an order as the guest saw it", () => {
+    const gates: PlacementGates = {
+      acceptsOrders: async () => true,
+      schedule: async () => ({
+        timeZone: timeZone("Europe/Berlin"),
+        openingHours: {
+          intervals: ([1, 2, 3, 4, 5, 6, 7] as Weekday[]).map((weekday) => ({
+            weekday,
+            interval: openingInterval("11:00", "22:00"),
+          })),
+        },
+        holidays: [],
+      }),
+      shippingMethods: async () => [],
+    };
+
+    async function checkout() {
+      const backend = await given();
+      const session = await guestWithCart(backend);
+      const { total, shippingMethodId, paymentMethodId } =
+        await backend.cart.getCart(session);
+      const placement = createOrderPlacement({
+        // 17:00 in Berlin
+        now: () => new Date("2026-11-21T16:00:00Z"),
+      });
+      let presses = 0;
+      return {
+        backend,
+        session,
+        shown: { total, shippingMethodId, paymentMethodId },
+        orders: async () =>
+          (await backend.orders.listOrders(session)).orders.length,
+        press: (shown: ShownOrder | null) =>
+          placement.place({
+            backend,
+            session,
+            visitorKey: "visitor-1",
+            gates,
+            urls: () => ({ success: "s", failure: "f" }),
+            input: {
+              attemptId: `attempt-000${++presses}`,
+              wishedTime: WISHED,
+              note: null,
+              shown,
+            },
+          }),
+      };
+    }
+
+    it("is placed at the total and by the methods shown", async () => {
+      const { shown, press } = await checkout();
+      expect(shown.shippingMethodId).toBe(DELIVERY);
+      expect(shown.paymentMethodId).toBe(CASH);
+      const { order } = await press(shown);
+      expect(order.total).toEqual(shown.total);
+      expect(order.shippingMethod.id).toBe(DELIVERY);
+      expect(order.paymentMethod.id).toBe(CASH);
+    });
+
+    it.each([
+      [
+        "shipping method",
+        "shippingMethodId",
+        (backend: Backend, session: ReturnType<typeof testSession>) =>
+          backend.checkout.selectShippingMethod(session, PICKUP),
+      ],
+      [
+        "payment method",
+        "paymentMethodId",
+        (backend: Backend, session: ReturnType<typeof testSession>) =>
+          backend.checkout.selectPaymentMethod(session, CARD),
+      ],
+      [
+        "total",
+        "total",
+        (backend: Backend, session: ReturnType<typeof testSession>) =>
+          backend.cart.addLine(
+            session,
+            dishConfiguration({ dishId: SALAMI, variantId: LARGE }),
+            1,
+          ),
+      ],
+    ])(
+      "is refused when the %s was changed elsewhere, and placed once shown",
+      async (_, field, change) => {
+        const { backend, session, shown, press, orders } = await checkout();
+        await change(backend, session);
+        const error = await rejection(() => press(shown));
+        expect(isDomainError(error, "order_not_as_shown")).toBe(true);
+        expect((error as { details?: unknown }).details).toEqual({
+          differs: [field],
+        });
+        expect(await orders()).toBe(0);
+
+        const now = await backend.cart.getCart(session);
+        expect(now.lines.length).toBeGreaterThan(0);
+        const { order } = await press({
+          total: now.total,
+          shippingMethodId: now.shippingMethodId,
+          paymentMethodId: now.paymentMethodId,
+        });
+        expect(order.total).toEqual(now.total);
+        expect(await orders()).toBe(1);
+      },
+    );
+
+    it("is placed when the request does not say what was shown", async () => {
+      const { backend, session, press } = await checkout();
+      await backend.checkout.selectShippingMethod(session, PICKUP);
+      expect((await press(null)).order.shippingMethod.id).toBe(PICKUP);
     });
   });
 

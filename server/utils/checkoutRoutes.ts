@@ -1,12 +1,15 @@
 import type { H3Event } from "h3";
 import {
   DomainError,
+  money,
   wishedTime,
   type Address,
   type AddressInput,
   type CountryCode,
   type GuestDetails,
+  type Money,
   type Salutation,
+  type ShownOrder,
   type WishedTime,
 } from "../../shared/domain";
 import type { Backend, BackendSession } from "../ports";
@@ -253,9 +256,40 @@ export type PlaceOrderInput = Readonly<{
   attemptId: string;
   wishedTime: WishedTime;
   note: string | null;
+  /** What the page showed; null when the request does not say. */
+  shown: ShownOrder | null;
 }>;
 
-/** `POST /api/checkout/orders`: `{ attemptId, wishedTime: { date, time }, note? }`. */
+const isMissing = (value: unknown): value is undefined | null =>
+  value === undefined || value === null;
+
+/** What the page showed; a value that is missing is not compared. */
+function shownOf(value: unknown): ShownOrder | null {
+  if (isMissing(value)) return null;
+  if (typeof value !== "object") invalid("shown");
+  const input = value as Record<string, unknown>;
+  const idOf = (key: "shippingMethodId" | "paymentMethodId") =>
+    isMissing(input[key]) ? null : opaqueId(input[key], `shown.${key}`);
+  let total: Money | null = null;
+  if (!isMissing(input.total)) {
+    const { amountMinor, currency } = Object(input.total);
+    try {
+      total = money(amountMinor, currency);
+    } catch {
+      invalid("shown.total");
+    }
+  }
+  return {
+    total,
+    shippingMethodId: idOf("shippingMethodId"),
+    paymentMethodId: idOf("paymentMethodId"),
+  };
+}
+
+/**
+ * `POST /api/checkout/orders`: `{ attemptId, wishedTime: { date, time },
+ * note?, shown?: { total?, shippingMethodId?, paymentMethodId? } }`.
+ */
 export function placeOrderBody(body: unknown): PlaceOrderInput {
   if (!body || typeof body !== "object") invalid("body");
   const input = body as Record<string, unknown>;
@@ -285,6 +319,7 @@ export function placeOrderBody(body: unknown): PlaceOrderInput {
     note:
       textOf(input.note, "note", { max: MAX_NOTE, multiline: true })?.trim() ||
       null,
+    shown: shownOf(input.shown),
   };
 }
 

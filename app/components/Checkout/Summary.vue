@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { shopLocale } from "#shopbite-locale";
-import type { Money } from "../../../shared/domain";
+import type { CheckoutSelection } from "../../../shared/domain";
 import QuickView from "~/components/Cart/QuickView.vue";
 import { useIntervalFn } from "@vueuse/core";
 
@@ -10,6 +10,7 @@ const {
   selectedShippingMethod,
   selection,
   refreshSelection,
+  followShown,
   confirmSelection,
 } = useCheckoutMethods();
 const { cart, total, isEmpty, refresh: refreshCart } = useCartData();
@@ -35,15 +36,19 @@ function reportError(message: CheckoutOrderMessage) {
   orderError.value = message;
 }
 
+function reportChanged(what: "totalChanged" | "changeNotSaved") {
+  reportError({
+    title: t(`order.summary.${what}.title`),
+    description: t(`order.summary.${what}.description`),
+  });
+}
+
 /**
  * A change was not saved, or only the backend knew: shows what it has and
  * leaves the next press to the guest.
  */
 function reportNotSaved() {
-  reportError({
-    title: t("order.summary.changeNotSaved.title"),
-    description: t("order.summary.changeNotSaved.description"),
-  });
+  reportChanged("changeNotSaved");
   // not waited for: the button is free, a press compares the total again
   refreshCart().catch(() => {});
 }
@@ -161,12 +166,21 @@ async function isCheckoutStillEnabled(): Promise<boolean> {
 /** How often the cart is checked again because the guest changes it. */
 const MAX_CHECKS = 5;
 
-const isSameMoney = (a: Money | null, b: Money | null) =>
-  a?.amountMinor === b?.amountMinor && a?.currency === b?.currency;
+/** Whether the page now shows other methods than `agreed` (null: unknown). */
+const showsOtherMethods = (agreed: CheckoutSelection) =>
+  (["shippingMethodId", "paymentMethodId"] as const).some(
+    (field) =>
+      agreed[field] &&
+      selection.value?.[field] &&
+      agreed[field] !== selection.value[field],
+  );
 
 /**
- * Orders only at the total the page showed at the press (#598): a cart that
- * loads with another one is shown first, the next press orders it. The cart
+ * Orders only at the total and by the methods the page showed at the press
+ * (#598, #606): what loads with others is shown first, the next press
+ * orders it. Only a method picked meanwhile on this page (by the guest, or
+ * by the guard instead of a blocked one) counts as shown too. The order
+ * carries both, so the server refuses a change after this check. The cart
  * compared is the one ordered: a write sent before or during the check (a
  * method, a quantity, a voucher, from anywhere on the page) is waited for
  * and checked again, and one sent after the comparison queues behind the
@@ -177,6 +191,7 @@ const isSameMoney = (a: Money | null, b: Money | null) =>
 async function handleCreateOrder() {
   // before anything here loads the cart: what the guest agreed to pay
   const shownTotal = total.value;
+  const shownMethods = followShown();
   const failedBefore = failedWrites();
   isPlacingOrder.value = true;
   orderError.value = null;
@@ -200,19 +215,25 @@ async function handleCreateOrder() {
       if (!(await hasAvailableCheckoutMethods())) return;
     }
     // An empty cart was ordered elsewhere: the backend names that order.
-    if (!isEmpty.value && !isSameMoney(total.value, shownTotal)) {
-      reportError({
-        title: t("order.summary.totalChanged.title"),
-        description: t("order.summary.totalChanged.description"),
-      });
-      return;
+    if (!isEmpty.value) {
+      if (showsOtherMethods(shownMethods())) {
+        reportNotSaved();
+        return;
+      }
+      if (!isSameMoney(total.value, shownTotal)) {
+        reportChanged("totalChanged");
+        return;
+      }
     }
 
     clock.value = new Date();
     const wishedTime = wishedTimeFor(selectedDeliveryTime.value);
     if (!wishedTime) throw new Error("no wished time");
 
-    const placed = await placeOrder({ wishedTime });
+    const placed = await placeOrder({
+      wishedTime,
+      shown: { total: shownTotal, ...shownMethods() },
+    });
     trackOrder(placed.order);
 
     // the order emptied the cart, also before a payment elsewhere
@@ -236,6 +257,17 @@ async function handleCreateOrder() {
   } catch (error) {
     console.error("[checkout][createOrder]", error);
     const code = domainErrorCode(error);
+    if (code === "order_not_as_shown") {
+      // shown before the message: a new total or method takes it back
+      await Promise.allSettled([refreshSelection(), refreshCart()]);
+      const { differs } = domainErrorDetails(error);
+      reportChanged(
+        Array.isArray(differs) && differs.every((field) => field === "total")
+          ? "totalChanged"
+          : "changeNotSaved",
+      );
+      return;
+    }
     const placedId = domainErrorDetails(error).orderId;
     reportError(
       code === "order_already_placed" && typeof placedId === "string"

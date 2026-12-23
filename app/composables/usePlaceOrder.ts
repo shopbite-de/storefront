@@ -1,4 +1,4 @@
-import type { PlacedOrder, WishedTime } from "../../shared/domain";
+import type { PlacedOrder, ShownOrder, WishedTime } from "../../shared/domain";
 
 const newAttemptId = () =>
   globalThis.crypto?.randomUUID?.() ??
@@ -17,6 +17,8 @@ export function usePlaceOrder() {
   async function placeOrder(input: {
     wishedTime: WishedTime | { date: string; time: string };
     note?: string | null;
+    /** What the page showed: the server orders nothing else (#606). */
+    shown?: ShownOrder;
   }): Promise<PlacedOrder> {
     const attemptId = newAttemptId();
     return queuedWrite(() =>
@@ -27,6 +29,7 @@ export function usePlaceOrder() {
             attemptId,
             wishedTime: input.wishedTime,
             note: input.note ?? null,
+            shown: input.shown,
           },
         }),
       ),

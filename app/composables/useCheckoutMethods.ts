@@ -9,11 +9,13 @@ let pendingSelection: Promise<CheckoutSelection> | undefined;
 // one selection in the browser; the server never writes it
 const order = answerOrder();
 let picks = 0;
+// the newest pick of each method, answered or not
+let newestPicks: Picked = {};
 // the unanswered writes (`unansweredWrites`) a read has waited for
 let settled = 0;
 
 type MethodField = keyof CheckoutSelection;
-/** The methods picked and not answered yet, each with its pick's number. */
+/** Methods picked, each with its pick's number. */
 type Picked = Partial<Record<MethodField, { id: Id; pick: number }>>;
 
 /**
@@ -137,6 +139,7 @@ export function useCheckoutMethods() {
 
   async function select(field: MethodField, id: Id) {
     const pick = ++picks;
+    newestPicks = { ...newestPicks, [field]: { id, pick } };
     picked.value = { ...picked.value, [field]: { id, pick } };
     try {
       return await queuedWrite(() => save(field, id));
@@ -146,6 +149,25 @@ export function useCheckoutMethods() {
         picked.value = { ...picked.value, [field]: undefined };
       }
     }
+  }
+
+  /**
+   * Remembers the methods shown now and answers them later with the picks
+   * made since on this page (the guest's, or the guard's instead of a
+   * blocked payment method). A method that only came with an answer of the
+   * backend, e.g. another tab's, is not taken over.
+   */
+  function followShown(): () => CheckoutSelection {
+    const before = shown.value;
+    const since = picks;
+    const now = (field: MethodField) => {
+      const newest = newestPicks[field];
+      return newest && newest.pick > since ? newest.id : before[field];
+    };
+    return () => ({
+      shippingMethodId: now("shippingMethodId"),
+      paymentMethodId: now("paymentMethodId"),
+    });
   }
 
   /**
@@ -186,6 +208,7 @@ export function useCheckoutMethods() {
     selectedShippingMethod,
     selectedPaymentMethod,
     refreshSelection,
+    followShown,
     confirmSelection,
     loadPaymentMethods,
     selectShippingMethod: (id: Id) => select("shippingMethodId", id),

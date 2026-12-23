@@ -27,6 +27,10 @@ export function moneyAmount(value: Money): number {
   return value.amountMinor / 10 ** minorDigits(value.currency);
 }
 
+/** The same amount in the same currency; nothing equals only nothing. */
+export const isSameMoney = (a: Money | null, b: Money | null): boolean =>
+  a?.amountMinor === b?.amountMinor && a?.currency === b?.currency;
+
 /** The sum of prices in one currency, times a quantity. */
 export function sumMoney(
   values: readonly Money[],

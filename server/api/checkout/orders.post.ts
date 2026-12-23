@@ -15,8 +15,9 @@ const placement = createOrderPlacement();
 
 /**
  * Places the cart as an order: `{ attemptId, wishedTime: { date, time },
- * note? }` answers `PlacedOrder` (the order, a payment redirect or
- * `paymentFailed`). The restaurant's switch is asked fresh, the wished
+ * note?, shown? }` answers `PlacedOrder` (the order, a payment redirect or
+ * `paymentFailed`). The restaurant's switch is asked fresh, the cart must
+ * have the total and the methods the page showed (`shown`), the wished
  * time must lie in the ordering window of the selected shipping method,
  * and an attempt is placed at most once (`server/utils/orderPlacement.ts`):
  * the browser sends the same attempt id again when it retries.

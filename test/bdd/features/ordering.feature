@@ -64,6 +64,46 @@ Feature: Ordering
     Then my order is confirmed
     And the confirmation shows the delivery costs "4,00 €"
 
+  Scenario: The delivery costs change while the order is on its way
+    Given the restaurant is open
+    And a delivery costs "2,50 €"
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order but a delivery costs "4,00 €" before it arrives
+    Then I am told the total has changed
+    And the checkout shows the delivery costs "4,00 €"
+    And no order is placed
+    When I place the order
+    Then my order is confirmed
+    And the confirmation shows the delivery costs "4,00 €"
+
+  # delivery and pickup at the same price: the total says nothing
+  Scenario: Another tab changes to pickup while the order is on its way
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order but another tab changes to "Abholung" before it arrives
+    Then I am told a change may not have been saved
+    And "Abholung" is chosen
+    And no order is placed
+    When I place the order
+    Then my order is confirmed
+
+  Scenario: Another tab changes to pickup while I change the payment method
+    Given the restaurant is open
+    And I can pay in two ways
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order and change the payment method while another tab changes to "Abholung"
+    Then I am told a change may not have been saved
+    And "Abholung" is chosen
+    And no order is placed
+    When I place the order
+    Then my order is confirmed
+
   Scenario: The change to pickup is not saved
     Given the restaurant is open
     And a delivery costs "2,50 €"

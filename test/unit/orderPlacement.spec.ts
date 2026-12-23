@@ -10,10 +10,14 @@ import {
   DomainError,
   dishConfiguration,
   isDomainError,
+  money,
   openingInterval,
   timeZone,
   wishedTime,
+  type Cart,
+  type CheckoutSelection,
   type ServiceSchedule,
+  type ShownOrder,
   type Weekday,
 } from "../../shared/domain";
 import { isOutageBreakerBypassed } from "../../server/utils/outageBreaker";
@@ -64,6 +68,7 @@ const input = (attemptId = "attempt-0001") => ({
   // 17:00 plus 30 minutes of delivery
   wishedTime: wishedTime("2026-11-21", "17:30"),
   note: null,
+  shown: null,
 });
 
 async function rejection(call: () => Promise<unknown>): Promise<unknown> {
@@ -334,6 +339,158 @@ describe("placing an order once", () => {
     });
     expect(placed.paymentFailed).toBe(true);
     expect(placed.redirectUrl).toBeNull();
+  });
+});
+
+describe("an order that is not the one the page showed (#606)", () => {
+  /** A guest's cart; `cartNames`/`selected`: what the backend answers. */
+  async function checkout(
+    options: {
+      cartNames?: Partial<Cart>;
+      selected?: Partial<CheckoutSelection>;
+      gates?: Partial<PlacementGates>;
+    } = {},
+  ) {
+    const memory = createMemoryBackend();
+    const asked: string[] = [];
+    const backend: Backend = {
+      ...memory,
+      cart: {
+        ...memory.cart,
+        getCart: async (session) => {
+          asked.push("cart");
+          return {
+            ...(await memory.cart.getCart(session)),
+            ...options.cartNames,
+          };
+        },
+      },
+      checkout: {
+        ...memory.checkout,
+        getSelection: async (session) => {
+          asked.push("selection");
+          return {
+            ...(await memory.checkout.getSelection(session)),
+            ...options.selected,
+          };
+        },
+        placeOrder: async (session, command) => {
+          asked.push("order");
+          return memory.checkout.placeOrder(session, command);
+        },
+      },
+    };
+    const session = await guestWithMargherita(backend);
+    const cart = await memory.cart.getCart(session);
+    const placement = createOrderPlacement({ now: () => NOW });
+    return {
+      asked,
+      cart,
+      press: (shown: ShownOrder, attemptId?: string) =>
+        placement.place({
+          backend,
+          session,
+          visitorKey: "visitor-1",
+          gates: gates(options.gates),
+          urls: () => ({ success: "s", failure: "f" }),
+          input: { ...input(attemptId), shown },
+        }),
+      shown: {
+        total: cart.total,
+        shippingMethodId: cart.shippingMethodId,
+        paymentMethodId: cart.paymentMethodId,
+      } satisfies ShownOrder,
+    };
+  }
+  const NOTHING = {
+    total: null,
+    shippingMethodId: null,
+    paymentMethodId: null,
+  } satisfies ShownOrder;
+
+  it("asks the backend for nothing more when all is as shown", async () => {
+    const { press, shown, asked } = await checkout();
+    await press(shown);
+    expect(asked).toEqual(["cart", "order"]);
+  });
+
+  it("names everything that differs, before the order is sent", async () => {
+    const { press, asked } = await checkout();
+    const error = await rejection(() =>
+      press({
+        total: money(1, "EUR"),
+        shippingMethodId: "pickup",
+        paymentMethodId: "card",
+      }),
+    );
+    expect((error as DomainError).code).toBe("order_not_as_shown");
+    expect((error as DomainError).details).toEqual({
+      differs: ["shippingMethodId", "paymentMethodId", "total"],
+    });
+    expect(asked).not.toContain("order");
+  });
+
+  it("is no unanswered order: the same attempt orders once it is as shown", async () => {
+    const { press, shown } = await checkout();
+    await rejection(() => press({ ...shown, total: money(1, "EUR") }));
+    expect((await press(shown)).order.total).toEqual(shown.total);
+  });
+
+  it("answers an attempt placed already, whatever the request shows", async () => {
+    const { press, shown } = await checkout();
+    const placed = await press(shown);
+    expect(await press({ ...shown, total: money(1, "EUR") })).toEqual(placed);
+  });
+
+  it.each([
+    ["the request does not know", NOTHING, {}],
+    [
+      "the cart does not name (nothing to pay)",
+      { ...NOTHING, shippingMethodId: "pickup", paymentMethodId: "card" },
+      { shippingMethodId: null, paymentMethodId: null },
+    ],
+  ])("accepts what %s", async (_, shown, cartNames) => {
+    const { press } = await checkout({ cartNames });
+    expect((await press(shown)).order.number).toMatch(/\S/);
+  });
+
+  // the page shows the saved selection, so a cart that names another
+  // method for good must not refuse every press
+  it("accepts the saved method although the cart names another", async () => {
+    const { press, shown, asked } = await checkout({
+      cartNames: { paymentMethodId: "card" },
+    });
+    await press(shown);
+    expect(asked).toEqual(["cart", "selection", "order"]);
+  });
+
+  it("takes a free order at zero", async () => {
+    const zero = money(0, "EUR");
+    const { press } = await checkout({ cartNames: { total: zero } });
+    await press({ ...NOTHING, total: { amountMinor: 0, currency: "EUR" } });
+  });
+
+  it("says first that the restaurant takes no orders", async () => {
+    const { press } = await checkout({
+      gates: { acceptsOrders: async () => false },
+    });
+    const error = await rejection(() =>
+      press({ ...NOTHING, total: money(1, "EUR") }),
+    );
+    expect((error as DomainError).code).toBe("ordering_closed");
+  });
+
+  // pickup and delivery have other windows: the change is what matters
+  it("is said before the wished time of the other method is checked", async () => {
+    const { press, shown } = await checkout({
+      gates: {
+        schedule: async () => ({ ...allDay, openingHours: { intervals: [] } }),
+      },
+    });
+    const error = await rejection(() =>
+      press({ ...shown, shippingMethodId: "pickup" }),
+    );
+    expect((error as DomainError).code).toBe("order_not_as_shown");
   });
 });
 

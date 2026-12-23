@@ -39,6 +39,28 @@ describe("usePlaceOrder", () => {
     });
   });
 
+  it("sends what the page showed, also when it is sent again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    mockOrders
+      .mockRejectedValueOnce(failing(409, "stale_session"))
+      .mockResolvedValueOnce(placed);
+    const shown = {
+      total: { amountMinor: 1200, currency: "EUR" },
+      shippingMethodId: "pickup",
+      paymentMethodId: "cash",
+    };
+    const answer = usePlaceOrder().placeOrder({
+      wishedTime: { date: "2026-11-21", time: "18:40" },
+      shown,
+    });
+    await vi.runAllTimersAsync();
+    await answer;
+    expect(mockOrders.mock.calls.map(([body]) => body.shown)).toEqual([
+      shown,
+      shown,
+    ]);
+  });
+
   it("retries an outdated session with the same attempt", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout"] });
     mockOrders

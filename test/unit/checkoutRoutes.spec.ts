@@ -1,6 +1,7 @@
 import { Readable } from "node:stream";
 import { readBody, readRawBody } from "h3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Cart } from "../../shared/domain";
 import type { Backend } from "../../server/ports";
 import { demoSeed } from "../../server/adapters/memory";
 import { CACHE_TTL, stubNitro } from "./nitroStubs";
@@ -51,6 +52,7 @@ function eventOf(client: Client, request: Request) {
 type TestEvent = ReturnType<typeof eventOf>;
 
 const ROUTES: Record<string, string> = {
+  "GET /api/cart": "../../server/api/cart/index.get",
   "POST /api/cart/lines": "../../server/api/cart/lines.post",
   "POST /api/session": "../../server/api/session.post",
   "GET /api/checkout/selection": "../../server/api/checkout/selection.get",
@@ -371,6 +373,62 @@ describe("placing an order once", () => {
     expect(error?.data?.details).toEqual({ orderId: expect.any(String) });
   });
 
+  it("refuses an order that is not the one shown, and takes it once shown", async () => {
+    await setup();
+    const client = await guestWithCola();
+    const cart = (await send(client, { method: "GET", path: "/api/cart" }))
+      .body as Cart;
+    const shown = {
+      total: cart.total,
+      shippingMethodId: "delivery",
+      paymentMethodId: "cash",
+    };
+    // another tab
+    await send(client, {
+      method: "POST",
+      path: "/api/checkout/selection",
+      body: { shippingMethodId: "pickup" },
+    });
+    const { error } = await order(client, { shown });
+    expect(error?.statusCode).toBe(409);
+    expect(error?.data).toEqual({
+      code: "order_not_as_shown",
+      details: { differs: ["shippingMethodId"] },
+    });
+    const placed = await order(client, {
+      attemptId: "attempt-0002",
+      shown: { ...shown, shippingMethodId: "pickup" },
+    });
+    expect((placed.body as Placed).order.fulfillment).toBe("pickup");
+  });
+
+  // the change has the turn, the order waits for it and is compared after it
+  it("compares after the visitor's change that was sent before the order", async () => {
+    await setup();
+    const client = await guestWithCola();
+    const change = send(client, {
+      method: "POST",
+      path: "/api/checkout/selection",
+      body: { paymentMethodId: "card" },
+    });
+    const { error } = await order(client, {
+      shown: { paymentMethodId: "cash" },
+    });
+    expect((await change).error).toBeUndefined();
+    expect(error?.data?.code).toBe("order_not_as_shown");
+  });
+
+  it.each([
+    [undefined],
+    [null],
+    [{}],
+    [{ total: null, shippingMethodId: null, paymentMethodId: null }],
+  ])("takes an order that shows %j", async (shown) => {
+    await setup();
+    const { body } = await order(await guestWithCola(), { shown });
+    expect((body as Placed).order.number).toMatch(/\S/);
+  });
+
   it("takes a guest without a country (the shop's own)", async () => {
     await setup();
     const client = browser();
@@ -529,6 +587,20 @@ describe("security of the checkout routes", () => {
       ],
       [{ wishedTime: "17:30" }, 400, "invalid_value"],
       [{ note: "x".repeat(501) }, 400, "invalid_value"],
+      [{ shown: "12,00 €" }, 400, "invalid_value"],
+      [{ shown: { total: 12 } }, 400, "invalid_value"],
+      [
+        { shown: { total: { amountMinor: 12.5, currency: "EUR" } } },
+        400,
+        "invalid_value",
+      ],
+      [
+        { shown: { total: { amountMinor: 1200, currency: "euro" } } },
+        400,
+        "invalid_value",
+      ],
+      [{ shown: { shippingMethodId: "../x" } }, 400, "invalid_value"],
+      [{ shown: { paymentMethodId: 7 } }, 400, "invalid_value"],
       // before now plus the lead time, after closing, another day
       [
         { wishedTime: { date: "2026-11-21", time: "17:10" } },

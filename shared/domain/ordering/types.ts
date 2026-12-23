@@ -185,6 +185,16 @@ export type Order = Readonly<{
   note: string | null;
 }>;
 
+/**
+ * What the page showed the guest who pressed the order button: the total
+ * and the methods the order is placed by. Null: not known, not compared.
+ */
+export type ShownOrder = Readonly<{
+  total: Money | null;
+  shippingMethodId: Id | null;
+  paymentMethodId: Id | null;
+}>;
+
 /** The answer to placing an order: the order and where to pay, if elsewhere. */
 export type PlacedOrder = Readonly<{
   order: Order;
