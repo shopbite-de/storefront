@@ -1,3 +1,6 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { ofetch } from "ofetch";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubNitro, type TestEvent } from "./nitroStubs";
 
@@ -159,6 +162,48 @@ describe("/api/address/autocomplete", () => {
     expect(logged).not.toContain(API_KEY);
     expect(logged).toContain("apiKey=***");
   });
+
+  it("ends a lookup the provider does not answer, with one log line", async () => {
+    vi.useRealTimers();
+    const handler = await loadHandler();
+    // a provider that takes the request and falls silent, before its answer
+    // or in the middle of it
+    let asked = 0;
+    const provider = createServer((_, response) => {
+      if (++asked === 2) response.write('{"features":');
+    });
+    await new Promise<void>((ready) => provider.listen(0, "127.0.0.1", ready));
+    const { port } = provider.address() as AddressInfo;
+    fetchMock.mockImplementation((_, options) =>
+      ofetch(`http://127.0.0.1:${port}/?apiKey=${API_KEY}`, options),
+    );
+    const limits: number[] = [];
+    const limitOf = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      limits.push(ms);
+      return limitOf(50);
+    });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      for (const lookup of [1, 2]) {
+        await expect(
+          handler({ query: { text: "Hauptstraße 1" } }),
+        ).rejects.toMatchObject({ statusCode: 502 });
+        expect(asked).toBe(lookup);
+        expect(log).toHaveBeenCalledTimes(lookup);
+      }
+    } finally {
+      provider.closeAllConnections();
+      provider.close();
+    }
+    expect(limits).toEqual([4_000, 4_000]);
+    for (const line of log.mock.calls) {
+      expect(line).toEqual([
+        "Address autocomplete: no answer from the provider within 4000 ms",
+      ]);
+    }
+  }, 2_000);
 
   it("answers an identical lookup from a short-lived cache", async () => {
     const handler = await loadHandler();

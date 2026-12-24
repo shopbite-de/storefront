@@ -14,11 +14,16 @@ export function useAddressValidation(
   const showCorrection = ref(false);
   const correction = ref<AddressSuggestion | null>(null);
 
+  // a change of the address or a newer check makes a running one outdated
+  let newest = 0;
+
   async function checkAddress() {
+    const check = ++newest;
     const m = toValue(model);
     if (m.street) {
       const searchText = `${m.street}, ${m.zipcode} ${m.city}`;
       const results = await getSuggestions(searchText);
+      if (check !== newest) return false;
       if (results && results.length > 0) {
         const bestMatch = results[0];
         // Check if it's different enough to suggest correction
@@ -44,6 +49,7 @@ export function useAddressValidation(
   watch(
     () => ({ ...model.value }),
     () => {
+      newest++;
       showCorrection.value = false;
       correction.value = null;
 
