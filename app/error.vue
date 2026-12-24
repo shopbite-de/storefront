@@ -12,7 +12,10 @@ const {
 
 const pageTitle = computed(() => `${statusCode} | ${site?.name}`);
 
-console.error(props.error);
+// Only server errors (and errors without a status, e.g. of a component in
+// the browser): a page that does not exist is an answer, not a fault, and
+// scanners ask for hundreds of them (#390).
+if ((props.error.statusCode ?? 500) >= 500) console.error(props.error);
 
 // error.vue replaces app.vue: load the switch that accepts orders, hours,
 // holidays and lead times live after hydration here as well
