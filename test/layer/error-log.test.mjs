@@ -148,3 +148,14 @@ test("a server error renders the error page and logs its cause", async () => {
   assert.match(log.slice(start), /\[request error\].*\/kaputt/);
   assert.match(log.slice(start), /The page is broken/);
 });
+
+test("a server error a page raises itself is logged with its message", async () => {
+  let answer;
+  const logged = await logDuring(async () => {
+    answer = await request("/kaputt?handled", HTML);
+  });
+  assert.equal(answer.status, 503);
+  assert.match(answer.headers["content-type"], /^text\/html/);
+  assert.match(logged, /statusCode: 503/);
+  assert.match(logged, /message: 'The oven is being cleaned'/);
+});
