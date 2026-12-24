@@ -10,13 +10,18 @@ useSeoMeta({
 });
 
 const { cart, isEmpty, isUnsure, refresh } = useCartData();
-// neither empty nor filled until the first load has answered or failed
-const isLoading = computed(() => !cart.value && !isUnsure.value);
+// Neither empty nor filled until the first load has answered or failed; the
+// server never knows the cart, so the browser starts the same way.
+const isMounted = ref(false);
+const isLoading = computed(
+  () => !isMounted.value || (!cart.value && !isUnsure.value),
+);
 const { message } = useCheckoutOrderMessage();
 
 // A full navigation right after adding a dish can load this page while the
 // write is still landing (also before step 5): look again a few times.
 onMounted(() => {
+  isMounted.value = true;
   // a message of an earlier visit of the page is over
   message.value = null;
   if (!cartWrittenWithin(10_000)) return;
@@ -33,34 +38,28 @@ onMounted(() => {
     <h1 class="font-display text-4xl leading-none sm:text-5xl">
       {{ $t("order.checkoutPage.title") }}
     </h1>
-    <ClientOnly>
+    <!-- one element from the server until the cart is there: painted again,
+         it would be the page's largest content only then -->
+    <div
+      v-if="isLoading"
+      class="checkout-loading max-w-2xl font-display text-2xl leading-snug"
+      aria-busy="true"
+    >
+      {{ $t("order.checkoutPage.loading") }}
+    </div>
+    <div v-else-if="isEmpty" class="flex flex-col gap-4">
+      <!-- e.g. the order another tab placed a moment ago -->
+      <CheckoutOrderMessage />
       <div
-        v-if="isLoading"
-        class="checkout-loading"
-        aria-busy="true"
-        :aria-label="$t('order.checkoutPage.loading')"
-      />
-      <div v-else-if="isEmpty" class="flex flex-col gap-4">
-        <!-- e.g. the order another tab placed a moment ago -->
-        <CheckoutOrderMessage />
-        <div
-          class="flex flex-col items-start gap-4 rounded-sb-card border border-sb-line bg-sb-surface p-6"
-        >
-          <p>{{ $t("order.checkoutPage.empty") }}</p>
-          <SbButton :to="shopLocale.menuPath">{{
-            $t("order.shared.toMenu")
-          }}</SbButton>
-        </div>
+        class="flex flex-col items-start gap-4 rounded-sb-card border border-sb-line bg-sb-surface p-6"
+      >
+        <p>{{ $t("order.checkoutPage.empty") }}</p>
+        <SbButton :to="shopLocale.menuPath">{{
+          $t("order.shared.toMenu")
+        }}</SbButton>
       </div>
-      <CheckoutSummary v-else />
-      <template #fallback>
-        <div
-          class="checkout-loading"
-          aria-busy="true"
-          :aria-label="$t('order.checkoutPage.loading')"
-        />
-      </template>
-    </ClientOnly>
+    </div>
+    <CheckoutSummary v-else />
   </div>
 </template>
 
@@ -71,11 +70,18 @@ onMounted(() => {
 
 /*
  * Where the footer goes is known with the cart: far below a filled checkout,
- * near an empty one. Shown before, it would jump. Without scripts nothing
- * loads and it stays.
+ * near an empty one. Shown before, it would jump. After 10 s (no answer, or
+ * the scripts did not load) it comes back all the same; without scripts it
+ * stays.
  */
 @media (scripting: enabled) {
   main:has(.checkout-loading) ~ footer {
+    animation: checkout-footer-back 10s step-end;
+  }
+}
+
+@keyframes checkout-footer-back {
+  from {
     visibility: hidden;
   }
 }

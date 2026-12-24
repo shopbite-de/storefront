@@ -2,6 +2,8 @@ import type { Cart, CartMessageCode, Money } from "../../shared/domain";
 
 // one cart in the browser; the server never loads it
 const order = answerOrder();
+let loads = 0;
+let newestFailed = 0;
 
 /**
  * The visitor's cart (ADR 0001, step 4): the domain `Cart` from `/api/cart`,
@@ -39,18 +41,23 @@ export function useCartData() {
    */
   async function refresh(): Promise<Cart> {
     const counts = order.ask();
+    const load = ++loads;
     let next: Cart;
     try {
       next = await answeredWithin(READ_LIMIT_MS, (signal) =>
         $fetch<Cart>("/api/cart", { signal }),
       );
     } catch (error) {
-      if (counts(false)) isUnsure.value = true;
+      if (counts(false)) {
+        newestFailed = load;
+        isUnsure.value = true;
+      }
       throw error;
     }
     if (!counts() && cart.value) return cart.value;
     cart.value = next;
-    isUnsure.value = false;
+    // one asked for before the failed one does not have what that was for
+    if (load > newestFailed) isUnsure.value = false;
     return next;
   }
 

@@ -1,8 +1,5 @@
 import type { CheckoutSelection, Id } from "../../shared/domain";
 
-/** The waits before `afterwards` is tried again: three times, no more. */
-const RETRY_AFTER_MS = [1_000, 3_000, 10_000];
-
 /**
  * The guest's choice of a shipping or payment method (checkout, menu): it
  * shows the newest pick at once and the saved method when saving it
@@ -30,31 +27,14 @@ export function useMethodChoice(
     },
   );
 
-  // the newest run of `afterwards`: a newer pick or leaving the page ends it
-  let run = 0;
-  let isOutdated = false;
-  onScopeDispose(() => run++);
-
-  async function runAfterwards() {
-    const current = ++run;
-    isOutdated = false;
-    for (const wait of [0, ...RETRY_AFTER_MS]) {
-      if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
-      if (current !== run) return;
-      try {
-        await afterwards?.();
-        if (current === run) isOutdated = false;
-        return;
-      } catch (error) {
-        console.error("[checkout][method] cart", error);
-        if (current === run) isOutdated = true;
-      }
-    }
-  }
+  // a newer pick ends the tries for the one before
+  const { run, cancel, hasFailed } = useRetriedLoad(async () => afterwards?.());
+  // also after a load for something else, e.g. an address
+  const { isUnsure } = useCartData();
 
   async function choose(id: Id) {
     if (id === shown.value[field]) return;
-    run++;
+    cancel();
     failedPick.value = undefined;
     try {
       await save(id);
@@ -63,12 +43,12 @@ export function useMethodChoice(
       // the guest has picked another one since: only that one counts
       if (!isSaving(field)) failedPick.value = id;
     }
-    if (!isSaving(field)) await runAfterwards();
+    if (!isSaving(field)) await run();
   }
 
   /** The shown method was clicked: asks again only after a failure. */
   function reselect() {
-    if (isOutdated) void runAfterwards();
+    if (hasFailed() || isUnsure.value) void run();
   }
 
   const chosen = computed({
@@ -82,7 +62,5 @@ export function useMethodChoice(
     chosen,
     failed: computed(() => !!failedPick.value),
     reselect,
-    /** Runs `afterwards` for another change, e.g. of the address. */
-    follow: runAfterwards,
   };
 }

@@ -30,6 +30,8 @@ const { backend } = vi.hoisted(() => ({
     listLoads: 0,
     /** The next save lands, its answer does not. */
     answerLost: false,
+    /** The next save lands, but the backend did not say so in time. */
+    unavailable: false,
     placeOrder: vi.fn(),
   },
 }));
@@ -91,6 +93,13 @@ async function saved(change: () => void) {
   if (backend.answerLost) {
     backend.answerLost = false;
     throw createError({ statusCode: 502 });
+  }
+  if (backend.unavailable) {
+    backend.unavailable = false;
+    throw createError({
+      statusCode: 503,
+      data: { code: "backend_unavailable" },
+    });
   }
   return theOrderer();
 }
@@ -196,7 +205,10 @@ const wait = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms));
 let wrapper: VueWrapper | undefined;
 
 /** The checkout of a guest at `postalCode` (null: no details yet). */
-async function open(postalCode: string | null) {
+async function open(
+  postalCode: string | null,
+  stubs: Record<string, boolean> = {},
+) {
   backend.postalCode = postalCode;
   useCartData().setCart(theCart());
   useState("checkout-orderer").value = undefined;
@@ -208,6 +220,7 @@ async function open(postalCode: string | null) {
         CheckoutDeliveryTimeSelect: ValidTime,
         CheckoutVoucherInput: true,
         LazyCartUpsell: true,
+        ...stubs,
       },
     },
   });
@@ -245,6 +258,7 @@ beforeEach(() => {
     cartFails: false,
     carts: [],
     answerLost: false,
+    unavailable: false,
   });
   backend.placeOrder.mockReset().mockReturnValue(new Promise(() => {}));
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -345,6 +359,25 @@ describe("the checkout after an address was saved", () => {
     backend.answerLost = true;
     await expect(moveTo("12347")).rejects.toThrow();
     await vi.waitFor(() => expect(page.isFree()).toBe(true));
+  });
+
+  it("loads the cart again when the backend did not confirm the address", async () => {
+    const page = await open("99999");
+    backend.unavailable = true;
+    await expect(moveTo("12347")).rejects.toThrow();
+    await vi.waitFor(() => expect(page.isFree()).toBe(true));
+  });
+
+  it("follows also with a shipping section of the shop's own", async () => {
+    const page = await open(null, { CheckoutPaymentAndDelivery: true });
+    const { cartLoads, listLoads } = backend;
+    await useCheckoutOrderer().registerGuest(guest("12347"));
+    await vi.waitFor(() => expect(page.isFree()).toBe(true));
+    await moveTo("99999");
+    await vi.waitFor(() => expect(page.isFree()).toBe(false));
+    await wait(100);
+    expect(backend.cartLoads).toBe(cartLoads + 2);
+    expect(backend.listLoads).toBe(listLoads + 2);
   });
 
   it("asks nothing more once the cart and the payment methods are there", async () => {

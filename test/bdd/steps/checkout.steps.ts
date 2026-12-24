@@ -97,6 +97,16 @@ When("I open the checkout but the cart does not arrive", async ({ page }) => {
   await page.goto("/bestellung/kasse/");
 });
 
+When("a large notice shows up late", async ({ page }) => {
+  await page.evaluate(() => {
+    const notice = document.createElement("p");
+    notice.style.fontSize = "80px";
+    notice.textContent = "Heute bleibt die Küche etwas länger offen";
+    document.querySelector("main")!.prepend(notice);
+  });
+  await page.waitForTimeout(500);
+});
+
 When("a notice pushes the page down", async ({ page }) => {
   await page.evaluate(() => {
     const notice = document.createElement("div");
@@ -121,6 +131,35 @@ Then("the page did not jump while it loaded", async ({ page }) => {
   );
   // the limit of a good cumulative layout shift
   expect(shift, "layout shift").toBeLessThanOrEqual(0.1);
+});
+
+Then("I am told that my cart is loading", async ({ page }) => {
+  await expect(
+    page.getByRole("main").getByText("wir laden Ihren Warenkorb"),
+  ).toBeVisible();
+});
+
+Then("the restaurant's opening hours come back below", async ({ page }) => {
+  const hours = page
+    .getByRole("contentinfo")
+    .getByRole("heading", { name: "Öffnungszeiten" });
+  await expect(hours).toBeVisible({ timeout: 12_000 });
+});
+
+/** No later text or picture is larger than what the first paint shows. */
+Then("its largest content was there at once", async ({ page }) => {
+  const { first, largest } = await page.evaluate(
+    () =>
+      new Promise<{ first: number; largest: number }>((resolve) => {
+        let largest = Infinity;
+        new PerformanceObserver((list) => {
+          largest = list.getEntries().at(-1)!.startTime;
+        }).observe({ type: "largest-contentful-paint", buffered: true });
+        const [first] = performance.getEntriesByName("first-contentful-paint");
+        setTimeout(() => resolve({ first: first!.startTime, largest }), 200);
+      }),
+  );
+  expect(largest - first, "largest after first paint").toBeLessThan(100);
 });
 
 Then("I see the restaurant's opening hours below", async ({ page }) => {

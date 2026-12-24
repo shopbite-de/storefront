@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { registerEndpoint } from "@nuxt/test-utils/runtime";
+import { createError } from "h3";
 import type { Cart, Orderer } from "../../shared/domain";
 import { cart, cartLine } from "../support/cart";
 
@@ -11,6 +12,8 @@ const { answers, asked } = vi.hoisted(() => ({
   answers: {
     cart: undefined as unknown,
     /** How long each of the next loads takes. */
+    /** Whether each of the next answers is an error. */
+    fails: [] as boolean[],
     delays: [] as Promise<void>[],
     orderer: undefined as unknown,
     /** The orderer a changed address answers. */
@@ -23,6 +26,7 @@ const { answers, asked } = vi.hoisted(() => ({
 async function late<T>(what: string, now: T): Promise<T> {
   asked.push(what);
   await answers.delays.shift();
+  if (answers.fails.shift()) throw createError({ statusCode: 503 });
   return now;
 }
 
@@ -57,6 +61,7 @@ function gate() {
 beforeEach(() => {
   asked.length = 0;
   answers.delays.length = 0;
+  answers.fails.length = 0;
   answers.orderer = ORDERER;
   useCartData().setCart(quantity(1));
   useState("customer").value = ORDERER.customer;
@@ -91,6 +96,26 @@ describe("a late cart", () => {
     await loading;
     expect(count.value).toBe(3);
   });
+});
+
+it("stays unsure of a cart asked for before the load that failed", async () => {
+  const slow = gate();
+  answers.delays = [slow.opened];
+  answers.cart = quantity(2);
+  const { refresh, isUnsure, count } = useCartData();
+  const loading = refresh();
+  await vi.waitFor(() => expect(asked).toEqual(["cart"]));
+  // the browser asks twice for a load that failed
+  answers.fails = [true, true];
+  await expect(refresh()).rejects.toThrow();
+  expect(isUnsure.value).toBe(true);
+  slow.open();
+  await loading;
+  expect(count.value).toBe(2);
+  expect(isUnsure.value).toBe(true);
+
+  await refresh();
+  expect(isUnsure.value).toBe(false);
 });
 
 describe("a late orderer", () => {

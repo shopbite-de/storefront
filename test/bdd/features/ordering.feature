@@ -357,6 +357,7 @@ Feature: Ordering
     And my cart holds a "Spaghetti Bolognese"
     When I open the checkout on a <screen> with a slow connection
     Then the page did not jump while it loaded
+    And its largest content was there at once
     And I see the restaurant's opening hours below
 
     Examples:
@@ -368,9 +369,16 @@ Feature: Ordering
     Given the restaurant is open
     When I open the checkout on a <screen> with a slow connection
     Then the page did not jump while it loaded
+    And its largest content was there at once
     And I see the restaurant's opening hours below
 
     Examples:
       | screen  |
       | desktop |
       | phone   |
+
+  Scenario: The cart does not arrive when the guest opens the checkout
+    Given the restaurant is open
+    When I open the checkout but the cart does not arrive
+    Then I am told that my cart is loading
+    And the restaurant's opening hours come back below

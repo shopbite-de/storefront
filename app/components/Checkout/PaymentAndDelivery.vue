@@ -11,11 +11,8 @@ const {
   selection,
   paymentMethods,
   arePaymentMethodsOutdated,
-  rulesChange,
   loadPaymentMethods,
-  followRules,
   refreshSelection,
-  isSaving,
   forgetPaymentReplacement,
 } = useCheckoutMethods();
 
@@ -23,6 +20,8 @@ const { methods: shippingMethods, load: loadShippingMethods } =
   useShippingMethodChoice();
 const { refresh: refreshCart } = useCartData();
 const { ensureAvailableCheckoutMethods } = useCheckoutMethodGuard();
+// a saved address, or a method changed elsewhere
+const { loadRuled } = useRulesFollower();
 
 // Presets: shipping first (payment rules can depend on it), as cards (#443).
 const shippingOptions = computed(() =>
@@ -49,28 +48,12 @@ const {
   chosen: shippingModel,
   failed: shippingFailed,
   reselect: reselectShipping,
-  follow: followShipping,
-} = useMethodChoice("shippingMethodId", async () => {
-  // a payment method it rules out is replaced by an allowed one
-  await Promise.all([
-    ensureAvailableCheckoutMethods(followRules),
-    followRules(),
-  ]);
-});
+} = useMethodChoice("shippingMethodId", loadRuled);
 const {
   chosen: paymentModel,
   failed: paymentFailed,
   reselect: reselectPayment,
 } = useMethodChoice("paymentMethodId", refreshCart);
-
-// a saved address, or a method changed elsewhere, e.g. in another tab: the
-// cart (total, delivery costs, blocked methods) and the payment methods are
-// loaded anew. A pick runs it itself
-if (props.part !== "payment") {
-  watch(rulesChange, () => {
-    if (!isSaving("shippingMethodId")) void followShipping();
-  });
-}
 
 /** A click on the method that replaced another one confirms it. */
 function confirmPayment() {
