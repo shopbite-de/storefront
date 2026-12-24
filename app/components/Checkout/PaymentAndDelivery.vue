@@ -15,6 +15,7 @@ const {
   followShippingMethod,
   refreshSelection,
   isSaving,
+  forgetPaymentReplacement,
 } = useCheckoutMethods();
 
 const { methods: shippingMethods, load: loadShippingMethods } =
@@ -68,9 +69,11 @@ if (props.part !== "payment") {
   });
 }
 
-// The payment can be out of sight: a change of the shipping method then says
-// here which one it is. From the click on, so nothing moves with the answer.
-const hasPickedShipping = ref(false);
+/** A click on the method that replaced another one confirms it. */
+function confirmPayment() {
+  forgetPaymentReplacement();
+  reselectPayment();
+}
 
 onMounted(async () => {
   try {
@@ -98,7 +101,6 @@ onMounted(async () => {
       hide-legend
       variant="cards"
       :options="shippingOptions"
-      @update:model-value="hasPickedShipping = true"
       @reselect="reselectShipping"
     />
     <SbChoiceGroup
@@ -108,12 +110,12 @@ onMounted(async () => {
       hide-legend
       variant="cards"
       :options="paymentOptions"
-      @reselect="reselectPayment"
+      @reselect="confirmPayment"
     />
     <CheckoutMethodNotSaved
       :failed="props.part === 'shipping' ? shippingFailed : paymentFailed"
     />
-    <CheckoutPaymentShown v-if="hasPickedShipping" />
+    <CheckoutPaymentShown v-if="props.part === 'shipping'" />
     <NuxtLink
       :to="shopLocale.contentPaths.shipping"
       class="inline-flex min-h-11 items-center self-start text-sm font-semibold text-sb-primary-ink underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-sb-focus"
@@ -141,11 +143,10 @@ onMounted(async () => {
         hide-legend
         variant="cards"
         :options="shippingOptions"
-        @update:model-value="hasPickedShipping = true"
         @reselect="reselectShipping"
       />
       <CheckoutMethodNotSaved :failed="shippingFailed" />
-      <CheckoutPaymentShown v-if="hasPickedShipping" />
+      <CheckoutPaymentShown />
     </section>
     <section class="flex flex-col gap-3" aria-labelledby="checkout-payment">
       <div class="flex items-center justify-between gap-3">
@@ -162,7 +163,7 @@ onMounted(async () => {
         hide-legend
         variant="cards"
         :options="paymentOptions"
-        @reselect="reselectPayment"
+        @reselect="confirmPayment"
       />
       <CheckoutMethodNotSaved :failed="paymentFailed" />
     </section>

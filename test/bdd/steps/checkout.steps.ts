@@ -217,6 +217,12 @@ Then(
       `Zahlungsart geändert: ${now} statt ${before}`,
     );
     await expect(replacedPayment(page)).toBeVisible();
+    // the first screen of a phone ends before the order card
+    await expect(
+      page
+        .getByRole("region", { name: /Lieferung oder Abholung/ })
+        .getByText(`Zahlungsart geändert: ${now} statt ${before}`),
+    ).toBeVisible();
   },
 );
 
