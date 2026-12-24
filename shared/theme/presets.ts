@@ -200,6 +200,7 @@ export const CONTRAST_PAIRS: ContrastPair[] = [
   { fg: "onPrimary", bg: "primaryHover", min: 4.5 },
   { fg: "primaryInk", bg: "bg", min: 4.5 },
   { fg: "primaryInk", bg: "surface", min: 4.5 },
+  { fg: "ink", bg: "primaryTint", min: 4.5 },
   { fg: "primaryInk", bg: "primaryTint", min: 4.5 },
   { fg: "accent", bg: "bg", min: 4.5 },
   { fg: "accent", bg: "muted", min: 4.5 },
