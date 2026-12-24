@@ -44,6 +44,10 @@ let running: Running | undefined;
 /** Ends the wait of the payment methods held (`holdsPaymentMethod`). */
 let release = () => {};
 let released = Promise.resolve();
+let held = 0;
+
+/** Payment methods that have reached the backend and wait there. */
+export const heldPaymentMethods = () => held;
 
 function holdPaymentMethod(hold: boolean) {
   release();
@@ -106,7 +110,9 @@ export function startScenario(
       );
     },
     selectPaymentMethod: async (session, id) => {
+      held++;
       await released;
+      held--;
       return memory.checkout.selectPaymentMethod(session, id);
     },
     placeOrder: async (session, command) => {
