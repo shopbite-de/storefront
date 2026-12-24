@@ -455,3 +455,45 @@ Feature: Mutants of the behaviour scenarios
     Given the restaurant is open
     When a client that accepts "br" asks for the menu
     Then the client reads that the page does not exist
+
+  # --- ordering.feature, the address
+
+  @fail
+  Scenario: M69 no delivery to an address the restaurant delivers to
+    Given the restaurant is open
+    And a delivery goes to the postal code "12345" only
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    Then I am told there is no delivery to my address
+
+  @fail
+  Scenario: M70 no problem with a delivery outside the area
+    Given the restaurant is open
+    And a delivery goes to the postal code "12347" only
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I change my postal code to "99999"
+    Then I am told of no problem with the delivery
+
+  @fail
+  Scenario: M71 the delivery costs of before the address changed
+    Given the restaurant is open
+    And a delivery costs "2,50 €"
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    But a delivery costs "4,00 €"
+    When I change my postal code to "12347"
+    Then the checkout shows the delivery costs "2,50 €"
+
+  @fail
+  Scenario: M72 cash still offered after the address rules it out
+    Given the restaurant is open
+    And cash is taken in the postal code "12345" only
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I change my postal code to "12347"
+    Then the checkout offers to pay by "Barzahlung, Kartenzahlung"

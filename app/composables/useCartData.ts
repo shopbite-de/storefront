@@ -12,6 +12,8 @@ const order = answerOrder();
  */
 export function useCartData() {
   const cart = useState<Cart | null>("cart", () => null);
+  // the newest load failed: the cart may have changed since
+  const isUnsure = useState("cart-unsure", () => false);
 
   const lines = computed(() => cart.value?.lines ?? []);
   const discounts = computed(() => cart.value?.discounts ?? []);
@@ -37,11 +39,18 @@ export function useCartData() {
    */
   async function refresh(): Promise<Cart> {
     const counts = order.ask();
-    const next = await answeredWithin(READ_LIMIT_MS, (signal) =>
-      $fetch<Cart>("/api/cart", { signal }),
-    );
+    let next: Cart;
+    try {
+      next = await answeredWithin(READ_LIMIT_MS, (signal) =>
+        $fetch<Cart>("/api/cart", { signal }),
+      );
+    } catch (error) {
+      if (counts(false)) isUnsure.value = true;
+      throw error;
+    }
     if (!counts() && cart.value) return cart.value;
     cart.value = next;
+    isUnsure.value = false;
     return next;
   }
 
@@ -49,10 +58,16 @@ export function useCartData() {
   function setCart(next: Cart) {
     order.outdate();
     cart.value = next;
+    isUnsure.value = false;
   }
 
   return {
     cart: computed(() => cart.value),
+    /**
+     * Whether the newest load failed: the cart may be an older one, or
+     * none was loaded at all.
+     */
+    isUnsure: computed(() => isUnsure.value),
     lines,
     discounts,
     messages,

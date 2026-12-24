@@ -82,7 +82,7 @@ export function useMethodChoice(
     chosen,
     failed: computed(() => !!failedPick.value),
     reselect,
-    /** Runs `afterwards` for a change made elsewhere, e.g. in another tab. */
+    /** Runs `afterwards` for another change, e.g. of the address. */
     follow: runAfterwards,
   };
 }

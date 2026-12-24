@@ -11,8 +11,9 @@ const {
   selection,
   paymentMethods,
   arePaymentMethodsOutdated,
+  rulesChange,
   loadPaymentMethods,
-  followShippingMethod,
+  followRules,
   refreshSelection,
   isSaving,
   forgetPaymentReplacement,
@@ -31,8 +32,8 @@ const shippingOptions = computed(() =>
     description: method.description ?? undefined,
   })),
 );
-// Those of the shipping method before stay in place, but cannot be picked,
-// until the new ones are there: nothing jumps meanwhile.
+// Those of the shipping method or address before stay in place, but cannot
+// be picked, until the new ones are there: nothing jumps meanwhile.
 const paymentOptions = computed(() =>
   paymentMethods.value.map((method) => ({
     value: method.id,
@@ -52,8 +53,8 @@ const {
 } = useMethodChoice("shippingMethodId", async () => {
   // a payment method it rules out is replaced by an allowed one
   await Promise.all([
-    ensureAvailableCheckoutMethods(followShippingMethod),
-    followShippingMethod(),
+    ensureAvailableCheckoutMethods(followRules),
+    followRules(),
   ]);
 });
 const {
@@ -62,10 +63,12 @@ const {
   reselect: reselectPayment,
 } = useMethodChoice("paymentMethodId", refreshCart);
 
-// changed elsewhere, e.g. in another tab: a pick runs it itself
+// a saved address, or a method changed elsewhere, e.g. in another tab: the
+// cart (total, delivery costs, blocked methods) and the payment methods are
+// loaded anew. A pick runs it itself
 if (props.part !== "payment") {
-  watch(arePaymentMethodsOutdated, (areOutdated) => {
-    if (areOutdated && !isSaving("shippingMethodId")) void followShipping();
+  watch(rulesChange, () => {
+    if (!isSaving("shippingMethodId")) void followShipping();
   });
 }
 

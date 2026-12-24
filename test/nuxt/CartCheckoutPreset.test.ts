@@ -49,9 +49,10 @@ mockNuxtImport("useCheckoutMethods", () => () => ({
   selectShippingMethod: mocks.setShippingMethod,
   loadPaymentMethods: vi.fn(),
   arePaymentMethodsOutdated: ref(false),
+  rulesChange: ref(0),
   selectedPaymentMethod: ref(null),
   paymentReplacement: ref(null),
-  followShippingMethod: vi.fn().mockResolvedValue(undefined),
+  followRules: vi.fn().mockResolvedValue(undefined),
   refreshSelection: vi.fn(),
 }));
 // all active methods, also those whose rule needs an address

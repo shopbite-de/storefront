@@ -14,6 +14,7 @@ import {
   openingInterval,
   timeZone,
   type Cart,
+  type CartMessage,
   type CurrencyCode,
   type OpeningHours,
   type PaymentMethod,
@@ -37,6 +38,10 @@ export type RestaurantScenario = Readonly<{
   holdsPaymentMethod?: boolean;
   /** Cash is ruled out for a delivery: not offered, the cart blocks it. */
   cashForPickupOnly?: boolean;
+  /** A delivery goes to this postal code only: elsewhere the cart blocks it. */
+  deliversTo?: string;
+  /** Cash is taken in this postal code only: elsewhere like above. */
+  cashIn?: string;
 }>;
 
 /** Open 10:00–22:00, around the restaurant's 12:xx. */
@@ -69,6 +74,8 @@ export function parseScenario(body: unknown): RestaurantScenario {
     deliveryCosts,
     holdsPaymentMethod,
     cashForPickupOnly,
+    deliversTo,
+    cashIn,
     ...rest
   } = body as Record<string, unknown>;
   const unknown = Object.keys(rest);
@@ -83,7 +90,16 @@ export function parseScenario(body: unknown): RestaurantScenario {
     deliveryCosts?: number;
     holdsPaymentMethod?: boolean;
     cashForPickupOnly?: boolean;
+    deliversTo?: string;
+    cashIn?: string;
   } = {};
+  for (const [key, value] of Object.entries({ deliversTo, cashIn })) {
+    if (value === undefined) continue;
+    if (typeof value !== "string") {
+      throw new TypeError(`${key} is a postal code.`);
+    }
+    parsed[key as "deliversTo" | "cashIn"] = value;
+  }
   if (cashForPickupOnly !== undefined) {
     if (typeof cashForPickupOnly !== "boolean") {
       throw new TypeError("cashForPickupOnly is a boolean.");
@@ -168,40 +184,65 @@ export function scenarioCatalog(
   };
 }
 
-/** The cart as a shop answers it whose rules allow cash for a pickup only. */
+/** Whether the shop's rules allow cash with this method and address. */
+const takesCash = (
+  { cashForPickupOnly, cashIn }: RestaurantScenario,
+  shippingMethodId: string | null,
+  postalCode: string | undefined,
+) =>
+  !(cashForPickupOnly && shippingMethodId === "delivery") &&
+  // like Shopware's address rules: none matches before there is an address
+  (cashIn === undefined || cashIn === postalCode);
+
+/** The cart as a shop with the scenario's rules answers it. */
 export function scenarioCart(
   cart: Cart,
-  { cashForPickupOnly }: RestaurantScenario,
+  scenario: RestaurantScenario,
+  postalCode?: string,
 ): Cart {
-  const blocked =
-    cashForPickupOnly &&
-    cart.shippingMethodId === "delivery" &&
-    cart.paymentMethodId === "cash";
-  if (!blocked) return cart;
-  return {
-    ...cart,
-    messages: [
-      ...cart.messages,
-      {
-        code: "payment_method_blocked",
-        severity: "error",
-        text: "Cash is for a pickup only.",
-        subjectId: "cash",
-        subjectName: "Barzahlung",
-      },
-    ],
-  };
+  const { shippingMethodId, paymentMethodId } = cart;
+  const { deliversTo } = scenario;
+  const messages: CartMessage[] = [];
+  if (
+    shippingMethodId === "delivery" &&
+    deliversTo !== undefined &&
+    deliversTo !== postalCode
+  ) {
+    messages.push({
+      code: "shipping_method_blocked",
+      severity: "error",
+      text: "No delivery to this postal code.",
+      subjectId: "delivery",
+      subjectName: "Lieferung",
+    });
+  }
+  if (
+    paymentMethodId === "cash" &&
+    !takesCash(scenario, shippingMethodId, postalCode)
+  ) {
+    messages.push({
+      code: "payment_method_blocked",
+      severity: "error",
+      text: "No cash here.",
+      subjectId: "cash",
+      subjectName: "Barzahlung",
+    });
+  }
+  return messages.length
+    ? { ...cart, messages: [...cart.messages, ...messages] }
+    : cart;
 }
 
-/** The payment methods such a shop offers with the shipping method. */
+/** The payment methods such a shop offers with the method and address. */
 export function scenarioPaymentMethods(
   methods: readonly PaymentMethod[],
-  { cashForPickupOnly }: RestaurantScenario,
+  scenario: RestaurantScenario,
   shippingMethodId: string | null,
+  postalCode?: string,
 ): readonly PaymentMethod[] {
-  return cashForPickupOnly && shippingMethodId === "delivery"
-    ? methods.filter((method) => method.id !== "cash")
-    : methods;
+  return takesCash(scenario, shippingMethodId, postalCode)
+    ? methods
+    : methods.filter((method) => method.id !== "cash");
 }
 
 /** The demo's shipping methods, a delivery at the scenario's costs. */

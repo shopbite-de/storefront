@@ -10,6 +10,7 @@
  *   quickstart (github.com/shopbite-de/shopbite), controlled through its
  *   Admin API, mails in Mailpit; the restaurant's clock is Berlin's.
  */
+import { randomUUID } from "node:crypto";
 import type { APIRequestContext } from "@playwright/test";
 
 export type BackendName = "memory" | "shopware";
@@ -57,6 +58,10 @@ export interface Backend {
   offerTwoPayments(): Promise<void>;
   /** During a scenario: a delivery cannot be paid in cash (memory only). */
   takeCashForPickupOnly(): Promise<void>;
+  /** During a scenario: "Lieferung" goes to this postal code only. */
+  deliverOnlyTo(postalCode: string): Promise<void>;
+  /** During a scenario: cash is taken there only (memory only). */
+  takeCashOnlyIn(postalCode: string): Promise<void>;
   /** After every scenario: leaves the backend as the next one expects it. */
   finish(): Promise<void>;
   /** Numbers of the orders placed with this e-mail since the scenario started. */
@@ -99,6 +104,8 @@ function memoryBackend(request: APIRequestContext): Backend {
       deliveryCosts?: number;
       holdsPaymentMethod?: boolean;
       cashForPickupOnly?: boolean;
+      deliversTo?: string;
+      cashIn?: string;
     },
   ) => {
     const response = await request.fetch("/api/_test/scenario", {
@@ -118,6 +125,8 @@ function memoryBackend(request: APIRequestContext): Backend {
         ...(scenario.cashForPickupOnly !== undefined && {
           cashForPickupOnly: scenario.cashForPickupOnly,
         }),
+        ...(scenario.deliversTo && { deliversTo: scenario.deliversTo }),
+        ...(scenario.cashIn && { cashIn: scenario.cashIn }),
       },
     });
     if (response.status() === 404) {
@@ -144,6 +153,8 @@ function memoryBackend(request: APIRequestContext): Backend {
     // the demo restaurant takes cash and card
     offerTwoPayments: async () => {},
     takeCashForPickupOnly: () => send("PATCH", { cashForPickupOnly: true }),
+    deliverOnlyTo: (deliversTo) => send("PATCH", { deliversTo }),
+    takeCashOnlyIn: (cashIn) => send("PATCH", { cashIn }),
     finish: async () => {},
     async ordersBy(email) {
       const response = await request.get("/api/_test/orders");
@@ -275,8 +286,8 @@ function shopwareBackend(request: APIRequestContext): Backend {
 
   let hasDeliveryCosts = false;
 
-  /** The one price of the quickstart's delivery method (free when seeded). */
-  async function putDeliveryCosts(amount: number) {
+  /** The quickstart's "Lieferung". */
+  async function deliveryMethod() {
     const found = await admin("POST", "/search/shipping-method", {
       filter: [
         { type: "equals", field: "technicalName", value: "shopbite_delivery" },
@@ -284,7 +295,52 @@ function shopwareBackend(request: APIRequestContext): Backend {
       associations: { prices: {} },
     });
     const [method] = found.data;
-    const [price] = method?.prices ?? [];
+    if (!method) throw new Error('No shipping method "shopbite_delivery".');
+    return method;
+  }
+
+  /** The delivery's rule of the scenario, and the one it had before. */
+  let areaRule:
+    { id: string; methodId: string; before: string | null } | undefined;
+
+  async function putDeliveryArea(postalCode: string) {
+    const method = await deliveryMethod();
+    const id = randomUUID().replaceAll("-", "");
+    await admin("POST", "/rule", {
+      id,
+      name: `bdd delivery to ${postalCode}`,
+      priority: 1,
+      conditions: [
+        {
+          type: "customerShippingZipCode",
+          value: { operator: "=", zipCodes: [postalCode] },
+        },
+      ],
+    });
+    areaRule = {
+      id,
+      methodId: method.id,
+      before: method.availabilityRuleId ?? null,
+    };
+    await admin("PATCH", `/shipping-method/${method.id}`, {
+      availabilityRuleId: id,
+    });
+  }
+
+  async function removeDeliveryArea() {
+    if (!areaRule) return;
+    const { id, methodId, before } = areaRule;
+    areaRule = undefined;
+    await admin("PATCH", `/shipping-method/${methodId}`, {
+      availabilityRuleId: before,
+    });
+    await admin("DELETE", `/rule/${id}`);
+  }
+
+  /** The one price of the quickstart's delivery method (free when seeded). */
+  async function putDeliveryCosts(amount: number) {
+    const method = await deliveryMethod();
+    const [price] = method.prices ?? [];
     if (!price) throw new Error('No price of the method "shopbite_delivery".');
     hasDeliveryCosts = amount > 0;
     await admin("PATCH", `/shipping-method/${method.id}`, {
@@ -369,6 +425,10 @@ function shopwareBackend(request: APIRequestContext): Backend {
     async takeCashForPickupOnly() {
       throw new Error("The quickstart has no such rule (@memory-only).");
     },
+    deliverOnlyTo: putDeliveryArea,
+    async takeCashOnlyIn() {
+      throw new Error("The quickstart has no such rule (@memory-only).");
+    },
     async offerTwoPayments() {
       const found = await admin("POST", "/search/payment-method", {
         filter: [
@@ -395,6 +455,7 @@ function shopwareBackend(request: APIRequestContext): Backend {
         );
         addedPayment = undefined;
       }
+      await removeDeliveryArea();
       if (hasDeliveryCosts) await putDeliveryCosts(0);
       for (const dishId of withMainVariant) await putMainVariant(dishId, null);
       withMainVariant.clear();
