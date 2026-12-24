@@ -173,6 +173,10 @@ jobs:
       - name: Check test/layer in German
         run: test/layer/check-locale.sh de
 
+      # plain 404 for missing files, no log line for a 404, the cause of a 5xx
+      - name: Check the error log of test/layer
+        run: node --test test/layer/error-log.test.mjs
+
       - name: Build test/layer in its own locale
         env:
           NODE_OPTIONS: "--max_old_space_size=4096"
