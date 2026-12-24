@@ -351,3 +351,26 @@ Feature: Ordering
     Then I am told of no problem with the delivery
     When I place the order
     Then my order is confirmed
+
+  Scenario Outline: The checkout does not jump while it loads
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I open the checkout on a <screen> with a slow connection
+    Then the page did not jump while it loaded
+    And I see the restaurant's opening hours below
+
+    Examples:
+      | screen  |
+      | desktop |
+      | phone   |
+
+  Scenario Outline: The empty checkout does not jump while it loads
+    Given the restaurant is open
+    When I open the checkout on a <screen> with a slow connection
+    Then the page did not jump while it loaded
+    And I see the restaurant's opening hours below
+
+    Examples:
+      | screen  |
+      | desktop |
+      | phone   |

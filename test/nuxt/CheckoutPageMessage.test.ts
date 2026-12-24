@@ -7,7 +7,9 @@ import Kasse from "~/pages/bestellung/kasse.vue";
 // A press in a second tab after the order: the cart is empty when the
 // answer comes, the checkout shows the order instead of a failure.
 mockNuxtImport("useCartData", () => () => ({
+  cart: computed(() => ({})),
   isEmpty: computed(() => true),
+  isUnsure: computed(() => false),
   refresh: async () => {},
 }));
 
