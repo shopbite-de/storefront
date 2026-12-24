@@ -29,8 +29,12 @@ export function useCheckoutMethodGuard() {
   // the cart's messages and the checkout's methods (ADR 0001, steps 4
   // and 5)
   const { hasMessage, refresh: refreshCart } = useCartData();
-  const { loadPaymentMethods, selectPaymentMethod, selectedPaymentMethod } =
-    useCheckoutMethods();
+  const {
+    loadPaymentMethods,
+    selectPaymentMethod,
+    selectedPaymentMethod,
+    isSaving,
+  } = useCheckoutMethods();
 
   const isShippingMethodBlocked = computed(() =>
     hasMessage("shipping_method_blocked"),
@@ -55,18 +59,32 @@ export function useCheckoutMethodGuard() {
     },
   };
 
+  // the newest write the loaded cart has; none while a pick is being saved
+  let seenWrite: Promise<unknown> | undefined;
+
+  function loadCart() {
+    seenWrite =
+      isSaving("shippingMethodId") || isSaving("paymentMethodId")
+        ? undefined
+        : newestWrite();
+    return refreshCart();
+  }
+
   /**
    * Expects a freshly loaded cart. Switches the method if it is blocked.
    *
-   * @returns `true` when an unblocked method is selected afterwards.
+   * @returns `true` when an unblocked method is selected afterwards,
+   * "changed" when the guest changed the order meanwhile: the guest's own
+   * choice counts, so the new cart decides.
    */
   async function resolve<M extends CheckoutMethod>(
     config: MethodGuardConfig<M>,
-  ): Promise<boolean> {
+  ): Promise<boolean | "changed"> {
     if (!config.isBlocked()) return true;
 
     const blocked = config.selected();
     const available = await config.loadAvailable();
+    if (seenWrite !== newestWrite()) return "changed";
     const candidates = available.filter((method) => method.id !== blocked?.id);
     const defaultId = config.defaultId();
     const target =
@@ -88,12 +106,16 @@ export function useCheckoutMethodGuard() {
   // re-checks the latest cart state.
   let queue: Promise<unknown> = Promise.resolve();
 
-  function run(task: () => Promise<boolean>): Promise<boolean> {
+  function run(task: () => Promise<boolean | "changed">): Promise<boolean> {
     const execute = async () => {
       isResolving.value = true;
       try {
-        await refreshCart();
-        return await task();
+        for (;;) {
+          await loadCart();
+          const result = await task();
+          if (result !== "changed") return result;
+          await newestWrite();
+        }
       } finally {
         isResolving.value = false;
       }

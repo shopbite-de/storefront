@@ -39,6 +39,7 @@ mockNuxtImport("useCheckoutMethods", () => () => ({
   selectPaymentMethod: mockSetPaymentMethod,
   selectShippingMethod: mockSetShippingMethod,
   selectedPaymentMethod,
+  isSaving: () => false,
 }));
 
 const method = (id: string, name: string, preferred: boolean) =>

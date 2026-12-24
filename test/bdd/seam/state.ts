@@ -16,6 +16,7 @@ import {
   scenarioCart,
   scenarioCatalog,
   scenarioCheckout,
+  scenarioPaymentMethods,
   scenarioShop,
   type RestaurantScenario,
 } from "./scenario";
@@ -92,6 +93,14 @@ export function startScenario(
   );
   const checkout: Backend["checkout"] = {
     ...memory.checkout,
+    listPaymentMethods: async (session) => {
+      const { shippingMethodId } = await memory.checkout.getSelection(session);
+      return scenarioPaymentMethods(
+        await memory.checkout.listPaymentMethods(session),
+        running?.scenario ?? scenario,
+        shippingMethodId,
+      );
+    },
     selectPaymentMethod: async (session, id) => {
       await released;
       return memory.checkout.selectPaymentMethod(session, id);

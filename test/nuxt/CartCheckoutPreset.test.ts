@@ -48,6 +48,8 @@ mockNuxtImport("useCheckoutMethods", () => () => ({
   selectPaymentMethod: mocks.setPaymentMethod,
   selectShippingMethod: mocks.setShippingMethod,
   loadPaymentMethods: vi.fn(),
+  arePaymentMethodsOutdated: ref(false),
+  followShippingMethod: vi.fn().mockResolvedValue(undefined),
   refreshSelection: vi.fn(),
 }));
 // all active methods, also those whose rule needs an address
@@ -125,10 +127,12 @@ describe("cart and checkout with a preset (#443)", () => {
       groups[0]!.findAll('[role="radio"]').map((radio) => radio.text()),
     ).toEqual(["Lieferung", "Abholung"]);
 
+    mocks.ensureAvailableCheckoutMethods.mockClear();
     await groups[0]!.findAll('[role="radio"]')[1]!.trigger("click");
     await flushPromises();
     expect(mocks.setShippingMethod).toHaveBeenCalledWith("pickup");
-    expect(mocks.refreshCart).toHaveBeenCalled();
+    // it loads the cart and replaces a payment method ruled out now
+    expect(mocks.ensureAvailableCheckoutMethods).toHaveBeenCalledOnce();
   });
 });
 

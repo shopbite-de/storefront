@@ -7,8 +7,14 @@ const props = withDefaults(
   { part: "both" },
 );
 
-const { selection, paymentMethods, loadPaymentMethods, refreshSelection } =
-  useCheckoutMethods();
+const {
+  selection,
+  paymentMethods,
+  arePaymentMethodsOutdated,
+  loadPaymentMethods,
+  followShippingMethod,
+  refreshSelection,
+} = useCheckoutMethods();
 
 const { methods: shippingMethods, load: loadShippingMethods } =
   useShippingMethodChoice();
@@ -23,11 +29,14 @@ const shippingOptions = computed(() =>
     description: method.description ?? undefined,
   })),
 );
+// Those of the shipping method before stay in place, but cannot be picked,
+// until the new ones are there: nothing jumps meanwhile.
 const paymentOptions = computed(() =>
   paymentMethods.value.map((method) => ({
     value: method.id,
     label: method.name,
     description: method.description ?? undefined,
+    disabled: arePaymentMethodsOutdated.value,
   })),
 );
 // Either method changes the cart: the total, and which methods it blocks
@@ -37,12 +46,23 @@ const {
   chosen: shippingModel,
   failed: shippingFailed,
   reselect: reselectShipping,
-} = useMethodChoice("shippingMethodId", refreshCart);
+} = useMethodChoice("shippingMethodId", async () => {
+  // a payment method it rules out is replaced by an allowed one
+  await Promise.all([ensureAvailableCheckoutMethods(), followShippingMethod()]);
+});
 const {
   chosen: paymentModel,
   failed: paymentFailed,
   reselect: reselectPayment,
 } = useMethodChoice("paymentMethodId", refreshCart);
+
+// also when another tab changed it
+watch(arePaymentMethodsOutdated, (areOutdated) => {
+  if (!areOutdated) return;
+  followShippingMethod().catch((error) => {
+    console.error("[checkout][paymentMethods]", error);
+  });
+});
 
 onMounted(async () => {
   try {

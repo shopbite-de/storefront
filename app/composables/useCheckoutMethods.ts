@@ -6,6 +6,8 @@ import type {
 } from "../../shared/domain";
 
 let pendingSelection: Promise<CheckoutSelection> | undefined;
+let pendingPaymentMethods:
+  { change: number; answer: Promise<readonly PaymentMethod[]> } | undefined;
 // one selection in the browser; the server never writes it
 const order = answerOrder();
 let picks = 0;
@@ -39,6 +41,12 @@ export function useCheckoutMethods() {
     "checkout-payment-methods",
     () => [],
   );
+  // which payment methods there are can depend on the shipping method:
+  // how often the saved one changed, the change `paymentMethods` belongs to
+  // and the one whose list could not be loaded
+  const shippingChange = useState("checkout-shipping-change", () => 0);
+  const listedChange = useState("checkout-listed-change", () => 0);
+  const unlistedChange = useState("checkout-unlisted-change", () => 0);
   const { shippingMethods } = useShippingMethods();
 
   const selectedShippingMethod = computed<ShippingMethod | null>(
@@ -66,6 +74,12 @@ export function useCheckoutMethods() {
   }));
 
   function adopt(next: CheckoutSelection): CheckoutSelection {
+    if (
+      selection.value &&
+      selection.value.shippingMethodId !== next.shippingMethodId
+    ) {
+      shippingChange.value++;
+    }
     selection.value = next;
     isUnsure.value = false;
     return next;
@@ -102,14 +116,53 @@ export function useCheckoutMethods() {
     return pendingSelection;
   }
 
-  async function loadPaymentMethods(): Promise<readonly PaymentMethod[]> {
-    const next = await answeredWithin(READ_LIMIT_MS, (signal) =>
-      $fetch<readonly PaymentMethod[]>("/api/checkout/payment-methods", {
-        signal,
+  async function readPaymentMethods(
+    change: number,
+  ): Promise<readonly PaymentMethod[]> {
+    // of another shipping method than the one saved since: not shown
+    const isLate = () => change !== shippingChange.value;
+    try {
+      const next = await answeredWithin(READ_LIMIT_MS, (signal) =>
+        $fetch<readonly PaymentMethod[]>("/api/checkout/payment-methods", {
+          signal,
+        }),
+      );
+      if (isLate()) return loadPaymentMethods();
+      paymentMethods.value = next;
+      listedChange.value = change;
+      return next;
+    } catch (error) {
+      if (isLate()) return loadPaymentMethods();
+      unlistedChange.value = change;
+      throw error;
+    }
+  }
+
+  /**
+   * Loads the payment methods the backend offers with the saved shipping
+   * method; components asking at once share one request. When it fails, the
+   * list stays as it was.
+   */
+  function loadPaymentMethods(): Promise<readonly PaymentMethod[]> {
+    const change = shippingChange.value;
+    if (pendingPaymentMethods?.change === change) {
+      return pendingPaymentMethods.answer;
+    }
+    const pending = {
+      change,
+      answer: readPaymentMethods(change).finally(() => {
+        if (pendingPaymentMethods === pending) {
+          pendingPaymentMethods = undefined;
+        }
       }),
-    );
-    paymentMethods.value = next;
-    return next;
+    };
+    pendingPaymentMethods = pending;
+    return pending.answer;
+  }
+
+  /** Loads the payment methods if the shipping method changed since. */
+  async function followShippingMethod(): Promise<void> {
+    if (listedChange.value !== shippingChange.value) await loadPaymentMethods();
   }
 
   /**
@@ -205,6 +258,16 @@ export function useCheckoutMethods() {
     /** Whether a pick of this method waits for its answer. */
     isSaving: (field: MethodField) => !!picked.value[field],
     paymentMethods: computed(() => paymentMethods.value),
+    /**
+     * Whether `paymentMethods` are those of the shipping method before and
+     * the new ones are on their way; false once they could not be loaded.
+     */
+    arePaymentMethodsOutdated: computed(
+      () =>
+        listedChange.value !== shippingChange.value &&
+        unlistedChange.value !== shippingChange.value,
+    ),
+    followShippingMethod,
     selectedShippingMethod,
     selectedPaymentMethod,
     refreshSelection,

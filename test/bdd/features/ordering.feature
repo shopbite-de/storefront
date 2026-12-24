@@ -132,6 +132,40 @@ Feature: Ordering
 
   # the quickstart has no rule for its payment methods
   @memory-only
+  Scenario: The payment methods follow the change to pickup and back
+    Given the restaurant is open
+    And cash is taken for a pickup only
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then the checkout offers to pay by "Kartenzahlung"
+    When I choose "Abholung"
+    Then the checkout offers to pay by "Barzahlung, Kartenzahlung"
+    And "Kartenzahlung" is chosen to pay
+    When I choose to pay by "Barzahlung"
+    And I enter my details as a guest
+    And I choose "Lieferung"
+    Then the checkout offers to pay by "Kartenzahlung"
+    And "Kartenzahlung" is chosen to pay
+    When I place the order
+    Then my order is confirmed
+
+  @memory-only
+  Scenario: The payment methods belong to the last change on a slow connection
+    Given the restaurant is open
+    And cash is taken for a pickup only
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose "Abholung" and at once "Lieferung" on a slow connection
+    Then the checkout offers to pay by "Kartenzahlung"
+    When I choose "Abholung"
+    And I choose "Lieferung" and at once "Abholung" on a slow connection
+    Then the checkout offers to pay by "Barzahlung, Kartenzahlung"
+    When I place the order
+    Then my order is confirmed
+
+  # the payment methods of before stay on the page
+  @memory-only
   Scenario: The change to delivery rules out the payment method
     Given the restaurant is open
     And cash is taken for a pickup only
@@ -140,8 +174,9 @@ Feature: Ordering
     And I choose "Abholung"
     And I choose to pay by "Barzahlung"
     And I enter my details as a guest
-    And I choose "Lieferung"
+    And I choose "Lieferung" but the new payment methods do not arrive
     Then I am told my payment method cannot be used
+    And the checkout offers to pay by "Barzahlung, Kartenzahlung"
     When I choose to pay by "Kartenzahlung", "Barzahlung" and "Kartenzahlung" in a row on a slow connection
     And I place the order
     Then my order is confirmed
