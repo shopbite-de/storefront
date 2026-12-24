@@ -20,6 +20,14 @@ type MethodField = keyof CheckoutSelection;
 /** Methods picked, each with its pick's number. */
 type Picked = Partial<Record<MethodField, { id: Id; pick: number }>>;
 
+/** A payment method the checkout took instead of a blocked one. */
+export type PaymentReplacement = {
+  /** The blocked method's name; null when the backend does not say it. */
+  before: string | null;
+  after: Id;
+  pick: number;
+};
+
 /**
  * The shipping and payment method of the visitor's next order (ADR 0001,
  * step 5): `/api/checkout/selection` (`CheckoutSelection`, also before
@@ -47,6 +55,11 @@ export function useCheckoutMethods() {
   const shippingChange = useState("checkout-shipping-change", () => 0);
   const listedChange = useState("checkout-listed-change", () => 0);
   const unlistedChange = useState("checkout-unlisted-change", () => 0);
+  // the newest replacement by the guard, until the guest picks a payment
+  const replacement = useState<PaymentReplacement | null>(
+    "checkout-payment-replacement",
+    () => null,
+  );
   const { shippingMethods } = useShippingMethods();
 
   const selectedShippingMethod = computed<ShippingMethod | null>(
@@ -74,12 +87,11 @@ export function useCheckoutMethods() {
   }));
 
   function adopt(next: CheckoutSelection): CheckoutSelection {
-    if (
-      selection.value &&
-      selection.value.shippingMethodId !== next.shippingMethodId
-    ) {
-      shippingChange.value++;
-    }
+    // nothing was known before a pick: a list may be of either method
+    const isNewShipping = selection.value
+      ? selection.value.shippingMethodId !== next.shippingMethodId
+      : !!newestPicks.shippingMethodId;
+    if (isNewShipping) shippingChange.value++;
     selection.value = next;
     isUnsure.value = false;
     return next;
@@ -122,7 +134,7 @@ export function useCheckoutMethods() {
     // of another shipping method than the one saved since: not shown
     const isLate = () => change !== shippingChange.value;
     try {
-      const next = await answeredWithin(READ_LIMIT_MS, (signal) =>
+      const next = await answeredWithin(PAYMENT_LIST_LIMIT_MS, (signal) =>
         $fetch<readonly PaymentMethod[]>("/api/checkout/payment-methods", {
           signal,
         }),
@@ -160,9 +172,11 @@ export function useCheckoutMethods() {
     return pending.answer;
   }
 
-  /** Loads the payment methods if the shipping method changed since. */
-  async function followShippingMethod(): Promise<void> {
-    if (listedChange.value !== shippingChange.value) await loadPaymentMethods();
+  /** The payment methods, loaded if the shipping method changed since. */
+  async function followShippingMethod(): Promise<readonly PaymentMethod[]> {
+    return listedChange.value === shippingChange.value
+      ? paymentMethods.value
+      : loadPaymentMethods();
   }
 
   /**
@@ -202,6 +216,22 @@ export function useCheckoutMethods() {
         picked.value = { ...picked.value, [field]: undefined };
       }
     }
+  }
+
+  /** The guest's own pick: what the guard replaced before is settled. */
+  function selectPaymentMethod(id: Id) {
+    replacement.value = null;
+    return select("paymentMethodId", id);
+  }
+
+  /** Selects a method instead of the blocked one named `before`. */
+  async function replacePaymentMethod(id: Id, before: string | null) {
+    const saved = select("paymentMethodId", id);
+    const pick = picks;
+    await saved;
+    // the guest has picked another one meanwhile
+    if (newestPicks.paymentMethodId?.pick !== pick) return;
+    replacement.value = { before, after: id, pick };
   }
 
   /**
@@ -275,6 +305,17 @@ export function useCheckoutMethods() {
     confirmSelection,
     loadPaymentMethods,
     selectShippingMethod: (id: Id) => select("shippingMethodId", id),
-    selectPaymentMethod: (id: Id) => select("paymentMethodId", id),
+    selectPaymentMethod,
+    replacePaymentMethod,
+    /** The replacement the page has to tell; null for another method. */
+    paymentReplacement: computed(() =>
+      replacement.value?.after === selection.value?.paymentMethodId
+        ? replacement.value
+        : null,
+    ),
+    /** It has been told and ordered by. */
+    forgetPaymentReplacement: () => {
+      replacement.value = null;
+    },
   };
 }

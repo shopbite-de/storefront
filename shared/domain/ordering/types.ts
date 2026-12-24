@@ -105,6 +105,8 @@ export type CartMessage = Readonly<{
   text: string;
   /** Line, voucher code or method the message is about. */
   subjectId: Id | null;
+  /** The blocked method's name, which the lists of methods may lack. */
+  subjectName?: string;
 }>;
 
 /**

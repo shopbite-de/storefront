@@ -156,6 +156,7 @@ async function show(component: typeof OrderMode | typeof PaymentAndDelivery) {
       ["cash", "card"].filter((id) =>
         page.find(`[role="radio"][value="${id}"]`).exists(),
       ),
+    text: () => page.text().replace(/\s+/g, " "),
     isOffered: (id: string) => radio(id).attributes("disabled") === undefined,
     alerts: () => page.findAll('[role="alert"]').map((node) => node.text()),
   };
@@ -179,6 +180,7 @@ beforeEach(() => {
   backend.listLoads = 0;
   vi.spyOn(console, "error").mockImplementation(() => {});
   useCartData().setCart(theCart());
+  useState("checkout-payment-replacement").value = null;
   useState<CheckoutSelection>("checkout-selection").value = {
     ...backend.selection,
   };
@@ -471,7 +473,10 @@ describe("the payment methods after a new shipping method", () => {
   it("replace a chosen one that is not offered any more, visibly", async () => {
     backend.offers.pickup = ["card"];
     const page = await show(PaymentAndDelivery);
+    const loads = backend.listLoads;
     await page.pick("pickup");
+    // the line is there from the click on
+    expect(page.text()).toContain("Zahlungsart: Bar");
     await vi.waitFor(() => expect(page.chosen("card")).toBe(true));
     expect(page.payments()).toEqual(["card"]);
     expect(backend.selection.paymentMethodId).toBe("card");
@@ -479,6 +484,34 @@ describe("the payment methods after a new shipping method", () => {
       expect(useCartData().total.value).toEqual(eur(1300)),
     );
     expect(useCartData().hasMessage("payment_method_blocked")).toBe(false);
+    expect(page.text()).toContain("Zahlungsart geändert: Karte statt Bar");
+    // the guard chose from the list that was loaded for the change
+    expect(backend.listLoads).toBe(loads + 1);
+
+    // the guest's next pick takes the line back
+    backend.offers.delivery = ["cash", "card"];
+    await page.pick("delivery");
+    await vi.waitFor(() => expect(page.payments()).toEqual(["cash", "card"]));
+    expect(page.text()).toContain("Zahlungsart geändert");
+    await page.pick("cash");
+    await vi.waitFor(() => expect(page.text()).toContain("Zahlungsart: Bar"));
+    expect(page.text()).not.toContain("Zahlungsart geändert");
+  });
+
+  it("are asked again when the shipping method was unknown before the pick", async () => {
+    // a direct visit: the list and the pick are answered, the selection is not
+    backend.offers.pickup = ["cash"];
+    useState("checkout-selection").value = null;
+    const read = gate();
+    backend.reads.push(read.opened);
+    const page = await show(PaymentAndDelivery);
+    expect(page.payments()).toEqual(["cash", "card"]);
+    await page.pick("pickup");
+    await vi.waitFor(() => expect(page.payments()).toEqual(["cash"]));
+    read.open();
+    await wait();
+    expect(page.payments()).toEqual(["cash"]);
+    expect(page.chosen("pickup")).toBe(true);
   });
 
   it("belong to the last of fast changes", async () => {
@@ -559,18 +592,28 @@ describe("the payment methods after a new shipping method", () => {
     backend.lists.push(new Promise(() => {}));
     await page.pick("pickup");
     await vi.waitFor(() => expect(page.isOffered("card")).toBe(false));
-    await vi.advanceTimersByTimeAsync(29_000);
+    await vi.advanceTimersByTimeAsync(11_000);
     expect(page.isOffered("card")).toBe(false);
     await vi.advanceTimersByTimeAsync(1_500);
     await vi.waitFor(() => expect(page.isOffered("card")).toBe(true));
   });
 
-  it("follow a method that another tab saved", async () => {
-    backend.offers.pickup = ["cash"];
+  it("follow a method that another tab saved, also after a failed load", async () => {
+    backend.offers.pickup = ["card"];
     const page = await show(PaymentAndDelivery);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    backend.listFails = true;
+    const loads = backend.listLoads;
     backend.selection.shippingMethodId = "pickup";
     await useCheckoutMethods().refreshSelection();
-    await vi.waitFor(() => expect(page.payments()).toEqual(["cash"]));
+    await vi.waitFor(() => expect(backend.listLoads).toBeGreaterThan(loads));
+    await vi.waitFor(() => expect(page.isOffered("cash")).toBe(true));
+
+    backend.listFails = false;
+    for (let i = 0; i < 5; i++) await vi.advanceTimersByTimeAsync(1_000);
+    await vi.waitFor(() => expect(page.payments()).toEqual(["card"]));
+    // cash is not for a pickup: replaced like after a pick
+    await vi.waitFor(() => expect(page.chosen("card")).toBe(true));
   });
 
   it("do not replace a payment method the guest picks meanwhile", async () => {

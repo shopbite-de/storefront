@@ -205,6 +205,25 @@ Then(
   },
 );
 
+const replacedPayment = (page: Page) =>
+  orderCard(page)
+    .getByRole("status")
+    .filter({ hasText: "Zahlungsart geändert" });
+
+Then(
+  "I am told that {string} replaced {string}",
+  async ({ page }, now: string, before: string) => {
+    await expect(replacedPayment(page)).toHaveText(
+      `Zahlungsart geändert: ${now} statt ${before}`,
+    );
+    await expect(replacedPayment(page)).toBeVisible();
+  },
+);
+
+Then("I am told of no other payment method", async ({ page }) => {
+  await expect(replacedPayment(page)).toHaveCount(0);
+});
+
 Then("{string} is chosen to pay", async ({ page }, method: string) => {
   await expect(paymentRadio(page, method)).toBeChecked();
 });

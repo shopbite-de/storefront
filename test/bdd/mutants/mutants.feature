@@ -415,6 +415,21 @@ Feature: Mutants of the behaviour scenarios
     When I go to the checkout
     Then "Barzahlung" is chosen to pay
 
+  @fail
+  Scenario: M66 a payment method replaced although it is allowed
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then I am told that "Kartenzahlung" replaced "Barzahlung"
+
+  @fail
+  Scenario: M67 a replaced payment method kept quiet
+    Given the restaurant is open
+    And cash is taken for a pickup only
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then I am told of no other payment method
+
   # --- compression.feature
 
   @fail

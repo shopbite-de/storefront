@@ -158,11 +158,18 @@ function toMessages(
       (typeof parameters.id === "string" ? parameters.id : undefined) ??
       error.id ??
       null;
+    const code = messageCode(error);
+    const isMethod =
+      code === "payment_method_blocked" || code === "shipping_method_blocked";
     return {
-      code: messageCode(error),
+      code,
       severity: SEVERITY(error.level),
       text: clean(error.translatedMessage ?? error.message ?? ""),
       subjectId: subject === null ? null : clean(subject),
+      ...(isMethod &&
+        typeof parameters.name === "string" && {
+          subjectName: clean(parameters.name),
+        }),
     };
   });
 }

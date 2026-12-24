@@ -141,11 +141,28 @@ Feature: Ordering
     When I choose "Abholung"
     Then the checkout offers to pay by "Barzahlung, Kartenzahlung"
     And "Kartenzahlung" is chosen to pay
+    And I am told that "Kartenzahlung" replaced "Barzahlung"
     When I choose to pay by "Barzahlung"
+    Then I am told of no other payment method
     And I enter my details as a guest
     And I choose "Lieferung"
     Then the checkout offers to pay by "Kartenzahlung"
     And "Kartenzahlung" is chosen to pay
+    And I am told that "Kartenzahlung" replaced "Barzahlung"
+    When I place the order
+    Then my order is confirmed
+
+  @memory-only
+  Scenario: The payment method is ruled out before the guest orders
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I choose to pay by "Barzahlung"
+    And I enter my details as a guest
+    But cash is taken for a pickup only
+    When I place the order
+    Then I am told that "Kartenzahlung" replaced "Barzahlung"
+    And no order is placed
     When I place the order
     Then my order is confirmed
 

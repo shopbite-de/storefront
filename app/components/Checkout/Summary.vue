@@ -12,6 +12,8 @@ const {
   refreshSelection,
   followShown,
   confirmSelection,
+  paymentReplacement,
+  forgetPaymentReplacement,
 } = useCheckoutMethods();
 const { cart, total, isEmpty, refresh: refreshCart } = useCartData();
 const { orderer, refresh: refreshOrderer } = useCheckoutOrderer();
@@ -36,7 +38,9 @@ function reportError(message: CheckoutOrderMessage) {
   orderError.value = message;
 }
 
-function reportChanged(what: "totalChanged" | "changeNotSaved") {
+function reportChanged(
+  what: "totalChanged" | "changeNotSaved" | "paymentReplaced",
+) {
   reportError({
     title: t(`order.summary.${what}.title`),
     description: t(`order.summary.${what}.description`),
@@ -178,8 +182,9 @@ const showsOtherMethods = (agreed: CheckoutSelection) =>
 /**
  * Orders only at the total and by the methods the page showed at the press
  * (#598, #606): what loads with others is shown first, the next press
- * orders it. Only a method picked meanwhile on this page (by the guest, or
- * by the guard instead of a blocked one) counts as shown too. The order
+ * orders it. Only a method the guest picks meanwhile on this page counts as
+ * shown too; one the guard took since the press instead of a blocked one is
+ * told and left to the next press. The order
  * carries both, so the server refuses a change after this check. The cart
  * compared is the one ordered: a write sent before or during the check (a
  * method, a quantity, a voucher, from anywhere on the page) is waited for
@@ -192,6 +197,7 @@ async function handleCreateOrder() {
   // before anything here loads the cart: what the guest agreed to pay
   const shownTotal = total.value;
   const shownMethods = followShown();
+  const shownReplacement = paymentReplacement.value?.pick;
   const failedBefore = failedWrites();
   isPlacingOrder.value = true;
   orderError.value = null;
@@ -220,6 +226,14 @@ async function handleCreateOrder() {
         reportNotSaved();
         return;
       }
+      // by the guard since the press: the guest has not seen it yet
+      if (
+        paymentReplacement.value &&
+        paymentReplacement.value.pick !== shownReplacement
+      ) {
+        reportChanged("paymentReplaced");
+        return;
+      }
       if (!isSameMoney(total.value, shownTotal)) {
         reportChanged("totalChanged");
         return;
@@ -235,6 +249,7 @@ async function handleCreateOrder() {
       shown: { total: shownTotal, ...shownMethods() },
     });
     trackOrder(placed.order);
+    forgetPaymentReplacement();
 
     // the order emptied the cart, also before a payment elsewhere
     await refreshCart().catch(() => {});
@@ -313,8 +328,8 @@ watch(
   { flush: "sync" },
 );
 
-// "total changed" is about the total and the methods it was said for (sync:
-// before the message that a change leads to)
+// "total changed" and "payment replaced" are about the total and the methods
+// they were said for (sync: before the message that a change leads to)
 watch(
   [
     () => total.value?.amountMinor,
@@ -322,7 +337,11 @@ watch(
     () => selection.value?.paymentMethodId,
   ],
   () => {
-    if (orderError.value?.title === t("order.summary.totalChanged.title")) {
+    const title = orderError.value?.title;
+    if (
+      title === t("order.summary.totalChanged.title") ||
+      title === t("order.summary.paymentReplaced.title")
+    ) {
       orderError.value = null;
     }
   },
@@ -477,6 +496,7 @@ const checkoutButtonLabel = computed<string>(() => {
       </h2>
       <QuickView :with-upsell="true" />
       <CheckoutVoucherInput />
+      <CheckoutPaymentShown announce />
       <CheckoutOrderMessage />
       <SbButton
         block
