@@ -54,6 +54,8 @@ export interface Backend {
    * payment method (memory only).
    */
   holdPaymentMethod(hold: boolean): Promise<void>;
+  /** How many payment methods it holds now (memory only). */
+  heldPaymentMethods(): Promise<number>;
   /** During a scenario: the guest can choose between two payment methods. */
   offerTwoPayments(): Promise<void>;
   /** During a scenario: a delivery cannot be paid in cash (memory only). */
@@ -150,6 +152,10 @@ function memoryBackend(request: APIRequestContext): Backend {
     setDeliveryCosts: (deliveryCosts) => send("PATCH", { deliveryCosts }),
     holdPaymentMethod: (holdsPaymentMethod) =>
       send("PATCH", { holdsPaymentMethod }),
+    async heldPaymentMethods() {
+      const response = await request.get("/api/_test/held");
+      return ((await response.json()) as { held: number }).held;
+    },
     // the demo restaurant takes cash and card
     offerTwoPayments: async () => {},
     takeCashForPickupOnly: () => send("PATCH", { cashForPickupOnly: true }),
@@ -420,6 +426,9 @@ function shopwareBackend(request: APIRequestContext): Backend {
     },
     setDeliveryCosts: putDeliveryCosts,
     async holdPaymentMethod() {
+      throw new Error("A Shopware cannot be held (@memory-only).");
+    },
+    async heldPaymentMethods() {
       throw new Error("A Shopware cannot be held (@memory-only).");
     },
     async takeCashForPickupOnly() {

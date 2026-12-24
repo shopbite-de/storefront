@@ -402,7 +402,7 @@ async function holdTheTurn(page: Page, backend: Backend) {
     headers: { origin: new URL(page.url()).origin },
     data: { paymentMethodId: "cash" },
   });
-  await page.waitForTimeout(300);
+  await expect.poll(() => backend.heldPaymentMethods()).toBe(1);
   return { other };
 }
 
