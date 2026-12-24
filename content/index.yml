@@ -1,9 +1,9 @@
 seo:
   title: ShopBite – Demo Store
-  description: Dein eigenes Bestellsystem ohne Provisionen, ohne monatliche Kosten – 100% Open Source und individuell anpassbar. Perfekt für Pizzerien, Imbisse und Lieferdienste.
+  description: Ihr eigenes Bestellsystem ohne Provisionen, ohne monatliche Kosten – 100% Open Source und individuell anpassbar. Perfekt für Pizzerien, Imbisse und Lieferdienste.
   image: /card.png
 title: ShopBite
-description: Reduziere Kosten und steigere deinen Umsatz
+description: Reduzieren Sie Ihre Kosten und steigern Sie Ihren Umsatz
 hero:
   title: Frisch gekocht, schnell geliefert.
   backgroundVideo: https://fsn1.your-objectstorage.com/shopbite-demo-shopware/media/97/67/24/1789985382/hero-demo-540p.mp4?ts=1789985382
@@ -134,7 +134,7 @@ faq:
       answer: Tischreservierungen nehmen wir nur telefonisch entgegen.
 cta:
   title: Jetzt bestellen!
-  description: Genieße die italienische Küche, frisch zubereitet und direkt zu dir geliefert oder vor Ort genießen.
+  description: Genießen Sie die italienische Küche, frisch zubereitet, direkt zu Ihnen geliefert oder bei uns vor Ort.
   backgroundImage: https://fsn1.your-objectstorage.com/shopbite-demo-shopware/media/60/5f/0e/1789148993/footer-cta.webp?ts=1789148993
   links:
     - label: Zur Speisekarte
