@@ -191,7 +191,7 @@
     "checkoutPage": {
       "title": "Kasse",
       "empty": "Ihr Warenkorb ist noch leer.",
-      "loading": "Kasse wird geladen"
+      "loading": "Einen Moment bitte, wir laden Ihren Warenkorb. Danach wählen Sie hier Lieferung oder Abholung, Ihre Wunschzeit und die Zahlungsart."
     },
     "orderPage": {
       "title": "Bestellung"

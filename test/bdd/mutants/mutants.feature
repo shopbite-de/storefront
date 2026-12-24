@@ -511,3 +511,22 @@ Feature: Mutants of the behaviour scenarios
     Given the restaurant is open
     When I open the checkout but the cart does not arrive
     Then I see the restaurant's opening hours below
+
+  @fail
+  Scenario: M75 the largest content after the first paint
+    Given the restaurant is open
+    When I open the checkout on a phone with a slow connection
+    And a large notice shows up late
+    Then its largest content was there at once
+
+  @fail
+  Scenario: M76 a cart still loading although it is there
+    Given the restaurant is open
+    When I open the checkout on a phone with a slow connection
+    Then I am told that my cart is loading
+
+  @fail
+  Scenario: M77 opening hours without a page open
+    Given the restaurant is open
+    When a client that accepts "br" asks for the menu
+    Then the restaurant's opening hours come back below

@@ -35,6 +35,8 @@ const {
   isPaymentMethodBlocked,
   ensureAvailableCheckoutMethods,
 } = useCheckoutMethodGuard();
+// a saved address, whatever component shows the shipping methods
+useRulesFollower();
 
 // The one-page checkout (#443): errors show in the form, next to the order
 // button.

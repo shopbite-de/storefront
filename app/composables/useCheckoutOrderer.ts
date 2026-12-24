@@ -38,14 +38,18 @@ export function useCheckoutOrderer() {
     noteAddressChange();
   }
 
-  /** Saves details; without an answer they may have been saved as well. */
+  /**
+   * Saves details; without an answer, the BFF's or the backend's, they may
+   * have been saved as well.
+   */
   async function save(request: () => Promise<Orderer>): Promise<Orderer> {
     try {
       const next = await queuedWrite(() => withStaleRetry(request));
       adopt(next);
       return next;
     } catch (error) {
-      if (!domainErrorCode(error)) noteAddressChange();
+      const code = domainErrorCode(error);
+      if (!code || code === "backend_unavailable") noteAddressChange();
       throw error;
     }
   }
