@@ -74,6 +74,20 @@ Given("cash is taken for a pickup only", async ({ backend }) => {
   await backend.takeCashForPickupOnly();
 });
 
+Given(
+  "a delivery goes to the postal code {string} only",
+  async ({ backend }, postalCode: string) => {
+    await backend.deliverOnlyTo(postalCode);
+  },
+);
+
+Given(
+  "cash is taken in the postal code {string} only",
+  async ({ backend }, postalCode: string) => {
+    await backend.takeCashOnlyIn(postalCode);
+  },
+);
+
 async function chooseMethod(page: Page, method: string) {
   const radio = page
     .getByRole("radiogroup", { name: "Versandarten" })
@@ -404,6 +418,73 @@ async function enterGuestDetails(page: Page, world: World) {
   ]);
   await expect(details.getByText(world.email)).toBeVisible();
 }
+
+/** "Adresse bearbeiten" with another postal code, until it is saved. */
+async function changePostalCode(page: Page, postalCode: string) {
+  const details = page.getByRole("region", { name: /Ihre Angaben/ });
+  await details.getByRole("button", { name: "Adresse bearbeiten" }).click();
+  await details
+    .getByRole("textbox", { name: "PLZ", exact: true })
+    .fill(postalCode);
+  const saved = page.waitForResponse(
+    (r) =>
+      r.url().includes("/api/checkout/orderer/addresses/") &&
+      r.request().method() === "PATCH",
+  );
+  await details.getByRole("button", { name: "Adresse speichern" }).click();
+  expect((await saved).ok()).toBe(true);
+  await expect(details.getByText(postalCode)).toBeVisible();
+}
+
+When(
+  "I change my postal code to {string}",
+  async ({ page }, postalCode: string) => {
+    await changePostalCode(page, postalCode);
+  },
+);
+
+When(
+  "I change my postal code to {string} but the new cart does not arrive at first",
+  async ({ page }, postalCode: string) => {
+    // the browser asks a second time for a load that failed
+    let failed = 0;
+    await page.route("**/api/cart", async (route) => {
+      await route.abort();
+      failed++;
+    });
+    await changePostalCode(page, postalCode);
+    await expect.poll(() => failed).toBe(2);
+    await page.unroute("**/api/cart");
+  },
+);
+
+When(
+  "I change my postal code to {string} and at once to {string} on a slow connection",
+  async ({ page }, first: string, last: string) => {
+    await onSlowConnection(page, async () => {
+      await changePostalCode(page, first);
+      await changePostalCode(page, last);
+    });
+  },
+);
+
+const blockedDelivery = (page: Page) =>
+  page
+    .getByRole("region", { name: /Lieferung oder Abholung/ })
+    .getByRole("alert")
+    .filter({ hasText: "Lieferung" });
+
+Then("I am told there is no delivery to my address", async ({ page }) => {
+  await expect(blockedDelivery(page)).toBeVisible();
+  await expect(
+    orderCard(page).getByRole("button", { name: /Lieferung/ }),
+  ).toBeDisabled();
+});
+
+Then("I am told of no problem with the delivery", async ({ page }) => {
+  await expect(blockedDelivery(page)).toHaveCount(0);
+  await expect(orderButton(page)).toBeEnabled();
+});
 
 When("I enter my details as a guest", async ({ page, world }) => {
   await enterGuestDetails(page, world);

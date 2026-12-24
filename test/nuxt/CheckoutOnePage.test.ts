@@ -49,6 +49,7 @@ mockNuxtImport("useCartData", () => () => ({
   cart: ref(null),
   total: ref({ amountMinor: 1200, currency: "EUR" }),
   isEmpty: ref(false),
+  isUnsure: ref(false),
   refresh: vi.fn().mockResolvedValue(undefined),
 }));
 mockNuxtImport("useCustomer", () => () => ({

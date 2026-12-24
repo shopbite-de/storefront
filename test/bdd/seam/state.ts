@@ -4,7 +4,7 @@
  * backend would have sent and the orders it took.
  */
 import { shopLocale } from "#shopbite-locale";
-import type { Backend, ShopPort } from "../../../server/ports";
+import type { Backend, BackendSession, ShopPort } from "../../../server/ports";
 import {
   createMemoryBackend,
   demoSeed,
@@ -91,6 +91,9 @@ export function startScenario(
     },
     { mail: (mail) => outbox.push(mail), pagePaths: shopLocale.pagePaths },
   );
+  const postalCodeOf = async (session: BackendSession | undefined) =>
+    session &&
+    (await memory.checkout.getOrderer(session))?.deliveryAddress.postalCode;
   const checkout: Backend["checkout"] = {
     ...memory.checkout,
     listPaymentMethods: async (session) => {
@@ -99,6 +102,7 @@ export function startScenario(
         await memory.checkout.listPaymentMethods(session),
         running?.scenario ?? scenario,
         shippingMethodId,
+        await postalCodeOf(session),
       );
     },
     selectPaymentMethod: async (session, id) => {
@@ -117,6 +121,7 @@ export function startScenario(
       scenarioCart(
         await memory.cart.getCart(session),
         running?.scenario ?? scenario,
+        await postalCodeOf(session),
       ),
   };
   Object.assign(backend, { ...memory, cart, checkout, shop: liveShop(shop) });

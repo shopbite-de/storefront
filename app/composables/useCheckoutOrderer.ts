@@ -15,7 +15,9 @@ const order = answerOrder();
  * is loaded, `null` for a visitor without details. A guest registers and
  * edits an address through the BFF; after a login or an account
  * registration (`useCustomer`, step 6) the checkout loads the orderer
- * again. A load that answers after a newer load or write is dropped.
+ * again. A load that answers after a newer load or write is dropped. The
+ * backend's rules look at the address: each saved one makes the checkout
+ * load the cart and the payment methods again (`noteAddressChange`).
  */
 export function useCheckoutOrderer() {
   const orderer = useState<Orderer | null | undefined>(
@@ -27,10 +29,25 @@ export function useCheckoutOrderer() {
   // guest; taken here, after an await there is no app context
   const customer = useState<Customer | null | undefined>("customer");
 
+  const { noteAddressChange } = useCheckoutMethods();
+
   /** What a write answered: newer than every load still running. */
   function adopt(next: Orderer) {
     order.outdate();
     orderer.value = next;
+    noteAddressChange();
+  }
+
+  /** Saves details; without an answer they may have been saved as well. */
+  async function save(request: () => Promise<Orderer>): Promise<Orderer> {
+    try {
+      const next = await queuedWrite(() => withStaleRetry(request));
+      adopt(next);
+      return next;
+    } catch (error) {
+      if (!domainErrorCode(error)) noteAddressChange();
+      throw error;
+    }
   }
 
   async function refresh(): Promise<Orderer | null> {
@@ -43,36 +60,32 @@ export function useCheckoutOrderer() {
     // a login or logout meanwhile: only the new customer counts
     const isOthers = now !== before && answer.orderer?.customer.id !== now;
     if (!counts() || isOthers) return orderer.value ?? null;
+    // a login on this page; on a page just opened the backend knew it
+    const isNew = orderer.value === null && !!answer.orderer;
     orderer.value = answer.orderer;
+    if (isNew) noteAddressChange();
     return answer.orderer;
   }
 
   async function registerGuest(details: GuestDetails): Promise<Orderer> {
-    const next = await queuedWrite(() =>
-      withStaleRetry(() =>
-        limitedFetch<Orderer>("/api/checkout/guest", {
-          method: "POST",
-          body: details,
-        }),
-      ),
+    const next = await save(() =>
+      limitedFetch<Orderer>("/api/checkout/guest", {
+        method: "POST",
+        body: details,
+      }),
     );
-    adopt(next);
     customer.value = next.customer;
     return next;
   }
 
-  async function updateAddress(address: Address): Promise<Orderer> {
+  function updateAddress(address: Address): Promise<Orderer> {
     const { id, ...fields } = address;
-    const next = await queuedWrite(() =>
-      withStaleRetry(() =>
-        limitedFetch<Orderer>(
-          `/api/checkout/orderer/addresses/${encodeURIComponent(id ?? "")}`,
-          { method: "PATCH", body: fields },
-        ),
+    return save(() =>
+      limitedFetch<Orderer>(
+        `/api/checkout/orderer/addresses/${encodeURIComponent(id ?? "")}`,
+        { method: "PATCH", body: fields },
       ),
     );
-    adopt(next);
-    return next;
   }
 
   return {

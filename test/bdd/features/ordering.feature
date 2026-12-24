@@ -277,3 +277,77 @@ Feature: Ordering
     And no order is placed
     When I place the order
     Then my order is confirmed
+
+  # no reload and no press of the order button in between
+  Scenario: The guest corrects an address the restaurant does not deliver to
+    Given the restaurant is open
+    And a delivery goes to the postal code "12347" only
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    Then I am told there is no delivery to my address
+    When I change my postal code to "12347"
+    Then I am told of no problem with the delivery
+    When I change my postal code to "99999"
+    Then I am told there is no delivery to my address
+    And no order is placed
+    When I change my postal code to "12347"
+    And I place the order
+    Then my order is confirmed
+
+  Scenario: The delivery costs follow a changed address
+    Given the restaurant is open
+    And a delivery costs "2,50 €"
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    Then the checkout shows the delivery costs "2,50 €"
+    But a delivery costs "4,00 €"
+    When I change my postal code to "12347"
+    Then the checkout shows the delivery costs "4,00 €"
+    When I place the order
+    Then my order is confirmed
+    And the confirmation shows the delivery costs "4,00 €"
+
+  # the quickstart has no rule for its payment methods
+  @memory-only
+  Scenario: The payment methods follow a changed address
+    Given the restaurant is open
+    And cash is taken in the postal code "12345" only
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then the checkout offers to pay by "Kartenzahlung"
+    When I enter my details as a guest
+    Then the checkout offers to pay by "Barzahlung, Kartenzahlung"
+    When I choose to pay by "Barzahlung"
+    And I change my postal code to "12347"
+    Then the checkout offers to pay by "Kartenzahlung"
+    And "Kartenzahlung" is chosen to pay
+    And I am told that "Kartenzahlung" replaced "Barzahlung"
+    When I place the order
+    Then my order is confirmed
+
+  Scenario: The new cart does not arrive after the guest corrects the address
+    Given the restaurant is open
+    And a delivery goes to the postal code "12347" only
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    Then I am told there is no delivery to my address
+    When I change my postal code to "12347" but the new cart does not arrive at first
+    Then I am told of no problem with the delivery
+    When I place the order
+    Then my order is confirmed
+
+  Scenario: The last of two addresses counts on a slow connection
+    Given the restaurant is open
+    And a delivery goes to the postal code "12347" only
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I change my postal code to "12347" and at once to "99999" on a slow connection
+    Then I am told there is no delivery to my address
+    When I change my postal code to "99999" and at once to "12347" on a slow connection
+    Then I am told of no problem with the delivery
+    When I place the order
+    Then my order is confirmed

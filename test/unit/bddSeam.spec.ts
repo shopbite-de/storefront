@@ -96,6 +96,27 @@ describe("behaviour test seam: the scenario's restaurant", () => {
     expect(() => parseScenario({ mainVariant: "Groß" })).toThrow(/mainVariant/);
   });
 
+  it("delivers to and takes cash in the scenario's postal code only", () => {
+    const rule = parseScenario({ deliversTo: "12347", cashIn: "12345" });
+    expect(() => parseScenario({ deliversTo: 12347 })).toThrow(/deliversTo/);
+    const blocked = (shippingMethodId: string, postalCode?: string) =>
+      scenarioCart(
+        cart({ shippingMethodId, paymentMethodId: "cash" }),
+        rule,
+        postalCode,
+      ).messages.map(({ code }) => code);
+    expect(blocked("delivery", "12345")).toEqual(["shipping_method_blocked"]);
+    expect(blocked("delivery", "12347")).toEqual(["payment_method_blocked"]);
+    // without an address no rule about it is met
+    expect(blocked("delivery")).toHaveLength(2);
+    expect(blocked("pickup", "12345")).toEqual([]);
+    const { paymentMethods = [] } = demoSeed().checkout;
+    const offered = (postalCode: string) =>
+      scenarioPaymentMethods(paymentMethods, rule, "delivery", postalCode);
+    expect(offered("12345")).toBe(paymentMethods);
+    expect(offered("12347").map(({ id }) => id)).not.toContain("cash");
+  });
+
   it("charges the scenario's costs for a delivery, none for a pickup", () => {
     const { checkout } = demoSeed();
     expect(

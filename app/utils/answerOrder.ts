@@ -7,12 +7,15 @@ export function answerOrder() {
   let clock = 0;
   let newest = 0;
 
-  /** Before a request; the result tells whether its answer still counts. */
-  function ask(): () => boolean {
+  /**
+   * Before a request; the result tells whether its answer still counts. A
+   * request that failed asks with `false`: older answers still count then.
+   */
+  function ask(): (isAnswered?: boolean) => boolean {
     const at = ++clock;
-    return () => {
+    return (isAnswered = true) => {
       if (at < newest) return false;
-      newest = at;
+      if (isAnswered) newest = at;
       return true;
     };
   }

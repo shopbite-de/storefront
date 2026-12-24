@@ -49,10 +49,10 @@ export function useCheckoutMethods() {
     "checkout-payment-methods",
     () => [],
   );
-  // which payment methods there are can depend on the shipping method:
-  // how often the saved one changed, the change `paymentMethods` belongs to
-  // and the one whose list could not be loaded
-  const shippingChange = useState("checkout-shipping-change", () => 0);
+  // which payment methods there are can depend on the shipping method and
+  // the address: how often a saved one changed, the change `paymentMethods`
+  // belongs to and the one whose list could not be loaded
+  const rulesChange = useState("checkout-rules-change", () => 0);
   const listedChange = useState("checkout-listed-change", () => 0);
   const unlistedChange = useState("checkout-unlisted-change", () => 0);
   // the newest replacement by the guard, until the guest picks a payment
@@ -91,7 +91,7 @@ export function useCheckoutMethods() {
     const isNewShipping = selection.value
       ? selection.value.shippingMethodId !== next.shippingMethodId
       : !!newestPicks.shippingMethodId;
-    if (isNewShipping) shippingChange.value++;
+    if (isNewShipping) rulesChange.value++;
     selection.value = next;
     isUnsure.value = false;
     return next;
@@ -131,8 +131,8 @@ export function useCheckoutMethods() {
   async function readPaymentMethods(
     change: number,
   ): Promise<readonly PaymentMethod[]> {
-    // of another shipping method than the one saved since: not shown
-    const isLate = () => change !== shippingChange.value;
+    // of another shipping method or address than saved since: not shown
+    const isLate = () => change !== rulesChange.value;
     try {
       const next = await answeredWithin(PAYMENT_LIST_LIMIT_MS, (signal) =>
         $fetch<readonly PaymentMethod[]>("/api/checkout/payment-methods", {
@@ -152,11 +152,11 @@ export function useCheckoutMethods() {
 
   /**
    * Loads the payment methods the backend offers with the saved shipping
-   * method; components asking at once share one request. When it fails, the
-   * list stays as it was.
+   * method and address; components asking at once share one request. When it
+   * fails, the list stays as it was.
    */
   function loadPaymentMethods(): Promise<readonly PaymentMethod[]> {
-    const change = shippingChange.value;
+    const change = rulesChange.value;
     if (pendingPaymentMethods?.change === change) {
       return pendingPaymentMethods.answer;
     }
@@ -172,9 +172,9 @@ export function useCheckoutMethods() {
     return pending.answer;
   }
 
-  /** The payment methods, loaded if the shipping method changed since. */
-  async function followShippingMethod(): Promise<readonly PaymentMethod[]> {
-    return listedChange.value === shippingChange.value
+  /** The payment methods, loaded if what they depend on changed since. */
+  async function followRules(): Promise<readonly PaymentMethod[]> {
+    return listedChange.value === rulesChange.value
       ? paymentMethods.value
       : loadPaymentMethods();
   }
@@ -289,15 +289,25 @@ export function useCheckoutMethods() {
     isSaving: (field: MethodField) => !!picked.value[field],
     paymentMethods: computed(() => paymentMethods.value),
     /**
-     * Whether `paymentMethods` are those of the shipping method before and
-     * the new ones are on their way; false once they could not be loaded.
+     * Whether `paymentMethods` are those of the shipping method or address
+     * before and the new ones are on their way; false once they could not be
+     * loaded.
      */
     arePaymentMethodsOutdated: computed(
       () =>
-        listedChange.value !== shippingChange.value &&
-        unlistedChange.value !== shippingChange.value,
+        listedChange.value !== rulesChange.value &&
+        unlistedChange.value !== rulesChange.value,
     ),
-    followShippingMethod,
+    /**
+     * Counts what the backend's rules look at: each new saved shipping
+     * method or address. The cart and the payment methods follow it.
+     */
+    rulesChange: computed(() => rulesChange.value),
+    /** An address was saved: also the same one, or without an answer. */
+    noteAddressChange: () => {
+      rulesChange.value++;
+    },
+    followRules,
     selectedShippingMethod,
     selectedPaymentMethod,
     refreshSelection,

@@ -15,7 +15,13 @@ const {
   paymentReplacement,
   forgetPaymentReplacement,
 } = useCheckoutMethods();
-const { cart, total, isEmpty, refresh: refreshCart } = useCartData();
+const {
+  cart,
+  total,
+  isEmpty,
+  isUnsure: isCartUnsure,
+  refresh: refreshCart,
+} = useCartData();
 const { orderer, refresh: refreshOrderer } = useCheckoutOrderer();
 // a login or an account registration in the checkout (ADR 0001, step 6)
 const { isLoggedIn } = useCustomer();
@@ -33,9 +39,16 @@ const {
 // The one-page checkout (#443): errors show in the form, next to the order
 // button.
 const { message: orderError } = useCheckoutOrderMessage();
+/** The newest one about a blocked method. */
+const blockedMessage = shallowRef<CheckoutOrderMessage | null>(null);
 
 function reportError(message: CheckoutOrderMessage) {
   orderError.value = message;
+}
+
+function reportBlocked(title: string, description: string) {
+  reportError({ title, description });
+  blockedMessage.value = orderError.value;
 }
 
 function reportChanged(
@@ -124,19 +137,17 @@ async function hasAvailableCheckoutMethods(): Promise<boolean> {
     }
     if (isShippingMethodBlocked.value) {
       const method = shippingMethodName.value;
-      reportError({
-        title: t("order.summary.shippingBlocked.title", { method }),
-        description: t("order.summary.shippingBlocked.description", {
-          method,
-        }),
-      });
+      reportBlocked(
+        t("order.summary.shippingBlocked.title", { method }),
+        t("order.summary.shippingBlocked.description", { method }),
+      );
       return false;
     }
     // the shipping method is fine here: the payment method is not
-    reportError({
-      title: t("order.summary.noPaymentMethod.title"),
-      description: t("order.summary.noPaymentMethod.description"),
-    });
+    reportBlocked(
+      t("order.summary.noPaymentMethod.title"),
+      t("order.summary.noPaymentMethod.description"),
+    );
   } catch (error) {
     console.error("[checkout][ensureAvailableCheckoutMethods]", error);
     reportError({
@@ -350,17 +361,21 @@ watch(
 
 const customerDataAvailable = computed<boolean>(() => !!orderer.value);
 
-// Delivery rules need the shipping address: once the guest has saved it,
-// the cart tells whether the chosen method works there.
-watch(
-  () => customerDataAvailable.value,
-  (available, before) => {
-    if (!available || before) return;
-    ensureAvailableCheckoutMethods().catch((error) => {
-      console.error("[checkout][ensureAvailableCheckoutMethods]", error);
-    });
-  },
+// Only the newest cart keeps the order button blocked: when it could not be
+// loaded, e.g. after a corrected address, the press loads it and decides.
+const isShippingRuledOut = computed(
+  () => isShippingMethodBlocked.value && !isCartUnsure.value,
 );
+const isPaymentRuledOut = computed(
+  () => isPaymentMethodBlocked.value && !isCartUnsure.value,
+);
+
+// what the last press said about a blocked method is over with it
+watch([isShippingMethodBlocked, isPaymentMethodBlocked], (blocked) => {
+  if (orderError.value === blockedMessage.value && !blocked.includes(true)) {
+    orderError.value = null;
+  }
+});
 
 const shippingAndPaymentSet = computed(
   () =>
@@ -373,8 +388,8 @@ const isValidToProceed = computed(
     acceptsOrders.value &&
     isValidTime.value &&
     shippingAndPaymentSet.value &&
-    !isShippingMethodBlocked.value &&
-    !isPaymentMethodBlocked.value,
+    !isShippingRuledOut.value &&
+    !isPaymentRuledOut.value,
 );
 
 const isPlacingOrder = ref(false);
@@ -415,13 +430,13 @@ const checkoutButtonLabel = computed<string>(() => {
     return t("order.summary.button.notAccepting");
   }
 
-  if (isShippingMethodBlocked.value) {
+  if (isShippingRuledOut.value) {
     return t("order.summary.button.shippingBlocked", {
       method: shippingMethodName.value,
     });
   }
 
-  if (isPaymentMethodBlocked.value) {
+  if (isPaymentRuledOut.value) {
     return t("order.summary.button.noPaymentMethod");
   }
 
@@ -450,7 +465,7 @@ const checkoutButtonLabel = computed<string>(() => {
         <template v-if="section.id === 'versand'">
           <CheckoutPaymentAndDelivery part="shipping" />
           <p
-            v-if="isShippingMethodBlocked && customerDataAvailable"
+            v-if="isShippingRuledOut && customerDataAvailable"
             role="alert"
             class="mt-3 flex gap-3 rounded-sb-control border-[1.5px] border-sb-danger p-4 text-sm"
           >
@@ -462,7 +477,7 @@ const checkoutButtonLabel = computed<string>(() => {
             }}</span>
           </p>
           <p
-            v-else-if="isShippingMethodBlocked"
+            v-else-if="isShippingRuledOut"
             class="mt-3 text-sm text-sb-ink-muted"
           >
             {{
