@@ -2,8 +2,9 @@
 /**
  * The payment method of the order and, when the checkout replaced a blocked
  * one, the old and the new method, until the guest picks one. In the order
- * card (`announce`) and below a changed shipping method, since the payment
- * section can be out of sight. The box keeps its height, so nothing jumps.
+ * card (`announce`) and below the shipping methods, since the payment
+ * section can be out of sight. The box has room for two long names on a
+ * phone from the start, so nothing jumps.
  */
 defineProps<{ announce?: boolean }>();
 
@@ -22,17 +23,15 @@ const replaced = computed(() => {
 
 <template>
   <div
-    class="flex h-16 items-center rounded-sb-control px-4 text-sm text-sb-ink"
+    class="flex min-h-20 items-center rounded-sb-control px-3 py-2 text-[14px] leading-5 text-sb-ink sm:min-h-16"
     :class="replaced ? 'bg-sb-primary-tint font-semibold' : 'bg-sb-muted'"
   >
     <!-- there before its text, or a screen reader stays silent -->
-    <p :role="announce ? 'status' : undefined" class="line-clamp-2">
-      {{ replaced }}
-    </p>
-    <p v-if="!replaced && selectedPaymentMethod" class="line-clamp-2">
+    <p :role="announce ? 'status' : undefined">{{ replaced }}</p>
+    <p v-if="!replaced">
       {{
         $t("order.paymentAndDelivery.current", {
-          method: selectedPaymentMethod.name,
+          method: selectedPaymentMethod?.name ?? "…",
         })
       }}
     </p>

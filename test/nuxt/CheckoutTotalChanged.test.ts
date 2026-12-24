@@ -233,6 +233,8 @@ async function mountCheckout() {
     button,
     isReady,
     text: () => wrapper.text().replace(/\s+/g, " "),
+    statuses: () =>
+      wrapper.findAll('[role="status"]').map((node) => node.text()),
     status: () => wrapper.get('[role="status"]'),
     total: () => wrapper.get("dl").text().replace(/\s+/g, " "),
     radio: (id: string) => wrapper.get(`[role="radio"][value="${id}"]`),
@@ -382,6 +384,9 @@ describe("the total when the order button is pressed", () => {
     await page.button().trigger("click");
     await vi.waitFor(() => expect(page.text()).toContain(PAYMENT_REPLACED));
     expect(status.text()).toBe("Zahlungsart geändert: Karte statt Bar");
+    // at the shipping method too, but announced once
+    expect(page.text().split("Zahlungsart geändert:")).toHaveLength(3);
+    expect(page.statuses().join().split("geändert")).toHaveLength(2);
     expect(mocks.placeOrder).not.toHaveBeenCalled();
     expect(answers.selected).toEqual([answers.selection]);
 

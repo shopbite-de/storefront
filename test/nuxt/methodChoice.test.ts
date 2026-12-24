@@ -68,6 +68,8 @@ const theCart = (): Cart => {
               severity: "warning",
               text: "the backend's text",
               subjectId: null,
+              subjectName:
+                backend.selection.paymentMethodId === "cash" ? "Bar" : "Karte",
             },
           ]
         : [],
@@ -475,7 +477,6 @@ describe("the payment methods after a new shipping method", () => {
     const page = await show(PaymentAndDelivery);
     const loads = backend.listLoads;
     await page.pick("pickup");
-    // the line is there from the click on
     expect(page.text()).toContain("Zahlungsart: Bar");
     await vi.waitFor(() => expect(page.chosen("card")).toBe(true));
     expect(page.payments()).toEqual(["card"]);
@@ -496,6 +497,20 @@ describe("the payment methods after a new shipping method", () => {
     await page.pick("cash");
     await vi.waitFor(() => expect(page.text()).toContain("Zahlungsart: Bar"));
     expect(page.text()).not.toContain("Zahlungsart geändert");
+  });
+
+  it("say at the shipping method which one was replaced on opening the page", async () => {
+    backend.offers.delivery = ["card"];
+    const page = await show(PaymentAndDelivery);
+    await vi.waitFor(() =>
+      expect(page.text()).toContain("Zahlungsart geändert: Karte statt Bar"),
+    );
+    expect(backend.asked).toEqual([{ paymentMethodId: "card" }]);
+    // a click on the new method confirms it
+    await page.pick("card");
+    expect(page.text()).toContain("Zahlungsart: Karte");
+    expect(page.text()).not.toContain("Zahlungsart geändert");
+    expect(backend.asked).toHaveLength(1);
   });
 
   it("are asked again when the shipping method was unknown before the pick", async () => {
