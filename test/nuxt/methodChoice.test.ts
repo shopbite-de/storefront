@@ -149,15 +149,21 @@ async function show(component: typeof OrderMode | typeof PaymentAndDelivery) {
   wrapper = await mountSuspended(component as typeof OrderMode);
   const page = wrapper;
   const radio = (id: string) => page.get(`[role="radio"][value="${id}"]`);
+  const payments = () =>
+    ["cash", "card"].filter((id) =>
+      page.find(`[role="radio"][value="${id}"]`).exists(),
+    );
   await vi.waitFor(() => radio("delivery"));
+  if (component === PaymentAndDelivery) {
+    // not the list the test before left
+    const offered = backend.offers[backend.selection.shippingMethodId];
+    await vi.waitFor(() => expect(payments()).toEqual(offered));
+  }
   await wait();
   return {
     pick: (id: string) => radio(id).trigger("click"),
     chosen: (id: string) => radio(id).attributes("aria-checked") === "true",
-    payments: () =>
-      ["cash", "card"].filter((id) =>
-        page.find(`[role="radio"][value="${id}"]`).exists(),
-      ),
+    payments,
     text: () => page.text().replace(/\s+/g, " "),
     isOffered: (id: string) => radio(id).attributes("disabled") === undefined,
     alerts: () => page.findAll('[role="alert"]').map((node) => node.text()),
@@ -320,6 +326,8 @@ describe.each([
 ])("the cart after a new %s method", (_, method, total) => {
   async function pickWithoutCart() {
     const page = await show(PaymentAndDelivery);
+    // the load of the mounted page is not counted below
+    await vi.waitFor(() => expect(backend.cartLoads).toBeGreaterThan(0));
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     backend.cartLoads = 0;
     backend.cartFails = true;

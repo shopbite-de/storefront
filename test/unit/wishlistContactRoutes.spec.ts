@@ -4,7 +4,7 @@ import {
   demoSeed,
   type MemoryContactMessage,
 } from "../../server/adapters/memory";
-import { CACHE_TTL, stubNitro } from "./nitroStubs";
+import { CACHE_TTL, nextTurnAsked, stubNitro } from "./nitroStubs";
 
 /**
  * Wishlist and contact behind the BFF (ADR 0001, step 7) on the memory
@@ -325,12 +325,15 @@ describe("the wishlist behind the BFF", () => {
     const order: string[] = [];
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
+    let started!: () => void;
+    const inFlight = new Promise<void>((resolve) => (started = resolve));
     const { wishlist } = backend;
     backend = {
       ...backend,
       wishlist: {
         ...wishlist,
         addEntry: async (...args) => {
+          started();
           await held;
           order.push("write");
           return wishlist.addEntry(...args);
@@ -343,9 +346,11 @@ describe("the wishlist behind the BFF", () => {
     };
 
     const writing = add(client);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await inFlight;
+    const waits = nextTurnAsked();
     const reading = list(client);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    // a read that does not wait for its turn is answered instead
+    await Promise.race([waits, reading]);
     expect(order).toEqual([]);
     release();
     await Promise.all([writing, reading]);

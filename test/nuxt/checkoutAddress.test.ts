@@ -345,8 +345,14 @@ describe("the checkout after an address was saved", () => {
     backend.carts.push(new Promise((resolve) => (release = resolve)));
     await moveTo("99999");
     await vi.waitFor(() => expect(backend.carts).toHaveLength(0));
+    const { cartLoads } = backend;
     await moveTo("12347");
     release();
+    await vi.waitFor(() => {
+      expect(backend.cartLoads).toBeGreaterThan(cartLoads);
+      expect(page.isFree()).toBe(true);
+    });
+    // and it stays free
     await wait(150);
     expect(page.isFree()).toBe(true);
     expect(page.alerts()).toEqual([]);
