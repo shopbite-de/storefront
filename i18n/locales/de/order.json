@@ -79,7 +79,10 @@
       "shippingLink": "Liefergebiet und Versandkosten",
       "paymentLink": "Mehr zu den Zahlungsarten",
       "shippingExplained": "Versandarten erklärt",
-      "paymentExplained": "Zahlungsarten erklärt"
+      "paymentExplained": "Zahlungsarten erklärt",
+      "current": "Zahlungsart: {method}",
+      "replaced": "Zahlungsart geändert: {now} statt {before}",
+      "replacedUnknown": "Zahlungsart geändert: jetzt {now}"
     },
     "voucher": {
       "label": "Gutscheincode",
@@ -111,6 +114,10 @@
       "totalChanged": {
         "title": "Die Gesamtsumme hat sich geändert",
         "description": "Ihre Bestellung wurde noch nicht aufgegeben. Bitte prüfen Sie die neue Gesamtsumme und bestellen Sie dann erneut."
+      },
+      "paymentReplaced": {
+        "title": "Die Zahlungsart hat sich geändert",
+        "description": "Ihre bisherige Zahlungsart ist nicht mehr möglich. Ihre Bestellung wurde noch nicht aufgegeben. Bitte prüfen Sie die neue Zahlungsart und bestellen Sie dann erneut."
       },
       "changeNotSaved": {
         "title": "Eine Änderung wurde eventuell nicht gespeichert",

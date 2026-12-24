@@ -47,6 +47,11 @@ export const PAYMENT_LIMIT_MS = 90_000;
 export const ORDER_LIMIT_MS = 330_000;
 /** The start of a session: no backend is asked. */
 export const SESSION_LIMIT_MS = 10_000;
+/**
+ * The payment methods: the backend's two requests side by side. Shorter
+ * than other reads, since no method can be picked meanwhile.
+ */
+export const PAYMENT_LIST_LIMIT_MS = 12_000;
 /** A read that a write or the order button waits for: two in a row. */
 export const READ_LIMIT_MS = 30_000;
 

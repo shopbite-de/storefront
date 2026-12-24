@@ -612,6 +612,7 @@ describe("Shopware cart: answer", () => {
         severity: "warning",
         text: "Shipping method Lieferung not available",
         subjectId: null,
+        subjectName: "Lieferung",
       },
       {
         code: "ordering_closed",

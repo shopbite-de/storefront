@@ -187,6 +187,7 @@ export function scenarioCart(
         severity: "error",
         text: "Cash is for a pickup only.",
         subjectId: "cash",
+        subjectName: "Barzahlung",
       },
     ],
   };

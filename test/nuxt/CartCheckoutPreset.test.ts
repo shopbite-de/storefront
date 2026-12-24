@@ -49,6 +49,8 @@ mockNuxtImport("useCheckoutMethods", () => () => ({
   selectShippingMethod: mocks.setShippingMethod,
   loadPaymentMethods: vi.fn(),
   arePaymentMethodsOutdated: ref(false),
+  selectedPaymentMethod: ref(null),
+  paymentReplacement: ref(null),
   followShippingMethod: vi.fn().mockResolvedValue(undefined),
   refreshSelection: vi.fn(),
 }));

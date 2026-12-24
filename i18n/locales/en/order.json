@@ -79,7 +79,10 @@
       "shippingLink": "Delivery area and delivery costs",
       "paymentLink": "More about the payment methods",
       "shippingExplained": "Shipping methods explained",
-      "paymentExplained": "Payment methods explained"
+      "paymentExplained": "Payment methods explained",
+      "current": "Payment method: {method}",
+      "replaced": "Payment method changed: {now} instead of {before}",
+      "replacedUnknown": "Payment method changed: now {now}"
     },
     "voucher": {
       "label": "Voucher code",
@@ -111,6 +114,10 @@
       "totalChanged": {
         "title": "The total has changed",
         "description": "Your order has not been placed yet. Please check the new total and then order again."
+      },
+      "paymentReplaced": {
+        "title": "The payment method has changed",
+        "description": "Your previous payment method is no longer available. Your order has not been placed yet. Please check the new payment method and then order again."
       },
       "changeNotSaved": {
         "title": "A change may not have been saved",

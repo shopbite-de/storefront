@@ -78,5 +78,11 @@ export function useMethodChoice(
     },
   });
 
-  return { chosen, failed: computed(() => !!failedPick.value), reselect };
+  return {
+    chosen,
+    failed: computed(() => !!failedPick.value),
+    reselect,
+    /** Runs `afterwards` for a change made elsewhere, e.g. in another tab. */
+    follow: runAfterwards,
+  };
 }

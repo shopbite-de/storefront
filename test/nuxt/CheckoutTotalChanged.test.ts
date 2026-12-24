@@ -185,6 +185,7 @@ const VOUCHER_CART: Cart = {
   total: eur(1000),
 };
 const NOT_SAVED = "Eine Änderung wurde eventuell nicht gespeichert";
+const PAYMENT_REPLACED = "Die Zahlungsart hat sich geändert";
 const TOTAL_CHANGED = "Die Gesamtsumme hat sich geändert";
 
 function gate() {
@@ -232,6 +233,7 @@ async function mountCheckout() {
     button,
     isReady,
     text: () => wrapper.text().replace(/\s+/g, " "),
+    status: () => wrapper.get('[role="status"]'),
     total: () => wrapper.get("dl").text().replace(/\s+/g, " "),
     radio: (id: string) => wrapper.get(`[role="radio"][value="${id}"]`),
     choose: (id: "delivery" | "pickup") =>
@@ -277,6 +279,7 @@ beforeEach(() => {
   payload.data["shipping-methods"] = SHIPPING_METHODS;
   useNuxtData("shipping-methods").data.value = payload.data["shipping-methods"];
   useCartData().setCart(PICKUP_CART);
+  useState("checkout-payment-replacement").value = null;
   useState("checkout-orderer").value = ORDERER;
   useState("checkout-order-message").value = null;
   useState("checkout-selection").value = {
@@ -355,7 +358,7 @@ describe("the total when the order button is pressed", () => {
     expect(mocks.placeOrder).not.toHaveBeenCalled();
   });
 
-  it("orders with one press when a blocked payment method is replaced at the same total", async () => {
+  it("does not order by a method that replaced a blocked one, says so and orders on the next press", async () => {
     const page = await mountCheckout();
     answers.cart = {
       ...PICKUP_CART,
@@ -371,10 +374,24 @@ describe("the total when the order button is pressed", () => {
     answers.selection = { shippingMethodId: "pickup", paymentMethodId: "card" };
     answers.cartAfterSelection = { ...PICKUP_CART, paymentMethodId: "card" };
 
+    // always there: a screen reader announces only its new text
+    const status = page.status();
+    expect(status.text()).toBe("");
+    expect(page.text()).toContain("Zahlungsart: Bar");
+
+    await page.button().trigger("click");
+    await vi.waitFor(() => expect(page.text()).toContain(PAYMENT_REPLACED));
+    expect(status.text()).toBe("Zahlungsart geändert: Karte statt Bar");
+    expect(mocks.placeOrder).not.toHaveBeenCalled();
+    expect(answers.selected).toEqual([answers.selection]);
+
+    await page.isReady();
     await page.button().trigger("click");
     await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
-    expect(answers.selected).toEqual([answers.selection]);
-    expect(page.text()).not.toContain(TOTAL_CHANGED);
+    expect(mocks.placeOrder.mock.calls[0]![0].shown.paymentMethodId).toBe(
+      "card",
+    );
+    await vi.waitFor(() => expect(status.text()).toBe(""));
   });
 
   // nothing on this page knows of the change: a save from before a reload
@@ -709,6 +726,9 @@ describe("a payment method picked instead of a blocked one", () => {
       expect(page.button().text()).toBe("Aktuell ist keine Zahlart verfügbar"),
     );
     expect(page.button().attributes("disabled")).toBeDefined();
+    // the checkout's own try does not help here
+    await vi.waitFor(() => expect(answers.selected).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     answers.selection = CARD;
     answers.cartAfterSelection = CARD_CART;
     return page;

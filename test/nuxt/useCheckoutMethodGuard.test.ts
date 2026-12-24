@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useCheckoutMethodGuard } from "~/composables/useCheckoutMethodGuard";
 import type {
   CartMessage,
@@ -27,6 +27,7 @@ const cart = ref<CartMessage[]>([]);
 const selectedPaymentMethod = ref<PaymentMethod | null>(null);
 
 mockNuxtImport("useCartData", () => () => ({
+  cart: computed(() => ({ messages: cart.value })),
   hasMessage: (code: CartMessageCode) =>
     cart.value.some((message) => message.code === code),
   refresh: mockRefreshCart,
@@ -36,7 +37,7 @@ mockNuxtImport("useCartData", () => () => ({
 // method is never switched, so it is not part of the mock
 mockNuxtImport("useCheckoutMethods", () => () => ({
   loadPaymentMethods: mockGetPaymentMethods,
-  selectPaymentMethod: mockSetPaymentMethod,
+  replacePaymentMethod: mockSetPaymentMethod,
   selectShippingMethod: mockSetShippingMethod,
   selectedPaymentMethod,
   isSaving: () => false,
@@ -135,7 +136,7 @@ describe("useCheckoutMethodGuard", () => {
       await expect(ensureAvailablePaymentMethod()).resolves.toBe(true);
 
       expect(mockGetPaymentMethods).toHaveBeenCalledTimes(1);
-      expect(mockSetPaymentMethod).toHaveBeenCalledWith(paypal.id);
+      expect(mockSetPaymentMethod).toHaveBeenCalledWith(paypal.id, cash.name);
       expect(mockSetShippingMethod).not.toHaveBeenCalled();
       expect(isPaymentMethodBlocked.value).toBe(false);
     });

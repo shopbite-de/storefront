@@ -14,6 +14,7 @@ const {
   loadPaymentMethods,
   followShippingMethod,
   refreshSelection,
+  isSaving,
 } = useCheckoutMethods();
 
 const { methods: shippingMethods, load: loadShippingMethods } =
@@ -46,9 +47,13 @@ const {
   chosen: shippingModel,
   failed: shippingFailed,
   reselect: reselectShipping,
+  follow: followShipping,
 } = useMethodChoice("shippingMethodId", async () => {
   // a payment method it rules out is replaced by an allowed one
-  await Promise.all([ensureAvailableCheckoutMethods(), followShippingMethod()]);
+  await Promise.all([
+    ensureAvailableCheckoutMethods(followShippingMethod),
+    followShippingMethod(),
+  ]);
 });
 const {
   chosen: paymentModel,
@@ -56,13 +61,16 @@ const {
   reselect: reselectPayment,
 } = useMethodChoice("paymentMethodId", refreshCart);
 
-// also when another tab changed it
-watch(arePaymentMethodsOutdated, (areOutdated) => {
-  if (!areOutdated) return;
-  followShippingMethod().catch((error) => {
-    console.error("[checkout][paymentMethods]", error);
+// changed elsewhere, e.g. in another tab: a pick runs it itself
+if (props.part !== "payment") {
+  watch(arePaymentMethodsOutdated, (areOutdated) => {
+    if (areOutdated && !isSaving("shippingMethodId")) void followShipping();
   });
-});
+}
+
+// The payment can be out of sight: a change of the shipping method then says
+// here which one it is. From the click on, so nothing moves with the answer.
+const hasPickedShipping = ref(false);
 
 onMounted(async () => {
   try {
@@ -90,6 +98,7 @@ onMounted(async () => {
       hide-legend
       variant="cards"
       :options="shippingOptions"
+      @update:model-value="hasPickedShipping = true"
       @reselect="reselectShipping"
     />
     <SbChoiceGroup
@@ -104,6 +113,7 @@ onMounted(async () => {
     <CheckoutMethodNotSaved
       :failed="props.part === 'shipping' ? shippingFailed : paymentFailed"
     />
+    <CheckoutPaymentShown v-if="hasPickedShipping" />
     <NuxtLink
       :to="shopLocale.contentPaths.shipping"
       class="inline-flex min-h-11 items-center self-start text-sm font-semibold text-sb-primary-ink underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-sb-focus"
@@ -131,9 +141,11 @@ onMounted(async () => {
         hide-legend
         variant="cards"
         :options="shippingOptions"
+        @update:model-value="hasPickedShipping = true"
         @reselect="reselectShipping"
       />
       <CheckoutMethodNotSaved :failed="shippingFailed" />
+      <CheckoutPaymentShown v-if="hasPickedShipping" />
     </section>
     <section class="flex flex-col gap-3" aria-labelledby="checkout-payment">
       <div class="flex items-center justify-between gap-3">

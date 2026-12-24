@@ -7,7 +7,7 @@ type MethodGuardConfig<M extends CheckoutMethod> = {
   selected: () => M | null;
   loadAvailable: () => Promise<readonly M[]>;
   defaultId: () => string | undefined;
-  select: (id: string) => Promise<void>;
+  select: (id: string, blocked: M | null) => Promise<void>;
 };
 
 /**
@@ -28,10 +28,10 @@ type MethodGuardConfig<M extends CheckoutMethod> = {
 export function useCheckoutMethodGuard() {
   // the cart's messages and the checkout's methods (ADR 0001, steps 4
   // and 5)
-  const { hasMessage, refresh: refreshCart } = useCartData();
+  const { cart, hasMessage, refresh: refreshCart } = useCartData();
   const {
     loadPaymentMethods,
-    selectPaymentMethod,
+    replacePaymentMethod,
     selectedPaymentMethod,
     isSaving,
   } = useCheckoutMethods();
@@ -46,18 +46,24 @@ export function useCheckoutMethodGuard() {
   const isResolving = ref(false);
 
   let available: readonly PaymentMethod[] = [];
-  const paymentConfig: MethodGuardConfig<PaymentMethod> = {
+  const paymentConfig = (
+    load: () => Promise<readonly PaymentMethod[]>,
+  ): MethodGuardConfig<PaymentMethod> => ({
     isBlocked: () => isPaymentMethodBlocked.value,
     selected: () => selectedPaymentMethod.value,
     loadAvailable: async () => {
-      available = await loadPaymentMethods();
+      available = await load();
       return available;
     },
     defaultId: () => available.find((method) => method.preferred)?.id,
-    select: async (id) => {
-      await selectPaymentMethod(id);
-    },
-  };
+    select: (id, blocked) =>
+      replacePaymentMethod(id, blocked?.name ?? blockedName() ?? null),
+  });
+
+  /** From the cart: the list may lack the method already. */
+  const blockedName = () =>
+    cart.value?.messages.find(({ code }) => code === "payment_method_blocked")
+      ?.subjectName;
 
   // the newest write the loaded cart has; none while a pick is being saved
   let seenWrite: Promise<unknown> | undefined;
@@ -92,7 +98,7 @@ export function useCheckoutMethodGuard() {
 
     if (!target) return false;
 
-    await config.select(target.id);
+    await config.select(target.id, blocked);
     await refreshCart();
     if (config.isBlocked()) return false;
 
@@ -138,7 +144,7 @@ export function useCheckoutMethodGuard() {
    * switches to an available one.
    */
   function ensureAvailablePaymentMethod(): Promise<boolean> {
-    return run(() => resolve(paymentConfig));
+    return run(() => resolve(paymentConfig(loadPaymentMethods)));
   }
 
   /**
@@ -146,12 +152,15 @@ export function useCheckoutMethodGuard() {
    * shipping method stays as it is; payment rules may depend on the
    * shipping method, so payment is then left untouched as well.
    *
+   * @param load the payment methods to choose from, by default asked anew
    * @returns `true` when both methods are available afterwards.
    */
-  function ensureAvailableCheckoutMethods(): Promise<boolean> {
+  function ensureAvailableCheckoutMethods(
+    load = loadPaymentMethods,
+  ): Promise<boolean> {
     return run(async () => {
       if (isShippingMethodBlocked.value) return false;
-      return resolve(paymentConfig);
+      return resolve(paymentConfig(load));
     });
   }
 
