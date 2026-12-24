@@ -560,7 +560,9 @@ describe("the payment methods after a new shipping method", () => {
     await vi.waitFor(() => expect(backend.asked).toHaveLength(5));
     await wait();
     slowList.open();
-    await wait(80);
+    // the late answer is dropped and the list asked for once more
+    await vi.waitFor(() => expect(backend.listLoads).toBe(loads + 3));
+    await useCheckoutMethods().loadPaymentMethods();
     expect(page.payments()).toEqual(["cash"]);
     expect(page.isOffered("cash")).toBe(true);
   });
