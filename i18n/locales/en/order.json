@@ -191,7 +191,8 @@
     "checkoutPage": {
       "title": "Checkout",
       "empty": "Your basket is still empty.",
-      "loading": "One moment please, we are loading your basket. Then you choose delivery or pickup, your preferred time and how to pay."
+      "loading": "One moment please, we are loading your basket. To order, you choose delivery or pickup, your preferred time and how to pay here.",
+      "needsJavaScript": "The checkout only works with JavaScript. Please switch JavaScript on in your browser and reload the page."
     },
     "orderPage": {
       "title": "Order"

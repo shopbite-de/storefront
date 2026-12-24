@@ -28,6 +28,7 @@ const { backend } = vi.hoisted(() => ({
     /** How long each of the next carts takes, once it is made. */
     carts: [] as Promise<void>[],
     listLoads: 0,
+    listFails: false,
     /** The next save lands, its answer does not. */
     answerLost: false,
     /** The next save lands, but the backend did not say so in time. */
@@ -113,6 +114,7 @@ registerEndpoint("/api/cart", async () => {
 });
 registerEndpoint("/api/checkout/payment-methods", () => {
   backend.listLoads++;
+  if (backend.listFails) throw createError({ statusCode: 503 });
   return (takesCash() ? ["cash", "card"] : ["card"]).map((id) => ({
     id,
     name: id === "cash" ? "Bar" : "Karte",
@@ -231,6 +233,8 @@ async function open(
     button: () => button().text(),
     isFree: () => button().attributes("disabled") === undefined,
     press: () => button().trigger("click"),
+    pickDelivery: () =>
+      page.get('[role="radio"][value="delivery"]').trigger("click"),
     text: () => page.text().replace(/\s+/g, " "),
     total: () => page.get("dl").text().replace(/\s+/g, " "),
     alerts: () => page.findAll('[role="alert"]').map((node) => node.text()),
@@ -256,6 +260,7 @@ beforeEach(() => {
     billingPostalCode: null,
     paymentMethodId: "card",
     cartFails: false,
+    listFails: false,
     carts: [],
     answerLost: false,
     unavailable: false,
@@ -387,6 +392,33 @@ describe("the checkout after an address was saved", () => {
     await wait(200);
     expect(backend.cartLoads).toBe(cartLoads + 1);
     expect(backend.listLoads).toBe(listLoads + 1);
+  });
+});
+
+describe("payment methods that do not load after an address", () => {
+  it("are asked for again by a click on the shown shipping method", async () => {
+    const page = await open("12347");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    backend.listFails = true;
+    const { listLoads } = backend;
+    await moveTo("12345");
+    for (let i = 0; i < 20; i++) await vi.advanceTimersByTimeAsync(1_000);
+    vi.useRealTimers();
+    // four tries, and the browser asks twice for a load that failed
+    await vi.waitFor(() => expect(backend.listLoads).toBe(listLoads + 8));
+    expect(page.total()).toContain("14,50");
+    expect(page.payments()).toEqual(["card"]);
+
+    backend.listFails = false;
+    await page.pickDelivery();
+    await vi.waitFor(() => expect(page.payments()).toEqual(["cash", "card"]));
+
+    // nothing is missing any more: the next click asks for nothing
+    const { cartLoads, listLoads: loaded } = backend;
+    await page.pickDelivery();
+    await wait();
+    expect(backend.cartLoads).toBe(cartLoads);
+    expect(backend.listLoads).toBe(loaded);
   });
 });
 

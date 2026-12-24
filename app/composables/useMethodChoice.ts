@@ -13,8 +13,13 @@ export function useMethodChoice(
   field: keyof CheckoutSelection,
   afterwards?: () => Promise<unknown>,
 ) {
-  const { shown, isSaving, selectShippingMethod, selectPaymentMethod } =
-    useCheckoutMethods();
+  const {
+    shown,
+    isSaving,
+    arePaymentMethodsMissing,
+    selectShippingMethod,
+    selectPaymentMethod,
+  } = useCheckoutMethods();
   const save =
     field === "shippingMethodId" ? selectShippingMethod : selectPaymentMethod;
   // the pick that was not saved
@@ -48,7 +53,9 @@ export function useMethodChoice(
 
   /** The shown method was clicked: asks again only after a failure. */
   function reselect() {
-    if (hasFailed() || isUnsure.value) void run();
+    const isListMissing =
+      field === "shippingMethodId" && arePaymentMethodsMissing.value;
+    if (hasFailed() || isUnsure.value || isListMissing) void run();
   }
 
   const chosen = computed({
