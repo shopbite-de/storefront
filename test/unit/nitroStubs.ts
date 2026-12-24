@@ -46,6 +46,30 @@ export const CACHE_TTL = {
   holidays: 300,
 };
 
+/**
+ * Resolves once a request sent from here on asks for its visitor's turn
+ * (`exclusive`): it then waits behind the one that has the turn. Call it
+ * after `stubNitro`, right before the request.
+ */
+export function nextTurnAsked(): Promise<void> {
+  type Session = { exclusive: (task: () => Promise<unknown>) => unknown };
+  const { useVisitorSession } = globalThis as unknown as {
+    useVisitorSession: (event: unknown) => Session;
+  };
+  return new Promise((resolve) => {
+    vi.stubGlobal("useVisitorSession", (event: unknown) => {
+      const session = useVisitorSession(event);
+      return {
+        ...session,
+        exclusive: (task: () => Promise<unknown>) => {
+          resolve();
+          return session.exclusive(task);
+        },
+      };
+    });
+  });
+}
+
 export function stubNitro(globals: Record<string, unknown> = {}) {
   const stubs: Record<string, unknown> = {
     defineCachedEventHandler: (

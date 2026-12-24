@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Cart } from "../../shared/domain";
 import type { Backend } from "../../server/ports";
 import { demoSeed } from "../../server/adapters/memory";
-import { CACHE_TTL, stubNitro } from "./nitroStubs";
+import { CACHE_TTL, nextTurnAsked, stubNitro } from "./nitroStubs";
 
 /**
  * The checkout behind the BFF (ADR 0001, step 5) on the memory adapter:
@@ -688,8 +688,10 @@ describe("requests that wait for the visitor's turn", () => {
     const { client, release, holder } = await busyVisitor();
     const read = (settled?: string) =>
       send(client, { ...SELECTION, method: "GET", query: { settled } });
+    const waits = nextTurnAsked();
     const settled = read("1");
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // a read that does not wait for its turn is answered instead
+    await Promise.race([waits, settled]);
     expect((await read()).body).toMatchObject({ paymentMethodId: "cash" });
     release();
     expect((await settled).body).toMatchObject({ paymentMethodId: "card" });
@@ -718,8 +720,9 @@ describe("requests that wait for the visitor's turn", () => {
         answer: send(client, { ...SELECTION, method: "POST", req }),
       };
     };
+    const waits = nextTurnAsked();
     const givenUp = post();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await waits;
     givenUp.req.destroy();
     release();
     await holder;
