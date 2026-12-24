@@ -632,6 +632,8 @@ Then("I am told the total has changed", async ({ page }) => {
 });
 
 Then("no order is placed", async ({ page, backend, world }) => {
+  // right after the press the page can be idle still: an order needs time
+  await page.waitForTimeout(1_000);
   await page.waitForLoadState("networkidle");
   // asked of the backend, not of the page
   expect(await backend.ordersBy(world.email), "orders in the backend").toEqual(
