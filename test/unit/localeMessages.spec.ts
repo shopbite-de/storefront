@@ -48,7 +48,7 @@ const INFORMAL_PRONOUN =
 /** Commands to one person ("prüfe"), as messages would use them. */
 const INFORMAL_COMMANDS = new Set(
   `achte aktiviere bestelle bestätige bezahle entferne ergänze
-  fordere füge gehe geh gib klicke komm korrigiere lies melde nimm nutze öffne
+  fordere füge gehe geh genieße gib klicke komm korrigiere lies melde nimm nutze öffne
   probiere prüfe reduziere registriere ruf rufe schalte schau schaue schließe schreib
   schreibe setze sieh speichere steigere tippe überprüfe verwende versuch versuche
   wähle warte wende wiederhole`.split(/\s+/),
@@ -116,6 +116,19 @@ describe("locale messages", () => {
     expect(informal).toEqual([]);
   });
 
+  it("no German default content says du", () => {
+    const content = new URL("../../content/", import.meta.url);
+    const informal = readdirSync(content)
+      .filter((file) => /\.(md|yml)$/.test(file))
+      .flatMap((file) =>
+        readFileSync(new URL(file, content), "utf8")
+          .split("\n")
+          .map((line) => [file, informalWords(line).join(" ")]),
+      )
+      .filter(([, words]) => words);
+    expect(informal).toEqual([]);
+  });
+
   it.each([
     ["Bitte prüfe deine Angaben.", "prüfe deine"],
     ["Du musst nicht erneut bestellen.", "du"],
@@ -142,3 +155,14 @@ describe("locale messages", () => {
     expect(unescaped).toEqual([]);
   });
 });
+
+it.each([".env.example", "README.md"])(
+  "%s names the shop's description as nuxt.config.ts reads it",
+  (file) => {
+    const read = (path: string) =>
+      readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+    const names = read(file).match(/\w*STORE_DESCRIPTION/g);
+    expect(names).toEqual(["NUXT_STORE_DESCRIPTION"]);
+    expect(read("nuxt.config.ts")).toContain(`process.env.${names![0]} `);
+  },
+);
