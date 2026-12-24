@@ -33,7 +33,7 @@ jobs:
     concurrency:
       group: bdd-shopware-${{ github.event_name }}-${{ github.ref }}
       cancel-in-progress: true
-    timeout-minutes: 45
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     env:
       SHOPWARE_IMAGE: ${{ inputs.shopware_image || 'ghcr.io/shopbite-de/shopbite-shopware:latest' }}
