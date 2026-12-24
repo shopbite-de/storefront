@@ -43,6 +43,8 @@ export function useAddressAutocomplete() {
         "/api/address/autocomplete",
         {
           query,
+          // a failed lookup is no suggestion: not worth a second one
+          retry: 0,
         },
       );
 

@@ -6,11 +6,14 @@
  * answered from a small in-memory cache for 5 minutes, and lookups that reach
  * Geoapify are rate limited per client IP (`addressAutocomplete.rateLimit`,
  * capacity 0 = off). Upstream errors are logged with the key redacted and
- * answered with a generic 502.
+ * answered with a generic 502, as is a lookup Geoapify has not answered
+ * within `LOOKUP_LIMIT_MS`.
  */
 import type { AutocompleteParams } from "../../utils/addressAutocomplete";
 
 const GEOAPIFY_URL = "https://api.geoapify.com/v1/geocode/autocomplete";
+/** The whole lookup, body and retry included; most answer within 1.5 s. */
+const LOOKUP_LIMIT_MS = 4_000;
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const CACHE_MAX_ENTRIES = 500;
 
@@ -80,17 +83,26 @@ export default defineEventHandler(async (event) => {
   url.searchParams.set("limit", String(params.limit));
   if (filter) url.searchParams.set("filter", filter);
 
+  const signal = AbortSignal.timeout(LOOKUP_LIMIT_MS);
   try {
-    const suggestions = pickAddressFields(await $fetch(url.toString()));
+    const suggestions = pickAddressFields(
+      await $fetch(url.toString(), { signal }),
+    );
     cache.set(key, suggestions);
     return suggestions;
   } catch (error) {
-    const err = error as { response?: { status?: number }; message?: string };
-    console.error("Address autocomplete request failed", {
-      status: err.response?.status,
-      url: redactApiKey(url.toString()),
-      message: redactApiKey(String(err.message ?? "")),
-    });
+    if (signal.aborted) {
+      console.error(
+        `Address autocomplete: no answer from the provider within ${LOOKUP_LIMIT_MS} ms`,
+      );
+    } else {
+      const err = error as { response?: { status?: number }; message?: string };
+      console.error("Address autocomplete request failed", {
+        status: err.response?.status,
+        url: redactApiKey(url.toString()),
+        message: redactApiKey(String(err.message ?? "")),
+      });
+    }
     throw createError({
       statusCode: 502,
       statusMessage: "Address suggestions unavailable",

@@ -91,6 +91,19 @@ describe("useAddressAutocomplete", () => {
     expect(consoleSpy).toHaveBeenCalled();
     consoleSpy.mockRestore();
   });
+
+  it("does not repeat a lookup that failed", async () => {
+    mockUseFetch.mockResolvedValue({ data: ref(null) });
+
+    const { getSuggestions } = useAddressAutocomplete();
+    expect(await getSuggestions("Main St 1")).toEqual([]);
+    expect(mockUseFetch).toHaveBeenCalledWith(
+      "/api/address/autocomplete",
+      expect.objectContaining({ retry: 0 }),
+      expect.any(String),
+    );
+  });
+
   it("leaves the area filter to the server route", async () => {
     mockUseFetch.mockResolvedValue({
       data: ref({ features: [] }),
