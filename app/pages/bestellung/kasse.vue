@@ -9,7 +9,9 @@ useSeoMeta({
   robots: "noindex, nofollow",
 });
 
-const { isEmpty, refresh } = useCartData();
+const { cart, isEmpty, isUnsure, refresh } = useCartData();
+// neither empty nor filled until the first load has answered or failed
+const isLoading = computed(() => !cart.value && !isUnsure.value);
 const { message } = useCheckoutOrderMessage();
 
 // A full navigation right after adding a dish can load this page while the
@@ -32,7 +34,13 @@ onMounted(() => {
       {{ $t("order.checkoutPage.title") }}
     </h1>
     <ClientOnly>
-      <div v-if="isEmpty" class="flex flex-col gap-4">
+      <div
+        v-if="isLoading"
+        class="checkout-loading"
+        aria-busy="true"
+        :aria-label="$t('order.checkoutPage.loading')"
+      />
+      <div v-else-if="isEmpty" class="flex flex-col gap-4">
         <!-- e.g. the order another tab placed a moment ago -->
         <CheckoutOrderMessage />
         <div
@@ -47,7 +55,7 @@ onMounted(() => {
       <CheckoutSummary v-else />
       <template #fallback>
         <div
-          class="h-96"
+          class="checkout-loading"
           aria-busy="true"
           :aria-label="$t('order.checkoutPage.loading')"
         />
@@ -55,3 +63,20 @@ onMounted(() => {
     </ClientOnly>
   </div>
 </template>
+
+<style>
+.checkout-loading {
+  height: 24rem;
+}
+
+/*
+ * Where the footer goes is known with the cart: far below a filled checkout,
+ * near an empty one. Shown before, it would jump. Without scripts nothing
+ * loads and it stays.
+ */
+@media (scripting: enabled) {
+  main:has(.checkout-loading) ~ footer {
+    visibility: hidden;
+  }
+}
+</style>

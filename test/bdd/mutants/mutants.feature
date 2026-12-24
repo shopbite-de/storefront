@@ -497,3 +497,17 @@ Feature: Mutants of the behaviour scenarios
     And I enter my details as a guest
     And I change my postal code to "12347"
     Then the checkout offers to pay by "Barzahlung, Kartenzahlung"
+
+  @fail
+  Scenario: M73 a page that jumped
+    Given the restaurant is open
+    When I open the checkout on a desktop with a slow connection
+    And a notice pushes the page down
+    Then the page did not jump while it loaded
+
+  # without its cart the checkout keeps the footer back
+  @fail
+  Scenario: M74 the opening hours while the cart is still loading
+    Given the restaurant is open
+    When I open the checkout but the cart does not arrive
+    Then I see the restaurant's opening hours below

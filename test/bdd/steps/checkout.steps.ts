@@ -59,6 +59,78 @@ When("I go to the checkout", async ({ page }) => {
   ).toBeVisible();
 });
 
+const SCREENS = {
+  desktop: { width: 1350, height: 940 },
+  phone: { width: 390, height: 664 },
+};
+
+When(
+  "I open the checkout on a {word} with a slow connection",
+  async ({ page }, screen: keyof typeof SCREENS) => {
+    await page.setViewportSize(SCREENS[screen]);
+    const network = await page.context().newCDPSession(page);
+    // a slow mobile connection (Lighthouse's)
+    await network.send("Network.emulateNetworkConditions", {
+      offline: false,
+      latency: 150,
+      downloadThroughput: 200_000,
+      uploadThroughput: 90_000,
+    });
+    await page.goto("/bestellung/kasse/");
+    // the last thing that loads, or the message instead of the checkout
+    await expect(
+      page
+        .getByRole("radiogroup", { name: "Zahlungsarten" })
+        .getByRole("radio")
+        .or(page.getByRole("main").getByText("Ihr Warenkorb ist noch leer"))
+        .first(),
+    ).toBeVisible({ timeout: 15_000 });
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(500);
+    await network.detach();
+  },
+);
+
+// for the mutants of the steps below
+When("I open the checkout but the cart does not arrive", async ({ page }) => {
+  await page.route("**/api/cart", () => {});
+  await page.goto("/bestellung/kasse/");
+});
+
+When("a notice pushes the page down", async ({ page }) => {
+  await page.evaluate(() => {
+    const notice = document.createElement("div");
+    notice.style.height = "300px";
+    document.body.prepend(notice);
+  });
+  await page.waitForTimeout(500);
+});
+
+Then("the page did not jump while it loaded", async ({ page }) => {
+  const shift = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let sum = 0;
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            sum += (entry as PerformanceEntry & { value: number }).value;
+          }
+        }).observe({ type: "layout-shift", buffered: true });
+        setTimeout(() => resolve(sum), 200);
+      }),
+  );
+  // the limit of a good cumulative layout shift
+  expect(shift, "layout shift").toBeLessThanOrEqual(0.1);
+});
+
+Then("I see the restaurant's opening hours below", async ({ page }) => {
+  await expect(
+    page
+      .getByRole("contentinfo")
+      .getByRole("heading", { name: "Öffnungszeiten" }),
+  ).toBeVisible();
+});
+
 /** "2,50 €" as 2.5. */
 const amountOf = (costs: string) => Number(costs.replace(/[^\d]/g, "")) / 100;
 
