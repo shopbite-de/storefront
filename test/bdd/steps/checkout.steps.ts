@@ -108,6 +108,20 @@ When(
   },
 );
 
+When(
+  "I choose {string} but the new payment methods do not arrive",
+  async ({ page }, method: string) => {
+    const failed = page.waitForEvent("requestfailed", (request) =>
+      request.url().includes("/api/checkout/payment-methods"),
+    );
+    await page.route("**/api/checkout/payment-methods", (route) =>
+      route.abort(),
+    );
+    await chooseMethod(page, method);
+    await failed;
+  },
+);
+
 const SELECTION = "**/api/checkout/selection";
 
 const methodRadio = (page: Page, method: string) =>
@@ -178,6 +192,22 @@ When(
     await expect(paymentRadio(page, last)).toBeChecked();
   },
 );
+
+Then(
+  "the checkout offers to pay by {string}",
+  async ({ page }, methods: string) => {
+    const offered = page
+      .getByRole("radiogroup", { name: "Zahlungsarten" })
+      .getByRole("radio", { disabled: false });
+    await expect(offered).toHaveText(
+      methods.split(", ").map((name) => new RegExp(`^\\s*${escape(name)}`)),
+    );
+  },
+);
+
+Then("{string} is chosen to pay", async ({ page }, method: string) => {
+  await expect(paymentRadio(page, method)).toBeChecked();
+});
 
 Then("I am told my payment method cannot be used", async ({ page }) => {
   await expect(

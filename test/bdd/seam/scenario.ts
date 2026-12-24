@@ -16,6 +16,7 @@ import {
   type Cart,
   type CurrencyCode,
   type OpeningHours,
+  type PaymentMethod,
   type TimeZone,
   type Weekday,
 } from "../../../shared/domain";
@@ -34,7 +35,7 @@ export type RestaurantScenario = Readonly<{
   deliveryCosts?: number;
   /** The backend does not finish saving a payment method while this is on. */
   holdsPaymentMethod?: boolean;
-  /** Cash is ruled out for a delivery: the cart then blocks it. */
+  /** Cash is ruled out for a delivery: not offered, the cart blocks it. */
   cashForPickupOnly?: boolean;
 }>;
 
@@ -189,6 +190,17 @@ export function scenarioCart(
       },
     ],
   };
+}
+
+/** The payment methods such a shop offers with the shipping method. */
+export function scenarioPaymentMethods(
+  methods: readonly PaymentMethod[],
+  { cashForPickupOnly }: RestaurantScenario,
+  shippingMethodId: string | null,
+): readonly PaymentMethod[] {
+  return cashForPickupOnly && shippingMethodId === "delivery"
+    ? methods.filter((method) => method.id !== "cash")
+    : methods;
 }
 
 /** The demo's shipping methods, a delivery at the scenario's costs. */

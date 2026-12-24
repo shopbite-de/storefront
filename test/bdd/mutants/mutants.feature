@@ -399,6 +399,22 @@ Feature: Mutants of the behaviour scenarios
     And I enter my details as a guest
     Then my order is placed once
 
+  @fail
+  Scenario: M64 a payment method that is for a pickup only with a delivery
+    Given the restaurant is open
+    And cash is taken for a pickup only
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then the checkout offers to pay by "Barzahlung, Kartenzahlung"
+
+  @fail
+  Scenario: M65 a payment method chosen that was replaced
+    Given the restaurant is open
+    And cash is taken for a pickup only
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then "Barzahlung" is chosen to pay
+
   # --- compression.feature
 
   @fail

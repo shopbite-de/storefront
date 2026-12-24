@@ -7,6 +7,7 @@ import {
   scenarioCart,
   scenarioCatalog,
   scenarioCheckout,
+  scenarioPaymentMethods,
   scenarioShop,
 } from "../bdd/seam/scenario";
 import { cart } from "../support/cart";
@@ -67,6 +68,16 @@ describe("behaviour test seam: the scenario's restaurant", () => {
     ]);
     expect(scenarioCart(byCash("pickup"), rule).messages).toEqual([]);
     expect(scenarioCart(byCash("delivery"), {}).messages).toEqual([]);
+
+    const offered = (scenario: typeof rule, shippingMethodId: string) =>
+      scenarioPaymentMethods(
+        demoSeed().checkout.paymentMethods!,
+        scenario,
+        shippingMethodId,
+      ).map((method) => method.id);
+    expect(offered(rule, "delivery")).not.toContain("cash");
+    expect(offered(rule, "pickup")).toContain("cash");
+    expect(offered({}, "delivery")).toContain("cash");
   });
 
   it("gives a dish the main variant the scenario names", () => {

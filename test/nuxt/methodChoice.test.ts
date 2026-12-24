@@ -38,6 +38,12 @@ const { backend } = vi.hoisted(() => ({
     /** The cart cannot be loaded while this is on. */
     cartFails: false,
     cartLoads: 0,
+    /** The payment methods the backend offers with each shipping method. */
+    offers: {} as Record<string, string[]>,
+    /** How long each of the next payment lists takes, once it is made. */
+    lists: [] as Promise<void>[],
+    listFails: false,
+    listLoads: 0,
   },
 }));
 
@@ -51,16 +57,20 @@ const theCart = (): Cart => {
     shippingCosts: eur(delivery ? 250 : 0),
     total: eur((delivery ? 1450 : 1200) + surcharge),
     ...backend.selection,
-    messages: backend.paymentBlocked
-      ? [
-          {
-            code: "payment_method_blocked",
-            severity: "warning",
-            text: "the backend's text",
-            subjectId: null,
-          },
-        ]
-      : [],
+    messages:
+      backend.paymentBlocked ||
+      !backend.offers[backend.selection.shippingMethodId]?.includes(
+        backend.selection.paymentMethodId,
+      )
+        ? [
+            {
+              code: "payment_method_blocked",
+              severity: "warning",
+              text: "the backend's text",
+              subjectId: null,
+            },
+          ]
+        : [],
   });
 };
 
@@ -69,16 +79,20 @@ registerEndpoint("/api/cart", () => {
   if (backend.cartFails) throw createError({ statusCode: 500 });
   return theCart();
 });
-registerEndpoint("/api/checkout/payment-methods", () =>
-  ["cash", "card"].map((id) => ({
+registerEndpoint("/api/checkout/payment-methods", async () => {
+  backend.listLoads++;
+  if (backend.listFails) throw createError({ statusCode: 503 });
+  const offered = backend.offers[backend.selection.shippingMethodId]!;
+  await backend.lists.shift();
+  return offered.map((id) => ({
     id,
     name: id === "cash" ? "Bar" : "Karte",
     description: null,
     media: null,
     redirects: false,
     preferred: false,
-  })),
-);
+  }));
+});
 registerEndpoint("/api/checkout/selection", {
   method: "GET",
   handler: async (event: H3Event) => {
@@ -138,6 +152,11 @@ async function show(component: typeof OrderMode | typeof PaymentAndDelivery) {
   return {
     pick: (id: string) => radio(id).trigger("click"),
     chosen: (id: string) => radio(id).attributes("aria-checked") === "true",
+    payments: () =>
+      ["cash", "card"].filter((id) =>
+        page.find(`[role="radio"][value="${id}"]`).exists(),
+      ),
+    isOffered: (id: string) => radio(id).attributes("disabled") === undefined,
     alerts: () => page.findAll('[role="alert"]').map((node) => node.text()),
   };
 }
@@ -154,6 +173,10 @@ beforeEach(() => {
   backend.paymentBlocked = false;
   backend.cartFails = false;
   backend.cartLoads = 0;
+  backend.offers = { delivery: ["cash", "card"], pickup: ["cash", "card"] };
+  backend.lists.length = 0;
+  backend.listFails = false;
+  backend.listLoads = 0;
   vi.spyOn(console, "error").mockImplementation(() => {});
   useCartData().setCart(theCart());
   useState<CheckoutSelection>("checkout-selection").value = {
@@ -419,6 +442,162 @@ describe("the payment method in the checkout", () => {
     await vi.waitFor(() => expect(page.chosen("card")).toBe(true));
     expect(backend.asked).toEqual([{ paymentMethodId: "card" }]);
     expect(page.alerts()).toEqual([]);
+  });
+});
+
+// a backend whose payment methods depend on the shipping method (#617)
+describe("the payment methods after a new shipping method", () => {
+  it("are the ones the backend offers for it", async () => {
+    backend.offers.delivery = ["cash"];
+    const page = await show(PaymentAndDelivery);
+    expect(page.payments()).toEqual(["cash"]);
+    const loads = backend.listLoads;
+    await page.pick("pickup");
+    await vi.waitFor(() => expect(page.payments()).toEqual(["cash", "card"]));
+    expect(page.chosen("cash")).toBe(true);
+
+    await page.pick("delivery");
+    await vi.waitFor(() => expect(page.payments()).toEqual(["cash"]));
+    await wait();
+    expect(page.chosen("cash")).toBe(true);
+    // one request for each change, and none for the method that stays
+    expect(backend.listLoads).toBe(loads + 2);
+    expect(backend.asked).toEqual([
+      { shippingMethodId: "pickup" },
+      { shippingMethodId: "delivery" },
+    ]);
+  });
+
+  it("replace a chosen one that is not offered any more, visibly", async () => {
+    backend.offers.pickup = ["card"];
+    const page = await show(PaymentAndDelivery);
+    await page.pick("pickup");
+    await vi.waitFor(() => expect(page.chosen("card")).toBe(true));
+    expect(page.payments()).toEqual(["card"]);
+    expect(backend.selection.paymentMethodId).toBe("card");
+    await vi.waitFor(() =>
+      expect(useCartData().total.value).toEqual(eur(1300)),
+    );
+    expect(useCartData().hasMessage("payment_method_blocked")).toBe(false);
+  });
+
+  it("belong to the last of fast changes", async () => {
+    backend.offers.pickup = ["cash"];
+    const page = await show(PaymentAndDelivery);
+    const [slowList, first, second, third] = [gate(), gate(), gate(), gate()];
+    backend.saves.push(first.opened, second.opened, third.opened);
+    await page.pick("pickup");
+    await page.pick("delivery");
+    await page.pick("pickup");
+    first.open();
+    second.open();
+    await vi.waitFor(() => expect(backend.asked).toHaveLength(3));
+    third.open();
+    await vi.waitFor(() => expect(page.payments()).toEqual(["cash"]));
+
+    // the list for a delivery answers after the one for the pickup
+    backend.lists.push(slowList.opened);
+    const loads = backend.listLoads;
+    await page.pick("delivery");
+    await vi.waitFor(() => expect(backend.listLoads).toBe(loads + 1));
+    await page.pick("pickup");
+    await vi.waitFor(() => expect(backend.asked).toHaveLength(5));
+    await wait();
+    slowList.open();
+    await wait(80);
+    expect(page.payments()).toEqual(["cash"]);
+    expect(page.isOffered("cash")).toBe(true);
+  });
+
+  it("cannot be picked from the list of the method before", async () => {
+    backend.offers.pickup = ["cash"];
+    const page = await show(PaymentAndDelivery);
+    const list = gate();
+    backend.lists.push(list.opened);
+    await page.pick("pickup");
+    await vi.waitFor(() =>
+      expect(useCheckoutMethods().selection.value?.shippingMethodId).toBe(
+        "pickup",
+      ),
+    );
+    await wait();
+    // still there, so nothing jumps
+    expect(page.payments()).toEqual(["cash", "card"]);
+    expect(page.isOffered("card")).toBe(false);
+    list.open();
+    await vi.waitFor(() => expect(page.payments()).toEqual(["cash"]));
+    expect(page.isOffered("cash")).toBe(true);
+  });
+
+  it("stay as they were when the new list does not load, until it does", async () => {
+    backend.offers.pickup = ["cash"];
+    const page = await show(PaymentAndDelivery);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    backend.listFails = true;
+    const loads = backend.listLoads;
+    await page.pick("pickup");
+    // the browser asks twice for a load that failed
+    await vi.waitFor(() => expect(backend.listLoads).toBe(loads + 2));
+    await vi.waitFor(() => expect(page.isOffered("card")).toBe(true));
+    expect(page.payments()).toEqual(["cash", "card"]);
+    // nothing keeps the order button blocked: the cart is the pickup's
+    await vi.waitFor(() =>
+      expect(useCartData().total.value).toEqual(eur(1200)),
+    );
+
+    backend.listFails = false;
+    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.waitFor(() => expect(page.payments()).toEqual(["cash"]));
+    const all = backend.listLoads;
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(backend.listLoads).toBe(all);
+  });
+
+  it("can be picked again when the new list never answers", async () => {
+    const page = await show(PaymentAndDelivery);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    backend.lists.push(new Promise(() => {}));
+    await page.pick("pickup");
+    await vi.waitFor(() => expect(page.isOffered("card")).toBe(false));
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(page.isOffered("card")).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_500);
+    await vi.waitFor(() => expect(page.isOffered("card")).toBe(true));
+  });
+
+  it("follow a method that another tab saved", async () => {
+    backend.offers.pickup = ["cash"];
+    const page = await show(PaymentAndDelivery);
+    backend.selection.shippingMethodId = "pickup";
+    await useCheckoutMethods().refreshSelection();
+    await vi.waitFor(() => expect(page.payments()).toEqual(["cash"]));
+  });
+
+  it("do not replace a payment method the guest picks meanwhile", async () => {
+    backend.offers = { delivery: ["cash", "card"], pickup: ["card"] };
+    const page = await show(PaymentAndDelivery);
+    // the cart blocks cash until the guest's own pick is saved
+    const list = gate();
+    backend.lists.push(list.opened);
+    await page.pick("pickup");
+    await vi.waitFor(() =>
+      expect(useCartData().hasMessage("payment_method_blocked")).toBe(true),
+    );
+    const save = gate();
+    backend.saves.push(save.opened);
+    const picked = useCheckoutMethods().selectPaymentMethod("card");
+    list.open();
+    await wait();
+    save.open();
+    await picked;
+    await vi.waitFor(() =>
+      expect(useCartData().hasMessage("payment_method_blocked")).toBe(false),
+    );
+    await wait(80);
+    expect(backend.asked).toEqual([
+      { shippingMethodId: "pickup" },
+      { paymentMethodId: "card" },
+    ]);
   });
 });
 

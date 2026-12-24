@@ -41,6 +41,8 @@ mockNuxtImport("useCheckoutMethods", () => () => ({
   selectPaymentMethod: mockSetPaymentMethod,
   selectShippingMethod: mockSetShippingMethod,
   loadPaymentMethods: vi.fn(),
+  arePaymentMethodsOutdated: ref(false),
+  followShippingMethod: vi.fn().mockResolvedValue(undefined),
   refreshSelection: vi.fn(),
 }));
 
@@ -119,14 +121,17 @@ describe("PaymentAndDelivery", () => {
     expect(mockSetPaymentMethod).toHaveBeenCalledWith("pm2");
   });
 
-  it("updates shipping method and refreshes cart when changed", async () => {
+  it("updates shipping method and checks the cart when changed", async () => {
     const wrapper = await mountSuspended(PaymentAndDelivery);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    mockEnsureAvailableCheckoutMethods.mockClear();
 
     await radio(wrapper, "sm2").trigger("click");
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     expect(mockSetShippingMethod).toHaveBeenCalledWith("sm2");
-    expect(mockRefreshCart).toHaveBeenCalled();
+    // it loads the cart and replaces a payment method ruled out now
+    expect(mockEnsureAvailableCheckoutMethods).toHaveBeenCalledOnce();
   });
 
   it("renders help buttons with correct links", async () => {
