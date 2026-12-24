@@ -298,6 +298,12 @@ export function useCheckoutMethods() {
         listedChange.value !== rulesChange.value &&
         unlistedChange.value !== rulesChange.value,
     ),
+    /** Whether the ones for the newest change could not be loaded. */
+    arePaymentMethodsMissing: computed(
+      () =>
+        listedChange.value !== rulesChange.value &&
+        unlistedChange.value === rulesChange.value,
+    ),
     /**
      * Counts what the backend's rules look at: each new saved shipping
      * method or address. The cart and the payment methods follow it.

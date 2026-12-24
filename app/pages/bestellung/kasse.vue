@@ -38,6 +38,10 @@ onMounted(() => {
     <h1 class="font-display text-4xl leading-none sm:text-5xl">
       {{ $t("order.checkoutPage.title") }}
     </h1>
+    <!-- the mismatch: see SbForm -->
+    <noscript data-allow-mismatch="text">{{
+      $t("order.checkoutPage.needsJavaScript")
+    }}</noscript>
     <!-- one element from the server until the cart is there: painted again,
          it would be the page's largest content only then -->
     <div
@@ -77,6 +81,13 @@ onMounted(() => {
 @media (scripting: enabled) {
   main:has(.checkout-loading) ~ footer {
     animation: checkout-footer-back 10s step-end;
+  }
+}
+
+/* Nothing loads then: <noscript> says so. */
+@media (scripting: none) {
+  .checkout-loading {
+    display: none;
   }
 }
 
