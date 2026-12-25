@@ -4,22 +4,9 @@ import {
   cartLoadsAgain,
   dishCard,
   gotoHydrated,
+  hold,
   orderCard,
 } from "../support/storefront";
-
-/** Holds the requests of a kind until `release`; counts them. */
-async function hold(page: Page, url: string, method: string) {
-  let sent = 0;
-  let release = () => {};
-  const released = new Promise<void>((resolve) => (release = resolve));
-  await page.route(url, async (route) => {
-    if (route.request().method() !== method) return route.fallback();
-    sent++;
-    await released;
-    await route.continue();
-  });
-  return { sent: () => sent, release };
-}
 
 /** The time a second request would need to start. */
 const wouldBeSent = (page: Page) => page.waitForTimeout(500);

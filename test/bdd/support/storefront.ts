@@ -181,3 +181,17 @@ export async function expectCartNotLoaded(scope: Locator) {
   ).toBeVisible();
   await expect(scope.getByText(/Warenkorb ist noch leer/)).toHaveCount(0);
 }
+
+/** Holds the requests of a kind until `release`; counts them. */
+export async function hold(page: Page, url: string, method: string) {
+  let sent = 0;
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(url, async (route) => {
+    if (route.request().method() !== method) return route.fallback();
+    sent++;
+    await released;
+    await route.continue();
+  });
+  return { sent: () => sent, release };
+}

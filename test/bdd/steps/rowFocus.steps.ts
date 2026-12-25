@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { Given, Then, When } from "./fixtures";
-import { gotoHydrated, orderCard } from "../support/storefront";
+import { gotoHydrated, hold, orderCard } from "../support/storefront";
 
 /** Where the page was scrolled to when a pointer pressed. */
 const scrolledTo = new WeakMap<Page, number>();
@@ -256,6 +256,33 @@ When(
     scrolledTo.set(page, await scrollY(page));
     await confirm.click();
     await expect(entry(page, street)).toHaveCount(0);
+  },
+);
+
+When(
+  "I delete the address {string} with the keyboard and go on to {string} before the answer",
+  async ({ page }, street: string, next: string) => {
+    const { ask, confirm } = await askToDelete(page, street);
+    const removal = await hold(page, "**/api/account/addresses/*", "DELETE");
+    await pressEnter(page, ask);
+    await pressEnter(page, confirm);
+    await expect.poll(removal.sent).toBe(1);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    // the closed dialog gives the focus back
+    await expect(ask).toBeFocused();
+    await page.getByRole("button", { name: next, exact: true }).focus();
+    removal.release();
+    await expect(entry(page, street)).toHaveCount(0);
+  },
+);
+
+Then(
+  "the button {string} still has the focus",
+  async ({ page }, name: string) => {
+    // time for whatever would still move it
+    await page.waitForTimeout(300);
+    await expect(page.getByRole("button", { name, exact: true })).toBeFocused();
   },
 );
 
