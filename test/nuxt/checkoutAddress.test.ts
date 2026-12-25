@@ -11,6 +11,7 @@ import Summary from "~/components/Checkout/Summary.vue";
 import type { Address, Cart, GuestDetails, Orderer } from "../../shared/domain";
 import { cart, cartLine } from "../support/cart";
 import { eur } from "../support/dishes";
+import { canBePressed } from "../support/buttons";
 
 /**
  * The checkout after an address was saved, without a reload: the cart (its
@@ -231,7 +232,7 @@ async function open(
   const button = () => page.findAll("button").at(-1)!;
   return {
     button: () => button().text(),
-    isFree: () => button().attributes("disabled") === undefined,
+    isFree: () => canBePressed(button()),
     press: () => button().trigger("click"),
     pickDelivery: () =>
       page.get('[role="radio"][value="delivery"]').trigger("click"),

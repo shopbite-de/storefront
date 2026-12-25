@@ -162,7 +162,7 @@ function onLinkClick(event: MouseEvent) {
             v-else
             :label="buttonLabel"
             :variant="quantity > 0 && !needsChoice ? 'primary' : 'tint'"
-            :disabled="isLoading"
+            :loading="isLoading"
             :aria-haspopup="needsChoice ? 'dialog' : undefined"
             class="z-10"
             data-testid="menu-add"

@@ -11,6 +11,7 @@ import Summary from "~/components/Checkout/Summary.vue";
 import type { Cart, Orderer } from "../../shared/domain";
 import { cart, cartLine } from "../support/cart";
 import { eur } from "../support/dishes";
+import { canBePressed } from "../support/buttons";
 
 /**
  * An order request without an answer (#612): the order button with the real
@@ -115,7 +116,7 @@ async function mountCheckout() {
   const page = {
     button,
     text: () => wrapper.text().replace(/\s+/g, " "),
-    isFree: () => button().attributes("disabled") === undefined,
+    isFree: () => canBePressed(button()),
     async press() {
       const before = server.orders.length;
       await button().trigger("click");

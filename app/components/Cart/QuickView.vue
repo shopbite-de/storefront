@@ -27,11 +27,18 @@ withDefaults(
 const { getFormattedMoney } = useCommercePrice();
 const freeShipping = computed(() => !shippingCosts.value?.amountMinor);
 const emit = defineEmits(["go-to-cart"]);
+
+const root = useTemplateRef<HTMLElement>("root");
+const takeFocus = () => nextTick(() => root.value?.focus());
 </script>
 
 <template>
-  <div class="flex h-full flex-col justify-between gap-5 font-body text-sb-ink">
-    <CartLoadFailed v-if="hasFailed" />
+  <div
+    ref="root"
+    tabindex="-1"
+    class="flex h-full flex-col justify-between gap-5 font-body text-sb-ink focus:outline-none"
+  >
+    <CartLoadFailed v-if="hasFailed" @leave="takeFocus" />
     <CartLoading v-else-if="isLoading" />
     <div v-else-if="isEmpty" class="flex flex-col items-start gap-3 py-2">
       <p class="text-sb-ink-muted">{{ $t("order.quickView.empty") }}</p>

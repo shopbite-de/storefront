@@ -16,6 +16,7 @@ import type {
 } from "../../shared/domain";
 import { cart, cartLine } from "../support/cart";
 import { eur } from "../support/dishes";
+import { canBePressed } from "../support/buttons";
 
 /**
  * The order button orders only at the total the guest saw when pressing it
@@ -224,7 +225,7 @@ async function mountCheckout() {
   const isReady = () =>
     vi.waitFor(() => {
       expect(button().text()).toBe("Zahlungspflichtig bestellen");
-      expect(button().attributes("disabled")).toBeUndefined();
+      expect(canBePressed(button())).toBe(true);
     });
   await isReady();
   // the checks of the mounted page are done

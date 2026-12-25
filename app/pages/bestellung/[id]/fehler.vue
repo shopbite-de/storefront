@@ -112,7 +112,7 @@ async function retryPayment() {
           block
           size="lg"
           :loading="isRetrying"
-          :disabled="!selectedPaymentMethodId || isRetrying"
+          :disabled="!selectedPaymentMethodId"
           @click="retryPayment"
           >{{ $t("order.paymentFailed.payNow") }}</SbButton
         >

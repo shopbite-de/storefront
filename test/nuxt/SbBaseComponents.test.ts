@@ -1,6 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { mountSuspended } from "@nuxt/test-utils/runtime";
-import { nextTick, ref } from "vue";
+import { defineComponent, h, nextTick, reactive, ref } from "vue";
 import SbButton from "~/components/Sb/Button.vue";
 import SbIconButton from "~/components/Sb/IconButton.vue";
 import SbChip from "~/components/Sb/Chip.vue";
@@ -27,13 +27,99 @@ describe("Sb base components (#440)", () => {
     expect(link.find("a").attributes("href")).toBe("/speisekarte");
   });
 
-  it("SbButton disables itself while loading", async () => {
+  describe.each([
+    ["SbButton", SbButton, {}],
+    ["SbIconButton", SbIconButton, { label: "Bestellen" }],
+  ])("%s while it loads", (_, Button, own) => {
+    /** The button in a form on the page, as a page uses it. */
+    async function mountInForm() {
+      const props = reactive({ loading: false, disabled: false });
+      const onClick = vi.fn();
+      const onSubmit = vi.fn((event: Event) => event.preventDefault());
+      const wrapper = await mountSuspended(
+        defineComponent({
+          render: () =>
+            h("form", { onSubmit }, [
+              h(Button as typeof SbButton, {
+                type: "submit",
+                ...own,
+                ...props,
+                onClick,
+              }),
+            ]),
+        }),
+        { attachTo: document.body },
+      );
+      const button = wrapper.get("button");
+      button.element.focus();
+      return { wrapper, props, onClick, onSubmit, button };
+    }
+
+    it("keeps the focus, then and afterwards", async () => {
+      const { wrapper, props, button } = await mountInForm();
+      props.loading = true;
+      await nextTick();
+      // a browser takes the focus from a button with this attribute
+      expect(button.attributes("disabled")).toBeUndefined();
+      expect(button.attributes("aria-disabled")).toBe("true");
+      expect(button.attributes("aria-busy")).toBe("true");
+
+      props.loading = false;
+      await nextTick();
+      expect(button.attributes("disabled")).toBeUndefined();
+      expect(button.attributes("aria-disabled")).toBeUndefined();
+      expect(button.attributes("aria-busy")).toBeUndefined();
+      expect(document.activeElement).toBe(button.element);
+      wrapper.unmount();
+    });
+
+    it("cannot be pressed a second time", async () => {
+      const { wrapper, props, onClick, onSubmit, button } = await mountInForm();
+      button.element.click();
+      expect(onClick).toHaveBeenCalledTimes(1);
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+
+      props.loading = true;
+      await nextTick();
+      button.element.click();
+      expect(onClick).toHaveBeenCalledTimes(1);
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+
+      props.loading = false;
+      await nextTick();
+      button.element.click();
+      expect(onClick).toHaveBeenCalledTimes(2);
+      wrapper.unmount();
+    });
+
+    // e.g. a redeemed voucher empties its field, an order finds the shop closed
+    it("keeps the focus when it is disabled afterwards", async () => {
+      const { wrapper, props, onClick, button } = await mountInForm();
+      Object.assign(props, { loading: true, disabled: true });
+      await nextTick();
+      expect(button.attributes("disabled")).toBeUndefined();
+
+      props.loading = false;
+      await nextTick();
+      expect(button.attributes("disabled")).toBeUndefined();
+      expect(button.attributes("aria-disabled")).toBe("true");
+      button.element.click();
+      expect(onClick).not.toHaveBeenCalled();
+
+      button.element.blur();
+      await nextTick();
+      expect(button.attributes("disabled")).toBeDefined();
+      wrapper.unmount();
+    });
+  });
+
+  it("SbButton is unavailable and busy while loading", async () => {
     const wrapper = await mountSuspended(SbButton, {
       props: { loading: true },
       slots: { default: () => "Bestellen" },
     });
     const button = wrapper.find("button");
-    expect(button.attributes("disabled")).toBeDefined();
+    expect(button.attributes("aria-disabled")).toBe("true");
     expect(button.attributes("aria-busy")).toBe("true");
   });
 

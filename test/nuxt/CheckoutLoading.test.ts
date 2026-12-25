@@ -32,7 +32,7 @@ describe("the checkout page while the cart loads", () => {
   });
 
   it("says when the cart cannot be loaded and loads it again", async () => {
-    const page = await mountSuspended(Kasse);
+    const page = await mountSuspended(Kasse, { attachTo: document.body });
     state.fails = true;
     await expect(useCartData().refresh()).rejects.toThrow();
     await vi.waitFor(() =>
@@ -47,8 +47,12 @@ describe("the checkout page while the cart loads", () => {
     ]);
 
     state.fails = false;
+    page.get("button").element.focus();
     await page.get("button").trigger("click");
     await vi.waitFor(() => expect(page.text()).toContain(EMPTY));
+    // the button is gone: the focus is not
+    expect(document.activeElement).toBe(page.get("h1").element);
     expect(page.text()).not.toContain(FAILED);
+    page.unmount();
   });
 });

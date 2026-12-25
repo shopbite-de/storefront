@@ -4,6 +4,7 @@ import { nextTick, ref } from "vue";
 import CartItem from "~/components/Cart/Item.vue";
 import { eur } from "../support/dishes";
 import { cartLine } from "../support/cart";
+import { canBePressed } from "../support/buttons";
 
 const { mockSetQuantity, mockRemoveLine } = vi.hoisted(() => ({
   mockSetQuantity: vi.fn(),
@@ -100,11 +101,7 @@ describe("CartItem", () => {
 
     isMutating.value = true;
     await nextTick();
-    expect(
-      wrapper
-        .find('button[aria-label="Pizza Margherita entfernen"]')
-        .attributes("disabled"),
-    ).toBeDefined();
+    expect(canBePressed(button)).toBe(false);
   });
 
   it("names the line as the receipt does, with its variant and price", async () => {

@@ -520,7 +520,7 @@ const checkoutButtonLabel = computed<string>(() => {
         wrap
         size="lg"
         class="min-h-14"
-        :disabled="!isValidToProceed || isPlacingOrder"
+        :disabled="!isValidToProceed"
         :loading="
           isPlacingOrder || (customerDataAvailable && isLoadingOpeningHours)
         "

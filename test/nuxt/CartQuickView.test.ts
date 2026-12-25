@@ -10,6 +10,7 @@ import { useCartData } from "~/composables/useCartData";
 import type { Cart } from "../../shared/domain";
 import { eur } from "../support/dishes";
 import { cart, cartLine } from "../support/cart";
+import { canBePressed } from "../support/buttons";
 
 const { cartAnswer } = vi.hoisted(() => ({ cartAnswer: vi.fn() }));
 
@@ -174,7 +175,9 @@ describe("CartQuickView", () => {
     await useCartData()
       .refresh()
       .catch(() => {});
-    const wrapper = await mountSuspended(CartQuickView);
+    const wrapper = await mountSuspended(CartQuickView, {
+      attachTo: document.body,
+    });
     const alert = () => wrapper.get('[role="alert"]');
     const retry = () =>
       wrapper
@@ -188,12 +191,12 @@ describe("CartQuickView", () => {
 
     // fails again: a new alert, so a screen reader reads it again
     const before = alert().element;
+    retry().element.focus();
     await retry().trigger("click");
-    expect(retry().attributes("disabled")).toBeDefined();
-    await vi.waitFor(() =>
-      expect(retry().attributes("disabled")).toBeUndefined(),
-    );
+    expect(canBePressed(retry())).toBe(false);
+    await vi.waitFor(() => expect(canBePressed(retry())).toBe(true));
     expect(alert().element).not.toBe(before);
+    expect(document.activeElement).toBe(retry().element);
 
     cartAnswer.mockReset().mockReturnValue(filled);
     await retry().trigger("click");
@@ -201,5 +204,8 @@ describe("CartQuickView", () => {
       expect(wrapper.findAll(".cart-item")).toHaveLength(2),
     );
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    // the button is gone, the focus is still in the cart
+    expect(document.activeElement).toBe(wrapper.element);
+    wrapper.unmount();
   });
 });

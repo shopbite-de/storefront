@@ -279,7 +279,7 @@ async function clearAll() {
           <SbIconButton
             :label="$t('menu.wishlist.remove', { name: rowLabel(row) })"
             variant="ghost"
-            :disabled="removingId === row.entry.id"
+            :loading="removingId === row.entry.id"
             @click="removeRow(row)"
           >
             <SbIcon name="close" />
