@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { defineComponent, h, nextTick, reactive, ref } from "vue";
 import SbButton from "~/components/Sb/Button.vue";
@@ -32,8 +32,19 @@ describe("Sb base components (#440)", () => {
     ["SbButton", SbButton, {}],
     ["SbIconButton", SbIconButton, { label: "Bestellen" }],
   ])("%s while it loads", (_, Button, own) => {
-    /** The button in a form on the page, as a page uses it. */
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /**
+     * The button in a form on the page, as a page uses it. Vue skips an
+     * element's second click listener (here `onClick`, after the button's own)
+     * for a click in the millisecond it was attached in, so the clock stands
+     * still and is a millisecond further once the button is there.
+     */
     async function mountInForm() {
+      const mountedAt = Date.now();
+      vi.setSystemTime(mountedAt);
       const props = reactive({ loading: false, disabled: false });
       const onClick = vi.fn();
       const onSubmit = vi.fn((event: Event) => event.preventDefault());
@@ -51,6 +62,7 @@ describe("Sb base components (#440)", () => {
         }),
         { attachTo: document.body },
       );
+      vi.setSystemTime(mountedAt + 1);
       const button = wrapper.get("button");
       button.element.focus();
       return { wrapper, props, onClick, onSubmit, button };
