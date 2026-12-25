@@ -700,3 +700,23 @@ Feature: Mutants of the behaviour scenarios
     And my address book also has "Waldstr. 1" and "Seeweg 2"
     When I delete the address "Waldstr. 1" with the keyboard
     Then the button "Neue Adresse" still has the focus
+
+  # --- the store status while ordering is paused
+
+  @fail
+  Scenario: M102 a pause in the header while taking orders
+    Given the restaurant is open
+    When I open the start page
+    Then the header says that online ordering is paused
+
+  @fail
+  Scenario: M103 a pause on the start page while taking orders
+    Given the restaurant is open
+    When I open the start page
+    Then the start page says that online ordering is paused
+
+  @fail
+  Scenario: M104 only open in the header during a pause
+    Given the restaurant has paused ordering
+    When I open the start page
+    Then the header says that the restaurant is open

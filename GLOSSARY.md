@@ -244,7 +244,7 @@ Whole days, from a first to a last day, on which the restaurant stays closed alt
 _Avoid_: closing day, vacation, exception
 
 **Store status** ("Geöffnet", "Geschlossen"):
-Whether the restaurant is open right now, with the closing time or the next opening.
+Whether the restaurant is open right now, with the closing time or the next opening; while open it also says when online ordering is paused (**Accepts orders** is off).
 _Avoid_: shop state
 
 **Accepts orders**:

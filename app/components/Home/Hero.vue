@@ -53,19 +53,10 @@ const rating = computed(() => {
   };
 });
 
-const { status } = useStoreStatus();
-const { t } = useI18n();
-// lead times of the delivery and pickup methods (shopbite#6)
+const { state: storeState, label: statusLabel } = useStoreStatusLabel("hero");
+// lead times of the delivery and pickup methods (shopbite#6), left out while
+// ordering is paused: the longer status takes their room, nothing moves
 const { deliveryTime, pickupTime } = useShippingMethods();
-
-const statusLabel = computed(() => {
-  if (!status.value) return "";
-  if (status.value.open)
-    return t("common.storeStatus.hero.open", { time: status.value.closesAt });
-  return status.value.nextOpening
-    ? t("common.storeStatus.hero.opens", { when: status.value.nextOpening })
-    : t("common.storeStatus.closed");
-});
 
 // 1×1 transparent GIF: phones keep the <img> but load nothing (#444).
 const BLANK =
@@ -122,23 +113,24 @@ const BLANK =
         <p
           v-if="statusLabel"
           class="flex flex-wrap items-center gap-x-5 gap-y-1 text-[14.5px]"
+          :class="{ 'min-h-12 sm:min-h-0': storeState === 'paused' }"
           role="status"
         >
           <span
             class="inline-flex items-center gap-2 font-bold"
-            :class="status?.open ? 'text-sb-primary-ink' : ''"
+            :class="storeState === 'open' ? 'text-sb-primary-ink' : ''"
           >
             <span
-              class="size-2 rounded-full"
-              :class="status?.open ? 'bg-sb-primary' : 'bg-sb-danger'"
+              class="size-2 shrink-0 rounded-full"
+              :class="storeState === 'open' ? 'bg-sb-primary' : 'bg-sb-danger'"
               aria-hidden="true"
             />
             {{ statusLabel }}
           </span>
-          <span v-if="deliveryTime !== null">{{
+          <span v-if="storeState !== 'paused' && deliveryTime !== null">{{
             $t("common.hero.deliveryTime", { minutes: deliveryTime })
           }}</span>
-          <span v-if="pickupTime !== null">{{
+          <span v-if="storeState !== 'paused' && pickupTime !== null">{{
             $t("common.hero.pickupTime", { minutes: pickupTime })
           }}</span>
         </p>
