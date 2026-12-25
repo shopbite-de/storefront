@@ -1,6 +1,9 @@
 <script setup lang="ts">
 /** Heading of the account pages in the presets (#445). */
 defineProps<{ title: string; description?: string }>();
+
+const heading = useTemplateRef<HTMLElement>("heading");
+defineExpose({ focus: () => heading.value?.focus() });
 </script>
 
 <template>
@@ -8,7 +11,11 @@ defineProps<{ title: string; description?: string }>();
     <p class="text-sm font-bold tracking-wide text-sb-accent uppercase">
       {{ $t("account.shared.customerAccount") }}
     </p>
-    <h1 class="font-display text-4xl leading-tight text-sb-ink sm:text-5xl">
+    <h1
+      ref="heading"
+      tabindex="-1"
+      class="font-display text-4xl leading-tight text-sb-ink focus:outline-none sm:text-5xl"
+    >
       {{ title }}
     </h1>
     <p v-if="description" class="text-sb-ink-muted">{{ description }}</p>

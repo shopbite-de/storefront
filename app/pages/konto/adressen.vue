@@ -88,14 +88,23 @@ function askDelete(address: Address) {
   deleteOpen.value = true;
 }
 
-async function onDelete() {
-  if (!deleting.value?.id) return;
+const header = useTemplateRef<{ focus: () => void }>("header");
+const { handOver } = useRowFocus(useTemplateRef<HTMLElement>("list"), () =>
+  header.value?.focus(),
+);
+
+async function onDelete(event: MouseEvent) {
+  const id = deleting.value?.id;
+  if (!id) return;
+  const row = customerAddresses.value?.findIndex((entry) => entry.id === id);
   deleteBusy.value = true;
   deleteFailed.value = false;
   try {
-    await remove(deleting.value.id);
+    await remove(id);
     deleteOpen.value = false;
     notice.value = t("account.addresses.deleted");
+    // confirmed with the keyboard: the button that opened the dialog is gone
+    if (event.detail === 0) nextTick(() => handOver(row ?? 0));
   } catch (error) {
     console.error(
       "[account] delete address",
@@ -110,7 +119,7 @@ async function onDelete() {
 
 <template>
   <div class="font-body text-sb-ink">
-    <UserAccountHeader :title="$t('account.addresses.title')" />
+    <UserAccountHeader ref="header" :title="$t('account.addresses.title')" />
     <p
       role="status"
       :class="
@@ -125,7 +134,7 @@ async function onDelete() {
       <SbIcon name="plus" />
       {{ $t("account.addresses.add") }}
     </SbButton>
-    <ul class="grid gap-4 md:grid-cols-2">
+    <ul ref="list" class="grid gap-4 md:grid-cols-2">
       <li
         v-for="address in customerAddresses ?? []"
         :key="address.id ?? address.street"

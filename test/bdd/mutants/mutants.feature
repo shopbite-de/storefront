@@ -632,3 +632,63 @@ Feature: Mutants of the behaviour scenarios
     Given the restaurant is open
     When I open the link of "Pizza Margherita" on a desktop
     Then the address is the plain menu page's
+
+  # --- the focus when a row goes away
+
+  @fail
+  Scenario: M93 the focus of an order nobody touched
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Pizza Margherita"
+    When I go to the checkout
+    Then the dish after it in my order has the focus
+
+  @fail
+  Scenario: M94 the focus of an only dish nobody touched
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then the only dish in my order has the focus
+
+  @fail
+  Scenario: M95 the focus of an empty cart nobody touched
+    Given the restaurant is open
+    When I open the menu
+    Then the empty cart next to the menu has the focus
+
+  @fail
+  Scenario: M96 the focus after the keyboard removed a dish
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Pizza Margherita"
+    When I go to the checkout
+    And I remove "Spaghetti Bolognese" from my order with the keyboard
+    Then neither the focus nor the page has moved
+
+  @fail
+  Scenario: M97 an order with two of a dish
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then my order holds 1 dishes, one of each
+
+  @fail
+  Scenario: M98 the button for more in a sheet just opened
+    Given the restaurant is open
+    When I open the dish "Pizza Margherita"
+    Then the button for more has the focus
+
+  @fail
+  Scenario: M99 the button for fewer in a sheet just opened
+    Given the restaurant is open
+    When I open the dish "Pizza Margherita"
+    Then the button for fewer has the focus
+
+  @fail
+  Scenario: M100 the focus of an address nobody deleted
+    Given the restaurant is open
+    And I am a logged-in customer
+    And my address book also has "Waldstr. 1" and "Seeweg 2"
+    When I delete the address "Waldstr. 1" with the mouse
+    Then the address "Seeweg 2" has the focus

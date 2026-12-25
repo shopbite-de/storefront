@@ -185,6 +185,10 @@ Given("my cart holds a {string}", async ({ page }, name: string) => {
   await addDish(page, name);
 });
 
+Given("my cart also holds a {string}", async ({ page }, name: string) => {
+  await addDish(page, name);
+});
+
 Given(
   "my cart holds a {string} with {string}",
   async ({ page }, name: string, extra: string) => {

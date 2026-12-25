@@ -27,7 +27,7 @@ withDefaults(
   { cancelLabel: undefined, loading: false },
 );
 
-const emit = defineEmits<{ confirm: [] }>();
+const emit = defineEmits<{ confirm: [event: MouseEvent] }>();
 const open = defineModel<boolean>("open", { default: false });
 </script>
 
@@ -53,7 +53,7 @@ const open = defineModel<boolean>("open", { default: false });
               cancelLabel ?? $t("common.confirmDialog.cancel")
             }}</SbButton>
           </AlertDialogCancel>
-          <SbButton :loading="loading" @click="emit('confirm')">{{
+          <SbButton :loading="loading" @click="emit('confirm', $event)">{{
             confirmLabel
           }}</SbButton>
         </div>
