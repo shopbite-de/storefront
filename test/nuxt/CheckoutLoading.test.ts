@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mountSuspended, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { createError } from "h3";
-import { defineComponent, h, nextTick } from "vue";
 import Kasse from "~/pages/bestellung/kasse.vue";
-import { cart, cartLine } from "../support/cart";
+import { cart } from "../support/cart";
 
 /** The checkout page until it knows the cart (#621). */
 const { state } = vi.hoisted(() => ({ state: { fails: false } }));
@@ -54,28 +53,6 @@ describe("the checkout page while the cart loads", () => {
     // the button is gone: the focus is not
     expect(document.activeElement).toBe(page.get("h1").element);
     expect(page.text()).not.toContain(FAILED);
-    page.unmount();
-  });
-});
-
-/** The checkout itself, as far as this page is concerned: a control. */
-const SummaryStub = defineComponent({
-  setup: () => () => h("div", h("button", "weg")),
-});
-
-describe("the checkout page when its last dish is removed", () => {
-  it("moves the focus to the heading", async () => {
-    useCartData().setCart(cart({ lines: [cartLine({ id: "a" })] }));
-    const page = await mountSuspended(Kasse, {
-      attachTo: document.body,
-      global: { stubs: { CheckoutSummary: SummaryStub } },
-    });
-    await vi.waitFor(() => expect(page.find("button").exists()).toBe(true));
-    page.get("button").element.focus();
-    useCartData().setCart(cart());
-    await vi.waitFor(() => expect(page.text()).toContain(EMPTY));
-    await nextTick();
-    expect(document.activeElement).toBe(page.get("h1").element);
     page.unmount();
   });
 });

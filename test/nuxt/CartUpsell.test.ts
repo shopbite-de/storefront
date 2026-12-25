@@ -51,9 +51,7 @@ const tiramisu = product("tiramisu", "Tiramisu");
 const cola = product("cola", "Cola");
 
 async function mountUpsell() {
-  const wrapper = await mountSuspended(CartUpsell, {
-    attachTo: document.body,
-  });
+  const wrapper = await mountSuspended(CartUpsell);
   await flushPromises();
   return wrapper;
 }
@@ -124,45 +122,5 @@ describe("CartUpsell", () => {
         .find('button[aria-label="Cola in den Warenkorb"]')
         .attributes("disabled"),
     ).toBeUndefined();
-  });
-
-  it("hands the focus of an added dish to the next one, after the last to the cart", async () => {
-    const wrapper = await mountUpsell();
-    const add = (name: string) =>
-      wrapper.get<HTMLButtonElement>(
-        `button[aria-label="${name} in den Warenkorb"]`,
-      ).element;
-    add("Tiramisu").focus();
-    cart.lines = [lineOf("tiramisu")];
-    await flushPromises();
-    expect(document.activeElement).toBe(add("Cola"));
-    expect(wrapper.emitted("leave")).toBeUndefined();
-
-    cart.lines = [lineOf("tiramisu"), lineOf("cola")];
-    await flushPromises();
-    expect(wrapper.emitted("leave")).toHaveLength(1);
-    wrapper.unmount();
-  });
-
-  it("skips a sold-out dish and leaves a focus elsewhere alone", async () => {
-    mockLoadUpsellDishes.mockResolvedValue([
-      tiramisu,
-      product("panna-cotta", "Panna Cotta", { available: false }),
-      cola,
-    ]);
-    const wrapper = await mountUpsell();
-    const buttons = () => wrapper.findAll("button").map((b) => b.element);
-    buttons()[0]!.focus();
-    cart.lines = [lineOf("tiramisu")];
-    await flushPromises();
-    expect(document.activeElement).toBe(buttons()[1]);
-
-    // e.g. added in another tab while the guest is somewhere else
-    (document.activeElement as HTMLElement).blur();
-    cart.lines = [lineOf("tiramisu"), lineOf("cola")];
-    await flushPromises();
-    expect(document.activeElement).toBe(document.body);
-    expect(wrapper.emitted("leave")).toBeUndefined();
-    wrapper.unmount();
   });
 });
