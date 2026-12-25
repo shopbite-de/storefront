@@ -29,7 +29,9 @@ const freeShipping = computed(() => !shippingCosts.value?.amountMinor);
 const emit = defineEmits(["go-to-cart"]);
 
 const root = useTemplateRef<HTMLElement>("root");
-const takeFocus = () => nextTick(() => root.value?.focus());
+const takeFocus = () => root.value?.focus();
+useRemovedFocus(useTemplateRef<{ $el: HTMLElement }>("failed"), takeFocus);
+useRowFocus(useTemplateRef<HTMLElement>("list"), takeFocus);
 </script>
 
 <template>
@@ -38,7 +40,7 @@ const takeFocus = () => nextTick(() => root.value?.focus());
     tabindex="-1"
     class="flex h-full flex-col justify-between gap-5 font-body text-sb-ink focus:outline-none"
   >
-    <CartLoadFailed v-if="hasFailed" @leave="takeFocus" />
+    <CartLoadFailed v-if="hasFailed" ref="failed" />
     <CartLoading v-else-if="isLoading" />
     <div v-else-if="isEmpty" class="flex flex-col items-start gap-3 py-2">
       <p class="text-sb-ink-muted">{{ $t("order.quickView.empty") }}</p>
@@ -46,7 +48,7 @@ const takeFocus = () => nextTick(() => root.value?.focus());
         $t("order.shared.toMenu")
       }}</SbButton>
     </div>
-    <div v-else class="flex flex-col">
+    <div v-else ref="list" class="flex flex-col">
       <CartItem
         v-for="line in lines"
         :key="line.id"
@@ -56,7 +58,7 @@ const takeFocus = () => nextTick(() => root.value?.focus());
       />
     </div>
     <div v-if="!isEmpty" class="flex flex-col gap-3">
-      <LazyCartUpsell v-if="withUpsell" />
+      <LazyCartUpsell v-if="withUpsell" @leave="takeFocus" />
       <dl class="flex flex-col gap-2 text-[15px] tabular-nums">
         <div
           v-for="discount in discounts"

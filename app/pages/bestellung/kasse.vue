@@ -16,7 +16,10 @@ const isMounted = ref(false);
 const isLoading = computed(() => !isMounted.value || isCartLoading.value);
 const { message } = useCheckoutOrderMessage();
 const heading = useTemplateRef<HTMLElement>("heading");
-const focusHeading = () => nextTick(() => heading.value?.focus());
+// its last dish removed, or a cart loaded at the second attempt
+useRemovedFocus(useTemplateRef<HTMLElement>("page"), () =>
+  heading.value?.focus(),
+);
 
 // A full navigation right after adding a dish can load this page while the
 // write is still landing (also before step 5): look again a few times.
@@ -34,7 +37,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6 py-2 font-body text-sb-ink sm:gap-8">
+  <div
+    ref="page"
+    class="flex flex-col gap-6 py-2 font-body text-sb-ink sm:gap-8"
+  >
     <h1
       ref="heading"
       tabindex="-1"
@@ -58,7 +64,7 @@ onMounted(() => {
     <div v-else-if="isEmpty" class="flex flex-col gap-4">
       <!-- e.g. the order another tab placed a moment ago -->
       <CheckoutOrderMessage />
-      <CartLoadFailed v-if="hasFailed" @leave="focusHeading" />
+      <CartLoadFailed v-if="hasFailed" />
       <div
         v-else
         class="flex flex-col items-start gap-4 rounded-sb-card border border-sb-line bg-sb-surface p-6"
