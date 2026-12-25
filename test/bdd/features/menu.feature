@@ -84,6 +84,55 @@ Feature: Menu
       | Reis |
     And the dish sheet's price is "12,50 €"
 
+  # The links of search engines and shared messages (?produkt=<number>)
+  Scenario Outline: A dish link opens the dish on a page that fits the server's
+    When I open the link of "Pizza Margherita" on a <screen>
+    Then the dish sheet shows "Pizza Margherita"
+    And the page came to life as the server sent it
+    And search engines read the same as on the plain menu page
+    When I close the dish sheet
+    Then the address is the plain menu page's
+
+    Examples:
+      | screen  |
+      | desktop |
+      | phone   |
+
+  # a variant is not in the list: the browser asks for it
+  Scenario Outline: A link to a size of a dish opens it on a page that fits the server's
+    When I open the link of "Pizza Margherita" in size "Groß 40 cm" on a <screen>
+    Then the dish sheet shows "Pizza Margherita"
+    And the page came to life as the server sent it
+
+    Examples:
+      | screen  |
+      | desktop |
+      | phone   |
+
+  Scenario Outline: A link of a dish the menu does not have opens the plain menu
+    When I open the link of a dish the menu does not have on a <screen>
+    Then no dish sheet is open
+    And the page came to life as the server sent it
+
+    Examples:
+      | screen  |
+      | desktop |
+      | phone   |
+
+  # the quickstart's Shopware sells nothing out
+  @memory-only
+  Scenario Outline: The link of a sold-out dish opens it on a page that fits the server's
+    Given "Pizza Margherita" is sold out
+    When I open the link of "Pizza Margherita" on a <screen>
+    Then the dish sheet shows "Pizza Margherita"
+    And the dish sheet says that it is sold out
+    And the page came to life as the server sent it
+
+    Examples:
+      | screen  |
+      | desktop |
+      | phone   |
+
   Scenario: A dish without choices goes straight from the menu into the cart
     When I add "Spaghetti Bolognese" from the menu section "Nudeln"
     Then my cart holds 1 "Spaghetti Bolognese"

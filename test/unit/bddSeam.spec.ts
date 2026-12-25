@@ -96,6 +96,21 @@ describe("behaviour test seam: the scenario's restaurant", () => {
     expect(() => parseScenario({ mainVariant: "Groß" })).toThrow(/mainVariant/);
   });
 
+  it("sells out the dish the scenario names, with its variants", () => {
+    const { catalog } = demoSeed();
+    const soldOut = "Pizza Margherita";
+    expect(parseScenario({ soldOut })).toMatchObject({ soldOut });
+    const { dishes } = scenarioCatalog(catalog, { soldOut });
+    for (const { name, available, variants } of dishes) {
+      expect(available).toBe(name !== soldOut);
+      expect(variants.every((entry) => entry.available === available)).toBe(
+        true,
+      );
+    }
+    expect(() => scenarioCatalog(catalog, { soldOut: "x" })).toThrow(/no "x"/);
+    expect(() => parseScenario({ soldOut: 1 })).toThrow(/soldOut/);
+  });
+
   it("delivers to and takes cash in the scenario's postal code only", () => {
     const rule = parseScenario({ deliversTo: "12347", cashIn: "12345" });
     expect(() => parseScenario({ deliversTo: 12347 })).toThrow(/deliversTo/);

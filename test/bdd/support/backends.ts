@@ -42,6 +42,8 @@ export interface Backend {
   change(scenario: RestaurantScenario): Promise<void>;
   /** During a scenario: the variant (by its option) a dish starts with. */
   setMainVariant(dish: string, option: string): Promise<void>;
+  /** During a scenario: a dish is sold out (memory only). */
+  sellOut(dish: string): Promise<void>;
   /**
    * Whether the storefront can tell a dish without a main variant; a
    * Shopware whose ShopBite plugin does not say so starts it with any.
@@ -103,6 +105,7 @@ function memoryBackend(request: APIRequestContext): Backend {
     method: "POST" | "PATCH",
     scenario: RestaurantScenario & {
       mainVariant?: { dish: string; option: string };
+      soldOut?: string;
       deliveryCosts?: number;
       holdsPaymentMethod?: boolean;
       cashForPickupOnly?: boolean;
@@ -118,6 +121,7 @@ function memoryBackend(request: APIRequestContext): Backend {
           acceptsOrders: scenario.acceptsOrders,
         }),
         ...(scenario.mainVariant && { mainVariant: scenario.mainVariant }),
+        ...(scenario.soldOut && { soldOut: scenario.soldOut }),
         ...(scenario.deliveryCosts !== undefined && {
           deliveryCosts: scenario.deliveryCosts,
         }),
@@ -148,6 +152,7 @@ function memoryBackend(request: APIRequestContext): Backend {
     change: (scenario) => send("PATCH", scenario),
     setMainVariant: (dish, option) =>
       send("PATCH", { mainVariant: { dish, option } }),
+    sellOut: (soldOut) => send("PATCH", { soldOut }),
     namesMainVariant: async () => true,
     setDeliveryCosts: (deliveryCosts) => send("PATCH", { deliveryCosts }),
     holdPaymentMethod: (holdsPaymentMethod) =>
@@ -404,6 +409,9 @@ function shopwareBackend(request: APIRequestContext): Backend {
       if (!variant) throw new Error(`"${dish}" has no variant "${option}".`);
       withMainVariant.add(variant.parentId);
       await putMainVariant(variant.parentId, variant.id);
+    },
+    async sellOut() {
+      throw new Error("The quickstart sells nothing out (@memory-only).");
     },
     async namesMainVariant() {
       const found = await admin("POST", "/search/product", {

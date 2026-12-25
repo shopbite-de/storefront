@@ -32,6 +32,8 @@ export type RestaurantScenario = Readonly<{
   acceptsOrders?: boolean;
   /** The variant (by the name of its option) a dish's sheet starts with. */
   mainVariant?: Readonly<{ dish: string; option: string }>;
+  /** A dish of the menu that is sold out, with all its variants. */
+  soldOut?: string;
   /** What a delivery costs (a pickup is free); none: nothing. */
   deliveryCosts?: number;
   /** The backend does not finish saving a payment method while this is on. */
@@ -71,6 +73,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
     openingHours,
     acceptsOrders,
     mainVariant,
+    soldOut,
     deliveryCosts,
     holdsPaymentMethod,
     cashForPickupOnly,
@@ -87,6 +90,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
   }
   const parsed: {
     mainVariant?: { dish: string; option: string };
+    soldOut?: string;
     deliveryCosts?: number;
     holdsPaymentMethod?: boolean;
     cashForPickupOnly?: boolean;
@@ -99,6 +103,12 @@ export function parseScenario(body: unknown): RestaurantScenario {
       throw new TypeError(`${key} is a postal code.`);
     }
     parsed[key as "deliversTo" | "cashIn"] = value;
+  }
+  if (soldOut !== undefined) {
+    if (typeof soldOut !== "string") {
+      throw new TypeError("soldOut is the name of a dish.");
+    }
+    parsed.soldOut = soldOut;
   }
   if (cashForPickupOnly !== undefined) {
     if (typeof cashForPickupOnly !== "boolean") {
@@ -158,11 +168,12 @@ export function scenarioHours(
   };
 }
 
-/** The menu with the scenario's main variant. */
+/** The menu with the scenario's main variant and sold-out dish. */
 export function scenarioCatalog(
-  base: MemorySeed["catalog"],
-  { mainVariant }: RestaurantScenario,
+  menu: MemorySeed["catalog"],
+  { mainVariant, soldOut }: RestaurantScenario,
 ): MemorySeed["catalog"] {
+  const base = soldOut === undefined ? menu : withoutDish(menu, soldOut);
   if (!mainVariant) return base;
   const dish = base.dishes.find((entry) => entry.name === mainVariant.dish);
   const option = dish?.variantGroups
@@ -180,6 +191,30 @@ export function scenarioCatalog(
     ...base,
     dishes: base.dishes.map((entry) =>
       entry === dish ? { ...entry, mainVariantId: main.id } : entry,
+    ),
+  };
+}
+
+function withoutDish(
+  menu: MemorySeed["catalog"],
+  name: string,
+): MemorySeed["catalog"] {
+  if (!menu.dishes.some((dish) => dish.name === name)) {
+    throw new TypeError(`The menu has no "${name}".`);
+  }
+  return {
+    ...menu,
+    dishes: menu.dishes.map((dish) =>
+      dish.name === name
+        ? {
+            ...dish,
+            available: false,
+            variants: dish.variants.map((variant) => ({
+              ...variant,
+              available: false,
+            })),
+          }
+        : dish,
     ),
   };
 }
