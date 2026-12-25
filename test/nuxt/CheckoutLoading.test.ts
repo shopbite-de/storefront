@@ -12,6 +12,7 @@ registerEndpoint("/api/cart", () => {
 });
 
 const EMPTY = "Ihr Warenkorb ist noch leer.";
+const FAILED = "Ihr Warenkorb konnte nicht geladen werden.";
 
 beforeEach(() => {
   state.fails = false;
@@ -30,10 +31,24 @@ describe("the checkout page while the cart loads", () => {
     expect(page.find('[aria-busy="true"]').exists()).toBe(false);
   });
 
-  it("does not wait any longer for a cart that cannot be loaded", async () => {
+  it("says when the cart cannot be loaded and loads it again", async () => {
     const page = await mountSuspended(Kasse);
     state.fails = true;
     await expect(useCartData().refresh()).rejects.toThrow();
+    await vi.waitFor(() =>
+      expect(page.find('[role="alert"]').exists()).toBe(true),
+    );
+    expect(page.get('[role="alert"]').text()).toContain(FAILED);
+    expect(page.text()).not.toContain(EMPTY);
+    expect(page.find('[aria-busy="true"]').exists()).toBe(false);
+    // no order button without the cart
+    expect(page.findAll("button").map((button) => button.text())).toEqual([
+      "Erneut versuchen",
+    ]);
+
+    state.fails = false;
+    await page.get("button").trigger("click");
     await vi.waitFor(() => expect(page.text()).toContain(EMPTY));
+    expect(page.text()).not.toContain(FAILED);
   });
 });

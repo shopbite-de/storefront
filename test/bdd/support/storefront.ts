@@ -154,3 +154,19 @@ export async function logIn(page: Page, email: string, password: string) {
     form.getByRole("button", { name: "Anmelden", exact: true }).click(),
   ]);
 }
+
+/** Every load of the cart fails until `cartLoadsAgain`. */
+export const failCartLoads = (page: Page) =>
+  page.route("**/api/cart", (route) => route.abort());
+
+export const cartLoadsAgain = (page: Page) => page.unroute("**/api/cart");
+
+/** What the cart sheet and the checkout say instead of "empty". */
+export async function expectCartNotLoaded(scope: Locator) {
+  await expect(
+    scope
+      .getByRole("alert")
+      .filter({ hasText: "Ihr Warenkorb konnte nicht geladen werden." }),
+  ).toBeVisible();
+  await expect(scope.getByText(/Warenkorb ist noch leer/)).toHaveCount(0);
+}

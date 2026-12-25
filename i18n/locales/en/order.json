@@ -52,6 +52,10 @@
       "remove": "Remove {name}",
       "empty": "Your basket is empty."
     },
+    "cartLoadFailed": {
+      "title": "Your basket could not be loaded.",
+      "description": "Please try again."
+    },
     "quickView": {
       "empty": "Your basket is still empty.",
       "shipping": "Delivery",

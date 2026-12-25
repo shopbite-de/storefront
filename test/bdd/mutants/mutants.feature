@@ -530,3 +530,25 @@ Feature: Mutants of the behaviour scenarios
     Given the restaurant is open
     When a client that accepts "br" asks for the menu
     Then the restaurant's opening hours come back below
+
+  # --- a cart that cannot be loaded
+
+  @fail
+  Scenario: M78 a filled cart that could not be loaded
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    Then my cart says that it could not be loaded
+
+  @fail
+  Scenario: M79 an empty checkout whose cart could not be loaded
+    Given the restaurant is open
+    When I go to the checkout
+    Then the checkout says that my cart could not be loaded
+
+  @fail
+  Scenario: M80 a filled checkout without an order button
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    Then there is no order button

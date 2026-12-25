@@ -382,3 +382,14 @@ Feature: Ordering
     When I open the checkout but the cart does not arrive
     Then I am told that my cart is loading
     And the restaurant's opening hours come back below
+
+  Scenario: The cart cannot be loaded when the guest opens the checkout
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout but my cart cannot be loaded
+    Then the checkout says that my cart could not be loaded
+    And there is no order button
+    When I try to load my cart again
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed

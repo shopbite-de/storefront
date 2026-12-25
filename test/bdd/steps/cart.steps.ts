@@ -1,6 +1,14 @@
 import { expect } from "@playwright/test";
 import { Then, When } from "./fixtures";
-import { cartLine, definitionOf, openCart } from "../support/storefront";
+import {
+  cartLine,
+  cartLoadsAgain,
+  definitionOf,
+  expectCartNotLoaded,
+  failCartLoads,
+  openCart,
+  waitForHydration,
+} from "../support/storefront";
 
 Then(
   "my cart holds {int} {string}",
@@ -52,4 +60,21 @@ Then("my cart is empty", async ({ page }) => {
     cart.getByText(/Der Warenkorb ist (noch )?leer\./),
   ).toBeVisible();
   await expect(cart.getByRole("heading", { level: 3 })).toHaveCount(0);
+});
+
+When("I load the page again but my cart cannot be loaded", async ({ page }) => {
+  await failCartLoads(page);
+  await page.reload();
+  await waitForHydration(page);
+});
+
+Then("my cart says that it could not be loaded", async ({ page }) => {
+  await expectCartNotLoaded(await openCart(page));
+});
+
+When("I try to load my cart again", async ({ page }) => {
+  await cartLoadsAgain(page);
+  const retry = page.getByRole("button", { name: "Erneut versuchen" });
+  await retry.click();
+  await expect(retry).toHaveCount(0);
 });

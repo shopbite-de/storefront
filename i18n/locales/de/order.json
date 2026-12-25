@@ -52,6 +52,10 @@
       "remove": "{name} entfernen",
       "empty": "Der Warenkorb ist leer."
     },
+    "cartLoadFailed": {
+      "title": "Ihr Warenkorb konnte nicht geladen werden.",
+      "description": "Bitte versuchen Sie es noch einmal."
+    },
     "quickView": {
       "empty": "Der Warenkorb ist noch leer.",
       "shipping": "Lieferung",

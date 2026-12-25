@@ -71,6 +71,43 @@ describe("useCartData", () => {
     });
     await expect(useCartData().refresh()).rejects.toBeDefined();
   });
+
+  it("tells a cart that could not be loaded from an empty one", async () => {
+    const data = useCartData();
+    useState("cart").value = null;
+    expect(data.hasFailed.value).toBe(false);
+
+    cartAnswer.mockImplementation(() => {
+      throw new Error("down");
+    });
+    await data.refresh().catch(() => {});
+    expect(data.hasFailed.value).toBe(true);
+
+    cartAnswer.mockReset().mockReturnValue(cart());
+    await data.refresh();
+    expect(data.hasFailed.value).toBe(false);
+    expect(data.isEmpty.value).toBe(true);
+  });
+
+  it("does not trust an empty cart once a newer load failed", async () => {
+    const data = useCartData();
+    cartAnswer.mockImplementation(() => {
+      throw new Error("down");
+    });
+    await data.refresh().catch(() => {});
+    expect(data.hasFailed.value).toBe(true);
+  });
+
+  it("keeps a filled cart when a newer load failed", async () => {
+    const data = useCartData();
+    data.setCart(filled);
+    cartAnswer.mockImplementation(() => {
+      throw new Error("down");
+    });
+    await data.refresh().catch(() => {});
+    expect(data.hasFailed.value).toBe(false);
+    expect(data.count.value).toBe(3);
+  });
 });
 
 describe("CartQuickView", () => {
@@ -102,5 +139,42 @@ describe("CartQuickView", () => {
     const wrapper = await mountSuspended(CartQuickView);
 
     expect(wrapper.text()).toContain("Der Warenkorb ist noch leer.");
+  });
+
+  it("offers to load a cart again that could not be loaded", async () => {
+    useState("cart").value = null;
+    cartAnswer.mockImplementation(() => {
+      throw new Error("down");
+    });
+    await useCartData()
+      .refresh()
+      .catch(() => {});
+    const wrapper = await mountSuspended(CartQuickView);
+    const alert = () => wrapper.get('[role="alert"]');
+    const retry = () =>
+      wrapper
+        .findAll("button")
+        .find((button) => button.text() === "Erneut versuchen")!;
+
+    expect(alert().text()).toContain(
+      "Ihr Warenkorb konnte nicht geladen werden.",
+    );
+    expect(wrapper.text()).not.toContain("Der Warenkorb ist noch leer.");
+
+    // fails again: a new alert, so a screen reader reads it again
+    const before = alert().element;
+    await retry().trigger("click");
+    expect(retry().attributes("disabled")).toBeDefined();
+    await vi.waitFor(() =>
+      expect(retry().attributes("disabled")).toBeUndefined(),
+    );
+    expect(alert().element).not.toBe(before);
+
+    cartAnswer.mockReset().mockReturnValue(filled);
+    await retry().trigger("click");
+    await vi.waitFor(() =>
+      expect(wrapper.findAll(".cart-item")).toHaveLength(2),
+    );
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
   });
 });
