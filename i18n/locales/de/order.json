@@ -57,6 +57,7 @@
       "description": "Bitte versuchen Sie es noch einmal."
     },
     "quickView": {
+      "loading": "Ihr Warenkorb wird geladen …",
       "empty": "Der Warenkorb ist noch leer.",
       "shipping": "Lieferung",
       "free": "kostenlos",

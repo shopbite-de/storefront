@@ -15,13 +15,18 @@ export async function gotoHydrated(page: Page, path: string) {
   await waitForHydration(page);
 }
 
-export async function waitForHydration(page: Page) {
+/** Hydrated, also while a request never ends. */
+export async function hydrated(page: Page) {
   await page.waitForFunction(
     () =>
       (
         window as unknown as { useNuxtApp?: () => { isHydrating?: boolean } }
       ).useNuxtApp?.().isHydrating === false,
   );
+}
+
+export async function waitForHydration(page: Page) {
+  await hydrated(page);
   await page.waitForLoadState("networkidle");
 }
 

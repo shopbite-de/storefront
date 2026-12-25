@@ -32,3 +32,7 @@ Feature: Cart
     Then my cart says that it could not be loaded
     When I try to load my cart again
     Then my cart holds 1 "Spaghetti Bolognese"
+
+  Scenario: The cart is still on its way
+    When I load the page again but my cart does not arrive
+    Then my cart says that it is loading

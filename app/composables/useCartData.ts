@@ -25,6 +25,7 @@ export function useCartData() {
     lines.value.reduce((sum, line) => sum + line.quantity, 0),
   );
   const isEmpty = computed(() => count.value <= 0);
+  const isLoading = computed(() => !cart.value && !isUnsure.value);
   const hasFailed = computed(() => isEmpty.value && isUnsure.value);
   const subtotal = computed<Money | null>(() => cart.value?.subtotal ?? null);
   const shippingCosts = computed<Money | null>(
@@ -80,8 +81,10 @@ export function useCartData() {
     discounts,
     messages,
     count,
-    /** No dish known, also while the cart loads: see `hasFailed`. */
+    /** No dish known, also in the two states below. */
     isEmpty,
+    /** No cart known yet, and no load has failed: the first one is running. */
+    isLoading,
     /**
      * No dish known because the newest load failed: the cart may hold some,
      * so nothing says it is empty.

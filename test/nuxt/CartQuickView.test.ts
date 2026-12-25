@@ -141,6 +141,31 @@ describe("CartQuickView", () => {
     expect(wrapper.text()).toContain("Der Warenkorb ist noch leer.");
   });
 
+  it("says once that the cart is loading, not that it is empty", async () => {
+    useState("cart").value = null;
+    useState("cart-unsure").value = false;
+    const wrapper = await mountSuspended(CartQuickView);
+    const status = wrapper.get('[role="status"]').element;
+
+    // an answer that comes at once does not flash a message
+    expect(wrapper.text()).toBe("");
+    // the region is there before its text, or it would not be read out
+    await vi.waitFor(() =>
+      expect(status.textContent).toContain("Ihr Warenkorb wird geladen"),
+    );
+    expect(wrapper.get('[role="status"]').element).toBe(status);
+    expect(wrapper.findAll('[role="status"]')).toHaveLength(1);
+    // a busy region is not read out before it is done
+    expect(status.closest('[aria-busy="true"]')).toBeNull();
+    expect(wrapper.text()).not.toContain("Der Warenkorb ist noch leer.");
+
+    useCartData().setCart(cart());
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain("Der Warenkorb ist noch leer."),
+    );
+    expect(wrapper.text()).not.toContain("Ihr Warenkorb wird geladen");
+  });
+
   it("offers to load a cart again that could not be loaded", async () => {
     useState("cart").value = null;
     cartAnswer.mockImplementation(() => {

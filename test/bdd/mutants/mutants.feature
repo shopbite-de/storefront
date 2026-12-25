@@ -552,3 +552,11 @@ Feature: Mutants of the behaviour scenarios
     When I go to the checkout
     And I enter my details as a guest
     Then there is no order button
+
+  # --- a cart that is still loading
+
+  @fail
+  Scenario: M81 an empty cart that is still loading
+    Given the restaurant is open
+    When I open the menu
+    Then my cart says that it is loading

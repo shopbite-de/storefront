@@ -9,7 +9,8 @@ import Kasse from "~/pages/bestellung/kasse.vue";
 mockNuxtImport("useCartData", () => () => ({
   cart: computed(() => ({})),
   isEmpty: computed(() => true),
-  isUnsure: computed(() => false),
+  isLoading: computed(() => false),
+  hasFailed: computed(() => false),
   refresh: async () => {},
 }));
 

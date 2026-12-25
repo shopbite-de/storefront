@@ -6,6 +6,7 @@ import {
   definitionOf,
   expectCartNotLoaded,
   failCartLoads,
+  hydrated,
   openCart,
   waitForHydration,
 } from "../support/storefront";
@@ -66,6 +67,20 @@ When("I load the page again but my cart cannot be loaded", async ({ page }) => {
   await failCartLoads(page);
   await page.reload();
   await waitForHydration(page);
+});
+
+When("I load the page again but my cart does not arrive", async ({ page }) => {
+  await page.route("**/api/cart", () => {});
+  await page.reload();
+  await hydrated(page);
+});
+
+Then("my cart says that it is loading", async ({ page }) => {
+  const cart = await openCart(page);
+  await expect(
+    cart.getByRole("status").filter({ hasText: "Ihr Warenkorb wird geladen" }),
+  ).toBeVisible();
+  await expect(cart.getByText(/Warenkorb ist (noch )?leer/)).toHaveCount(0);
 });
 
 Then("my cart says that it could not be loaded", async ({ page }) => {

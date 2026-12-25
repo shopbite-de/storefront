@@ -9,13 +9,11 @@ useSeoMeta({
   robots: "noindex, nofollow",
 });
 
-const { cart, isEmpty, isUnsure, hasFailed, refresh } = useCartData();
+const { isEmpty, isLoading: isCartLoading, hasFailed, refresh } = useCartData();
 // Neither empty nor filled until the first load has answered or failed; the
 // server never knows the cart, so the browser starts the same way.
 const isMounted = ref(false);
-const isLoading = computed(
-  () => !isMounted.value || (!cart.value && !isUnsure.value),
-);
+const isLoading = computed(() => !isMounted.value || isCartLoading.value);
 const { message } = useCheckoutOrderMessage();
 
 // A full navigation right after adding a dish can load this page while the
