@@ -560,3 +560,9 @@ Feature: Mutants of the behaviour scenarios
     Given the restaurant is open
     When I open the menu
     Then my cart says that it is loading
+
+  @fail
+  Scenario: M82 a loaded cart whose button names no number
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    Then the cart button names no number of dishes

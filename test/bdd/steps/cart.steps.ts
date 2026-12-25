@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { Then, When } from "./fixtures";
 import {
+  cartButton,
   cartLine,
   cartLoadsAgain,
   definitionOf,
@@ -81,6 +82,11 @@ Then("my cart says that it is loading", async ({ page }) => {
     cart.getByRole("status").filter({ hasText: "Ihr Warenkorb wird geladen" }),
   ).toBeVisible();
   await expect(cart.getByText(/Warenkorb ist (noch )?leer/)).toHaveCount(0);
+});
+
+Then("the cart button names no number of dishes", async ({ page }) => {
+  await expect(cartButton(page)).toHaveAccessibleName("Warenkorb");
+  await expect(cartButton(page)).not.toContainText(/\d/);
 });
 
 Then("my cart says that it could not be loaded", async ({ page }) => {

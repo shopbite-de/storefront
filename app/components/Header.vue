@@ -23,7 +23,11 @@ const {
   mounted: cartMounted,
   show: openCart,
 } = useCartQuickView();
-const { count: cartCount } = useCartData();
+const {
+  count: cartCount,
+  isLoading: isCartLoading,
+  hasFailed: hasCartFailed,
+} = useCartData();
 const { count: wishlistCount } = useWishlistEntries();
 const { acceptsOrders } = useShopConfig();
 const { isLoggedIn, isGuest: isGuestSession, logout } = useCustomer();
@@ -67,8 +71,11 @@ const statusLabel = computed(() => {
     : t("common.storeStatus.closed");
 });
 
+// no "0 dishes" for a cart nobody knows yet
 const cartLabel = computed(() =>
-  t("common.header.cartLabel", { count: cartCount.value }, cartCount.value),
+  isCartLoading.value || hasCartFailed.value
+    ? t("common.header.cart")
+    : t("common.header.cartLabel", { count: cartCount.value }, cartCount.value),
 );
 
 function isCurrent(to: unknown) {
