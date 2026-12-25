@@ -1,5 +1,6 @@
 <script setup lang="ts">
-const { lines, discounts, shippingCosts, total, isEmpty } = useCartData();
+const { lines, discounts, shippingCosts, total, isEmpty, hasFailed } =
+  useCartData();
 
 withDefaults(
   defineProps<{
@@ -23,7 +24,8 @@ const emit = defineEmits(["go-to-cart"]);
 
 <template>
   <div class="flex h-full flex-col justify-between gap-5 font-body text-sb-ink">
-    <div v-if="isEmpty" class="flex flex-col items-start gap-3 py-2">
+    <CartLoadFailed v-if="hasFailed" />
+    <div v-else-if="isEmpty" class="flex flex-col items-start gap-3 py-2">
       <p class="text-sb-ink-muted">{{ $t("order.quickView.empty") }}</p>
       <SbButton variant="secondary" to="/" @click="emit('go-to-cart')">{{
         $t("order.shared.toMenu")

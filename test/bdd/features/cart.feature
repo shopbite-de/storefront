@@ -26,3 +26,9 @@ Feature: Cart
     And I choose "Abholung"
     Then I am asked for my wished pickup time
     And the earliest wished time is 15 minutes from now
+
+  Scenario: The cart cannot be loaded
+    When I load the page again but my cart cannot be loaded
+    Then my cart says that it could not be loaded
+    When I try to load my cart again
+    Then my cart holds 1 "Spaghetti Bolognese"

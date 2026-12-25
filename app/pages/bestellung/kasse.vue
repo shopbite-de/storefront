@@ -9,7 +9,7 @@ useSeoMeta({
   robots: "noindex, nofollow",
 });
 
-const { cart, isEmpty, isUnsure, refresh } = useCartData();
+const { cart, isEmpty, isUnsure, hasFailed, refresh } = useCartData();
 // Neither empty nor filled until the first load has answered or failed; the
 // server never knows the cart, so the browser starts the same way.
 const isMounted = ref(false);
@@ -54,7 +54,9 @@ onMounted(() => {
     <div v-else-if="isEmpty" class="flex flex-col gap-4">
       <!-- e.g. the order another tab placed a moment ago -->
       <CheckoutOrderMessage />
+      <CartLoadFailed v-if="hasFailed" />
       <div
+        v-else
         class="flex flex-col items-start gap-4 rounded-sb-card border border-sb-line bg-sb-surface p-6"
       >
         <p>{{ $t("order.checkoutPage.empty") }}</p>

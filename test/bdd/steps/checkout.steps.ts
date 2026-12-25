@@ -4,7 +4,9 @@ import { Given, Then, When, type World } from "./fixtures";
 import {
   definitionOf,
   escape,
+  expectCartNotLoaded,
   expectDeliveryCosts,
+  failCartLoads,
   gotoHydrated,
   orderCard,
   reads,
@@ -57,6 +59,19 @@ When("I go to the checkout", async ({ page }) => {
   await expect(
     page.getByRole("heading", { level: 1, name: "Kasse" }),
   ).toBeVisible();
+});
+
+When("I go to the checkout but my cart cannot be loaded", async ({ page }) => {
+  await failCartLoads(page);
+  await gotoHydrated(page, "/bestellung/kasse");
+});
+
+Then("the checkout says that my cart could not be loaded", async ({ page }) => {
+  await expectCartNotLoaded(page.getByRole("main"));
+});
+
+Then("there is no order button", async ({ page }) => {
+  await expect(orderButton(page)).toHaveCount(0);
 });
 
 const SCREENS = {
