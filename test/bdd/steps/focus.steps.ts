@@ -133,6 +133,30 @@ When(
   },
 );
 
+const voucherField = (page: Page) =>
+  orderCard(page).getByRole("textbox", { name: "Gutscheincode" });
+
+When(
+  "I enter the voucher {string}, pressing Enter again and again",
+  async ({ page }, code: string) => {
+    const write = await hold(page, "**/api/cart/vouchers", "POST");
+    await voucherField(page).fill(code);
+    await voucherField(page).press("Enter");
+    await expect.poll(write.sent).toBe(1);
+    await page.keyboard.press("Enter");
+    await wouldBeSent(page);
+    write.release();
+    await expect(orderCard(page).getByRole("alert")).toContainText(
+      "Gutscheincode ist ungültig",
+    );
+    expect(write.sent()).toBe(1);
+  },
+);
+
+Then("the voucher field has the focus", async ({ page }) => {
+  await expect(voucherField(page)).toBeFocused();
+});
+
 const wishlistRemovals = (page: Page) =>
   page
     .getByRole("main")

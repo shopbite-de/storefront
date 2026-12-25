@@ -37,6 +37,12 @@ Feature: Buttons that take their time
     And I remove "Spaghetti Bolognese" from my order with the keyboard
     Then the heading of the checkout has the focus
 
+  Scenario: Entering a wrong voucher with the keyboard
+    Given my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter the voucher "GIBTSNICHT", pressing Enter again and again
+    Then the voucher field has the focus
+
   Scenario: Removing dishes from the wishlist with the keyboard
     Given I saved a "Pizza Margherita" to my wishlist as a guest
     And I saved a "Pizza Funghi" to my wishlist as a guest

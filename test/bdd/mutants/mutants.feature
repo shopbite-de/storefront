@@ -595,6 +595,13 @@ Feature: Mutants of the behaviour scenarios
     Then the focus is still on the page
 
   @fail
+  Scenario: M87 the focus of a voucher field nobody used
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then the voucher field has the focus
+
+  @fail
   Scenario: M88 the focus of a wishlist nobody touched
     Given the restaurant is open
     And I saved a "Pizza Margherita" to my wishlist as a guest

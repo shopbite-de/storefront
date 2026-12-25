@@ -62,7 +62,7 @@ describe("CheckoutVoucherInput", () => {
     expect(button.attributes("disabled")).toBeUndefined();
   });
 
-  it("sends the code once while a request is in flight, field disabled", async () => {
+  it("sends the code once while a request is in flight, field read-only", async () => {
     let resolveApply!: (value: Cart) => void;
     mockApply.mockReturnValueOnce(
       new Promise<Cart>((resolve) => {
@@ -80,14 +80,17 @@ describe("CheckoutVoucherInput", () => {
     await nextTick();
 
     expect(canBePressed(wrapper.find("button"))).toBe(false);
-    expect(wrapper.find("input").attributes("disabled")).toBeDefined();
+    const field = wrapper.find("input");
+    expect(field.attributes("readonly")).toBeDefined();
+    // a browser takes the focus from a disabled field
+    expect(field.attributes("disabled")).toBeUndefined();
 
     await vi.waitFor(() => expect(mockApply).toHaveBeenCalledTimes(1));
     resolveApply(cart());
     await settle();
 
     expect(mockApply).toHaveBeenCalledTimes(1);
-    expect(wrapper.find("input").attributes("disabled")).toBeUndefined();
+    expect(field.attributes("readonly")).toBeUndefined();
   });
 
   it("clears the input and shows no error on successful voucher apply", async () => {
@@ -180,5 +183,29 @@ describe("CheckoutVoucherInput", () => {
     await removeButtons[0]!.trigger("click");
 
     await vi.waitFor(() => expect(mockRemove).toHaveBeenCalledWith("DELETE"));
+  });
+
+  it("moves the focus from a removed voucher to the next, then to the field", async () => {
+    discounts.value = [
+      { code: "A", name: "A", amount: eur(-100) },
+      { code: "B", name: "B", amount: eur(-100) },
+    ];
+    const wrapper = await mountSuspended(CheckoutVoucherInput, {
+      attachTo: document.body,
+    });
+    const next = wrapper.get<HTMLElement>(
+      'button[aria-label="Gutschein B entfernen"]',
+    ).element;
+    wrapper
+      .get<HTMLElement>('button[aria-label="Gutschein A entfernen"]')
+      .element.focus();
+    discounts.value = [discounts.value[1]!];
+    await nextTick();
+    expect(document.activeElement).toBe(next);
+
+    discounts.value = [];
+    await nextTick();
+    expect(document.activeElement).toBe(wrapper.get("input").element);
+    wrapper.unmount();
   });
 });
