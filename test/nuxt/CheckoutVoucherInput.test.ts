@@ -10,6 +10,7 @@ import CheckoutVoucherInput from "~/components/Checkout/VoucherInput.vue";
 import type { Cart, CartDiscount } from "../../shared/domain";
 import { eur } from "../support/dishes";
 import { cart } from "../support/cart";
+import { canBePressed } from "../support/buttons";
 
 const { mockApply, mockRemove, mockSetCart } = vi.hoisted(() => ({
   mockApply: vi.fn(),
@@ -78,7 +79,7 @@ describe("CheckoutVoucherInput", () => {
     await wrapper.find("form").trigger("submit");
     await nextTick();
 
-    expect(wrapper.find("button").attributes("disabled")).toBeDefined();
+    expect(canBePressed(wrapper.find("button"))).toBe(false);
     expect(wrapper.find("input").attributes("disabled")).toBeDefined();
 
     await vi.waitFor(() => expect(mockApply).toHaveBeenCalledTimes(1));

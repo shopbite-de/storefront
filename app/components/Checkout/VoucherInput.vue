@@ -31,7 +31,7 @@ const voucherId = useId();
         type="submit"
         variant="secondary"
         :loading="voucherLoading"
-        :disabled="!voucherCode.trim() || voucherLoading"
+        :disabled="!voucherCode.trim()"
         >{{ $t("order.voucher.redeem") }}</SbButton
       >
     </SbForm>

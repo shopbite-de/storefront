@@ -85,7 +85,7 @@ const handleRemoveItem = () => {
         v-else-if="withDeleteButton"
         class="col-span-full justify-self-start"
         :label="$t('order.cartItem.remove', { name: label })"
-        :disabled="isMutating"
+        :loading="isMutating"
         @click="handleRemoveItem"
       >
         <SbIcon name="trash" />

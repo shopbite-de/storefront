@@ -49,7 +49,8 @@ const dishes = computed(() =>
         <SbIconButton
           variant="tint"
           :label="$t('order.upsell.add', { name: dish.name })"
-          :disabled="!dish.available || isAdding(dish.id)"
+          :disabled="!dish.available"
+          :loading="isAdding(dish.id)"
           @click="addUpsellDish(dish)"
         >
           <SbIcon name="plus" />

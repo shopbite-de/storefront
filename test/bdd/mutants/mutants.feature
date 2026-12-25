@@ -566,3 +566,24 @@ Feature: Mutants of the behaviour scenarios
     Given the restaurant is open
     And my cart holds a "Spaghetti Bolognese"
     Then the cart button names no number of dishes
+
+  # --- the focus of a button that loads
+
+  @fail
+  Scenario: M83 the focus of a button nobody pressed
+    Given the restaurant is open
+    When I open the menu
+    Then the button to add a "Spaghetti Bolognese" has the focus
+
+  @fail
+  Scenario: M84 a login that nobody pressed twice
+    Given the restaurant is open
+    And I have an account
+    When I log in
+    Then the login was sent once
+
+  @fail
+  Scenario: M85 the focus of a checkout just opened
+    Given the restaurant is open
+    When I go to the checkout
+    Then the heading of the checkout has the focus

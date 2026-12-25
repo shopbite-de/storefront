@@ -4,6 +4,7 @@ import type { RouteLocationRaw } from "vue-router";
 /**
  * Base button (#440). Renders a NuxtLink when `to` is set, otherwise a
  * <button>. Styled only through the preset tokens; minimum height 44 px.
+ * While `loading` it cannot be pressed and keeps the focus.
  */
 const props = withDefaults(
   defineProps<{
@@ -34,6 +35,9 @@ const formReady = inject(formReadyKey, null);
 const awaitsForm = computed(
   () => props.type === "submit" && formReady?.value === false,
 );
+
+const { isDisabled, attributes, onBlur, onClickCapture } =
+  useLoadingButton(props);
 
 const VARIANTS = {
   primary:
@@ -68,10 +72,13 @@ const classes = computed(() => [
   </NuxtLink>
   <button
     v-else
+    ref="button"
     :type="type"
     :class="classes"
-    :disabled="disabled || loading || awaitsForm"
-    :aria-busy="loading || undefined"
+    :disabled="isDisabled || awaitsForm"
+    v-bind="attributes"
+    @blur="onBlur"
+    @click.capture="onClickCapture"
   >
     <slot name="leading" />
     <slot />

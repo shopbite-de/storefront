@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mountSuspended, mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { defineComponent, h, onMounted, ref } from "vue";
 import Summary from "~/components/Checkout/Summary.vue";
+import { canBePressed } from "../support/buttons";
 
 const { state, mocks } = vi.hoisted(() => ({
   mocks: {
@@ -136,7 +137,7 @@ describe("Checkout Summary order button", () => {
     const button = await mountSummary();
 
     expect(button.text()).toBe("Lade Öffnungszeiten …");
-    expect(button.attributes("disabled")).toBeDefined();
+    expect(canBePressed(button)).toBe(false);
     expect(button.attributes("aria-busy")).toBe("true");
   });
 
@@ -168,7 +169,7 @@ describe("Checkout Summary order button", () => {
     const button = await mountSummary();
 
     expect(button.text()).toBe("Zahlungspflichtig bestellen");
-    expect(button.attributes("disabled")).toBeUndefined();
+    expect(canBePressed(button)).toBe(true);
   });
 
   // e.g. "Lieferung" needs a shipping city in the delivery area
