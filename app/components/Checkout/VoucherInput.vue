@@ -8,6 +8,10 @@ const {
   removeVoucher,
 } = useVoucherCode();
 const voucherId = useId();
+const field = useTemplateRef<{ $el: HTMLElement }>("field");
+useRowFocus(useTemplateRef<HTMLElement>("list"), () =>
+  field.value?.$el.focus(),
+);
 </script>
 
 <template>
@@ -18,6 +22,7 @@ const voucherId = useId();
       }}</label>
       <SbInput
         :id="voucherId"
+        ref="field"
         v-model="voucherCode"
         name="voucher"
         :placeholder="$t('order.voucher.label')"
@@ -25,7 +30,7 @@ const voucherId = useId();
         class="flex-1"
         :invalid="!!voucherError"
         :aria-describedby="voucherError ? `${voucherId}-fehler` : undefined"
-        :disabled="voucherLoading"
+        :readonly="voucherLoading"
       />
       <SbButton
         type="submit"
@@ -43,7 +48,7 @@ const voucherId = useId();
     >
       {{ voucherError }}
     </p>
-    <ul v-if="appliedVouchers.length" class="flex flex-col gap-1">
+    <ul v-if="appliedVouchers.length" ref="list" class="flex flex-col gap-1">
       <li
         v-for="voucher in appliedVouchers"
         :key="voucher.code!"
