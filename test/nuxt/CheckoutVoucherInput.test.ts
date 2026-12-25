@@ -184,28 +184,4 @@ describe("CheckoutVoucherInput", () => {
 
     await vi.waitFor(() => expect(mockRemove).toHaveBeenCalledWith("DELETE"));
   });
-
-  it("moves the focus from a removed voucher to the next, then to the field", async () => {
-    discounts.value = [
-      { code: "A", name: "A", amount: eur(-100) },
-      { code: "B", name: "B", amount: eur(-100) },
-    ];
-    const wrapper = await mountSuspended(CheckoutVoucherInput, {
-      attachTo: document.body,
-    });
-    const next = wrapper.get<HTMLElement>(
-      'button[aria-label="Gutschein B entfernen"]',
-    ).element;
-    wrapper
-      .get<HTMLElement>('button[aria-label="Gutschein A entfernen"]')
-      .element.focus();
-    discounts.value = [discounts.value[1]!];
-    await nextTick();
-    expect(document.activeElement).toBe(next);
-
-    discounts.value = [];
-    await nextTick();
-    expect(document.activeElement).toBe(wrapper.get("input").element);
-    wrapper.unmount();
-  });
 });

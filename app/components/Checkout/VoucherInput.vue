@@ -8,10 +8,6 @@ const {
   removeVoucher,
 } = useVoucherCode();
 const voucherId = useId();
-const field = useTemplateRef<{ $el: HTMLElement }>("field");
-useRowFocus(useTemplateRef<HTMLElement>("list"), () =>
-  field.value?.$el.focus(),
-);
 </script>
 
 <template>
@@ -22,7 +18,6 @@ useRowFocus(useTemplateRef<HTMLElement>("list"), () =>
       }}</label>
       <SbInput
         :id="voucherId"
-        ref="field"
         v-model="voucherCode"
         name="voucher"
         :placeholder="$t('order.voucher.label')"
@@ -48,7 +43,7 @@ useRowFocus(useTemplateRef<HTMLElement>("list"), () =>
     >
       {{ voucherError }}
     </p>
-    <ul v-if="appliedVouchers.length" ref="list" class="flex flex-col gap-1">
+    <ul v-if="appliedVouchers.length" class="flex flex-col gap-1">
       <li
         v-for="voucher in appliedVouchers"
         :key="voucher.code!"

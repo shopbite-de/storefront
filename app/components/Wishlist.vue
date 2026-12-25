@@ -208,10 +208,6 @@ async function removeRow(row: Row) {
   }
 }
 
-const root = useTemplateRef<HTMLElement>("root");
-const takeFocus = () => root.value?.focus();
-useRowFocus(useTemplateRef<HTMLElement>("list"), takeFocus);
-
 const confirmClear = ref(false);
 const clearing = ref(false);
 async function clearAll() {
@@ -219,9 +215,6 @@ async function clearAll() {
   try {
     await clear();
     confirmClear.value = false;
-    // the button that opened the dialog is gone with the rows
-    await nextTick();
-    takeFocus();
   } catch (error) {
     console.error("[wishlist][clear]", error);
   } finally {
@@ -231,11 +224,7 @@ async function clearAll() {
 </script>
 
 <template>
-  <div
-    ref="root"
-    tabindex="-1"
-    class="flex flex-col gap-6 font-body text-sb-ink focus:outline-none"
-  >
+  <div class="flex flex-col gap-6 font-body text-sb-ink">
     <p
       v-if="!loaded || (loadingDishes && !rows.length)"
       role="status"
@@ -264,7 +253,6 @@ async function clearAll() {
         {{ $t("menu.detail.notOrdering") }}
       </p>
       <ul
-        ref="list"
         class="flex flex-col overflow-hidden rounded-sb-card border border-sb-line bg-sb-surface"
       >
         <li

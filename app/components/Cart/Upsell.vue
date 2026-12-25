@@ -19,10 +19,6 @@ const dishes = computed(() =>
   ),
 );
 
-// An added dish goes away with the pressed button; `leave`: the last one did.
-const emit = defineEmits<{ leave: [] }>();
-useRowFocus(useTemplateRef<HTMLElement>("list"), () => emit("leave"));
-
 // Presets: compact rows that fit the narrow order card (#443).
 </script>
 
@@ -38,7 +34,7 @@ useRowFocus(useTemplateRef<HTMLElement>("list"), () => emit("leave"));
     >
       {{ $t("order.upsell.title") }}
     </h3>
-    <ul ref="list" class="flex flex-col">
+    <ul class="flex flex-col">
       <li
         v-for="dish in dishes"
         :key="dish.id"
