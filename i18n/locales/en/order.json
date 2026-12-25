@@ -57,6 +57,7 @@
       "description": "Please try again."
     },
     "quickView": {
+      "loading": "Loading your basket …",
       "empty": "Your basket is still empty.",
       "shipping": "Delivery",
       "free": "free",
