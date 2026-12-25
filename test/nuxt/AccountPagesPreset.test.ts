@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import {
   mountSuspended,
   mockNuxtImport,
@@ -12,6 +12,7 @@ import ProfilePage from "~/pages/konto/profil.vue";
 import OrdersPage from "~/pages/konto/bestellungen.vue";
 import AccountPage from "~/pages/konto/index.vue";
 import type { Address, Customer } from "../../shared/domain";
+import { press } from "../support/press";
 
 // Account pages and the one address form (#445) on the BFF (ADR 0001,
 // step 6): domain addresses and customer, no Shopware shapes.
@@ -229,6 +230,78 @@ describe("account pages with a preset (#445, ADR 0001 step 6)", () => {
       ),
     );
     expect(mocks.setDefault).toHaveBeenCalledWith({ use: "delivery" });
+  });
+
+  describe("the focus after an address was deleted", () => {
+    const parents: Address = { ...home, id: "addr-parents", street: "Weg 3" };
+
+    const forget = () => {
+      useState<readonly Address[] | null>("account-addresses").value = null;
+    };
+    beforeEach(forget);
+    afterEach(forget);
+
+    /** Deletes the office's address; the list then has `left`. */
+    async function deleteOffice(
+      by: "keyboard" | "pointer",
+      before: Address[],
+      left: Address[],
+    ) {
+      mocks.addresses.mockResolvedValue(before);
+      mocks.deleteAddress.mockResolvedValue(null);
+      const wrapper = await mountSuspended(AddressesPage, {
+        attachTo: document.body,
+      });
+      await vi.waitFor(() =>
+        expect(wrapper.findAll("address")).toHaveLength(before.length),
+      );
+      const remove = wrapper
+        .findAll("button")
+        .find((b) => /^Löschen.*Waldstr/s.test(b.text()))!.element;
+      remove.focus();
+      press(remove, by);
+      await flushPromises();
+      mocks.addresses.mockResolvedValue(left);
+      const confirm = [...document.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "Adresse löschen",
+      )!;
+      confirm.focus();
+      press(confirm, by);
+      await vi.waitFor(() =>
+        expect(wrapper.findAll("address")).toHaveLength(left.length),
+      );
+      // the closed dialog looks for its trigger after a timeout
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return wrapper;
+    }
+
+    it.each([
+      ["the next one", [home, office, parents], [home, parents], "Weg 3"],
+      ["the one before", [home, office], [home], "Musterstr. 1"],
+    ])("moves to %s", async (_, before, left, street) => {
+      const wrapper = await deleteOffice("keyboard", before, left);
+      const focused = document.activeElement!;
+      expect(focused.tagName).toBe("BUTTON");
+      expect(focused.textContent).toMatch(/Bearbeiten/);
+      expect(focused.textContent).toContain(street);
+      wrapper.unmount();
+    });
+
+    it("moves to the heading when it was the last one", async () => {
+      const wrapper = await deleteOffice("keyboard", [office], []);
+      expect(document.activeElement).toBe(wrapper.get("h1").element);
+      wrapper.unmount();
+    });
+
+    it("does not move after a press with a mouse or a finger", async () => {
+      const wrapper = await deleteOffice(
+        "pointer",
+        [home, office, parents],
+        [home, parents],
+      );
+      expect(wrapper.element.contains(document.activeElement)).toBe(false);
+      wrapper.unmount();
+    });
   });
 
   it("deletes an address that is no default after a confirmation", async () => {

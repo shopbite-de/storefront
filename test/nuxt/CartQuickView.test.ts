@@ -4,13 +4,14 @@ import {
   mockNuxtImport,
   registerEndpoint,
 } from "@nuxt/test-utils/runtime";
-import { ref } from "vue";
+import { nextTick, ref } from "vue";
 import CartQuickView from "~/components/Cart/QuickView.vue";
 import { useCartData } from "~/composables/useCartData";
 import type { Cart } from "../../shared/domain";
 import { eur } from "../support/dishes";
 import { cart, cartLine } from "../support/cart";
 import { canBePressed } from "../support/buttons";
+import { enterDown, press } from "../support/press";
 
 const { cartAnswer } = vi.hoisted(() => ({ cartAnswer: vi.fn() }));
 
@@ -207,5 +208,80 @@ describe("CartQuickView", () => {
     // the button is gone, the focus is still in the cart
     expect(document.activeElement).toBe(wrapper.element);
     wrapper.unmount();
+  });
+
+  describe("the focus of a removed line", () => {
+    const [first, second] = filled.lines;
+    const third = cartLine({ id: "c", name: "Tiramisu" });
+
+    async function mountLines() {
+      const { setCart } = useCartData();
+      const show = async (lines: Cart["lines"]) => {
+        setCart({ ...filled, lines });
+        await nextTick();
+        await nextTick();
+      };
+      await show([first!, second!, third]);
+      const wrapper = await mountSuspended(CartQuickView, {
+        attachTo: document.body,
+      });
+      /** The first button of the line at this place. */
+      const button = (index: number) =>
+        wrapper.findAll(".cart-item")[index]!.get("button").element;
+      return { wrapper, show, button };
+    }
+
+    it("moves to the next line, else to the one before, at last to the cart", async () => {
+      const { wrapper, show, button } = await mountLines();
+      button(1).focus();
+      press(button(1), "keyboard");
+      await show([first!, third]);
+      expect(document.activeElement).toBe(button(1));
+
+      press(button(1), "keyboard");
+      await show([first!]);
+      expect(document.activeElement).toBe(button(0));
+
+      press(button(0), "keyboard");
+      await show([]);
+      expect(wrapper.text()).toContain("Der Warenkorb ist noch leer.");
+      expect(document.activeElement).toBe(wrapper.element);
+      expect(wrapper.emitted("leave")).toHaveLength(1);
+      wrapper.unmount();
+    });
+
+    it("does not move after a press with a mouse or a finger", async () => {
+      const { wrapper, show, button } = await mountLines();
+      // a pointer focuses the button too, even after the keyboard used it
+      button(1).focus();
+      press(button(1), "keyboard");
+      press(button(1), "pointer");
+      await show([first!, third]);
+      expect(document.activeElement).toBe(document.body);
+      wrapper.unmount();
+    });
+
+    it("stays where the guest went meanwhile", async () => {
+      const { wrapper, show, button } = await mountLines();
+      button(1).focus();
+      press(button(1), "keyboard");
+      button(0).focus();
+      await show([first!, third]);
+      expect(document.activeElement).toBe(button(0));
+      wrapper.unmount();
+    });
+
+    it("lets a key still held down do nothing on the next line", async () => {
+      const { wrapper, show, button } = await mountLines();
+      button(1).focus();
+      expect(enterDown(button(1))).toBe(true);
+      press(button(1), "keyboard");
+      await show([first!, third]);
+      expect(document.activeElement).toBe(button(1));
+      expect(enterDown(button(1), true)).toBe(false);
+      // pressed anew it works
+      expect(enterDown(button(1))).toBe(true);
+      wrapper.unmount();
+    });
   });
 });

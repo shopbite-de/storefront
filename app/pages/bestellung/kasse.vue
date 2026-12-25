@@ -69,7 +69,7 @@ onMounted(() => {
         }}</SbButton>
       </div>
     </div>
-    <CheckoutSummary v-else />
+    <CheckoutSummary v-else @leave="focusHeading" />
   </div>
 </template>
 

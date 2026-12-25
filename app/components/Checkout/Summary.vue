@@ -4,6 +4,9 @@ import type { CheckoutSelection } from "../../../shared/domain";
 import QuickView from "~/components/Cart/QuickView.vue";
 import { useIntervalFn } from "@vueuse/core";
 
+// `leave`: the last dish went away, and the checkout with the focus in it
+const emit = defineEmits<{ leave: [] }>();
+
 const { t } = useI18n();
 
 const {
@@ -511,7 +514,7 @@ const checkoutButtonLabel = computed<string>(() => {
       <h2 id="kasse-bestellung" class="font-display text-[28px] leading-none">
         {{ $t("order.shared.yourOrder") }}
       </h2>
-      <QuickView :with-upsell="true" />
+      <QuickView :with-upsell="true" @leave="emit('leave')" />
       <CheckoutVoucherInput />
       <CheckoutPaymentShown announce />
       <CheckoutOrderMessage />

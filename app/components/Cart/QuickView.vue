@@ -26,10 +26,15 @@ withDefaults(
 
 const { getFormattedMoney } = useCommercePrice();
 const freeShipping = computed(() => !shippingCosts.value?.amountMinor);
-const emit = defineEmits(["go-to-cart"]);
+// `leave`: its last line went away with the focus, and maybe the cart too
+const emit = defineEmits(["go-to-cart", "leave"]);
 
 const root = useTemplateRef<HTMLElement>("root");
 const takeFocus = () => nextTick(() => root.value?.focus());
+useRowFocus(useTemplateRef<HTMLElement>("list"), () => {
+  takeFocus();
+  emit("leave");
+});
 </script>
 
 <template>
@@ -46,7 +51,7 @@ const takeFocus = () => nextTick(() => root.value?.focus());
         $t("order.shared.toMenu")
       }}</SbButton>
     </div>
-    <div v-else class="flex flex-col">
+    <div v-else ref="list" class="flex flex-col">
       <CartItem
         v-for="line in lines"
         :key="line.id"

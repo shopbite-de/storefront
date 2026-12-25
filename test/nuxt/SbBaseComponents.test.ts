@@ -5,6 +5,7 @@ import SbButton from "~/components/Sb/Button.vue";
 import SbIconButton from "~/components/Sb/IconButton.vue";
 import SbChip from "~/components/Sb/Chip.vue";
 import SbStepper from "~/components/Sb/Stepper.vue";
+import { enterDown } from "../support/press";
 import SbField from "~/components/Sb/Field.vue";
 import SbInput from "~/components/Sb/Input.vue";
 import SbSegmentedControl from "~/components/Sb/SegmentedControl.vue";
@@ -161,6 +162,37 @@ describe("Sb base components (#440)", () => {
     expect(minus!.attributes("aria-label")).toBe("Pizza Mix entfernen");
     await minus!.trigger("click");
     expect(wrapper.emitted("remove")).toHaveLength(1);
+  });
+
+  it.each([
+    ["lower", 1, 0],
+    ["upper", 5, 1],
+  ])(
+    "SbStepper keeps the focus at its %s end",
+    async (_, modelValue, position) => {
+      const wrapper = await mountSuspended(SbStepper, {
+        props: { itemName: "Pizza Mix", modelValue: 3, max: 5 },
+      });
+      const button = wrapper.findAll("button")[position]!;
+      expect(button.attributes("aria-disabled")).toBeUndefined();
+      await wrapper.setProps({ modelValue });
+      // a browser takes the focus from a button with this attribute
+      expect(button.attributes("disabled")).toBeUndefined();
+      expect(button.attributes("aria-disabled")).toBe("true");
+      await button.trigger("click");
+      expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+    },
+  );
+
+  it("SbStepper counts down with a held key but removes nothing", async () => {
+    const wrapper = await mountSuspended(SbStepper, {
+      props: { itemName: "Pizza Mix", modelValue: 2, removable: true },
+    });
+    const minus = wrapper.get("button").element;
+    expect(enterDown(minus, true)).toBe(true);
+    await wrapper.setProps({ modelValue: 1 });
+    expect(enterDown(minus, true)).toBe(false);
+    expect(enterDown(minus)).toBe(true);
   });
 
   it("SbField wires label, hint and error to the control", async () => {
