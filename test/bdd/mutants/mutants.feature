@@ -587,3 +587,16 @@ Feature: Mutants of the behaviour scenarios
     Given the restaurant is open
     When I go to the checkout
     Then the heading of the checkout has the focus
+
+  @fail
+  Scenario: M86 a page just opened has no focus
+    Given the restaurant is open
+    When I go to the checkout
+    Then the focus is still on the page
+
+  @fail
+  Scenario: M88 the focus of a wishlist nobody touched
+    Given the restaurant is open
+    And I saved a "Pizza Margherita" to my wishlist as a guest
+    Then my wishlist shows "Pizza Margherita"
+    And the button to remove the next dish from my wishlist has the focus

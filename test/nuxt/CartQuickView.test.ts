@@ -4,7 +4,7 @@ import {
   mockNuxtImport,
   registerEndpoint,
 } from "@nuxt/test-utils/runtime";
-import { ref } from "vue";
+import { nextTick, ref } from "vue";
 import CartQuickView from "~/components/Cart/QuickView.vue";
 import { useCartData } from "~/composables/useCartData";
 import type { Cart } from "../../shared/domain";
@@ -205,6 +205,26 @@ describe("CartQuickView", () => {
     );
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     // the button is gone, the focus is still in the cart
+    expect(document.activeElement).toBe(wrapper.element);
+    wrapper.unmount();
+  });
+
+  it("hands the focus of a removed line to the next one, after the last to the cart", async () => {
+    const { setCart } = useCartData();
+    setCart(filled);
+    const wrapper = await mountSuspended(CartQuickView, {
+      attachTo: document.body,
+    });
+    const buttons = () =>
+      wrapper.findAll(".cart-item").map((item) => item.get("button").element);
+    buttons()[0]!.focus();
+    setCart({ ...filled, lines: [filled.lines[1]!] });
+    await nextTick();
+    expect(wrapper.findAll(".cart-item")).toHaveLength(1);
+    expect(document.activeElement).toBe(buttons()[0]);
+
+    setCart(cart());
+    await nextTick();
     expect(document.activeElement).toBe(wrapper.element);
     wrapper.unmount();
   });

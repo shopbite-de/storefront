@@ -22,3 +22,25 @@ Feature: Buttons that take their time
     When I go to the checkout but my cart cannot be loaded
     And I try to load my cart again with the keyboard
     Then the heading of the checkout has the focus
+
+  # which dishes a Shopware suggests is up to its products
+  @memory-only
+  Scenario: Adding every suggestion of the checkout with the keyboard
+    Given my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I add each suggested dish with the keyboard
+    Then the focus is still on the page
+
+  Scenario: Removing the last dish in the checkout with the keyboard
+    Given my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I remove "Spaghetti Bolognese" from my order with the keyboard
+    Then the heading of the checkout has the focus
+
+  Scenario: Removing dishes from the wishlist with the keyboard
+    Given I saved a "Pizza Margherita" to my wishlist as a guest
+    And I saved a "Pizza Funghi" to my wishlist as a guest
+    When I remove the first dish from my wishlist with the keyboard
+    Then the button to remove the next dish from my wishlist has the focus
+    When I remove the first dish from my wishlist with the keyboard
+    Then the focus is still on the page

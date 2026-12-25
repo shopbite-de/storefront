@@ -1,6 +1,11 @@
 import { expect, type Page } from "@playwright/test";
 import { Then, When } from "./fixtures";
-import { cartLoadsAgain, dishCard, gotoHydrated } from "../support/storefront";
+import {
+  cartLoadsAgain,
+  dishCard,
+  gotoHydrated,
+  orderCard,
+} from "../support/storefront";
 
 /** Holds the requests of a kind until `release`; counts them. */
 async function hold(page: Page, url: string, method: string) {
@@ -100,4 +105,68 @@ Then("the heading of the checkout has the focus", async ({ page }) => {
   await expect(
     page.getByRole("heading", { level: 1, name: "Kasse" }),
   ).toBeFocused();
+});
+
+When("I add each suggested dish with the keyboard", async ({ page }) => {
+  const add = orderCard(page)
+    .getByRole("region", { name: "Dazu passt" })
+    .getByRole("button");
+  await expect(add).toHaveCount(2);
+  await add.first().focus();
+  await page.keyboard.press("Enter");
+  await expect(add).toHaveCount(1);
+  // the next one has the focus: the same key adds it
+  await expect(add).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(add).toHaveCount(0);
+});
+
+When(
+  "I remove {string} from my order with the keyboard",
+  async ({ page }, name: string) => {
+    const remove = orderCard(page).getByRole("button", {
+      name: `${name} entfernen`,
+    });
+    await remove.focus();
+    await page.keyboard.press("Enter");
+    await expect(remove).toHaveCount(0);
+  },
+);
+
+const wishlistRemovals = (page: Page) =>
+  page
+    .getByRole("main")
+    .getByRole("button", { name: / von der Merkliste entfernen$/ });
+
+When(
+  "I remove the first dish from my wishlist with the keyboard",
+  async ({ page }) => {
+    if (!page.url().endsWith("/merkliste")) {
+      await gotoHydrated(page, "/merkliste");
+    }
+    const removals = wishlistRemovals(page);
+    await expect(removals.first()).toBeVisible();
+    const count = await removals.count();
+    await removals.first().focus();
+    await page.keyboard.press("Enter");
+    await expect(removals).toHaveCount(count - 1);
+  },
+);
+
+Then(
+  "the button to remove the next dish from my wishlist has the focus",
+  async ({ page }) => {
+    await expect(wishlistRemovals(page).first()).toBeFocused();
+  },
+);
+
+/** Not on the document itself: Tab would start again at the top. */
+Then("the focus is still on the page", async ({ page }) => {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => !!document.activeElement?.closest("main, [role=dialog]"),
+      ),
+    )
+    .toBe(true);
 });
