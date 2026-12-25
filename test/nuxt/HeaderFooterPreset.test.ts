@@ -9,7 +9,13 @@ const mocks = vi.hoisted(() => ({
   show: vi.fn(),
   logout: vi.fn(),
 }));
-const state = reactive({ cartCount: 2, wishlistCount: 0, loggedIn: false });
+const state = reactive({
+  cartCount: 2,
+  cartIsLoading: false,
+  cartHasFailed: false,
+  wishlistCount: 0,
+  loggedIn: false,
+});
 
 mockNuxtImport("useThemePreset", () => () => ({
   preset: "trattoria",
@@ -39,6 +45,8 @@ mockNuxtImport("useCartQuickView", () => () => ({
 }));
 mockNuxtImport("useCartData", () => () => ({
   count: computed(() => state.cartCount),
+  isLoading: computed(() => state.cartIsLoading),
+  hasFailed: computed(() => state.cartHasFailed),
 }));
 mockNuxtImport("useWishlistEntries", () => () => ({
   count: computed(() => state.wishlistCount),
@@ -62,6 +70,8 @@ describe("header and footer with a preset (#455)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     state.cartCount = 2;
+    state.cartIsLoading = false;
+    state.cartHasFailed = false;
     state.wishlistCount = 0;
     state.loggedIn = false;
     Object.assign(useRuntimeConfig().public.site, {
@@ -108,6 +118,25 @@ describe("header and footer with a preset (#455)", () => {
     expect(cart.attributes("aria-haspopup")).toBe("dialog");
     await cart.trigger("click");
     expect(mocks.show).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["could not be loaded", { cartHasFailed: true }],
+    ["is still loading", { cartIsLoading: true }],
+  ])("names no count while the cart %s", async (_, unknown) => {
+    Object.assign(state, { cartCount: 0, ...unknown });
+    const wrapper = await mountSuspended(Header);
+    const cart = wrapper.get('button[aria-label^="Warenkorb"]');
+    expect(cart.attributes("aria-label")).toBe("Warenkorb");
+    expect(cart.text()).toBe("Warenkorb");
+  });
+
+  it("says that a cart known to be empty holds 0 dishes", async () => {
+    state.cartCount = 0;
+    const wrapper = await mountSuspended(Header);
+    expect(
+      wrapper.find('button[aria-label="Warenkorb, 0 Artikel"]').exists(),
+    ).toBe(true);
   });
 
   it("links the account button to the account when logged in", async () => {

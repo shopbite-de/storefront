@@ -97,14 +97,15 @@ export async function addFromSheet(page: Page, sheet: Locator) {
   await expect(sheet).toBeHidden();
 }
 
+/** The header's cart button, with or without a number of dishes. */
+export const cartButton = (page: Page) =>
+  page.getByRole("banner").getByRole("button", { name: /^Warenkorb(,|$)/ });
+
 /** The cart as the header's cart sheet shows it. */
 export async function openCart(page: Page): Promise<Locator> {
   const sheet = page.getByRole("dialog", { name: "Ihre Bestellung" });
   if (await sheet.isVisible()) return sheet;
-  await page
-    .getByRole("banner")
-    .getByRole("button", { name: /^Warenkorb, / })
-    .click();
+  await cartButton(page).click();
   await expect(sheet).toBeVisible();
   return sheet;
 }
