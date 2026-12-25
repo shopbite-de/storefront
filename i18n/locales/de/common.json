@@ -31,14 +31,17 @@
       "closed": "Geschlossen",
       "header": {
         "open": "Geöffnet bis {time}",
+        "paused": "Online-Bestellpause, geöffnet bis {time}",
         "opens": "Öffnet {when}"
       },
       "footer": {
         "open": "Geöffnet bis {time} Uhr",
+        "paused": "Geöffnet bis {time} Uhr, Online-Bestellung gerade pausiert",
         "opens": "Geschlossen, wir öffnen wieder {when}"
       },
       "hero": {
         "open": "Jetzt geöffnet bis {time}",
+        "paused": "Online-Bestellung gerade pausiert, geöffnet bis {time}",
         "opens": "Geschlossen, öffnet {when}"
       },
       "nextOpening": {

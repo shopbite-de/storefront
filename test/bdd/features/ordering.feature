@@ -38,6 +38,21 @@ Feature: Ordering
     Then I cannot add "Spaghetti Bolognese" to my cart
     And the dish "Spaghetti Bolognese" says the restaurant takes no orders right now
 
+  Scenario: The restaurant says that it has paused ordering
+    Given the restaurant has paused ordering
+    When I open the start page
+    Then the header says that online ordering is paused
+    And the start page says that online ordering is paused
+
+  # the checkout asks every 10 s whether the restaurant takes orders
+  Scenario: The restaurant pauses ordering while the guest is in the checkout
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then the header says that the restaurant is open
+    But the restaurant pauses ordering
+    Then the header says that online ordering is paused
+
   Scenario: An order placed after the restaurant paused ordering is refused
     Given the restaurant is open
     And my cart holds a "Spaghetti Bolognese"

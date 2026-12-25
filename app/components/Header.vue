@@ -31,7 +31,7 @@ const {
 const { count: wishlistCount } = useWishlistEntries();
 const { acceptsOrders } = useShopConfig();
 const { isLoggedIn, isGuest: isGuestSession, logout } = useCustomer();
-const { status } = useStoreStatus();
+const { state: storeState, label: statusLabel } = useStoreStatusLabel("header");
 
 // The cart button pops when a product goes into the cart (#325).
 const { onCartItemAdded } = useProductEvents();
@@ -57,19 +57,6 @@ watch(
 );
 
 const hasAccount = computed(() => isLoggedIn.value || isGuestSession.value);
-
-const statusLabel = computed(() => {
-  if (!status.value) return "";
-  if (status.value.open)
-    return t("common.storeStatus.header.open", {
-      time: status.value.closesAt,
-    });
-  return status.value.nextOpening
-    ? t("common.storeStatus.header.opens", {
-        when: status.value.nextOpening,
-      })
-    : t("common.storeStatus.closed");
-});
 
 // no "0 dishes" for a cart nobody knows yet
 const cartLabel = computed(() =>
@@ -135,7 +122,7 @@ function logoutHandler() {
                display, which would win over a `hidden` passed to them. -->
           <span v-if="statusLabel" class="hidden xl:block">
             <SbStatusPill
-              :tone="status?.open ? 'open' : 'closed'"
+              :tone="storeState === 'open' ? 'open' : 'closed'"
               role="status"
             >
               {{ statusLabel }}
