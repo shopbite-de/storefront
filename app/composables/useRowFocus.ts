@@ -19,7 +19,10 @@ export function useRowFocus(
 
   const rows = () => [...(list.value?.children ?? [])];
 
+  /** Only a focus that is lost: the guest may have moved on. */
   function handOver(from: number) {
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
     pressedOn = null;
     const after = rows().slice(from);
     const before = rows().slice(0, from).reverse();
@@ -65,8 +68,7 @@ export function useRowFocus(
     const from = index;
     row = undefined;
     index = -1;
-    const active = document.activeElement;
-    if (from >= 0 && (!active || active === document.body)) handOver(from);
+    if (from >= 0) handOver(from);
   });
   // the last row took the list's whole component with it
   onBeforeUnmount(() => {
@@ -74,7 +76,14 @@ export function useRowFocus(
   });
 
   return {
-    /** For a row that went away while the focus was elsewhere (a dialog). */
+    /** For a row that went away while the focus was in a dialog about it. */
     handOver,
+    /**
+     * The row a dialog is about to remove, `null` when a pointer said so:
+     * the guest may be back on it before the answer comes.
+     */
+    expectRemoval(at: number | null) {
+      row = at === null ? undefined : rows()[at];
+    },
   };
 }

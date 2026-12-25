@@ -6,6 +6,7 @@ import {
 } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { readBody, type H3Event } from "h3";
+import { defineComponent, h } from "vue";
 import AddressForm from "~/components/Address/Form.vue";
 import AddressesPage from "~/pages/konto/adressen.vue";
 import ProfilePage from "~/pages/konto/profil.vue";
@@ -300,6 +301,136 @@ describe("account pages with a preset (#445, ADR 0001 step 6)", () => {
         [home, parents],
       );
       expect(wrapper.element.contains(document.activeElement)).toBe(false);
+      wrapper.unmount();
+    });
+
+    describe("while the answer is still on its way", () => {
+      /** The office's deletion is confirmed; `answer` ends it. */
+      async function confirmed() {
+        mocks.addresses.mockResolvedValue([home, office, parents]);
+        let answer = () => {};
+        mocks.deleteAddress.mockReturnValue(
+          new Promise<null>((resolve) => (answer = () => resolve(null))),
+        );
+        const wrapper = await mountSuspended(AddressesPage, {
+          attachTo: document.body,
+        });
+        await vi.waitFor(() =>
+          expect(wrapper.findAll("address")).toHaveLength(3),
+        );
+        const button = (text: RegExp) =>
+          [...document.querySelectorAll("button")].find((b) =>
+            text.test(b.textContent!.trim()),
+          )!;
+        const ask = button(/^Löschen.*Waldstr/s);
+        ask.focus();
+        press(ask, "keyboard");
+        await flushPromises();
+        button(/^Adresse löschen$/).focus();
+        press(button(/^Adresse löschen$/), "keyboard");
+        await vi.waitFor(() => expect(mocks.deleteAddress).toHaveBeenCalled());
+        return {
+          wrapper,
+          button,
+          ask,
+          async escape() {
+            document.activeElement!.dispatchEvent(
+              new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+            );
+            await vi.waitFor(() =>
+              expect(document.querySelector("[role=alertdialog]")).toBeNull(),
+            );
+            await new Promise((resolve) => setTimeout(resolve, 50));
+          },
+          async answered() {
+            mocks.addresses.mockResolvedValue([home, parents]);
+            answer();
+            await vi.waitFor(() =>
+              expect(wrapper.findAll("address")).toHaveLength(2),
+            );
+            await new Promise((resolve) => setTimeout(resolve, 50));
+          },
+        };
+      }
+
+      it("stays on what the guest went to after Escape", async () => {
+        const { wrapper, button, escape, answered } = await confirmed();
+        await escape();
+        button(/^Neue Adresse$/).focus();
+        await answered();
+        expect(document.activeElement).toBe(button(/^Neue Adresse$/));
+        wrapper.unmount();
+      });
+
+      it("stays nowhere when the guest took the mouse after Escape", async () => {
+        const { wrapper, escape, answered } = await confirmed();
+        await escape();
+        (document.activeElement as HTMLElement).blur();
+        await answered();
+        expect(document.activeElement).toBe(document.body);
+        wrapper.unmount();
+      });
+
+      it("moves on from the button Escape went back to", async () => {
+        const { wrapper, button, ask, escape, answered } = await confirmed();
+        await escape();
+        ask.focus();
+        await answered();
+        expect(document.activeElement).toBe(button(/^Bearbeiten.*Weg 3/s));
+        wrapper.unmount();
+      });
+
+      it("leaves the dialog for another address open", async () => {
+        const { wrapper, button, escape, answered } = await confirmed();
+        await escape();
+        press(button(/^Löschen.*Weg 3/s), "keyboard");
+        await flushPromises();
+        await answered();
+        const dialog = document.querySelector("[role=alertdialog]");
+        expect(dialog?.textContent).toContain("Weg 3");
+        expect(dialog?.contains(document.activeElement)).toBe(true);
+        wrapper.unmount();
+      });
+    });
+
+    it("takes a shop's own dialog and header, without event and focus", async () => {
+      const failures = vi.fn();
+      mocks.addresses.mockResolvedValue([office]);
+      mocks.deleteAddress.mockResolvedValue(null);
+      const Dialog = defineComponent({
+        emits: ["confirm"],
+        setup: (_, { emit }) => {
+          return () => h("button", { onClick: () => emit("confirm") }, "Ja");
+        },
+      });
+      const Header = defineComponent({ render: () => h("h1", "Adressen") });
+      const wrapper = await mountSuspended(AddressesPage, {
+        attachTo: document.body,
+        global: {
+          stubs: { SbConfirmDialog: Dialog, UserAccountHeader: Header },
+          config: { errorHandler: failures },
+        },
+      });
+      await vi.waitFor(() =>
+        expect(wrapper.findAll("address")).toHaveLength(1),
+      );
+      const press = (text: string) =>
+        wrapper
+          .findAll("button")
+          .find((b) => b.text().startsWith(text))!
+          .trigger("click");
+      await press("Löschen");
+      mocks.addresses.mockResolvedValue([]);
+      await press("Ja");
+      await vi.waitFor(() =>
+        expect(wrapper.text()).toContain("Die Adresse ist gelöscht."),
+      );
+      await flushPromises();
+      expect(wrapper.findAll("button").some((b) => b.text() === "Ja")).toBe(
+        false,
+      );
+      expect(console.error).not.toHaveBeenCalled();
+      expect(failures).not.toHaveBeenCalled();
       wrapper.unmount();
     });
   });

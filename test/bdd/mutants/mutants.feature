@@ -692,3 +692,11 @@ Feature: Mutants of the behaviour scenarios
     And my address book also has "Waldstr. 1" and "Seeweg 2"
     When I delete the address "Waldstr. 1" with the mouse
     Then the address "Seeweg 2" has the focus
+
+  @fail
+  Scenario: M101 the button for a new address after a deletion
+    Given the restaurant is open
+    And I am a logged-in customer
+    And my address book also has "Waldstr. 1" and "Seeweg 2"
+    When I delete the address "Waldstr. 1" with the keyboard
+    Then the button "Neue Adresse" still has the focus

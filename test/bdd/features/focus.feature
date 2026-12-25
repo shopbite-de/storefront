@@ -92,6 +92,12 @@ Feature: The keyboard focus stays where the guest is
     When I delete the address "Seeweg 2" with the keyboard
     Then the address "Musterstraße 1" has the focus
 
+  Scenario: Moving on while an address is still being deleted
+    Given I am a logged-in customer
+    And my address book also has "Waldstr. 1" and "Seeweg 2"
+    When I delete the address "Waldstr. 1" with the keyboard and go on to "Neue Adresse" before the answer
+    Then the button "Neue Adresse" still has the focus
+
   Scenario: Deleting an address with a mouse
     Given I am a logged-in customer
     And my address book also has "Waldstr. 1" and "Seeweg 2"

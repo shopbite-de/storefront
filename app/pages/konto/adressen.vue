@@ -88,23 +88,31 @@ function askDelete(address: Address) {
   deleteOpen.value = true;
 }
 
-const header = useTemplateRef<{ focus: () => void }>("header");
-const { handOver } = useRowFocus(useTemplateRef<HTMLElement>("list"), () =>
-  header.value?.focus(),
+const header = useTemplateRef<{ focus?: () => void }>("header");
+const { handOver, expectRemoval } = useRowFocus(
+  useTemplateRef<HTMLElement>("list"),
+  () => header.value?.focus?.(),
 );
 
-async function onDelete(event: MouseEvent) {
+// a shop's own dialog may confirm without the event
+async function onDelete(event?: MouseEvent) {
   const id = deleting.value?.id;
   if (!id) return;
-  const row = customerAddresses.value?.findIndex((entry) => entry.id === id);
+  const row = (customerAddresses.value ?? []).findIndex(
+    (entry) => entry.id === id,
+  );
+  const byKeyboard = event?.detail === 0;
+  expectRemoval(byKeyboard ? row : null);
   deleteBusy.value = true;
   deleteFailed.value = false;
   try {
     await remove(id);
-    deleteOpen.value = false;
     notice.value = t("account.addresses.deleted");
-    // confirmed with the keyboard: the button that opened the dialog is gone
-    if (event.detail === 0) nextTick(() => handOver(row ?? 0));
+    // closed meanwhile, or open again for another address
+    if (!deleteOpen.value || deleting.value?.id !== id) return;
+    deleteOpen.value = false;
+    // the button that opened the dialog is gone
+    if (byKeyboard) nextTick(() => handOver(row));
   } catch (error) {
     console.error(
       "[account] delete address",
