@@ -88,6 +88,11 @@ export async function openDish(page: Page, name: string): Promise<Locator> {
   return sheet;
 }
 
+export const SCREENS = {
+  desktop: { width: 1350, height: 940 },
+  phone: { width: 390, height: 664 },
+};
+
 /** Puts the dish of an open sheet into the cart. */
 export async function addFromSheet(page: Page, sheet: Locator) {
   await Promise.all([

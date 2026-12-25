@@ -11,6 +11,7 @@ import {
   orderCard,
   reads,
   waitForHydration,
+  SCREENS,
 } from "../support/storefront";
 
 const minutes = (hhmm: string) => {
@@ -73,11 +74,6 @@ Then("the checkout says that my cart could not be loaded", async ({ page }) => {
 Then("there is no order button", async ({ page }) => {
   await expect(orderButton(page)).toHaveCount(0);
 });
-
-const SCREENS = {
-  desktop: { width: 1350, height: 940 },
-  phone: { width: 390, height: 664 },
-};
 
 When(
   "I open the checkout on a {word} with a slow connection",

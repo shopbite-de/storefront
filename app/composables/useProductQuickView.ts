@@ -86,14 +86,18 @@ export function useProductQuickView(dishes: MaybeRefOrGetter<readonly Dish[]>) {
     { immediate: true },
   );
 
-  // The drawer is created on first use, not with the page (#314).
+  // The drawer is created on first use, not with the page (#314), and never
+  // before the page is hydrated: the server renders a dish link without it
+  // (its listing arrives after this setup), the browser would start with it.
   const mounted = ref(false);
-  watch(
-    dish,
-    (value) => {
-      if (value) mounted.value = true;
-    },
-    { immediate: true },
+  onMounted(() =>
+    watch(
+      dish,
+      (value) => {
+        if (value) mounted.value = true;
+      },
+      { immediate: true },
+    ),
   );
 
   const open = computed({

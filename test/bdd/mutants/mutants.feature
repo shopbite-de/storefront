@@ -594,3 +594,41 @@ Feature: Mutants of the behaviour scenarios
     And my cart holds a "Spaghetti Bolognese"
     When I go to the checkout
     Then the voucher field has the focus
+
+  # --- dish links
+
+  @fail
+  Scenario: M87 a page that is not what the server sent
+    Given the restaurant is open
+    When I open the link of "Pizza Margherita" but its page arrives changed
+    Then the page came to life as the server sent it
+
+  @fail
+  Scenario: M88 a page that depends on its query
+    Given the restaurant is open
+    When I search the menu for "Bolognese"
+    Then search engines read the same as on the plain menu page
+
+  @fail
+  Scenario: M89 the sheet of a dish the menu does not have
+    Given the restaurant is open
+    When I open the link of a dish the menu does not have on a desktop
+    Then the dish sheet shows "Pizza Margherita"
+
+  @fail
+  Scenario: M90 no sheet after a dish link
+    Given the restaurant is open
+    When I open the link of "Pizza Margherita" on a desktop
+    Then no dish sheet is open
+
+  @fail
+  Scenario: M91 a dish that is not sold out
+    Given the restaurant is open
+    When I open the link of "Pizza Margherita" on a desktop
+    Then the dish sheet says that it is sold out
+
+  @fail
+  Scenario: M92 the address while the dish sheet is open
+    Given the restaurant is open
+    When I open the link of "Pizza Margherita" on a desktop
+    Then the address is the plain menu page's

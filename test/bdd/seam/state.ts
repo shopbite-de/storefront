@@ -137,7 +137,7 @@ export function startScenario(
 
 /**
  * Changes the running scenario's restaurant (hours, switch, delivery costs,
- * a dish's main variant) and keeps its visitors, carts and accounts, e.g. a
+ * a dish's main variant, a sold-out dish) and keeps its visitors, carts and accounts, e.g. a
  * pause while a guest checks out. The restaurant's time zone stays, so its
  * clock does not jump.
  */
@@ -162,7 +162,7 @@ export function changeScenario(
       running.shop.config.currency,
     ),
   );
-  if (change.mainVariant) {
+  if (change.mainVariant || change.soldOut) {
     const demo = demoSeed(shopLocale);
     const catalog = scenarioCatalog(demo.catalog, scenario);
     Object.assign(backend, {
