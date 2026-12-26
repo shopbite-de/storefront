@@ -900,3 +900,39 @@ Feature: Mutants of the behaviour scenarios
     And the restaurant takes my order into the kitchen
     And half a minute passes
     Then the page no longer thanks me
+
+  @fail
+  Scenario: M122 the number of dishes of another search
+    Given the restaurant is open
+    When I open the link to the search for "Bolognese"
+    Then the search says it found 1 dish for "Bolognese"
+
+  @fail
+  Scenario: M123 still searching although the answer is there
+    Given the restaurant is open
+    And a search takes a while
+    When I open the menu
+    And I search for "Bolognese"
+    Then the page says that it is searching
+    When the search is answered
+    Then the search says it found 3 dishes for "Bolognese"
+    And the page says that it is searching
+
+  @fail
+  Scenario: M124 a failed search although nothing was found
+    Given the restaurant is open
+    When I open the link to the search for "Sushi"
+    Then the page says that the search failed
+
+  @fail
+  Scenario: M125 the focus on the result without a second attempt
+    Given the restaurant is open
+    When I open the link to the search for "Bolognese"
+    Then the search result has the focus
+
+  @fail
+  Scenario: M126 a search reported without its dishes
+    Given the restaurant is open
+    When I open the link to the search for "Bolognese"
+    Then these searches were reported
+      | Bolognese | 0 |

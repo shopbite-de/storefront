@@ -69,6 +69,8 @@ export interface Backend {
   holdPaymentMethod(hold: boolean): Promise<void>;
   /** How many payment methods it holds now (memory only). */
   heldPaymentMethods(): Promise<number>;
+  /** During a scenario: whether every search fails (memory only). */
+  failSearch(fails: boolean): Promise<void>;
   /** During a scenario: the guest can choose between two payment methods. */
   offerTwoPayments(): Promise<void>;
   /** During a scenario: a delivery cannot be paid in cash (memory only). */
@@ -121,6 +123,7 @@ function memoryBackend(request: APIRequestContext): Backend {
       soldOut?: string;
       deliveryCosts?: number;
       holdsPaymentMethod?: boolean;
+      searchFails?: boolean;
       cashForPickupOnly?: boolean;
       deliversTo?: string;
       cashIn?: string;
@@ -138,6 +141,9 @@ function memoryBackend(request: APIRequestContext): Backend {
         ...(scenario.soldOut && { soldOut: scenario.soldOut }),
         ...(scenario.deliveryCosts !== undefined && {
           deliveryCosts: scenario.deliveryCosts,
+        }),
+        ...(scenario.searchFails !== undefined && {
+          searchFails: scenario.searchFails,
         }),
         ...(scenario.holdsPaymentMethod !== undefined && {
           holdsPaymentMethod: scenario.holdsPaymentMethod,
@@ -180,6 +186,7 @@ function memoryBackend(request: APIRequestContext): Backend {
     sellOut: (soldOut) => send("PATCH", { soldOut }),
     namesMainVariant: async () => true,
     setDeliveryCosts: (deliveryCosts) => send("PATCH", { deliveryCosts }),
+    failSearch: (searchFails) => send("PATCH", { searchFails }),
     holdPaymentMethod: (holdsPaymentMethod) =>
       send("PATCH", { holdsPaymentMethod }),
     async heldPaymentMethods() {
@@ -482,6 +489,9 @@ function shopwareBackend(request: APIRequestContext): Backend {
       return "shopbiteMainVariant" in (product.extensions ?? {});
     },
     setDeliveryCosts: putDeliveryCosts,
+    async failSearch() {
+      throw new Error("A Shopware's search cannot fail (@memory-only).");
+    },
     async holdPaymentMethod() {
       throw new Error("A Shopware cannot be held (@memory-only).");
     },

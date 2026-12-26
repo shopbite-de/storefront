@@ -40,6 +40,8 @@ export type RestaurantScenario = Readonly<{
   deliveryCosts?: number;
   /** The backend does not finish saving a payment method while this is on. */
   holdsPaymentMethod?: boolean;
+  /** The backend answers no search while this is on. */
+  searchFails?: boolean;
   /** Cash is ruled out for a delivery: not offered, the cart blocks it. */
   cashForPickupOnly?: boolean;
   /** A delivery goes to this postal code only: elsewhere the cart blocks it. */
@@ -80,6 +82,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
     soldOut,
     deliveryCosts,
     holdsPaymentMethod,
+    searchFails,
     cashForPickupOnly,
     deliversTo,
     cashIn,
@@ -98,6 +101,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
     soldOut?: string;
     deliveryCosts?: number;
     holdsPaymentMethod?: boolean;
+    searchFails?: boolean;
     cashForPickupOnly?: boolean;
     deliversTo?: string;
     cashIn?: string;
@@ -139,6 +143,12 @@ export function parseScenario(body: unknown): RestaurantScenario {
       throw new TypeError("cashForPickupOnly is a boolean.");
     }
     parsed.cashForPickupOnly = cashForPickupOnly;
+  }
+  if (searchFails !== undefined) {
+    if (typeof searchFails !== "boolean") {
+      throw new TypeError("searchFails is a boolean.");
+    }
+    parsed.searchFails = searchFails;
   }
   if (holdsPaymentMethod !== undefined) {
     if (typeof holdsPaymentMethod !== "boolean") {
