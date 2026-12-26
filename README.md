@@ -170,6 +170,7 @@ pnpm lint:fix         # Prettier + ESLint, autofix
 pnpm test:unit        # Vitest (unit + Nuxt environments)
 pnpm bdd:memory       # behaviour tests (Gherkin, test/bdd) on the memory backend
 pnpm bdd:shopware     # the same features against the quickstart's Shopware (CLAUDE.md, Behaviour tests)
+pnpm test:a11y        # axe on every page, memory backend, needs a build with SHOPBITE_TEST_SEAMS=1
 pnpm i18n:en          # an English build: main flows in English, no German left, no message key (test/i18n)
 pnpm test:ui          # Vitest UI
 

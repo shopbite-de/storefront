@@ -89,15 +89,26 @@ export default defineConfig<ConfigOptions>({
       workers: 1,
       use: { ...devices["Desktop Chrome"], trace: "retain-on-failure" },
     },
-    /* Accessibility checks of the preset pages (#446), no login needed. */
+    /*
+     * Accessibility checks of the preset pages (#446, #469): a build with
+     * SHOPBITE_TEST_SEAMS=1, memory backend. The restaurant is set once,
+     * so the tests may run in parallel: each is a visitor of its own.
+     */
+    {
+      name: "a11y-restaurant",
+      testDir: "./test/a11y",
+      testMatch: "restaurant.setup.ts",
+    },
     {
       name: "a11y",
       testDir: "./test/a11y",
+      dependencies: ["a11y-restaurant"],
       use: { ...devices["Desktop Chrome"] },
     },
     {
       name: "a11y-mobile",
       testDir: "./test/a11y",
+      dependencies: ["a11y-restaurant"],
       use: { ...devices["Pixel 7"] },
     },
 
@@ -140,6 +151,10 @@ export default defineConfig<ConfigOptions>({
       NUXT_PUBLIC_SHOP_BITE_FEATURE_CONTACT_FORM: "true",
       // in the footer larger than any other text of an empty checkout
       NUXT_PUBLIC_SITE_NAME: "ShopBite Demo",
+      // production does not start without one; a test value will do
+      NUXT_VISITOR_SESSION_PASSWORD:
+        process.env.NUXT_VISITOR_SESSION_PASSWORD ||
+        "playwright-only-session-password-0123456789",
     },
     url: process.env.NUXT_PUBLIC_STORE_URL || "http://localhost:3000",
     reuseExistingServer: !process.env.CI,

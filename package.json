@@ -34,7 +34,7 @@
     "i18n:en": "NUXT_SHOPBITE_LOCALE=en SHOPBITE_TEST_SEAMS=1 pnpm build && pnpm test:i18n:en",
     "test:i18n:en": "NUXT_SHOP_BITE_BACKEND=memory playwright test --project=i18n-en",
     "test:i18n:de": "NUXT_SHOP_BITE_BACKEND=memory playwright test --project=i18n-de",
-    "test:a11y": "playwright test --project=a11y --project=a11y-mobile",
+    "test:a11y": "NUXT_SHOP_BITE_BACKEND=memory playwright test --project=a11y --project=a11y-mobile",
     "eslint": "eslint .",
     "eslint:fix": "eslint --fix .",
     "prettier": "prettier --check \"**/*.{ts,tsx,md,vue}\"",

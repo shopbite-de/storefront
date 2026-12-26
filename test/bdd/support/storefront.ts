@@ -166,6 +166,39 @@ export async function logIn(page: Page, email: string, password: string) {
   ]);
 }
 
+/** Fills the registration form (page /registrierung) and sends it. */
+export async function register(
+  page: Page,
+  { email, password }: { email: string; password: string },
+) {
+  await gotoHydrated(page, "/registrierung");
+  const form = page.getByRole("main");
+  for (const [label, value] of [
+    ["Vorname", "Erika"],
+    ["Nachname", "Muster"],
+    ["E-Mail", email],
+    ["Passwort", password],
+    ["Passwort wiederholen", password],
+    ["Straße und Hausnummer", "Musterstraße 1"],
+    ["PLZ", "12345"],
+    ["Ort", "Musterstadt"],
+    ["Telefon", "0123456789"],
+  ] as const) {
+    await form.getByRole("textbox", { name: label, exact: true }).fill(value);
+  }
+  await form
+    .getByRole("checkbox", { name: /Datenschutzerklärung gelesen/ })
+    .check();
+  await Promise.all([
+    page.waitForResponse(
+      (r) =>
+        r.url().includes("/api/account/register") &&
+        r.request().method() === "POST",
+    ),
+    form.getByRole("button", { name: "Angaben speichern" }).click(),
+  ]);
+}
+
 /** Every load of the cart fails until `cartLoadsAgain`. */
 export const failCartLoads = (page: Page) =>
   page.route("**/api/cart", (route) => route.abort());
