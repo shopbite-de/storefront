@@ -1,4 +1,5 @@
-import type { Id, Order } from "../../shared/domain";
+import type { Id } from "../../shared/domain";
+import type { OrderAnswer } from "../utils/orderStatus";
 
 /**
  * An order of the session's guest or customer (`/api/orders/[orderId]`,
@@ -6,10 +7,10 @@ import type { Id, Order } from "../../shared/domain";
  * page and the payment retry. Another visitor's order is not found.
  */
 export function useOrder(orderId: Id) {
-  const order = ref<Order | null>(null);
+  const order = ref<OrderAnswer | null>(null);
 
-  async function load(): Promise<Order> {
-    order.value = await $fetch<Order>(
+  async function load(): Promise<OrderAnswer> {
+    order.value = await $fetch<OrderAnswer>(
       `/api/orders/${encodeURIComponent(orderId)}`,
     );
     return order.value;

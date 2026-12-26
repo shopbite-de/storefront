@@ -17,6 +17,7 @@ import {
   type CartMessage,
   type CurrencyCode,
   type OpeningHours,
+  type OrderStatus,
   type PaymentMethod,
   type ShopConfig,
   type TimeZone,
@@ -171,6 +172,30 @@ export function parseScenario(body: unknown): RestaurantScenario {
     return { openingHours: { from, to }, acceptsOrders, ...parsed };
   }
   return { openingHours, acceptsOrders, ...parsed };
+}
+
+const ORDER_STATUSES: readonly OrderStatus[] = [
+  "open",
+  "in_progress",
+  "completed",
+  "cancelled",
+];
+
+/** Checks the body of `PATCH /api/_test/orders`; throws like above. */
+export function parseOrderStatus(body: unknown): {
+  number: string;
+  status: OrderStatus;
+} {
+  const { number, status } = Object(body) as Record<string, unknown>;
+  if (
+    typeof number !== "string" ||
+    !ORDER_STATUSES.includes(status as OrderStatus)
+  ) {
+    throw new TypeError(
+      `An order's status is { number, status: ${ORDER_STATUSES.join(" | ")} }.`,
+    );
+  }
+  return { number, status: status as OrderStatus };
 }
 
 const toMoney = (amount: number, currency: CurrencyCode) =>

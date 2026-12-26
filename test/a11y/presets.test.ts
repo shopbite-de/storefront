@@ -284,9 +284,9 @@ const sampleOrder = {
   note: null,
 };
 
-async function mockOrder(page: Page) {
+async function mockOrder(page: Page, values: Record<string, unknown> = {}) {
   await page.route(`**/api/orders/${ORDER_ID}`, (route) =>
-    route.fulfill({ json: sampleOrder }),
+    route.fulfill({ json: { ...sampleOrder, ...values } }),
   );
 }
 
@@ -296,6 +296,28 @@ test("order confirmation", async ({ page }) => {
   await expect(page.getByText("Ihre Bestellnummer ist 10042")).toBeVisible();
   await expectNoSeriousViolations(page, "order-confirmation");
 });
+
+// the state of the order on its pages, in preview (#647)
+for (const [status, title] of [
+  ["open", "Erhalten"],
+  ["in_progress", "In der Küche"],
+  ["completed", "Fertig"],
+  ["cancelled", "Storniert"],
+] as const) {
+  test(`order pages, ${status}`, async ({ page }) => {
+    await mockOrder(page, { status, followsStatus: true });
+    for (const path of ["", "/erfolg"]) {
+      await gotoHydrated(page, `/bestellung/${ORDER_ID}${path}`);
+      await expect(page.getByRole("main").getByRole("status")).toContainText(
+        title,
+      );
+      await expectNoSeriousViolations(
+        page,
+        `order-${status}${path.replace("/", "-")}`,
+      );
+    }
+  });
+}
 
 test("payment failure", async ({ page }) => {
   await mockOrder(page);

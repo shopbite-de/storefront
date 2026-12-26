@@ -59,8 +59,12 @@ export default defineNuxtConfig({
       timeZone: "Europe/Berlin",
       // Features in preview (server/utils/previewFeature.ts), off until
       // accepted; a demo shop (public.shopBite.feature.demoBanner) has them
-      // on. Private, so a page with a feature off stays as it was. None now.
-      feature: {},
+      // on. Private, so a page with a feature off stays as it was.
+      feature: {
+        // The confirmation and the order page show the state of the order
+        // and follow it (NUXT_SHOP_BITE_FEATURE_ORDER_STATUS, #647).
+        orderStatus: false,
+      },
     },
     // The Shopware adapter's Store API (server/adapters/shopware/connection.ts):
     // NUXT_SHOPWARE_ENDPOINT (e.g. "https://shop.example/store-api", or an

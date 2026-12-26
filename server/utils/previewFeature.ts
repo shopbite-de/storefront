@@ -4,11 +4,14 @@
  * demo shop (`public.shopBite.feature.demoBanner`), where they are tried.
  * An accepted feature leaves this list; `never` while it is empty.
  *
+ * - `orderStatus`: the confirmation and the order page follow the state of
+ *   the order (#647)
+ *
  * The switches are private runtime config: the server decides and tells
  * the app with the data, so a page with the feature off is the same as
  * before the feature.
  */
-export type PreviewFeature = never;
+export type PreviewFeature = "orderStatus";
 
 type PreviewConfig = Readonly<{
   shopBite?: { feature?: Partial<Record<PreviewFeature, boolean>> };

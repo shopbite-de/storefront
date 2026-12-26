@@ -13,6 +13,8 @@
     "fulfillment": {
       "delivery": {
         "wishedTime": "Wunschlieferzeit",
+        "wishedTimeAt": "Wunschlieferzeit: {time} Uhr",
+        "approximateTime": "Lieferung ca. {time} Uhr",
         "leadTimeHint": "Lieferzeit ca. {minutes} Minuten, zu Stoßzeiten kann es etwas länger dauern.",
         "noneLeftToday": "Heute sind keine Lieferzeiten mehr verfügbar.",
         "noneAvailableNow": "Aktuell keine Lieferzeit verfügbar. Bitte später erneut versuchen.",
@@ -20,6 +22,8 @@
       },
       "pickup": {
         "wishedTime": "Wunschabholzeit",
+        "wishedTimeAt": "Wunschabholzeit: {time} Uhr",
+        "approximateTime": "Abholbereit ca. {time} Uhr",
         "leadTimeHint": "Abholbereit in ca. {minutes} Minuten, zu Stoßzeiten kann es etwas länger dauern.",
         "noneLeftToday": "Heute sind keine Abholzeiten mehr verfügbar.",
         "noneAvailableNow": "Aktuell keine Abholzeit verfügbar. Bitte später erneut versuchen.",
@@ -169,6 +173,7 @@
       "reload": "Bitte laden Sie die Seite neu oder rufen Sie uns an.",
       "somethingWrong": "Stimmt etwas nicht?",
       "callUs": "Rufen Sie uns gleich an, dann können wir Ihre Bestellung noch ändern.",
+      "callUsAfter": "Rufen Sie uns an, wir helfen Ihnen gern weiter.",
       "call": "Anrufen:",
       "toHome": "Zur Startseite"
     },
@@ -179,6 +184,25 @@
       "taxExcluded": "zzgl. MwSt. {rate} %",
       "dishNumber": "Nr. {number}",
       "shippingCosts": "Lieferkosten"
+    },
+    "progress": {
+      "heading": "Stand Ihrer Bestellung",
+      "open": {
+        "title": "Erhalten",
+        "text": "Ihre Bestellung ist bei uns eingegangen."
+      },
+      "inProgress": {
+        "title": "In der Küche",
+        "text": "Die Küche hat Ihre Bestellung."
+      },
+      "completed": {
+        "title": "Fertig",
+        "text": "Die Küche ist mit Ihrer Bestellung fertig."
+      },
+      "cancelled": {
+        "title": "Storniert",
+        "text": "Ihre Bestellung wurde storniert. Bitte rufen Sie uns an."
+      }
     },
     "orderStatus": {
       "open": "Offen",

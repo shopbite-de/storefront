@@ -1,0 +1,210 @@
+import { expect, type Page, type Request } from "@playwright/test";
+import { Then, When } from "./fixtures";
+import {
+  addFromSheet,
+  escape,
+  openDish,
+  waitForHydration,
+} from "../support/storefront";
+
+/** What the steps count on the page that is kept open. */
+type Watched = { asked: () => number; since: number };
+const watched = new WeakMap<Page, Watched>();
+
+const isStateRead = (request: Request) =>
+  request.method() === "GET" && /\/api\/orders\/[^/]+$/.test(request.url());
+
+const askedSince = (page: Page) => {
+  const { asked, since } = watched.get(page)!;
+  return asked() - since;
+};
+/** Counts from here on. */
+const countAnew = (page: Page) => {
+  const entry = watched.get(page)!;
+  entry.since = entry.asked();
+};
+
+const state = (page: Page) => page.getByRole("main").getByRole("status");
+
+/** Below everything that could move it. */
+const homeLink = (page: Page) =>
+  page.getByRole("link", { name: "Zur Startseite", exact: true });
+
+When(/^I keep the (confirmation|order) page open$/, async ({ page }, kind) => {
+  let asked = 0;
+  page.on("request", (request) => {
+    if (isStateRead(request)) asked++;
+  });
+  watched.set(page, { asked: () => asked, since: 0 });
+  // the page's clock can be wound on from here
+  await page.clock.install();
+  const path = new URL(page.url()).pathname;
+  await page.goto(kind === "order" ? path.replace(/\/erfolg$/, "") : path);
+  await waitForHydration(page);
+  await expect(state(page)).toBeVisible();
+  // a guest may have the focus anywhere: it must stay there
+  await homeLink(page).focus();
+  await page.evaluate(() => {
+    const seen = { told: 0, shift: 0 };
+    Object.assign(window, { seen });
+    const region = document.querySelector('main [role="status"]')!;
+    new MutationObserver(() => seen.told++).observe(region, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        seen.shift += (entry as PerformanceEntry & { value: number }).value;
+      }
+    }).observe({ type: "layout-shift" });
+  });
+  countAnew(page);
+});
+
+/** Winds the page's clock on, 5 s at a time, answers in between. */
+async function wind(page: Page, seconds: number) {
+  for (let passed = 0; passed < seconds; passed += 5) {
+    await page.clock.runFor(5_000);
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(50);
+  }
+}
+
+When("half a minute passes", ({ page }) => wind(page, 30));
+When("a minute passes", ({ page }) => wind(page, 60));
+When("two minutes pass", ({ page }) => wind(page, 120));
+
+When(
+  "the restaurant takes my order into the kitchen",
+  async ({ backend, world }) => {
+    await backend.setOrderStatus(world.email, "in_progress");
+  },
+);
+When("the restaurant completes my order", async ({ backend, world }) => {
+  await backend.setOrderStatus(world.email, "completed");
+});
+When("the restaurant cancels my order", async ({ backend, world }) => {
+  await backend.setOrderStatus(world.email, "cancelled");
+});
+
+Then("my order is {string}", async ({ page }, title: string) => {
+  await expect(state(page)).toHaveCount(1);
+  await expect(state(page)).toHaveText(new RegExp(`^\\s*${escape(title)}`));
+  await expect(state(page)).toBeVisible();
+});
+
+Then("the page tells me my wished time", async ({ page, world }) => {
+  await expect(
+    page
+      .getByRole("region", { name: "Stand Ihrer Bestellung" })
+      .getByText(`Wunschlieferzeit: ${world.wishedTime} Uhr`),
+  ).toBeVisible();
+});
+
+Then("I am asked to call the restaurant", async ({ page }) => {
+  await expect(state(page)).toContainText("Bitte rufen Sie uns an.");
+});
+
+Then("I was told so once, and nothing moved", async ({ page }) => {
+  // the title and the text change in one go, for one announcement
+  const seen = await page.evaluate(() => {
+    const { seen } = window as unknown as {
+      seen: { told: number; shift: number };
+    };
+    const now = { ...seen };
+    seen.told = 0;
+    return now;
+  });
+  expect(seen).toEqual({ told: 1, shift: 0 });
+  await expect(homeLink(page)).toBeFocused();
+});
+
+Then("the page asks no more", async ({ page }) => {
+  countAnew(page);
+  await wind(page, 120);
+  expect(askedSince(page), "requests").toBe(0);
+});
+
+Then("the page has asked at most every 15 seconds", async ({ page }) => {
+  // 120 s, and often enough to show a change within half a minute
+  expect(askedSince(page), "requests").toBeLessThanOrEqual(8);
+  expect(askedSince(page), "requests").toBeGreaterThanOrEqual(6);
+});
+
+/** Headless browsers never hide a page: the page is told it is hidden. */
+const setVisibility = (page: Page, visibility: "hidden" | "visible") =>
+  page.evaluate((value) => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => value,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, visibility);
+
+When("I look at another tab", async ({ page }) => {
+  await setVisibility(page, "hidden");
+  countAnew(page);
+});
+
+When("I come back to the page", async ({ page }) => {
+  countAnew(page);
+  await setVisibility(page, "visible");
+});
+
+Then("the page has not asked meanwhile", async ({ page }) => {
+  expect(askedSince(page), "requests").toBe(0);
+});
+
+When("the state of my order cannot be read", async ({ page }) => {
+  await page.route("**/api/orders/*", (route) => route.abort());
+  countAnew(page);
+});
+
+When("the state of my order can be read again", async ({ page }) => {
+  await page.unroute("**/api/orders/*");
+});
+
+Then("the page has asked less often", async ({ page }) => {
+  // within 120 s: the usual pace would be eight
+  expect(askedSince(page), "requests").toBeGreaterThanOrEqual(2);
+  expect(askedSince(page), "requests").toBeLessThanOrEqual(3);
+});
+
+const otherTabs = new WeakMap<Page, Page>();
+
+When(
+  "I add a {string} to the cart in another tab",
+  async ({ page }, name: string) => {
+    const other = await page.context().newPage();
+    otherTabs.set(page, other);
+    await addFromSheet(other, await openDish(other, name));
+  },
+);
+
+Then(
+  "the cart in the other tab holds {int} dish",
+  async ({ page }, count: number) => {
+    const other = otherTabs.get(page)!;
+    await other.reload();
+    await waitForHydration(other);
+    await expect(
+      other.getByRole("banner").getByRole("button", {
+        name: new RegExp(`^Warenkorb, ${count} `),
+      }),
+    ).toBeVisible();
+  },
+);
+
+Then("my order is still one order", async ({ backend, world }) => {
+  expect(await backend.ordersBy(world.email)).toHaveLength(1);
+});
+
+When("my session ends", async ({ page }) => {
+  await page.context().clearCookies();
+  countAnew(page);
+});
+
+Then("the page has asked once since then", async ({ page }) => {
+  expect(askedSince(page), "requests").toBe(1);
+});

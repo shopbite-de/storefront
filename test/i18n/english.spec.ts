@@ -136,6 +136,30 @@ test("a guest orders a dish for pickup", async ({ page }) => {
     page.getByRole("main").getByText("Requested time"),
   ).toBeVisible();
   await expectEnglish(page);
+
+  // the state of the order (#647, in preview), as the restaurant sets it
+  const { orders } = await (await page.request.get("/api/_test/orders")).json();
+  const { number } = orders.find(
+    (order: { email: string }) => order.email === guest,
+  );
+  const state = page.getByRole("main").getByRole("status");
+  await expect(state).toContainText("Received");
+  await expect(
+    page.getByText(/^\s*Requested pickup time: \d\d:\d\d\s*$/),
+  ).toBeVisible();
+  for (const [status, title] of [
+    ["in_progress", "In the kitchen"],
+    ["completed", "Done"],
+    ["cancelled", "Cancelled"],
+  ]) {
+    const changed = await page.request.patch("/api/_test/orders", {
+      data: { number, status },
+    });
+    expect(changed.ok()).toBe(true);
+    await page.reload();
+    await expect(state).toContainText(title!);
+    await expectEnglish(page);
+  }
 });
 
 test("a customer registers, uses the account and logs in again", async ({
