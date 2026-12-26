@@ -141,6 +141,27 @@ describe("locale messages", () => {
     expect(informalWords(message).join(" ")).toBe(words);
   });
 
+  // a shop may switch its order mails off: a guest who looks for one in
+  // vain takes the order for lost and orders again
+  it.each([
+    ["de", de, "rufen Sie uns an, bevor Sie erneut bestellen"],
+    ["en", en, "call us before you order again"],
+  ])("no text about an order counts on a mail: %s", (_, messages, call) => {
+    const mails = [...messages]
+      .filter(
+        ([key]) =>
+          key.startsWith("order.") || key === "auth.registrationForm.emailHint",
+      )
+      .filter(([, message]) =>
+        /mail|postfach|inbox|bestätigung\b|confirmation\b/i.test(message),
+      )
+      .map(([key]) => key);
+    expect(mails).toEqual([]);
+    expect(messages.get("order.summary.statusUnknown.description")).toContain(
+      call,
+    );
+  });
+
   it("no message is empty", () => {
     const empty = [...de, ...en].filter(([, message]) => !message.trim());
     expect(empty).toEqual([]);

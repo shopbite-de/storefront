@@ -121,8 +121,9 @@ const statusUnknown = () =>
  *   attempt and the session are marked unanswered and nothing is ever
  *   placed for them again: this request, a retry and a new press look for
  *   an order the session placed since (polling for a while) and answer it,
- *   or `order_status_unknown` (the guest is told to check the e-mail or
- *   call before ordering again). The mark ends after `unansweredTtlMs`.
+ *   or `order_status_unknown` (the guest is told to call before ordering
+ *   again, never to look for a mail: a shop may send none). The mark ends
+ *   after `unansweredTtlMs`.
  * - A new attempt with an empty cart is `order_already_placed` with the
  *   session's order of the last 15 minutes (another tab, a reload), never
  *   a new success; without one it is `cart_empty`.

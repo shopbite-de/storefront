@@ -303,7 +303,7 @@ describe("Checkout Summary order button", () => {
     );
   });
 
-  it("tells the guest to check before ordering again when the outcome is unknown", async () => {
+  it("tells the guest to call before ordering again when the outcome is unknown", async () => {
     state.isLoading = false;
     state.validTime = true;
     mocks.checkAcceptsOrders.mockResolvedValue(true);
@@ -321,7 +321,7 @@ describe("Checkout Summary order button", () => {
     expect(mocks.placeOrder).toHaveBeenCalledTimes(1);
     expect(mocks.navigateTo).not.toHaveBeenCalled();
     expect(button.element.closest(".grid")!.textContent).toContain(
-      "Wir konnten nicht feststellen, ob Ihre Bestellung eingegangen ist. Bitte prüfen Sie Ihr E-Mail-Postfach oder rufen Sie uns an, bevor Sie erneut bestellen.",
+      "Wir konnten nicht feststellen, ob Ihre Bestellung eingegangen ist. Bitte rufen Sie uns an, bevor Sie erneut bestellen.",
     );
   });
 
