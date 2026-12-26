@@ -149,8 +149,8 @@ export default defineConfig<ConfigOptions>({
     env: {
       // off by default, but its form is tested too
       NUXT_PUBLIC_SHOP_BITE_FEATURE_CONTACT_FORM: "true",
-      // in preview, off by default: the order's state on its pages (#647)
-      NUXT_SHOP_BITE_FEATURE_ORDER_STATUS: "true",
+      // a demo has the features in preview on: these tests are of any shop
+      NUXT_PUBLIC_SHOP_BITE_FEATURE_DEMO_BANNER: "false",
       // in the footer larger than any other text of an empty checkout
       NUXT_PUBLIC_SITE_NAME: "ShopBite Demo",
       // production does not start without one; a test value will do

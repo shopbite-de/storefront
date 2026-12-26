@@ -297,7 +297,7 @@ test("order confirmation", async ({ page }) => {
   await expectNoSeriousViolations(page, "order-confirmation");
 });
 
-// the state of the order on its pages, in preview (#647)
+// the state of the order on its pages (#647)
 for (const [status, title] of [
   ["open", "Erhalten"],
   ["in_progress", "In der Küche"],
@@ -305,7 +305,7 @@ for (const [status, title] of [
   ["cancelled", "Storniert"],
 ] as const) {
   test(`order pages, ${status}`, async ({ page }) => {
-    await mockOrder(page, { status, followsStatus: true });
+    await mockOrder(page, { status });
     for (const path of ["", "/erfolg"]) {
       await gotoHydrated(page, `/bestellung/${ORDER_ID}${path}`);
       await expect(page.getByRole("main").getByRole("status")).toContainText(

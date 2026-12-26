@@ -137,7 +137,7 @@ test("a guest orders a dish for pickup", async ({ page }) => {
   ).toBeVisible();
   await expectEnglish(page);
 
-  // the state of the order (#647, in preview), as the restaurant sets it
+  // the state of the order (#647), as the restaurant sets it
   const { orders } = await (await page.request.get("/api/_test/orders")).json();
   const { number } = orders.find(
     (order: { email: string }) => order.email === guest,

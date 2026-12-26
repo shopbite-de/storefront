@@ -71,25 +71,22 @@ const ROUTES: Record<string, string> = {
 
 let backend: Backend;
 
-async function setup(given?: Backend, feature: { orderStatus?: boolean } = {}) {
+async function setup(given?: Backend) {
   const memory = await import("../../server/adapters/memory");
   backend = given ?? memory.createMemoryBackend();
   const { answerDomain, toHttpError } =
     await import("../../server/utils/domainHttp");
   const session = await import("../../server/utils/visitorSession");
   const cartRoutes = await import("../../server/utils/cartRoutes");
-  const { isFeatureOn } = await import("../../server/utils/previewFeature");
   const checkoutRoutes = await import("../../server/utils/checkoutRoutes");
   stubNitro({
     answerDomain,
     toHttpError,
-    isFeatureOn,
     ...session,
     ...cartRoutes,
     ...checkoutRoutes,
     useBackend: () => backend,
     useRuntimeConfig: () => ({
-      shopBite: { feature },
       public: {
         storeUrl: "http://localhost:3000",
         shopBite: { cacheTtl: CACHE_TTL, menuCategoryId: "" },
@@ -508,24 +505,6 @@ describe("security of the checkout routes", () => {
       });
       expect([404, 400]).toContain(error?.statusCode);
     }
-  });
-
-  it("marks an order whose pages follow its state, and adds nothing else", async () => {
-    await setup();
-    const client = await guestWithCola();
-    const placed = (await order(client)).body as Placed;
-    const read = async () =>
-      (
-        await send(client, {
-          method: "GET",
-          path: "/api/orders/[orderId]",
-          params: { orderId: placed.order.id },
-        })
-      ).body;
-    // the switch is off: the answer of before
-    expect(await read()).toEqual(placed.order);
-    await setup(backend, { orderStatus: true });
-    expect(await read()).toEqual({ ...placed.order, followsStatus: true });
   });
 
   // an open page asks for hours: an answer on its way must not bring an

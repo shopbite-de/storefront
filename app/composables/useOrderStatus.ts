@@ -1,5 +1,9 @@
-import type { Id, OrderStatus, ShippingMethod } from "../../shared/domain";
-import type { OrderAnswer } from "../utils/orderStatus";
+import type {
+  Id,
+  Order,
+  OrderStatus,
+  ShippingMethod,
+} from "../../shared/domain";
 import { SHIPPING_METHODS_KEY } from "./useShippingMethods";
 
 /**
@@ -20,14 +24,14 @@ import { SHIPPING_METHODS_KEY } from "./useShippingMethods";
  *   guest who comes back after those three hours gets the state read once
  *   more, so "in the kitchen" does not stay for good
  *
- * `status` is null, and nothing is listened to or asked, unless the order
- * carries the mark `followsStatus`. `expected` is when the guest can expect
- * the order, on the restaurant's clock (`timeZone`); `isOver` once an
- * approximate time no longer means anything.
+ * `status` is null, and nothing is listened to or asked, until the page has
+ * read the order. `expected` is when the guest can expect the order, on the
+ * restaurant's clock (`timeZone`); `isOver` once an approximate time no
+ * longer means anything.
  */
 export function useOrderStatus(
   orderId: Id,
-  order: Readonly<Ref<OrderAnswer | null>>,
+  order: Readonly<Ref<Order | null>>,
   timeZone: Readonly<Ref<string>>,
 ) {
   const status = ref<OrderStatus | null>(null);
@@ -102,12 +106,12 @@ export function useOrderStatus(
     running = request;
     hasReturned = false;
     noteAsked();
-    let read: OrderAnswer | undefined;
+    let read: Order | undefined;
     let error: unknown;
     try {
       read = await answeredWithin(READ_LIMIT_MS, (signal) => {
         signal.addEventListener("abort", () => request.abort());
-        return $fetch<OrderAnswer>(
+        return $fetch<Order>(
           `/api/orders/${encodeURIComponent(orderId)}`,
           // ofetch would send a failed read a second time at once
           { signal: request.signal, retry: 0 },
@@ -125,7 +129,6 @@ export function useOrderStatus(
       status.value = read.status;
       lookAtClock();
       isReadPastEnd = isPast.value;
-      if (!read.followsStatus) isOver = true;
     } else {
       failures++;
       // by the code: a proxy answers 404 as well while the shop restarts
@@ -159,7 +162,7 @@ export function useOrderStatus(
   const stopWaiting = watch(
     order,
     (loaded) => {
-      if (!loaded?.followsStatus) return;
+      if (!loaded || !ORDER_STATUS_MESSAGE[loaded.status]) return;
       stopWaiting();
       status.value = loaded.status;
       noteAsked();

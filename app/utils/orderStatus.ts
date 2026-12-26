@@ -26,16 +26,6 @@ export const PAYMENT_STATUS_MESSAGE: Readonly<Record<PaymentStatus, string>> = {
   refunded: "order.paymentStatus.refunded",
 };
 
-/**
- * `GET /api/orders/[orderId]`: the order, marked while its pages follow its
- * state (#647, in preview: `isFeatureOn("orderStatus")` on the server).
- * Without the mark they show it as they did before and ask once.
- */
-export type OrderAnswer = Order & Readonly<{ followsStatus?: true }>;
-
-/** The state `plugins/order-status.server.ts` sets while they do. */
-export const ORDER_ROOM_KEY = "order-pages-hold-room";
-
 /** Order states after which nothing more happens. */
 export const isFinalStatus = (status: OrderStatus): boolean =>
   status === "completed" || status === "cancelled";
