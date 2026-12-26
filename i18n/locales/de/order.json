@@ -142,7 +142,7 @@
       },
       "statusUnknown": {
         "title": "Bestellung nicht bestätigt",
-        "description": "Wir konnten nicht feststellen, ob Ihre Bestellung eingegangen ist. Bitte prüfen Sie Ihr E-Mail-Postfach oder rufen Sie uns an, bevor Sie erneut bestellen."
+        "description": "Wir konnten nicht feststellen, ob Ihre Bestellung eingegangen ist. Bitte rufen Sie uns an, bevor Sie erneut bestellen."
       },
       "failed": {
         "title": "Bestellung fehlgeschlagen",

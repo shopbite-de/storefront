@@ -142,7 +142,7 @@
       },
       "statusUnknown": {
         "title": "Order not confirmed",
-        "description": "We could not tell whether your order came through. Please check your email inbox or call us before you order again."
+        "description": "We could not tell whether your order came through. Please call us before you order again."
       },
       "failed": {
         "title": "Order failed",
