@@ -369,6 +369,34 @@ describe("visitor session", () => {
     expect(page.set).toHaveLength(1);
   });
 
+  // the order page asks again while a login in another tab changes the state
+  it.each([
+    [false, "token-2"],
+    [true, "token-1"],
+  ])(
+    "a slow read (extend: %s) leaves the browser with %s",
+    async (extend, kept) => {
+      const start = Date.now();
+      const { sealer, registry, visit } = setup();
+      const old = await cookieWith(visit, "token-1");
+      const at = (cookies: Jar) =>
+        createVisitorSession({
+          sealer,
+          registry,
+          cookies,
+          cookieName: COOKIE,
+          maxAgeSeconds: 30 * DAY,
+          now: () => start + 2 * DAY * 1000,
+        }).scope("shopware", { create: true, extend });
+      const [slow, login] = [jar({ [COOKIE]: old }), jar({ [COOKIE]: old })];
+      await at(slow).read();
+      await at(login).write("token-2");
+      // the answers arrive: the login's first, the read's last
+      const arrived = [...login.set, ...slow.set].at(-1)!.value;
+      expect(await at(jar({ [COOKIE]: arrived })).read()).toBe(kept);
+    },
+  );
+
   it("re-seals a cookie of a previous password with the current one (rotation)", async () => {
     const old = createSealer({ passwords: ["o".repeat(40)], name: COOKIE });
     const registry = createSessionRegistry({ maxEntries: 100 });
