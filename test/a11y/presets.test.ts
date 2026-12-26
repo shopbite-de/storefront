@@ -64,14 +64,19 @@ test("menu page", async ({ page }) => {
   await expectNoSeriousViolations(page, "menu");
 });
 
-test("product sheet", async ({ page }) => {
+/** Opens the sheet of a dish with a choice of variant and extras. */
+async function openPizza(page: Page) {
   await gotoHydrated(page, await menuUrl(page));
-  // a dish with a choice of variant and extras
   await dishCard(page, "Pizza Margherita").getByRole("link").click();
   const sheet = page.getByRole("dialog", { name: /Pizza Margherita$/ });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("radio").first()).toBeVisible();
   await waitForHydration(page);
+  return sheet;
+}
+
+test("product sheet", async ({ page }) => {
+  await openPizza(page);
   await expectNoSeriousViolations(page, "product-sheet");
 });
 
@@ -340,6 +345,7 @@ test("login, registration and password pages", async ({ page }) => {
 test("search, contact, wishlist, content and error pages", async ({ page }) => {
   await gotoHydrated(page, "/suche?q=pizza");
   await expect(page.getByRole("search")).toBeVisible();
+  await expect(dishCard(page, "Pizza Margherita")).toBeVisible();
   await expectNoSeriousViolations(page, "search");
 
   // needs the contact form feature, which playwright.config.ts switches on
@@ -351,6 +357,19 @@ test("search, contact, wishlist, content and error pages", async ({ page }) => {
   await expectNoSeriousViolations(page, "contact");
 
   await gotoHydrated(page, "/merkliste");
+  await expect(page.getByText("Ihre Merkliste ist leer.")).toBeVisible();
+  await expectNoSeriousViolations(page, "wishlist-empty");
+
+  const sheet = await openPizza(page);
+  const heart = sheet.getByRole("button", { name: "Pizza Margherita merken" });
+  await heart.click();
+  await expect(heart).toHaveAttribute("aria-pressed", "true");
+  await gotoHydrated(page, "/merkliste");
+  await expect(
+    page
+      .getByRole("main")
+      .getByRole("listitem", { name: /^Pizza Margherita\b/ }),
+  ).toBeVisible();
   await expectNoSeriousViolations(page, "wishlist");
 
   await gotoHydrated(page, "/impressum");
