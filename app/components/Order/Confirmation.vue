@@ -28,6 +28,9 @@ const CALL = "order.confirmation.callUs";
 const CALL_AFTER = "order.confirmation.callUsAfter";
 const isFinal = computed(() => !!status.value && isFinalStatus(status.value));
 
+// what is below stays out of view until the order is there and pushes it down
+const holdsRoom = useState<boolean>(ORDER_ROOM_KEY);
+
 const state = ref<"loading" | "ready" | "failed">("loading");
 
 onMounted(async () => {
@@ -90,7 +93,11 @@ onMounted(async () => {
       </p>
     </header>
 
-    <p v-if="state === 'loading'" role="status" class="text-sb-ink-muted">
+    <p
+      v-if="state === 'loading'"
+      role="status"
+      :class="['text-sb-ink-muted', holdsRoom && 'min-h-svh']"
+    >
       {{ $t("order.shared.loadingOrder") }}
     </p>
     <div

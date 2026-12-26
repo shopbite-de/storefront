@@ -30,6 +30,15 @@ Feature: The state of an order
       | confirmation page |
       | order page        |
 
+  Scenario Outline: The order arrives on a phone's <page>
+    When I open the <page> on a phone with a slow connection
+    Then the page did not jump while it loaded
+
+    Examples:
+      | page              |
+      | confirmation page |
+      | order page        |
+
   Scenario: The restaurant cancels the order
     When I keep the confirmation page open
     And the restaurant cancels my order
