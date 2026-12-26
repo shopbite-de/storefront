@@ -12,13 +12,18 @@ import { SHIPPING_METHODS_KEY } from "./useShippingMethods";
  *   its answer or after `READ_LIMIT_MS`; an answer given up is dropped
  * - 15 s after an answer, 30 and then 60 s after failures in a row
  * - a hidden page asks nothing; back again (a tab, or the browser's back
- *   button) it asks at once, but never within 15 s of the last request
+ *   button) it asks at once, but never within 15 s of the last request. A
+ *   request still running after that time is given up for it: its
+ *   connection may have died while the phone was locked
  * - it ends with a final state, with the session (`not_found`), three
- *   hours after the order was due, and when the guest leaves the page
+ *   hours after the order was due, and when the guest leaves the page. A
+ *   guest who comes back after those three hours gets the state read once
+ *   more, so "in the kitchen" does not stay for good
  *
  * `status` is null, and nothing is listened to or asked, unless the order
  * carries the mark `followsStatus`. `expected` is when the guest can expect
- * the order, on the restaurant's clock (`timeZone`).
+ * the order, on the restaurant's clock (`timeZone`); `isOver` once an
+ * approximate time no longer means anything.
  */
 export function useOrderStatus(
   orderId: Id,
@@ -33,28 +38,56 @@ export function useOrderStatus(
     () =>
       shippingLeadTime(methods.value, order.value?.shippingMethod.id).minutes,
   );
-  const expected = computed(
+  const expectedAt = computed(
     () =>
       order.value &&
       expectedTime(order.value, leadMinutes.value, timeZone.value),
   );
+  /** As of the last look at the clock: when a request is planned or due. */
+  const isPast = ref(false);
+  const expected = computed(() => {
+    const time = expectedAt.value;
+    if (!time) return null;
+    const isDone = !!status.value && isFinalStatus(status.value);
+    return { ...time, isOver: time.isApproximate && (isDone || isPast.value) };
+  });
 
   let running: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let askedAt = 0;
+  let askedAt = { steady: 0, device: 0 };
   let failures = 0;
   let isOver = false;
+  /** The guest came back, and that has not led to a request yet. */
+  let hasReturned = false;
+  /** The state was read after the kitchen's end: it is not read again. */
+  let isReadPastEnd = false;
+
+  function noteAsked() {
+    askedAt = { steady: performance.now(), device: Date.now() };
+  }
+  /**
+   * Since the last request, for a page that comes back. By a clock nobody
+   * can set; it may stand still while the device sleeps, so the device's
+   * own clock counts too when it says more.
+   */
+  const sinceAsked = () =>
+    Math.max(performance.now() - askedAt.steady, Date.now() - askedAt.device);
+
+  // The end is told by the device's clock. A wrong one ends the questions
+  // early or late, and the read on return makes up for that; the server's
+  // time would need the headers of `useOrder`'s answer as well.
+  function lookAtClock() {
+    isPast.value =
+      !!order.value &&
+      isPastCooking(order.value, leadMinutes.value, timeZone.value, new Date());
+  }
 
   function mayAsk(): boolean {
     if (isOver || running || !status.value || !order.value) return false;
     if (isFinalStatus(status.value)) return false;
     if (document.visibilityState !== "visible") return false;
-    return !isPastCooking(
-      order.value,
-      leadMinutes.value,
-      timeZone.value,
-      new Date(),
-    );
+    lookAtClock();
+    return !isPast.value || (hasReturned && !isReadPastEnd);
   }
 
   function plan(pause: number) {
@@ -67,7 +100,8 @@ export function useOrderStatus(
   async function ask() {
     const request = new AbortController();
     running = request;
-    askedAt = Date.now();
+    hasReturned = false;
+    noteAsked();
     let read: OrderAnswer | undefined;
     let error: unknown;
     try {
@@ -89,6 +123,8 @@ export function useOrderStatus(
     if (read?.id === orderId && ORDER_STATUS_MESSAGE[read.status]) {
       failures = 0;
       status.value = read.status;
+      lookAtClock();
+      isReadPastEnd = isPast.value;
       if (!read.followsStatus) isOver = true;
     } else {
       failures++;
@@ -108,9 +144,10 @@ export function useOrderStatus(
 
   function followVisibility() {
     if (document.visibilityState !== "visible") return clearTimeout(timer);
-    // a clock set back must not hold the question up for longer
-    const passed = Math.max(0, Date.now() - askedAt);
-    plan(STATUS_PAUSE_MS - passed);
+    hasReturned = true;
+    const wait = STATUS_PAUSE_MS - sinceAsked();
+    if (running && wait <= 0) giveUp();
+    plan(wait);
   }
   const followRestore = (event: PageTransitionEvent) => {
     if (event.persisted) followVisibility();
@@ -123,7 +160,9 @@ export function useOrderStatus(
       if (!loaded?.followsStatus) return;
       stopWaiting();
       status.value = loaded.status;
-      askedAt = Date.now();
+      noteAsked();
+      lookAtClock();
+      isReadPastEnd = isPast.value;
       document.addEventListener("visibilitychange", followVisibility);
       window.addEventListener("pageshow", followRestore);
       // the browser may keep the page and freeze its request with it

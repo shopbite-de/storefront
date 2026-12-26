@@ -770,9 +770,13 @@ Then("my order is confirmed", async ({ page, backend, world }) => {
   // a deadline of its own: no confirmation is a failure, not a timeout
   await page.waitForURL(/\/bestellung\/[^/]+\/erfolg/, { timeout: 15_000 });
   await waitForHydration(page);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Vielen Dank für Ihre Bestellung",
-  );
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "Vielen Dank für Ihre Bestellung",
+      exact: true,
+    }),
+  ).toBeVisible();
   expect(
     await backend.ordersBy(world.email),
     "orders in the backend",

@@ -36,20 +36,37 @@ async function openPage(page: Page, kind: string) {
   const path = new URL(page.url()).pathname;
   await page.goto(kind === "order" ? path.replace(/\/erfolg\/?$/, "") : path);
   await expect(state(page)).toContainText("Erhalten");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    kind === "order" ? /^\s*\d+\s*$/ : "Vielen Dank für Ihre Bestellung",
-  );
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: kind === "order" ? /^\d+$/ : /^Vielen Dank für Ihre Bestellung$/,
+    }),
+  ).toBeVisible();
 }
+
+/** A phone; the order arrives long after the page has been painted. */
+async function onSlowPhone(page: Page) {
+  await page.setViewportSize(SCREENS.phone);
+  await page.route("**/api/orders/*", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await route.continue();
+  });
+}
+
+When(
+  "I open the cancelled order's confirmation on a phone with a slow connection",
+  async ({ page }) => {
+    await onSlowPhone(page);
+    await page.reload();
+    await expect(state(page)).toContainText("Storniert");
+    await page.waitForTimeout(500);
+  },
+);
 
 When(
   /^I open the (confirmation|order) page on a phone with a slow connection$/,
   async ({ page }, kind: string) => {
-    await page.setViewportSize(SCREENS.phone);
-    // the order arrives long after the page has been painted
-    await page.route("**/api/orders/*", async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 1_000));
-      await route.continue();
-    });
+    await onSlowPhone(page);
     await openPage(page, kind);
     await page.waitForTimeout(500);
   },
@@ -127,6 +144,16 @@ Then("the page tells me my wished time", async ({ page, world }) => {
 
 Then("I am asked to call the restaurant", async ({ page }) => {
   await expect(state(page)).toContainText("Bitte rufen Sie uns an.");
+});
+
+Then("the page no longer thanks me", async ({ page }) => {
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "Ihre Bestellung ist storniert",
+      exact: true,
+    }),
+  ).toBeVisible();
 });
 
 Then("I was told so once, and nothing moved", async ({ page }) => {

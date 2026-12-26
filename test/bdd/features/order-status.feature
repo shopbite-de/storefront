@@ -45,8 +45,15 @@ Feature: The state of an order
     And half a minute passes
     Then my order is "Storniert"
     And I am asked to call the restaurant
+    And the page no longer thanks me
     And I was told so once, and nothing moved
     And the page asks no more
+
+  Scenario: A cancelled order opened again on a phone
+    When the restaurant cancels my order
+    And I open the cancelled order's confirmation on a phone with a slow connection
+    Then the page no longer thanks me
+    And the page did not jump while it loaded
 
   # a shop that prints no receipts never leaves this state
   Scenario: Nobody changes the state of the order

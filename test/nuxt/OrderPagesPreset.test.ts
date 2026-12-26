@@ -21,12 +21,17 @@ const mocks = vi.hoisted(() => ({
 const loaded = ref<OrderAnswer | null>(null);
 /** The state the page follows (`useOrderStatus`), null with the switch off. */
 const status = ref<OrderStatus | null>(null);
+const isOver = ref(false);
 mockNuxtImport(
   "useOrderStatus",
   () => (_: string, order: Ref<OrderAnswer | null>, timeZone: Ref<string>) => ({
     status,
     expected: computed(
-      () => order.value && expectedTime(order.value, 30, timeZone.value),
+      () =>
+        order.value && {
+          ...expectedTime(order.value, 30, timeZone.value)!,
+          isOver: isOver.value,
+        },
     ),
   }),
 );
@@ -205,6 +210,8 @@ describe("the order's state on both pages", () => {
     vi.clearAllMocks();
     loaded.value = null;
     status.value = null;
+    isOver.value = false;
+    useState(ORDER_ROOM_KEY).value = undefined;
   });
 
   async function pageOf(kind: "success" | "detail", order: Partial<Order>) {
@@ -313,6 +320,36 @@ describe("the order's state on both pages", () => {
     expect(cancelled).toContain("Ihre Bestellnummer ist 10042");
     const done = visibleText(await pageOf("success", { status: "completed" }));
     expect(done).not.toMatch(/bereiten sie jetzt vor|noch ändern|geliefert/);
+  });
+
+  it("keeps the room of an approximate time that is over", async () => {
+    isOver.value = true;
+    const wrapper = await pageOf("success", {
+      status: "completed",
+      wishedTime: null,
+    });
+    expect(visibleText(wrapper)).not.toContain("ca. ");
+    const kept = wrapper.findAll("p.invisible").map((el) => el.text());
+    expect(kept).toContain("Lieferung ca. 20:00 Uhr");
+  });
+
+  it("does not thank for a cancelled order", async () => {
+    // before the order is read the heading keeps the room of both
+    useState(ORDER_ROOM_KEY).value = true;
+    const wrapper = await pageOf("success", { status: "open" });
+    const heading = wrapper.get("h1").element;
+    expect(visibleText({ element: heading }).trim()).toBe(
+      "Vielen Dank für Ihre Bestellung",
+    );
+    const check = wrapper.get("header svg").html();
+    status.value = "cancelled";
+    await flushPromises();
+    expect(wrapper.get("h1").element).toBe(heading);
+    expect(visibleText({ element: heading }).trim()).toBe(
+      "Ihre Bestellung ist storniert",
+    );
+    expect(wrapper.get("header svg").html()).not.toBe(check);
+    expect(wrapper.get("header").html()).not.toContain("bg-sb-primary-tint");
   });
 
   it("says no more than before with the switch off", async () => {
