@@ -4,6 +4,7 @@ import {
   addFromSheet,
   escape,
   openDish,
+  SCREENS,
   waitForHydration,
 } from "../support/storefront";
 
@@ -30,6 +31,30 @@ const state = (page: Page) => page.getByRole("main").getByRole("status");
 const homeLink = (page: Page) =>
   page.getByRole("link", { name: "Zur Startseite", exact: true });
 
+/** From the confirmation: opens it again, or the order's own page. */
+async function openPage(page: Page, kind: string) {
+  const path = new URL(page.url()).pathname;
+  await page.goto(kind === "order" ? path.replace(/\/erfolg\/?$/, "") : path);
+  await expect(state(page)).toContainText("Erhalten");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    kind === "order" ? /^\s*\d+\s*$/ : "Vielen Dank für Ihre Bestellung",
+  );
+}
+
+When(
+  /^I open the (confirmation|order) page on a phone with a slow connection$/,
+  async ({ page }, kind: string) => {
+    await page.setViewportSize(SCREENS.phone);
+    // the order arrives long after the page has been painted
+    await page.route("**/api/orders/*", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      await route.continue();
+    });
+    await openPage(page, kind);
+    await page.waitForTimeout(500);
+  },
+);
+
 When(/^I keep the (confirmation|order) page open$/, async ({ page }, kind) => {
   let asked = 0;
   page.on("request", (request) => {
@@ -38,10 +63,8 @@ When(/^I keep the (confirmation|order) page open$/, async ({ page }, kind) => {
   watched.set(page, { asked: () => asked, since: 0 });
   // the page's clock can be wound on from here
   await page.clock.install();
-  const path = new URL(page.url()).pathname;
-  await page.goto(kind === "order" ? path.replace(/\/erfolg$/, "") : path);
+  await openPage(page, kind!);
   await waitForHydration(page);
-  await expect(state(page)).toBeVisible();
   // a guest may have the focus anywhere: it must stay there
   await homeLink(page).focus();
   await page.evaluate(() => {

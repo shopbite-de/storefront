@@ -5,7 +5,11 @@ import { computed, ref, type Ref } from "vue";
 import ConfirmationPreset from "~/components/Order/Confirmation.vue";
 import DetailPreset from "~/components/Order/Detail.vue";
 import type { Order, OrderStatus } from "../../shared/domain";
-import { expectedTime, type OrderAnswer } from "~/utils/orderStatus";
+import {
+  expectedTime,
+  ORDER_ROOM_KEY,
+  type OrderAnswer,
+} from "~/utils/orderStatus";
 import { eur } from "../support/dishes";
 
 // Order confirmation and order page of the presets (#445), on the domain
@@ -212,6 +216,20 @@ describe("the order's state on both pages", () => {
     await flushPromises();
     return wrapper;
   }
+
+  it.each([
+    [true, true],
+    [undefined, false],
+  ])("holds the room of a loading order: %s", async (follows, holds) => {
+    mocks.fetch.mockReturnValue(new Promise(() => {}));
+    // `plugins/order-status.server.ts`
+    useState(ORDER_ROOM_KEY).value = follows;
+    const wrapper = await mountSuspended(ConfirmationPreset, {
+      props: { orderId: "order-1", kind: "success" },
+    });
+    const loading = wrapper.get('[role="status"]');
+    expect(loading.classes().includes("min-h-svh")).toBe(holds);
+  });
 
   /** What a guest sees: without the invisible texts that keep the space. */
   const visibleText = (wrapper: { element: Element }) => {

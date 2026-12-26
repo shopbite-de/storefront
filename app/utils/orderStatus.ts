@@ -33,6 +33,9 @@ export const PAYMENT_STATUS_MESSAGE: Readonly<Record<PaymentStatus, string>> = {
  */
 export type OrderAnswer = Order & Readonly<{ followsStatus?: true }>;
 
+/** The state `plugins/order-status.server.ts` sets while they do. */
+export const ORDER_ROOM_KEY = "order-pages-hold-room";
+
 /** Order states after which nothing more happens. */
 export const isFinalStatus = (status: OrderStatus): boolean =>
   status === "completed" || status === "cancelled";
