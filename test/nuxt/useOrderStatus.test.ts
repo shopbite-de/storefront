@@ -4,8 +4,7 @@ import { flushPromises } from "@vue/test-utils";
 import { defineComponent, h, ref } from "vue";
 import { useOrderStatus } from "~/composables/useOrderStatus";
 import { SHIPPING_METHODS_KEY } from "~/composables/useShippingMethods";
-import type { OrderAnswer } from "~/utils/orderStatus";
-import type { OrderStatus } from "../../shared/domain";
+import type { Order, OrderStatus } from "../../shared/domain";
 
 /**
  * The state of an order on an open page (#647): what the guest sees and when
@@ -45,10 +44,7 @@ const { fetched } = vi.hoisted(() => ({ fetched: vi.fn() }));
 mockNuxtImport("$fetch", () => fetched);
 let visibility: DocumentVisibilityState = "visible";
 
-const orderOf = (
-  status: OrderStatus,
-  values: Partial<OrderAnswer> = {},
-): OrderAnswer =>
+const orderOf = (status: OrderStatus, values: Partial<Order> = {}): Order =>
   ({
     id: "order-1",
     status,
@@ -56,9 +52,8 @@ const orderOf = (
     wishedTime: { date: "2026-11-21", time: { minutes: 18 * 60 + 30 } },
     shippingMethod: { id: "delivery", name: "Lieferung" },
     fulfillment: "delivery",
-    followsStatus: true,
     ...values,
-  }) as OrderAnswer;
+  }) as Order;
 
 const failure = (statusCode: number, code?: string) =>
   Object.assign(new Error(String(statusCode)), {
@@ -69,8 +64,8 @@ const failure = (statusCode: number, code?: string) =>
 type Followed = ReturnType<typeof useOrderStatus>;
 let page: Followed & { unmount: () => void };
 
-async function open(first: OrderAnswer | null) {
-  const order = ref<OrderAnswer | null>(first);
+async function open(first: Order | null) {
+  const order = ref<Order | null>(first);
   let used!: Followed;
   const wrapper = await mountSuspended(
     defineComponent({
@@ -98,7 +93,7 @@ const restorePage = () =>
 
 /** An answer that comes when the test says so. */
 function late() {
-  let answer!: (value: OrderAnswer) => void;
+  let answer!: (value: Order) => void;
   let signal: AbortSignal | undefined;
   fetched.mockImplementationOnce(
     (_: string, options: { signal: AbortSignal }) => {
@@ -107,7 +102,7 @@ function late() {
     },
   );
   return {
-    answer: (value: OrderAnswer) => answer(value),
+    answer: (value: Order) => answer(value),
     isAborted: () => signal?.aborted,
   };
 }
@@ -131,7 +126,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function followed(first: OrderAnswer) {
+async function followed(first: Order | null) {
   // mounting needs the real timers
   const opened = await open(null);
   vi.useFakeTimers({
@@ -143,16 +138,42 @@ async function followed(first: OrderAnswer) {
   return opened;
 }
 
-describe("a page with the switch off", () => {
-  it("has no state to show and never asks again", async () => {
-    const { status } = await followed(
-      orderOf("open", { followsStatus: undefined }),
-    );
+describe("a page whose order is not there", () => {
+  // a hotspot's login page answers 200 too
+  it.each([
+    ["still loading", null],
+    ["no order", "<html>Log in</html>" as unknown as Order],
+  ])("has no state to show and never asks: %s", async (_, first) => {
+    const { status } = await followed(first);
     show("hidden");
     show("visible");
     await pass(3_600_000);
     expect(status.value).toBeNull();
     expect(fetched).not.toHaveBeenCalled();
+  });
+});
+
+// before the state of an order came to every shop, its answer had a mark
+// in shops that followed it: old servers still answer during a deploy
+describe("answers of an old and a new server in turn", () => {
+  it.each([
+    ["with the mark first", true],
+    ["without it first", false],
+  ])("are the same to the page: %s", async (_, isMarked) => {
+    const marked = (value: Order) =>
+      ({ ...value, followsStatus: true }) as Order;
+    const [first, second] = isMarked
+      ? [marked, (value: Order) => value]
+      : [(value: Order) => value, marked];
+    const { status } = await followed(first(orderOf("open")));
+    expect(status.value).toBe("open");
+    fetched.mockImplementationOnce(async () => second(orderOf("in_progress")));
+    await pass(15_000);
+    expect(status.value).toBe("in_progress");
+    fetched.mockImplementationOnce(async () => first(orderOf("completed")));
+    await pass(15_000);
+    expect(status.value).toBe("completed");
+    expect(fetched).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -506,7 +527,7 @@ describe("the end", () => {
       orderOf("open", {
         placedAt: "2026-11-14T17:00:00Z",
         wishedTime: { date: "2026-11-14", time: { minutes: 1110 } },
-      } as Partial<OrderAnswer>),
+      } as Partial<Order>),
     );
     // the page has just read it: nothing to ask on return either
     show("hidden");

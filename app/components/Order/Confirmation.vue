@@ -6,8 +6,8 @@ import { formatDate } from "~/utils/formatDate";
  * Order confirmation and order page of the presets (#445): what the guest
  * sees right after ordering (`success`) and when opening the order later
  * (`detail`). Loads the order of the session in the browser
- * (`useOrder`, ADR 0001 step 5). While the state of orders is followed
- * (#647, in preview) the page shows it and keeps it up to date.
+ * (`useOrder`, ADR 0001 step 5), shows its state and keeps it up to date
+ * (`useOrderStatus`, #647).
  */
 const props = withDefaults(
   defineProps<{
@@ -31,9 +31,6 @@ const CANCELLED = "order.confirmation.cancelled";
 const isCancelled = computed(() => status.value === "cancelled");
 const isFinal = computed(() => !!status.value && isFinalStatus(status.value));
 
-// what is below stays out of view until the order is there and pushes it down
-const holdsRoom = useState<boolean>(ORDER_ROOM_KEY);
-
 const state = ref<"loading" | "ready" | "failed">("loading");
 
 onMounted(async () => {
@@ -49,8 +46,9 @@ onMounted(async () => {
 
 <template>
   <div
-    class="mx-auto flex w-full max-w-2xl flex-col gap-6 font-body text-sb-ink"
+    class="mx-auto flex min-h-svh w-full max-w-2xl flex-col gap-6 font-body text-sb-ink"
   >
+    <!-- a screen high, so the footer stays out of view whatever is loaded -->
     <header v-if="kind === 'success'" class="flex flex-col items-start gap-3">
       <span
         :class="[
@@ -63,16 +61,12 @@ onMounted(async () => {
         <SbIcon :name="isCancelled ? 'info' : 'check'" :size="28" />
       </span>
       <OrderSteadyText
-        v-if="holdsRoom || status"
         tag="h1"
         class="font-display text-4xl leading-tight sm:text-5xl"
       >
         {{ $t(isCancelled ? CANCELLED : THANKS) }}
         <template #reserve>{{ $t(isCancelled ? THANKS : CANCELLED) }}</template>
       </OrderSteadyText>
-      <h1 v-else class="font-display text-4xl leading-tight sm:text-5xl">
-        {{ $t(THANKS) }}
-      </h1>
       <OrderSteadyText v-if="isFinal && order" class="text-lg">
         <i18n-t keypath="order.confirmation.number">
           <template #number>
@@ -109,11 +103,7 @@ onMounted(async () => {
       </p>
     </header>
 
-    <p
-      v-if="state === 'loading'"
-      role="status"
-      :class="['text-sb-ink-muted', holdsRoom && 'min-h-svh']"
-    >
+    <p v-if="state === 'loading'" role="status" class="text-sb-ink-muted">
       {{ $t("order.shared.loadingOrder") }}
     </p>
     <div
@@ -147,8 +137,9 @@ onMounted(async () => {
       </section>
     </template>
 
+    <!-- not before the order, which would push it down -->
     <section
-      v-if="contact.telephone"
+      v-if="contact.telephone && state !== 'loading'"
       aria-labelledby="bestellung-anrufen"
       class="flex flex-col items-start gap-3 rounded-sb-card bg-sb-muted p-6 sm:flex-row sm:items-center sm:justify-between"
     >
@@ -156,13 +147,10 @@ onMounted(async () => {
         <h2 id="bestellung-anrufen" class="font-bold">
           {{ $t("order.confirmation.somethingWrong") }}
         </h2>
-        <OrderSteadyText v-if="status" class="text-sb-ink-muted">
+        <OrderSteadyText class="text-sb-ink-muted">
           {{ $t(isFinal ? CALL_AFTER : CALL) }}
           <template #reserve>{{ $t(isFinal ? CALL : CALL_AFTER) }}</template>
         </OrderSteadyText>
-        <p v-else class="text-sb-ink-muted">
-          {{ $t(CALL) }}
-        </p>
       </div>
       <SbButton variant="secondary" :to="toTelHref(contact.telephone)">
         <SbIcon name="phone" />
@@ -171,8 +159,12 @@ onMounted(async () => {
       </SbButton>
     </section>
 
-    <SbButton variant="ghost" to="/" class="self-start">{{
-      $t("order.confirmation.toHome")
-    }}</SbButton>
+    <SbButton
+      v-if="state !== 'loading'"
+      variant="ghost"
+      to="/"
+      class="self-start"
+      >{{ $t("order.confirmation.toHome") }}</SbButton
+    >
   </div>
 </template>

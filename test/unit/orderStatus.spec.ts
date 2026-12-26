@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  expectedTime,
-  isPastCooking,
-  type OrderAnswer,
-} from "../../app/utils/orderStatus";
+import { expectedTime, isPastCooking } from "../../app/utils/orderStatus";
+import type { Order } from "../../shared/domain";
 
 const ZONE = "Europe/Berlin";
 const order = (
@@ -16,7 +13,7 @@ const order = (
       date: wished.date,
       time: { minutes: wished.minutes },
     },
-  }) as OrderAnswer;
+  }) as Order;
 
 describe("the time an order is expected at", () => {
   it("is the wished time", () => {

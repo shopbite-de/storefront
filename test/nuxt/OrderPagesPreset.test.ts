@@ -5,11 +5,7 @@ import { computed, ref, type Ref } from "vue";
 import ConfirmationPreset from "~/components/Order/Confirmation.vue";
 import DetailPreset from "~/components/Order/Detail.vue";
 import type { Order, OrderStatus } from "../../shared/domain";
-import {
-  expectedTime,
-  ORDER_ROOM_KEY,
-  type OrderAnswer,
-} from "~/utils/orderStatus";
+import { expectedTime } from "~/utils/orderStatus";
 import { eur } from "../support/dishes";
 
 // Order confirmation and order page of the presets (#445), on the domain
@@ -18,13 +14,13 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
 }));
 
-const loaded = ref<OrderAnswer | null>(null);
-/** The state the page follows (`useOrderStatus`), null with the switch off. */
+const loaded = ref<Order | null>(null);
+/** The state the page follows (`useOrderStatus`), null until the order is read. */
 const status = ref<OrderStatus | null>(null);
 const isOver = ref(false);
 mockNuxtImport(
   "useOrderStatus",
-  () => (_: string, order: Ref<OrderAnswer | null>, timeZone: Ref<string>) => ({
+  () => (_: string, order: Ref<Order | null>, timeZone: Ref<string>) => ({
     status,
     expected: computed(
       () =>
@@ -139,10 +135,13 @@ describe("order pages with a preset (#445)", () => {
 
   it("thanks the guest and shows the order after loading", async () => {
     mocks.fetch.mockResolvedValue(sampleOrder);
+    status.value = "open";
     const wrapper = await mountSuspended(ConfirmationPreset, {
       props: { orderId: "order-1", kind: "success" },
     });
-    expect(wrapper.find("h1").text()).toBe("Vielen Dank für Ihre Bestellung");
+    expect(wrapper.get("h1 span").text()).toBe(
+      "Vielen Dank für Ihre Bestellung",
+    );
     await flushPromises();
 
     expect(mocks.fetch).toHaveBeenCalledWith("/api/orders/order-1");
@@ -152,7 +151,6 @@ describe("order pages with a preset (#445)", () => {
       .findAll("div")
       .map((row) => row.text());
     expect(facts).toEqual([
-      "StatusOffen",
       "Lieferung oder AbholungLieferung",
       "Wunschzeit19:15",
       "BezahlungBar, Offen",
@@ -194,6 +192,8 @@ describe("order pages with a preset (#445)", () => {
       "Die Bestellung konnte nicht geladen werden",
     );
     expect(alert.text()).toContain("trotzdem bei uns eingegangen");
+    expect(wrapper.find('a[href^="tel:"]').exists()).toBe(true);
+    expect(wrapper.classes()).toContain("min-h-svh");
   });
 
   it("lists the tax on top for net orders", async () => {
@@ -204,14 +204,13 @@ describe("order pages with a preset (#445)", () => {
   });
 });
 
-// The state of the order on the page (#647), in preview
+// The state of the order on the page (#647)
 describe("the order's state on both pages", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     loaded.value = null;
     status.value = null;
     isOver.value = false;
-    useState(ORDER_ROOM_KEY).value = undefined;
   });
 
   async function pageOf(kind: "success" | "detail", order: Partial<Order>) {
@@ -224,18 +223,16 @@ describe("the order's state on both pages", () => {
     return wrapper;
   }
 
-  it.each([
-    [true, true],
-    [undefined, false],
-  ])("holds the room of a loading order: %s", async (follows, holds) => {
+  it("holds the room of a loading order", async () => {
     mocks.fetch.mockReturnValue(new Promise(() => {}));
-    // `plugins/order-status.server.ts`
-    useState(ORDER_ROOM_KEY).value = follows;
     const wrapper = await mountSuspended(ConfirmationPreset, {
       props: { orderId: "order-1", kind: "success" },
     });
-    const loading = wrapper.get('[role="status"]');
-    expect(loading.classes().includes("min-h-svh")).toBe(holds);
+    // the footer is out of view, and nothing is there that the order moves
+    expect(wrapper.classes()).toContain("min-h-svh");
+    expect(wrapper.get("h1").find(".invisible").exists()).toBe(true);
+    expect(wrapper.find('a[href^="tel:"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("Zur Startseite");
   });
 
   /** What a guest sees: without the invisible texts that keep the space. */
@@ -335,7 +332,6 @@ describe("the order's state on both pages", () => {
 
   it("does not thank for a cancelled order", async () => {
     // before the order is read the heading keeps the room of both
-    useState(ORDER_ROOM_KEY).value = true;
     const wrapper = await pageOf("success", { status: "open" });
     const heading = wrapper.get("h1").element;
     expect(visibleText({ element: heading }).trim()).toBe(
@@ -352,16 +348,19 @@ describe("the order's state on both pages", () => {
     expect(wrapper.get("header").html()).not.toContain("bg-sb-primary-tint");
   });
 
-  it("says no more than before with the switch off", async () => {
-    mocks.fetch.mockResolvedValue(sampleOrder);
-    const wrapper = await mountSuspended(ConfirmationPreset, {
-      props: { orderId: "order-1", kind: "success" },
+  // a shop without a receipt printer never leaves this state
+  it("says of an open order only that it was received", async () => {
+    const page = visibleText(await pageOf("detail", { status: "open" }));
+    expect(page).toContain("Ihre Bestellung ist bei uns eingegangen.");
+    expect(page).not.toMatch(/Küche|Fertig|Status/);
+  });
+
+  // a page of a shop's own that shows no state itself
+  it("is a fact of the order details without the state above", async () => {
+    const wrapper = await mountSuspended(DetailPreset, {
+      props: { order: sampleOrder },
     });
-    await flushPromises();
-    expect(wrapper.text()).not.toMatch(/Stand Ihrer Bestellung|Erhalten/);
-    expect(wrapper.findAll(".invisible")).toHaveLength(0);
-    expect(wrapper.findAll("dt").map((term) => term.text())).toContain(
-      "Status",
-    );
+    const facts = wrapper.findAll("dl > div").map((fact) => fact.text());
+    expect(facts).toContain("StatusOffen");
   });
 });
