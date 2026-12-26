@@ -43,7 +43,7 @@ export function useOrderStatus(
       order.value &&
       expectedTime(order.value, leadMinutes.value, timeZone.value),
   );
-  /** As of the last look at the clock: when a request is planned or due. */
+  /** As of the last look at the clock: when a request is planned or due, and on return. */
   const isPast = ref(false);
   const expected = computed(() => {
     const time = expectedAt.value;
@@ -144,6 +144,8 @@ export function useOrderStatus(
 
   function followVisibility() {
     if (document.visibilityState !== "visible") return clearTimeout(timer);
+    // also when nothing is asked any more: an approximate time ends
+    lookAtClock();
     hasReturned = true;
     const wait = STATUS_PAUSE_MS - sinceAsked();
     if (running && wait <= 0) giveUp();
