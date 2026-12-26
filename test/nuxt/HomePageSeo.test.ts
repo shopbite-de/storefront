@@ -30,7 +30,6 @@ const config = {
   telephone: "+49 123 456789",
   address: { street: "Musterstraße 1", postalCode: "12345", city: "Musterort" },
   googleBusinessProfileUrl: null,
-  contactFromAdmin: true,
 };
 function answers(value: object) {
   const nuxtApp = useNuxtApp();
@@ -61,8 +60,8 @@ describe("head of the start page (#298)", () => {
   it.each([
     ["Administration's", config, "Musterort"],
     [
-      "environment's while the feature is off",
-      { ...config, contactFromAdmin: undefined },
+      "environment's while the Administration has none",
+      { ...config, address: null },
       "Umgebungsstadt",
     ],
   ])("names the city: the %s", async (_, answer, city) => {

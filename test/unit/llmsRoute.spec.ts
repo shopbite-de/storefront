@@ -37,7 +37,6 @@ const admin = {
 
 /** `/llms.txt` of a shop whose backend answers `getConfig`. */
 async function llmsTxt(
-  contactFromAdmin: boolean,
   getConfig: (config: ShopConfig) => ShopConfig = (config) => ({
     ...config,
     ...admin,
@@ -56,7 +55,7 @@ async function llmsTxt(
     getSiteConfig: () => ({ url: "https://shop.example" }),
     getPathRobotConfig: () => ({ indexable: true }),
     useRuntimeConfig: () => ({
-      shopBite: { timeZone: "Europe/Berlin", feature: { contactFromAdmin } },
+      shopBite: { timeZone: "Europe/Berlin" },
       public: { site, shopBite: { cacheTtl: CACHE_TTL } },
     }),
   });
@@ -76,7 +75,7 @@ describe("contact data in /llms.txt", () => {
   });
 
   it("are the Administration's", async () => {
-    const text = await llmsTxt(true);
+    const text = await llmsTxt();
     expect(text).toContain("Musterstraße 1, 12345 Musterort\n");
     expect(text).toContain(": +49 123 456789\n");
     expect(text).toContain("Google: https://maps.example/admin\n");
@@ -84,17 +83,24 @@ describe("contact data in /llms.txt", () => {
   });
 
   it.each([
-    ["while the feature is off", false, undefined],
+    [
+      "while the card in the Administration is empty",
+      (config: ShopConfig) => ({
+        ...config,
+        telephone: null,
+        address: null,
+        googleBusinessProfileUrl: null,
+      }),
+    ],
     [
       "while the backend is down",
-      true,
       () => {
         throw new Error("down");
       },
     ],
-  ])("are the environment's %s", async (_, on, getConfig) => {
+  ])("are the environment's %s", async (_, getConfig) => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const text = await llmsTxt(on, getConfig);
+    const text = await llmsTxt(getConfig);
     expect(text).toContain("Umgebungsweg 1, 11111 Umgebungsstadt\n");
     expect(text).toContain(": 0111 111111\n");
     expect(text).not.toMatch(/Musterort|Google:/);

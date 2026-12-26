@@ -1,10 +1,8 @@
 import type { H3Event } from "h3";
-import type { ShopConfigAnswer } from "../../app/utils/shopContact";
-import { DomainError, type ShopConfig } from "../../shared/domain";
+import { DomainError } from "../../shared/domain";
 import type { Backend } from "../ports";
 import { createBackoff, createResilientLoader, isOutage } from "./backoff";
 import { answerDomain } from "./domainHttp";
-import { isFeatureOn } from "./previewFeature";
 
 /**
  * Restaurant operations behind the BFF (ADR 0001, step 1): what every page
@@ -71,20 +69,11 @@ export function defineBackendData<T>(
 
 const { cacheTtl } = useRuntimeConfig().public.shopBite;
 
-/**
- * Marks the configuration while its contact data are shown (in preview,
- * `shopContact()` in the app); without the mark they are left alone.
- */
-const withContactSwitch = (config: ShopConfig): ShopConfigAnswer =>
-  isFeatureOn("contactFromAdmin", useRuntimeConfig())
-    ? { ...config, contactFromAdmin: true }
-    : config;
-
 /** `ShopConfig`; carries the switch that accepts orders, so short-lived. */
 export const shopConfigData = defineBackendData(
   "shop-config",
   cacheTtl.config,
-  async (backend) => withContactSwitch(await backend.shop.getConfig()),
+  (backend) => backend.shop.getConfig(),
 );
 
 export const openingHoursData = defineBackendData(
