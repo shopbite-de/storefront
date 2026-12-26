@@ -10,8 +10,15 @@ export interface CookieJar {
   remove(name: string): void;
 }
 
-/** A backend's view of the session; `create` allows the first write. */
-export type ScopeOptions = Readonly<{ create: boolean }>;
+/**
+ * A backend's view of the session; `create` allows the first write.
+ * `extend: false` leaves the daily extension of the cookie (and its new
+ * seal after a password rotation) to the visitor's other requests: for a
+ * read an open page repeats for hours. An extension keeps the version, so
+ * one on its way back would replace the newer cookie another tab's login
+ * has set meanwhile.
+ */
+export type ScopeOptions = Readonly<{ create: boolean; extend?: boolean }>;
 
 /**
  * What the sealed cookie carries: the session's id (`sid`, random, stays
@@ -190,7 +197,7 @@ export function createVisitorSession(options: {
   const outdated = (payload: Payload) =>
     (registry.newest(payload.sid) ?? 0) > payload.ver;
 
-  function load(): Promise<Payload | null> {
+  function load(extend = true): Promise<Payload | null> {
     loaded ??= (async () => {
       const value = cookies.get(cookieName);
       if (!value || value.length > MAX_COOKIE) return null;
@@ -203,7 +210,10 @@ export function createVisitorSession(options: {
         registry.note(payload.sid, payload.ver, now());
         // extended once a day; a cookie of a previous password is sealed
         // with the current one at once, so a rotation completes
-        if (now() - payload.t > TOUCH_AFTER_MS || !sealer.isCurrent(value)) {
+        if (
+          extend &&
+          (now() - payload.t > TOUCH_AFTER_MS || !sealer.isCurrent(value))
+        ) {
           current = { ...payload, t: now() };
           seal(current);
           return current;
@@ -228,14 +238,17 @@ export function createVisitorSession(options: {
     seal(current);
   }
 
-  function scope(adapter: string, { create }: ScopeOptions): BackendSession {
+  function scope(
+    adapter: string,
+    { create, extend }: ScopeOptions,
+  ): BackendSession {
     return {
       read: async () => {
-        await load();
+        await load(extend);
         return current?.s[adapter];
       },
       write: async (state) => {
-        await load();
+        await load(extend);
         const base = current;
         if (!base) {
           if (state !== undefined && create && !stale) start(adapter, state);

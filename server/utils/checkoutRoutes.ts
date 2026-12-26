@@ -42,6 +42,11 @@ export async function answerVisitor<T>(
      * a session.
      */
     exclusiveRead?: boolean;
+    /**
+     * A read that never extends the session (`ScopeOptions.extend`): a
+     * page repeats it for hours, next to the visitor's other tabs.
+     */
+    repeatedRead?: boolean;
   } = {},
 ): Promise<T> {
   if (access === "write") assertSameOriginWrite(event);
@@ -51,6 +56,7 @@ export async function answerVisitor<T>(
     if (access === "write") await receiveBody(event);
     const session = await backendSession(event, backend.name, {
       create: access === "write",
+      extend: !options.repeatedRead,
     });
     const visitor = useVisitorSession(event);
     if (access === "read") {
