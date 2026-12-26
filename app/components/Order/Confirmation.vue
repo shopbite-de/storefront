@@ -26,6 +26,9 @@ const { status, expected } = useOrderStatus(props.orderId, order, timeZone);
 // what the page promises before that is over then
 const CALL = "order.confirmation.callUs";
 const CALL_AFTER = "order.confirmation.callUsAfter";
+const THANKS = "order.confirmation.thanks";
+const CANCELLED = "order.confirmation.cancelled";
+const isCancelled = computed(() => status.value === "cancelled");
 const isFinal = computed(() => !!status.value && isFinalStatus(status.value));
 
 // what is below stays out of view until the order is there and pushes it down
@@ -50,12 +53,25 @@ onMounted(async () => {
   >
     <header v-if="kind === 'success'" class="flex flex-col items-start gap-3">
       <span
-        class="flex size-14 items-center justify-center rounded-full bg-sb-primary-tint text-sb-primary-ink"
+        :class="[
+          'flex size-14 items-center justify-center rounded-full',
+          isCancelled
+            ? 'bg-sb-muted text-sb-ink'
+            : 'bg-sb-primary-tint text-sb-primary-ink',
+        ]"
       >
-        <SbIcon name="check" :size="28" />
+        <SbIcon :name="isCancelled ? 'info' : 'check'" :size="28" />
       </span>
-      <h1 class="font-display text-4xl leading-tight sm:text-5xl">
-        {{ $t("order.confirmation.thanks") }}
+      <OrderSteadyText
+        v-if="holdsRoom || status"
+        tag="h1"
+        class="font-display text-4xl leading-tight sm:text-5xl"
+      >
+        {{ $t(isCancelled ? CANCELLED : THANKS) }}
+        <template #reserve>{{ $t(isCancelled ? THANKS : CANCELLED) }}</template>
+      </OrderSteadyText>
+      <h1 v-else class="font-display text-4xl leading-tight sm:text-5xl">
+        {{ $t(THANKS) }}
       </h1>
       <OrderSteadyText v-if="isFinal && order" class="text-lg">
         <i18n-t keypath="order.confirmation.number">

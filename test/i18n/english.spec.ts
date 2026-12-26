@@ -129,9 +129,9 @@ test("a guest orders a dish for pickup", async ({ page }) => {
     .getByRole("button", { name: "Order with obligation to pay", exact: true })
     .click();
   await page.waitForURL(/\/order\/[^/]+\/success$/, { timeout: 15_000 });
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Thank you for your order",
-  );
+  const heading = (name: string) =>
+    page.getByRole("heading", { level: 1, name, exact: true });
+  await expect(heading("Thank you for your order")).toBeVisible();
   await expect(
     page.getByRole("main").getByText("Requested time"),
   ).toBeVisible();
@@ -160,6 +160,7 @@ test("a guest orders a dish for pickup", async ({ page }) => {
     await expect(state).toContainText(title!);
     await expectEnglish(page);
   }
+  await expect(heading("Your order is cancelled")).toBeVisible();
 });
 
 test("a customer registers, uses the account and logs in again", async ({

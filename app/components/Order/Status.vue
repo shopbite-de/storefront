@@ -10,8 +10,11 @@ import type { Fulfillment, OrderStatus } from "../../../shared/domain";
 const props = defineProps<{
   status: OrderStatus;
   fulfillment: Fulfillment;
-  /** `expectedTime()`; null when no time is known. */
-  expected: { time: string; isApproximate: boolean } | null;
+  /**
+   * `expectedTime()`; null when no time is known. One that is over leaves
+   * its room.
+   */
+  expected: { time: string; isApproximate: boolean; isOver: boolean } | null;
 }>();
 
 const STATES = {
@@ -83,7 +86,10 @@ const EXPECTED = {
     </div>
     <p
       v-if="expected"
-      :class="['text-sb-ink-muted', status === 'cancelled' && 'invisible']"
+      :class="[
+        'text-sb-ink-muted',
+        (status === 'cancelled' || expected.isOver) && 'invisible',
+      ]"
     >
       {{
         $t(

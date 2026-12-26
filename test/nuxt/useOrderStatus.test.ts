@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
-import { defineComponent, h, ref, type Ref } from "vue";
+import { defineComponent, h, ref } from "vue";
 import { useOrderStatus } from "~/composables/useOrderStatus";
+import { SHIPPING_METHODS_KEY } from "~/composables/useShippingMethods";
 import type { OrderAnswer } from "~/utils/orderStatus";
 import type { OrderStatus } from "../../shared/domain";
 
@@ -18,10 +19,24 @@ import type { OrderStatus } from "../../shared/domain";
  * | any                 | any         | 404, session ended   | last known     | never                           |
  * | any                 | any         | older than a newer   | the newer      | as the newer says               |
  * | open, in_progress   | hidden      | any                  | last known     | none                            |
- * | open, in_progress   | coming back | any but 404          | last known     | at once, 15 s after the last    |
+ * | open, in_progress   | coming back | ok, failed           | last known     | at once, 15 s after the last    |
  * |                     |             |                      |                | request at the earliest         |
+ * | open, in_progress   | coming back | running for < 15 s   | last known     | none before it ends             |
+ * | open, in_progress   | coming back | running for >= 15 s  | last known     | at once; the old one is given   |
+ * |                     |             |                      |                | up, its answer ignored          |
  * | completed, cancelled| any         | any                  | its state      | never                           |
- * | any, 3 h past due   | any         | any                  | last known     | never                           |
+ * | the same, 3 h past  | visible     | any                  | last known     | none                            |
+ * | the same, 3 h past  | coming back | none since the end   | last known     | at once, then never             |
+ * | the same, 3 h past  | coming back | ok since the end     | its state      | never                           |
+ *
+ * The 15 s are counted by a clock nobody can set (`performance.now()`). It
+ * may stand still while the device sleeps, so a page that comes back also
+ * believes the device's clock when that says more time has passed.
+ *
+ * | time shown         | open, in_progress | the same, 3 h past | completed | cancelled |
+ * | ------------------ | ----------------- | ------------------ | --------- | --------- |
+ * | wished             | yes               | yes                | yes       | no        |
+ * | approximate        | yes               | no                 | no        | no        |
  */
 const NOW = new Date("2026-11-21T17:00:00Z"); // 18:00 in Berlin
 
@@ -51,20 +66,21 @@ const failure = (statusCode: number, code?: string) =>
     data: code ? { data: { code } } : undefined,
   });
 
-let page: { status: Ref<OrderStatus | null>; unmount: () => void };
+type Followed = ReturnType<typeof useOrderStatus>;
+let page: Followed & { unmount: () => void };
 
 async function open(first: OrderAnswer | null) {
   const order = ref<OrderAnswer | null>(first);
-  let status!: Ref<OrderStatus | null>;
+  let used!: Followed;
   const wrapper = await mountSuspended(
     defineComponent({
       setup() {
-        ({ status } = useOrderStatus("order-1", order, ref("Europe/Berlin")));
+        used = useOrderStatus("order-1", order, ref("Europe/Berlin"));
         return () => h("p");
       },
     }),
   );
-  page = { status, unmount: () => wrapper.unmount() };
+  page = { ...used, unmount: () => wrapper.unmount() };
   return { ...page, order };
 }
 
@@ -97,6 +113,10 @@ function late() {
 }
 
 beforeEach(() => {
+  // loaded by the page before
+  useNuxtApp().payload.data[SHIPPING_METHODS_KEY] = [
+    { id: "delivery", fulfillment: "delivery", leadTime: { minutes: 30 } },
+  ];
   visibility = "visible";
   vi.spyOn(document, "visibilityState", "get").mockImplementation(
     () => visibility,
@@ -115,7 +135,7 @@ async function followed(first: OrderAnswer) {
   // mounting needs the real timers
   const opened = await open(null);
   vi.useFakeTimers({
-    toFake: ["Date", "setTimeout", "clearTimeout"],
+    toFake: ["Date", "performance", "setTimeout", "clearTimeout"],
     now: NOW,
   });
   opened.order.value = first;
@@ -197,11 +217,7 @@ describe("a slow answer", () => {
     const { status } = await followed(orderOf("in_progress"));
     const slow = late();
     await pass(15_000);
-    await pass(29_000);
-    show("hidden");
-    show("visible");
-    expect(fetched).toHaveBeenCalledTimes(1);
-    await pass(1_000);
+    await pass(30_000);
     expect(slow.isAborted()).toBe(true);
     // given up is a failure: the next one waits longer
     await pass(29_999);
@@ -213,6 +229,35 @@ describe("a slow answer", () => {
     slow.answer(orderOf("cancelled"));
     await flushPromises();
     expect(status.value).toBe("open");
+  });
+
+  // a locked phone, a frozen tab: its connection may be dead
+  it("is given up when the guest comes back 15 seconds into it", async () => {
+    const { status } = await followed(orderOf("open"));
+    const slow = late();
+    await pass(15_000);
+    show("hidden");
+    await pass(14_000);
+    show("visible");
+    // it may still be answered, and it is too early for another
+    expect(slow.isAborted()).toBe(false);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    show("hidden");
+    await pass(1_000);
+    fetched.mockImplementation(async () => orderOf("in_progress"));
+    show("visible");
+    expect(slow.isAborted()).toBe(true);
+    expect(fetched).toHaveBeenCalledTimes(2);
+    await flushPromises();
+    expect(status.value).toBe("in_progress");
+    slow.answer(orderOf("cancelled"));
+    await flushPromises();
+    expect(status.value).toBe("in_progress");
+    // no failure: the usual pace goes on, with one request
+    await pass(14_999);
+    expect(fetched).toHaveBeenCalledTimes(2);
+    await pass(1);
+    expect(fetched).toHaveBeenCalledTimes(3);
   });
 
   it("counts when it comes in time; the pause starts after it", async () => {
@@ -318,6 +363,31 @@ describe("a hidden page", () => {
     expect(fetched).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps the 15 seconds when the device's clock is set back", async () => {
+    await followed(orderOf("open"));
+    await pass(15_000);
+    vi.setSystemTime(new Date(NOW.getTime() - 3_600_000));
+    await pass(5_000);
+    show("hidden");
+    show("visible");
+    await pass(9_999);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    await pass(1);
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks at once after a sleep in which the page's clock stood still", async () => {
+    await followed(orderOf("open"));
+    const cut = late();
+    await pass(15_000 + 2_000);
+    show("hidden");
+    // ten minutes later, and no timer or performance.now() went on
+    vi.setSystemTime(new Date(Date.now() + 600_000));
+    show("visible");
+    expect(cut.isAborted()).toBe(true);
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
   it("asks at once on return, also after failures", async () => {
     fetched.mockRejectedValue(failure(503, "backend_unavailable"));
     await followed(orderOf("open"));
@@ -367,11 +437,60 @@ describe("the end", () => {
     await pass(120_000);
     const last = fetched.mock.calls.length;
     await pass(3_600_000);
-    show("hidden");
-    show("visible");
-    await pass(60_000);
     expect(fetched).toHaveBeenCalledTimes(last);
   });
+
+  // "in the kitchen" must not stay for good
+  it("reads the state one last time when the guest comes back after it", async () => {
+    const { status } = await followed(orderOf("in_progress"));
+    show("hidden");
+    await pass(5 * 3_600_000);
+    expect(fetched).not.toHaveBeenCalled();
+    // not read: the next return tries again, no timer does
+    fetched.mockRejectedValueOnce(failure(503, "backend_unavailable"));
+    show("visible");
+    await pass(3_600_000);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(status.value).toBe("in_progress");
+    fetched.mockImplementation(async () => orderOf("open"));
+    for (let i = 0; i < 3; i++) {
+      show("hidden");
+      await pass(60_000);
+      show("visible");
+      await pass(3_600_000);
+    }
+    expect(fetched).toHaveBeenCalledTimes(2);
+    expect(status.value).toBe("open");
+  });
+
+  it("takes an approximate time back, never a wished one", async () => {
+    const wished = await followed(orderOf("open"));
+    await pass(5 * 3_600_000);
+    expect(wished.expected.value).toMatchObject({ isOver: false });
+    wished.unmount();
+    vi.useRealTimers();
+    // ordered at 18:00, 30 minutes for a delivery
+    const soon = await followed(orderOf("open", { wishedTime: null }));
+    expect(soon.expected.value).toEqual({
+      time: "18:30",
+      isApproximate: true,
+      isOver: false,
+    });
+    await pass(3.5 * 3_600_000 + 60_000);
+    expect(soon.expected.value).toMatchObject({ isOver: true });
+  });
+
+  it.each([
+    ["completed", true],
+    ["cancelled", true],
+    ["in_progress", false],
+  ] as const)(
+    "an approximate time of an order %s is over: %s",
+    async (state, isOver) => {
+      const { expected } = await followed(orderOf(state, { wishedTime: null }));
+      expect(expected.value).toMatchObject({ isOver });
+    },
+  );
 
   it("is over for an order of last week", async () => {
     await followed(
@@ -380,6 +499,10 @@ describe("the end", () => {
         wishedTime: { date: "2026-11-14", time: { minutes: 1110 } },
       } as Partial<OrderAnswer>),
     );
+    // the page has just read it: nothing to ask on return either
+    show("hidden");
+    await pass(60_000);
+    show("visible");
     await pass(60_000);
     expect(fetched).not.toHaveBeenCalled();
   });

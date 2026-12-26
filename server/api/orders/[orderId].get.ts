@@ -5,8 +5,9 @@ import type { OrderAnswer } from "../../../app/utils/orderStatus";
  * confirmation and the order page. Another visitor's order, a guessed id
  * and a visitor without a session are all 404. While the state of orders
  * is followed (#647, in preview) the answer carries the mark
- * `followsStatus` and the open page asks again; the read never sets a
- * cookie.
+ * `followsStatus` and the open page asks again. The read never extends
+ * the session: it sets a cookie only when the backend hands out a new
+ * token, and then not over a newer one (`visitorSession.ts`).
  */
 export default defineEventHandler((event) =>
   answerVisitor(

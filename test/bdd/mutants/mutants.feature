@@ -887,3 +887,16 @@ Feature: Mutants of the behaviour scenarios
     When I keep the confirmation page open
     And two minutes pass
     Then the page has asked once since then
+
+  @fail
+  Scenario: M121 no thanks although the order is in the kitchen
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    When I keep the confirmation page open
+    And the restaurant takes my order into the kitchen
+    And half a minute passes
+    Then the page no longer thanks me

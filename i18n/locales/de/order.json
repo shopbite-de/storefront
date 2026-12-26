@@ -165,6 +165,7 @@
     },
     "confirmation": {
       "thanks": "Vielen Dank für Ihre Bestellung",
+      "cancelled": "Ihre Bestellung ist storniert",
       "received": "Wir haben sie erhalten und bereiten sie jetzt vor.",
       "number": "Ihre Bestellnummer ist {number}.",
       "kicker": "Bestellung",

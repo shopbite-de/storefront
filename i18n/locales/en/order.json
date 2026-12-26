@@ -165,6 +165,7 @@
     },
     "confirmation": {
       "thanks": "Thank you for your order",
+      "cancelled": "Your order is cancelled",
       "received": "We have received it and are preparing it now.",
       "number": "Your order number is {number}.",
       "kicker": "Order",
