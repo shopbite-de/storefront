@@ -1,13 +1,5 @@
 import type { PostalAddress, ShopConfig } from "../../shared/domain";
 
-/**
- * What `/api/shop/config` answers: the backend's configuration, marked
- * while the storefront shows the contact data in it (the switch
- * `shopBite.feature.contactFromAdmin`, decided on the server).
- */
-export type ShopConfigAnswer = ShopConfig &
-  Readonly<{ contactFromAdmin?: true }>;
-
 /** Contact data as `runtimeConfig.public.site` has them; empty = not set. */
 export type SiteContact = Readonly<{
   address: Readonly<{
@@ -36,10 +28,32 @@ function completeAddress(address: PostalAddress | null | undefined) {
   return street && postalCode && city ? { street, postalCode, city } : null;
 }
 
-/** The same place, whatever the case and the spaces. */
+/** A street with its house number, reduced to what tells it from another. */
+const streetKey = (street: string): string =>
+  line(street)
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/ß/g, "ss")
+    // "Straße", "Strasse", "Str.", "Str" at the end of a word
+    .replace(/str(?:asse(?!\p{L})|\.|(?!\p{L}))/gu, "str")
+    // spaces and hyphens do not count, but between two digits they part
+    // numbers: "6-8" is not "68" (no lookbehind: Safari has it since 16.4)
+    .replace(/(\d?)[\s\p{Pd}]+(?=(\d?))/gu, (_, before, after) =>
+      before && after ? `${before}-` : before,
+    );
+
+/**
+ * The same street and house number in another spelling: "Marktstr. 6" is
+ * "Marktstraße 6", but not "Marktstraße 6a". Only for comparing.
+ */
+export const isSameStreet = (a: string, b: string): boolean =>
+  streetKey(a) === streetKey(b);
+
+/** The same place, whatever the case, the spaces and the street's spelling. */
 const sameAddress = (a: PostalAddress, b: PostalAddress): boolean =>
+  isSameStreet(a.street, b.street) &&
   // Nuxt parses a numeric postal code of the environment into a number
-  (["street", "postalCode", "city"] as const).every(
+  (["postalCode", "city"] as const).every(
     (part) => line(a[part]).toLowerCase() === line(b[part]).toLowerCase(),
   );
 
@@ -64,23 +78,23 @@ function webUrl(value: string | null | undefined): string {
  * (#298): the backend's (the restaurant's Administration) win, each of
  * address, telephone and Google link that is missing there is taken from
  * the environment (`NUXT_PUBLIC_SITE_*`), so are all of them without a
- * configuration (backend unreachable, feature off). The country is always
- * the environment's, and so are the coordinates: they are left out next to
- * an address of the Administration that is another one. Pure, also used by /llms.txt.
+ * configuration (backend unreachable). The country is always the
+ * environment's, and so are the coordinates: they are left out next to an
+ * address of the Administration that is another one. Pure, also used by
+ * /llms.txt.
  */
 export function shopContact(
   site: SiteContact,
-  config: ShopConfigAnswer | null | undefined,
+  config: ShopConfig | null | undefined,
 ): SiteContact {
-  const admin = config?.contactFromAdmin ? config : undefined;
-  const address = completeAddress(admin?.address);
+  const address = completeAddress(config?.address);
   return {
     address: address
       ? { ...address, country: site.address.country }
       : site.address,
-    telephone: telephoneOf(admin?.telephone) || site.telephone,
+    telephone: telephoneOf(config?.telephone) || site.telephone,
     googleBusinessProfileUrl:
-      webUrl(admin?.googleBusinessProfileUrl) || site.googleBusinessProfileUrl,
+      webUrl(config?.googleBusinessProfileUrl) || site.googleBusinessProfileUrl,
     geo: address && !sameAddress(address, site.address) ? undefined : site.geo,
   };
 }

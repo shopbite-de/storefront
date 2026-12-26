@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  isSameStreet,
   shopContact,
-  type ShopConfigAnswer,
   type SiteContact,
 } from "../../app/utils/shopContact";
+import type { ShopConfig } from "../../shared/domain";
 
 /** What the environment (`NUXT_PUBLIC_SITE_*`) says. */
 const site: SiteContact = {
@@ -28,10 +29,7 @@ const admin = {
   telephone: "+49 123 456789",
   googleBusinessProfileUrl: "https://maps.example/admin",
 };
-const config = (
-  values: Partial<ShopConfigAnswer>,
-  contactFromAdmin: true | undefined = true,
-): ShopConfigAnswer => ({
+const config = (values: Partial<ShopConfig>): ShopConfig => ({
   acceptsOrders: true,
   timeZone: "Europe/Berlin",
   currency: "EUR",
@@ -39,7 +37,6 @@ const config = (
   telephone: null,
   address: null,
   googleBusinessProfileUrl: null,
-  contactFromAdmin,
   ...values,
 });
 
@@ -101,17 +98,17 @@ describe("the shop's contact data", () => {
     expect(shopContact(site, undefined)).toEqual(site);
   });
 
-  it("are the environment's while the feature is switched off", () => {
-    expect(
-      shopContact(site, { ...config(admin), contactFromAdmin: undefined }),
-    ).toEqual(site);
+  it("are the same from an answer that still has the mark of the preview", () => {
+    // `contactFromAdmin`, in an answer cached before the update
+    const marked = { ...config(admin), contactFromAdmin: true };
+    expect(shopContact(site, marked)).toEqual(shopContact(site, config(admin)));
   });
 
   it("are the environment's from a backend that sends no contact data", () => {
     const { telephone, address, googleBusinessProfileUrl, ...older } = config(
       {},
     );
-    expect(shopContact(site, older as ShopConfigAnswer)).toEqual(site);
+    expect(shopContact(site, older as ShopConfig)).toEqual(site);
     expect([telephone, address, googleBusinessProfileUrl]).toEqual([
       null,
       null,
@@ -121,27 +118,25 @@ describe("the shop's contact data", () => {
 });
 
 describe("the coordinates of the environment", () => {
-  const geoWith = (
-    address: ShopConfigAnswer["address"],
-    on: true | undefined,
-  ) =>
+  const geoWith = (address: ShopConfig["address"]) =>
     shopContact(
       // Nuxt parses a numeric env value into a number
       {
         ...site,
         address: { ...site.address, postalCode: 11111 as unknown as string },
       },
-      { ...config({ address }), contactFromAdmin: on },
+      config({ address }),
     ).geo;
 
   it("stay with the same address in the Administration", () => {
     const { street, postalCode, city } = site.address;
-    expect(geoWith({ street, postalCode, city }, true)).toEqual(site.geo);
+    expect(geoWith({ street, postalCode, city })).toEqual(site.geo);
     expect(
-      geoWith(
-        { street: " umgebungsweg  1", postalCode, city: "UMGEBUNGSSTADT " },
-        true,
-      ),
+      geoWith({
+        street: " umgebungsweg  1",
+        postalCode,
+        city: "UMGEBUNGSSTADT ",
+      }),
     ).toEqual(site.geo);
   });
 
@@ -150,18 +145,84 @@ describe("the coordinates of the environment", () => {
     (part) => {
       const { street, postalCode, city } = site.address;
       const address = { street, postalCode, city, [part]: "2" };
-      expect(geoWith(address, true)).toBeUndefined();
+      expect(geoWith(address)).toBeUndefined();
     },
   );
 
   it("stay while the environment's address is used", () => {
-    expect(geoWith(null, true)).toEqual(site.geo);
-    expect(geoWith({ ...admin.address, city: "" }, true)).toEqual(site.geo);
+    expect(geoWith(null)).toEqual(site.geo);
+    expect(geoWith({ ...admin.address, city: "" })).toEqual(site.geo);
     expect(shopContact(site, null).geo).toEqual(site.geo);
   });
 
-  it("stay while the feature is switched off", () => {
-    expect(geoWith(admin.address, undefined)).toEqual(site.geo);
+  it("stay with another spelling of the street, which is shown as maintained", () => {
+    const environment = {
+      ...site,
+      address: { ...site.address, street: "Marktstraße 6" },
+    };
+    const contact = (address: Partial<typeof site.address>) => {
+      const { postalCode, city } = site.address;
+      return shopContact(
+        environment,
+        config({
+          address: { street: "Marktstr. 6", postalCode, city, ...address },
+        }),
+      );
+    };
+    expect(contact({}).geo).toEqual(site.geo);
+    expect(contact({}).address.street).toBe("Marktstr. 6");
+    for (const other of [
+      { street: "Marktstr. 6a" },
+      { street: "Marktstr. 7" },
+      { street: "Parkstr. 6" },
+      { postalCode: "11112" },
+      { city: "Umgebungsdorf" },
+    ]) {
+      expect(contact(other).geo, JSON.stringify(other)).toBeUndefined();
+    }
+  });
+});
+
+describe("the same street", () => {
+  it.each([
+    ["Marktstr. 6", "Marktstraße 6"],
+    ["Marktstrasse 6", "Marktstraße 6"],
+    ["Marktstr 6", "Marktstraße 6"],
+    ["Marktstr.6", "Marktstraße 6"],
+    ["MARKTSTRASSE 6", "Marktstraße 6"],
+    ["MARKTSTRAẞE 6", "marktstr. 6"],
+    ["Lange Str. 1", "Lange Strasse 1"],
+    ["Lange Straße 1", "Langestr. 1"],
+    ["Str. des Friedens 3", "Straße des Friedens 3"],
+    ["Karl-Marx-Str. 6", "Karl Marx Straße 6"],
+    ["Karl\u2011Marx\u2013Straße 6", "Karl-Marx-Straße 6"],
+    ["  Am   Markt 6 ", "am markt 6"],
+    ["Am Markt 6 a", "Am Markt 6A"],
+    ["Am Markt 6 - 8", "Am Markt 6-8"],
+    ["Am Markt 6\u20138", "Am Markt 6-8"],
+    ["Mu\u0308hlweg 6", "M\u00fchlweg 6"],
+  ])("is %j and %j", (a, b) => {
+    expect(isSameStreet(a, b)).toBe(true);
+    expect(isSameStreet(b, a)).toBe(true);
+  });
+
+  it.each([
+    ["Marktstr. 6", "Marktstr. 6a"],
+    ["Marktstr. 6", "Marktstr. 7"],
+    ["Marktstr. 6", "Marktstr. 66"],
+    ["Marktstr. 6", "Marktstr."],
+    ["Marktstr. 6-8", "Marktstr. 68"],
+    ["Marktstr. 6 8", "Marktstr. 68"],
+    ["Marktstr. 6-8-10", "Marktstr. 6-810"],
+    ["Marktstr. 6/1", "Marktstr. 61"],
+    ["Marktstr. 6", "Parkstr. 6"],
+    ["Marktstr. 6", "Marktweg 6"],
+    ["Marktstr. 6", "Markt 6"],
+    ["Am Strand 6", "Am Straßend 6"],
+    ["Straßenweg 6", "Strweg 6"],
+  ])("is not %j and %j", (a, b) => {
+    expect(isSameStreet(a, b)).toBe(false);
+    expect(isSameStreet(b, a)).toBe(false);
   });
 });
 

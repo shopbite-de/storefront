@@ -172,7 +172,7 @@ describe("contact data from the Administration (#298)", () => {
   });
 
   it("are shown in every place", async () => {
-    answers({ ...base, ...admin, contactFromAdmin: true });
+    answers({ ...base, ...admin });
     const page = await shown();
     expect(page.footer).toContain("Musterstraße 1");
     expect(page.footer).toContain("12345 Musterort");
@@ -200,7 +200,6 @@ describe("contact data from the Administration (#298)", () => {
     answers({
       ...base,
       telephone: admin.telephone,
-      contactFromAdmin: true,
     });
     const page = await shown();
     expect(page.footer).toContain("11111 Umgebungsstadt");
@@ -211,7 +210,7 @@ describe("contact data from the Administration (#298)", () => {
   });
 
   it.each([
-    ["while the feature is off", { ...base, ...admin }],
+    ["while the card in the Administration is empty", base],
     ["while the backend is unreachable", null],
   ])("are the environment's %s", async (_, answer) => {
     answers(answer);
@@ -232,7 +231,7 @@ describe("contact data from the Administration (#298)", () => {
       address: { street: "", postalCode: "", city: "", country: "DE" },
       geo: { latitude: "", longitude: "" },
     });
-    answers({ ...base, contactFromAdmin: true });
+    answers({ ...base });
     const page = await shown();
     expect(page.footer).toBe("Esempio");
     expect(page.google).toBeNull();
@@ -251,7 +250,6 @@ describe("contact data from the Administration (#298)", () => {
   it("are text, never markup", async () => {
     answers({
       ...base,
-      contactFromAdmin: true,
       telephone: '+49 1"><img src=x>',
       address: { ...admin.address, street: "<script>alert(1)</script>" },
     });
@@ -262,13 +260,12 @@ describe("contact data from the Administration (#298)", () => {
   });
 
   it("follow a change without a reload and without a request of their own", async () => {
-    answers({ ...base, ...admin, contactFromAdmin: true });
+    answers({ ...base, ...admin });
     const footer = await mountSuspended(Footer);
     answers({
       ...base,
       ...admin,
       telephone: "0999 1",
-      contactFromAdmin: true,
     });
     await nextTick();
     expect(footer.get('a[href^="tel:"]').attributes("href")).toBe("tel:09991");
@@ -276,7 +273,7 @@ describe("contact data from the Administration (#298)", () => {
   });
 
   it("stay as they were when the browser's live load fails", async () => {
-    answers({ ...base, ...admin, contactFromAdmin: true });
+    answers({ ...base, ...admin });
     const footer = await mountSuspended(
       defineComponent({
         setup() {
@@ -293,7 +290,7 @@ describe("contact data from the Administration (#298)", () => {
 
   it("hydrate with what the server rendered, then show the live values", async () => {
     const nuxtApp = useNuxtApp();
-    answers({ ...base, ...admin, contactFromAdmin: true });
+    answers({ ...base, ...admin });
     const seen: string[] = [];
     const Late = defineComponent({
       setup() {
@@ -309,7 +306,7 @@ describe("contact data from the Administration (#298)", () => {
     (await mountSuspended(Late)).unmount();
     nuxtApp.isHydrating = false;
     // the footer hydrates when it scrolls into view, after the live load
-    answers({ ...base, ...admin, telephone: "0999 1", contactFromAdmin: true });
+    answers({ ...base, ...admin, telephone: "0999 1" });
     seen.length = 0;
     const late = await mountSuspended(Late);
     await nextTick();

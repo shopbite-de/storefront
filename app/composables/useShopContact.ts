@@ -1,8 +1,5 @@
-import {
-  shopContact,
-  type ShopConfigAnswer,
-  type SiteContact,
-} from "../utils/shopContact";
+import type { ShopConfig } from "../../shared/domain";
+import { shopContact, type SiteContact } from "../utils/shopContact";
 import { SHOP_CONFIG_KEY } from "./useShopConfig";
 
 /** Per app: the contact data the server rendered the page with. */
@@ -23,9 +20,7 @@ const rendered = new WeakMap<object, SiteContact>();
 export function useShopContact() {
   const { site } = useRuntimeConfig().public;
   const nuxtApp = useNuxtApp();
-  const { data: config } = useNuxtData<ShopConfigAnswer | null>(
-    SHOP_CONFIG_KEY,
-  );
+  const { data: config } = useNuxtData<ShopConfig | null>(SHOP_CONFIG_KEY);
   const current = computed(() => shopContact(site, config.value));
 
   // the header is part of every page and hydrates with it
