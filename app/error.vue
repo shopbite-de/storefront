@@ -17,9 +17,10 @@ const pageTitle = computed(() => `${statusCode} | ${site?.name}`);
 // scanners ask for hundreds of them (#390).
 if ((props.error.statusCode ?? 500) >= 500) console.error(props.error);
 
-// error.vue replaces app.vue: load the switch that accepts orders, hours,
-// holidays and lead times live after hydration here as well
-// (useLiveShopData).
+// error.vue replaces app.vue: load the configuration before the header and
+// footer render (useShopContact), and the switch that accepts orders,
+// hours, holidays and lead times live after hydration (useLiveShopData).
+useShopConfig();
 useLiveShopData();
 
 const statusCode = props.error.statusCode;

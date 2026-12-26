@@ -16,7 +16,7 @@ const props = defineProps<{
 
 const titleParts = computed(() => splitHighlight(props.title ?? ""));
 
-const { site } = useRuntimeConfig().public;
+const contact = useShopContact();
 const { openingHours: hours, refresh } = useOpeningHours();
 onServerPrefetch(() => refresh());
 
@@ -25,12 +25,12 @@ const openingHours = computed(() =>
   hours.value ? groupOpeningHours(hours.value, hoursWords.value) : [],
 );
 
-const address = [
-  site.address.street,
-  [site.address.postalCode, site.address.city].filter(Boolean).join(" "),
-]
-  .filter(Boolean)
-  .join(", ");
+const address = computed(() => {
+  const { street, postalCode, city } = contact.value.address;
+  return [street, [postalCode, city].filter(Boolean).join(" ")]
+    .filter(Boolean)
+    .join(", ");
+});
 </script>
 
 <template>

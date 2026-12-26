@@ -17,7 +17,7 @@ const props = withDefaults(
 );
 
 const { order, load } = useOrder(props.orderId);
-const { site } = useRuntimeConfig().public;
+const contact = useShopContact();
 // the restaurant's clock, on the server and in the browser
 const { timeZone } = useShopConfig();
 
@@ -96,7 +96,7 @@ onMounted(async () => {
     </section>
 
     <section
-      v-if="site.telephone"
+      v-if="contact.telephone"
       aria-labelledby="bestellung-anrufen"
       class="flex flex-col items-start gap-3 rounded-sb-card bg-sb-muted p-6 sm:flex-row sm:items-center sm:justify-between"
     >
@@ -108,10 +108,10 @@ onMounted(async () => {
           {{ $t("order.confirmation.callUs") }}
         </p>
       </div>
-      <SbButton variant="secondary" :to="toTelHref(site.telephone)">
+      <SbButton variant="secondary" :to="toTelHref(contact.telephone)">
         <SbIcon name="phone" />
         <span class="sr-only">{{ $t("order.confirmation.call") }}</span>
-        {{ site.telephone }}
+        {{ contact.telephone }}
       </SbButton>
     </section>
 

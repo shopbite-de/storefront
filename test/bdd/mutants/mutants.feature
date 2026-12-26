@@ -720,3 +720,40 @@ Feature: Mutants of the behaviour scenarios
     Given the restaurant has paused ordering
     When I open the start page
     Then the header says that the restaurant is open
+
+  # --- contact details from the backend
+
+  @fail
+  Scenario: M105 a telephone the footer does not have
+    Given the restaurant is open
+    And the restaurant is at "Marktplatz 5, 54321 Neustadt" with the telephone "+49 987 654321"
+    When I open the start page
+    Then the footer shows "Marktplatz 5, 54321 Neustadt" and the telephone "+49 987 111111"
+
+  @fail
+  Scenario: M106 a telephone the header does not call
+    Given the restaurant is open
+    And the restaurant is at "Marktplatz 5, 54321 Neustadt" with the telephone "+49 987 654321"
+    When I open the start page
+    Then the header calls "+49 987 111111"
+
+  @fail
+  Scenario: M107 an address the start page does not have
+    Given the restaurant is open
+    And the restaurant is at "Marktplatz 5, 54321 Neustadt" with the telephone "+49 987 654321"
+    When I open the start page
+    Then the start page shows the address "Marktplatz 6, 54321 Neustadt"
+
+  @fail
+  Scenario: M108 a telephone search engines do not read
+    Given the restaurant is open
+    And the restaurant is at "Marktplatz 5, 54321 Neustadt" with the telephone "+49 987 654321"
+    When I open the start page
+    Then search engines read "Marktplatz 5, 54321 Neustadt" and the telephone "+49 987 111111"
+
+  @fail
+  Scenario: M109 a telephone AI assistants do not read
+    Given the restaurant is open
+    And the restaurant is at "Marktplatz 5, 54321 Neustadt" with the telephone "+49 987 654321"
+    When I open the start page
+    Then AI assistants read "Marktplatz 5, 54321 Neustadt" and the telephone "+49 987 111111"

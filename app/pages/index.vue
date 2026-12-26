@@ -17,11 +17,12 @@ const homeSeoWords: HomeSeoWords = {
   description: (kind, params) =>
     t(`common.homeSeo.description.${kind}`, params),
 };
-const homeSite = {
+const contact = useShopContact();
+const homeSite = computed(() => ({
   name: site.name,
-  city: site.address.city,
+  city: contact.value.address.city,
   cuisine: site.cuisine,
-};
+}));
 
 // Nuxt Content fills seo.title/description from title/description, so only
 // values that differ from those were set explicitly for search engines.
@@ -31,10 +32,10 @@ const customDescription =
   seo?.description !== description ? seo?.description : undefined;
 
 usePageSeo({
-  title: customTitle || buildHomeTitle(homeSite, homeSeoWords),
-  description:
+  title: () => customTitle || buildHomeTitle(homeSite.value, homeSeoWords),
+  description: () =>
     customDescription ||
-    buildHomeDescription(homeSite, homeSeoWords) ||
+    buildHomeDescription(homeSite.value, homeSeoWords) ||
     description,
   image: seo?.image as string | undefined,
   standalone: true,

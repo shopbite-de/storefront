@@ -214,6 +214,45 @@ describe("a port the adapter does not implement", () => {
   });
 });
 
+describe("contact data in /api/shop/config", () => {
+  const answers = async (feature: {
+    contactFromAdmin?: boolean;
+    demoBanner?: boolean;
+  }) => {
+    const { backend, expected } = backendWith("shop", "getConfig");
+    const { handler } = await load("../../server/api/shop/config.get", backend);
+    vi.stubGlobal("useRuntimeConfig", () => ({
+      shopBite: { feature: { contactFromAdmin: feature.contactFromAdmin } },
+      public: {
+        shopBite: {
+          cacheTtl: CACHE_TTL,
+          feature: { demoBanner: feature.demoBanner },
+        },
+      },
+    }));
+    return {
+      config: await expected(),
+      answered: [await handler({}), await handler({ query: { fresh: "1" } })],
+    };
+  };
+
+  it("keep the answer as it was while the feature is off", async () => {
+    const { config, answered } = await answers({ contactFromAdmin: false });
+    expect(answered).toEqual([config, config]);
+    for (const answer of answered) {
+      expect(answer).not.toHaveProperty("contactFromAdmin");
+    }
+  });
+
+  it("tell the app to use them with the switch, and in a demo shop", async () => {
+    for (const feature of [{ contactFromAdmin: true }, { demoBanner: true }]) {
+      const { config, answered } = await answers(feature);
+      const marked = { ...(config as object), contactFromAdmin: true };
+      expect(answered).toEqual([marked, marked]);
+    }
+  });
+});
+
 describe("cache purge", () => {
   it("knows every cached value of the restaurant operations", async () => {
     stubNitro({ useBackend: () => createMemoryBackend() });
