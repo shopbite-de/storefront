@@ -49,6 +49,27 @@ jobs:
             exit 1
           fi
 
+      # every other job starts a build of its own; this is the one that ships
+      - name: The production build serves the home page
+        env:
+          NUXT_SHOP_BITE_BACKEND: memory
+        run: |
+          node .output/server/index.mjs > server.log 2>&1 &
+          server=$!
+          trap 'kill $server' EXIT
+          for _ in $(seq 1 30); do
+            # -f: only a 2xx answer counts
+            if curl -sf -m 10 -o home.html "$NUXT_PUBLIC_STORE_URL/"; then
+              grep -q "Pizza Margherita" home.html && exit 0
+              echo "::error::The home page of the production build shows no dish"
+              exit 1
+            fi
+            sleep 1
+          done
+          cat server.log
+          echo "::error::The production build does not serve the home page"
+          exit 1
+
       - name: Save workspace to cache
         uses: actions/cache/save@v6
         with:
@@ -61,7 +82,6 @@ jobs:
 
   lint:
     name: Lint & format
-    environment: test
     needs: [setup]
     timeout-minutes: 5
     runs-on: ubuntu-latest
@@ -97,7 +117,6 @@ jobs:
 
   unit-test:
     name: Unit tests
-    environment: test
     needs: [setup]
     timeout-minutes: 10
     runs-on: ubuntu-latest
