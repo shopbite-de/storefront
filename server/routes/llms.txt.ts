@@ -3,6 +3,7 @@ import { shopLocale } from "#shopbite-locale";
 import { defineEventHandler } from "nuxt/server";
 import { fulfillmentLeadTime } from "../../app/utils/leadTime";
 import { splitList, toAbsoluteUrl } from "../../app/utils/seo";
+import { shopContact } from "../../app/utils/shopContact";
 import { buildLlmsTxt, toLlmsMenu } from "../utils/llmsTxt";
 import { shopTranslate } from "../utils/shopTranslate";
 import {
@@ -48,6 +49,7 @@ export default defineEventHandler(async (event) => {
     result.status === "fulfilled" ? result.value : undefined;
 
   const menuDishes = value(dishes) ?? [];
+  const contact = shopContact(site, value(config));
   const body = buildLlmsTxt(
     {
       name: site.name,
@@ -56,14 +58,14 @@ export default defineEventHandler(async (event) => {
       url: siteUrl,
       cuisine: site.cuisine,
       address: {
-        street: site.address.street,
-        postalCode: site.address.postalCode
-          ? String(site.address.postalCode)
+        street: contact.address.street,
+        postalCode: contact.address.postalCode
+          ? String(contact.address.postalCode)
           : undefined,
-        city: site.address.city,
+        city: contact.address.city,
       },
-      telephone: site.telephone,
-      googleBusinessProfileUrl: site.googleBusinessProfileUrl,
+      telephone: contact.telephone,
+      googleBusinessProfileUrl: contact.googleBusinessProfileUrl,
       deliveryAreas: splitList(site.deliveryAreas),
       openingHours: value(hours),
       holidays: value(holidays),

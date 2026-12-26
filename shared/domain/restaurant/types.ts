@@ -36,7 +36,8 @@ export type PostalAddress = Readonly<{
 
 /**
  * What the restaurant has configured in its backend for the storefront.
- * Contact data from the storefront's own configuration wins over it.
+ * Contact data in it win over the storefront's own configuration
+ * (`shopContact()`); null: not set, an address is there only as a whole.
  */
 export type ShopConfig = Readonly<{
   /** The checkout switch: the restaurant takes online orders now. */

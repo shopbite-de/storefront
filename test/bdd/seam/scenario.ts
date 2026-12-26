@@ -18,6 +18,7 @@ import {
   type CurrencyCode,
   type OpeningHours,
   type PaymentMethod,
+  type ShopConfig,
   type TimeZone,
   type Weekday,
 } from "../../../shared/domain";
@@ -44,6 +45,8 @@ export type RestaurantScenario = Readonly<{
   deliversTo?: string;
   /** Cash is taken in this postal code only: elsewhere like above. */
   cashIn?: string;
+  /** The address and telephone in the backend; none: the demo's. */
+  contact?: Pick<ShopConfig, "address" | "telephone">;
 }>;
 
 /** Open 10:00–22:00, around the restaurant's 12:xx. */
@@ -79,6 +82,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
     cashForPickupOnly,
     deliversTo,
     cashIn,
+    contact,
     ...rest
   } = body as Record<string, unknown>;
   const unknown = Object.keys(rest);
@@ -96,7 +100,26 @@ export function parseScenario(body: unknown): RestaurantScenario {
     cashForPickupOnly?: boolean;
     deliversTo?: string;
     cashIn?: string;
+    contact?: Pick<ShopConfig, "address" | "telephone">;
   } = {};
+  if (contact !== undefined) {
+    const { address, telephone } = Object(contact) as Record<string, unknown>;
+    const { street, postalCode, city } = Object(address) as Record<
+      string,
+      unknown
+    >;
+    if (
+      typeof street !== "string" ||
+      typeof postalCode !== "string" ||
+      typeof city !== "string" ||
+      typeof telephone !== "string"
+    ) {
+      throw new TypeError(
+        "contact is { address: { street, postalCode, city }, telephone }.",
+      );
+    }
+    parsed.contact = { address: { street, postalCode, city }, telephone };
+  }
   for (const [key, value] of Object.entries({ deliversTo, cashIn })) {
     if (value === undefined) continue;
     if (typeof value !== "string") {
@@ -311,6 +334,7 @@ export function scenarioShop(
     ...base,
     config: {
       ...base.config,
+      ...scenario.contact,
       timeZone: zone,
       acceptsOrders: scenario.acceptsOrders ?? true,
     },

@@ -7,6 +7,7 @@
  */
 const { mainMenu } = useNavigation(false);
 const { site, shopBite } = useRuntimeConfig().public;
+const contact = useShopContact();
 const { colorMode } = useThemePreset();
 // A logo URL from runtime config (NUXT_PUBLIC_SHOP_BITE_LOGO_URL, e.g. one
 // image serving several shops) wins over the files in public/; the dark presets use dark/.
@@ -130,9 +131,9 @@ function logoutHandler() {
           </span>
         </ClientOnly>
         <SbIconButton
-          v-if="site.telephone"
-          :to="toTelHref(site.telephone)"
-          :label="$t('common.header.call', { phone: site.telephone })"
+          v-if="contact.telephone"
+          :to="toTelHref(contact.telephone)"
+          :label="$t('common.header.call', { phone: contact.telephone })"
           variant="ghost"
         >
           <SbIcon name="phone" />

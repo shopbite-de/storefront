@@ -51,6 +51,26 @@ describe("behaviour test seam: the scenario's restaurant", () => {
     expect(shop.config.acceptsOrders).toBe(false);
   });
 
+  it("has the scenario's contact details, else the demo's", () => {
+    const contact = {
+      address: {
+        street: "Marktplatz 5",
+        postalCode: "54321",
+        city: "Neustadt",
+      },
+      telephone: "+49 987 654321",
+    };
+    const scenario = parseScenario({ contact });
+    const { shop } = demoSeed();
+    expect(scenarioShop(shop, scenario, "Etc/GMT").config).toMatchObject(
+      contact,
+    );
+    expect(scenarioShop(shop, {}, "Etc/GMT").config.telephone).toBe(
+      shop.config.telephone,
+    );
+    expect(() => parseScenario({ contact: { telephone: "1" } })).toThrow();
+  });
+
   it("takes only a yes or no for a payment method that is held", () => {
     expect(parseScenario({ holdsPaymentMethod: true })).toMatchObject({
       holdsPaymentMethod: true,

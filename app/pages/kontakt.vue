@@ -12,7 +12,7 @@ useSeoMeta({
   title: t("contact.page.title"),
 });
 
-const { site } = config.public;
+const contact = useShopContact();
 </script>
 
 <template>
@@ -30,14 +30,14 @@ const { site } = config.public;
         {{ $t("contact.page.reservations") }}
       </p>
       <SbButton
-        v-if="site.telephone"
+        v-if="contact.telephone"
         variant="secondary"
-        :to="toTelHref(site.telephone)"
+        :to="toTelHref(contact.telephone)"
         class="self-start"
       >
         <SbIcon name="phone" />
         <span class="sr-only">{{ $t("contact.page.call") }}</span>
-        {{ site.telephone }}
+        {{ contact.telephone }}
       </SbButton>
     </header>
     <div class="rounded-sb-card border border-sb-line bg-sb-surface p-6">

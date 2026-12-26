@@ -5,7 +5,7 @@ import { splitList, toAbsoluteUrl } from "../utils/seo";
 
 /**
  * `Restaurant` JSON-LD for the home page (#272): shop data from
- * `runtimeConfig.public.site`, opening hours and holidays from the shop
+ * `runtimeConfig.public.site`, contact data (`useShopContact`), opening hours and holidays from the shop
  * backend (`/api/shop/*`), the menu sections from the menu navigation. Hours and holidays are
  * prefetched on the server so the schema is part of the HTML. Ordering,
  * delivery areas and payment methods (#401) tell AI assistants and search
@@ -13,6 +13,7 @@ import { splitList, toAbsoluteUrl } from "../utils/seo";
  */
 export function useRestaurantSchema() {
   const { site } = useRuntimeConfig().public;
+  const contact = useShopContact();
   const siteConfig = useSiteConfig();
   const { openingHours, refresh: refreshOpeningHours } = useOpeningHours();
   const { holidays, refresh: refreshHolidays } = useHolidays();
@@ -65,11 +66,11 @@ export function useRestaurantSchema() {
         image: site.ogImage
           ? toAbsoluteUrl(siteConfig.url, site.ogImage)
           : undefined,
-        telephone: site.telephone,
+        telephone: contact.value.telephone,
         cuisine: site.cuisine,
         priceRange: site.priceRange,
-        googleBusinessProfileUrl: site.googleBusinessProfileUrl,
-        address: site.address,
+        googleBusinessProfileUrl: contact.value.googleBusinessProfileUrl,
+        address: contact.value.address,
         deliveryAreas: splitList(site.deliveryAreas),
         geo: site.geo,
         acceptsReservations: site.acceptsReservations,

@@ -25,6 +25,12 @@ export type RestaurantScenario = Readonly<{
   acceptsOrders?: boolean;
 }>;
 
+/** Where the restaurant is and how to call it. */
+export type RestaurantContact = Readonly<{
+  address: Readonly<{ street: string; postalCode: string; city: string }>;
+  telephone: string;
+}>;
+
 /** The memory restaurant's clock reads 12:xx (test/bdd/seam/scenario.ts). */
 const MEMORY_HOURS = {
   open: { from: "10:00", to: "22:00" },
@@ -40,6 +46,8 @@ export interface Backend {
   start(scenario?: RestaurantScenario): Promise<void>;
   /** During a scenario: changes the restaurant, visitors stay. */
   change(scenario: RestaurantScenario): Promise<void>;
+  /** During a scenario: the address and telephone the backend has. */
+  setContact(contact: RestaurantContact): Promise<void>;
   /** During a scenario: the variant (by its option) a dish starts with. */
   setMainVariant(dish: string, option: string): Promise<void>;
   /** During a scenario: a dish is sold out (memory only). */
@@ -111,6 +119,7 @@ function memoryBackend(request: APIRequestContext): Backend {
       cashForPickupOnly?: boolean;
       deliversTo?: string;
       cashIn?: string;
+      contact?: RestaurantContact;
     },
   ) => {
     const response = await request.fetch("/api/_test/scenario", {
@@ -132,6 +141,7 @@ function memoryBackend(request: APIRequestContext): Backend {
           cashForPickupOnly: scenario.cashForPickupOnly,
         }),
         ...(scenario.deliversTo && { deliversTo: scenario.deliversTo }),
+        ...(scenario.contact && { contact: scenario.contact }),
         ...(scenario.cashIn && { cashIn: scenario.cashIn }),
       },
     });
@@ -150,6 +160,7 @@ function memoryBackend(request: APIRequestContext): Backend {
     name: "memory",
     start: (scenario = {}) => send("POST", scenario),
     change: (scenario) => send("PATCH", scenario),
+    setContact: (contact) => send("PATCH", { contact }),
     setMainVariant: (dish, option) =>
       send("PATCH", { mainVariant: { dish, option } }),
     sellOut: (soldOut) => send("PATCH", { soldOut }),
@@ -283,16 +294,36 @@ function shopwareBackend(request: APIRequestContext): Backend {
         [await channel()]: { [ORDERING_OPEN]: scenario.acceptsOrders },
       });
     }
-    // the storefront caches the layout data (hours, switch) for a minute
-    if (purgeSecret) {
-      const response = await request.post("/api/_cache/purge", {
-        headers: { authorization: `Bearer ${purgeSecret}` },
-        data: { layout: true },
-      });
-      if (!response.ok()) {
-        throw new Error(`cache purge: HTTP ${response.status()}`);
-      }
+    await purgeLayout();
+  }
+
+  /** The storefront caches the layout data (hours, switch) for a minute. */
+  async function purgeLayout() {
+    if (!purgeSecret) return;
+    const response = await request.post("/api/_cache/purge", {
+      headers: { authorization: `Bearer ${purgeSecret}` },
+      data: { layout: true },
+    });
+    if (!response.ok()) {
+      throw new Error(`cache purge: HTTP ${response.status()}`);
     }
+  }
+
+  let hasContact = false;
+
+  /** The plugin's card "Contact & location"; null empties it (as seeded). */
+  async function putContact(contact: RestaurantContact | null) {
+    hasContact = contact !== null;
+    const { street, postalCode, city } = contact?.address ?? {};
+    await admin("POST", "/_action/system-config/batch", {
+      [await channel()]: {
+        "ShopBitePlugin.config.addressStreet": street ?? null,
+        "ShopBitePlugin.config.addressPostalCode": postalCode ?? null,
+        "ShopBitePlugin.config.addressCity": city ?? null,
+        "ShopBitePlugin.config.telephone": contact?.telephone ?? null,
+      },
+    });
+    await purgeLayout();
   }
 
   let hasDeliveryCosts = false;
@@ -397,6 +428,7 @@ function shopwareBackend(request: APIRequestContext): Backend {
       await setRestaurant({ ...open, ...scenario });
     },
     change: setRestaurant,
+    setContact: putContact,
     async setMainVariant(dish, option) {
       const found = await admin("POST", "/search/product", {
         filter: [
@@ -473,6 +505,7 @@ function shopwareBackend(request: APIRequestContext): Backend {
         addedPayment = undefined;
       }
       await removeDeliveryArea();
+      if (hasContact) await putContact(null);
       if (hasDeliveryCosts) await putDeliveryCosts(0);
       for (const dishId of withMainVariant) await putMainVariant(dishId, null);
       withMainVariant.clear();

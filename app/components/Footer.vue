@@ -13,6 +13,7 @@ import {
 const { footerMenu } = useNavigation(true);
 
 const { site } = useRuntimeConfig().public;
+const contact = useShopContact();
 const { openingHours: hours, refresh } = useOpeningHours();
 onServerPrefetch(() => refresh());
 
@@ -20,9 +21,11 @@ const hoursWords = useOpeningHoursWords();
 const openingHours = computed(() =>
   hours.value ? groupOpeningHours(hours.value, hoursWords.value) : [],
 );
-const locality = [site.address.postalCode, site.address.city]
-  .filter(Boolean)
-  .join(" ");
+const locality = computed(() =>
+  [contact.value.address.postalCode, contact.value.address.city]
+    .filter(Boolean)
+    .join(" "),
+);
 const year = new Date().getFullYear();
 
 function linkTarget(link: NavigationMenuItem): string | undefined {
@@ -50,25 +53,25 @@ const columns = computed(() =>
             {{ site.name }}
           </h2>
           <p
-            v-if="site.address.street || locality"
+            v-if="contact.address.street || locality"
             class="text-[15px] leading-relaxed text-sb-ink-muted"
           >
-            <template v-if="site.address.street"
-              >{{ site.address.street }}<br
+            <template v-if="contact.address.street"
+              >{{ contact.address.street }}<br
             /></template>
             {{ locality }}
           </p>
           <a
-            v-if="site.telephone"
-            :href="toTelHref(site.telephone)"
+            v-if="contact.telephone"
+            :href="toTelHref(contact.telephone)"
             class="inline-flex min-h-11 items-center gap-2 self-start font-bold text-sb-ink hover:text-sb-primary-ink focus-visible:outline-3 focus-visible:outline-sb-focus"
           >
             <SbIcon name="phone" :size="16" />
-            {{ site.telephone }}
+            {{ contact.telephone }}
           </a>
           <a
-            v-if="site.googleBusinessProfileUrl"
-            :href="site.googleBusinessProfileUrl"
+            v-if="contact.googleBusinessProfileUrl"
+            :href="contact.googleBusinessProfileUrl"
             target="_blank"
             rel="noopener"
             class="inline-flex min-h-11 items-center self-start text-[15px] text-sb-ink-muted underline underline-offset-4 hover:text-sb-ink focus-visible:outline-3 focus-visible:outline-sb-focus"

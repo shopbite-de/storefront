@@ -17,7 +17,7 @@ import {
  */
 const props = defineProps<{ labels: FoodLabels }>();
 
-const { site } = useRuntimeConfig().public;
+const contact = useShopContact();
 const checked = computed(() => props.labels.checked);
 const { t } = useI18n();
 const text = computed(() => foodLabelText(props.labels, t));
@@ -46,14 +46,14 @@ const text = computed(() => foodLabelText(props.labels, t));
             $t("menu.foodLabels.none")
           }}</template>
           <i18n-t
-            v-else-if="site.telephone"
+            v-else-if="contact.telephone"
             keypath="menu.foodLabels.askWithPhone"
           >
             <template #phone>
               <a
-                :href="toTelHref(site.telephone)"
+                :href="toTelHref(contact.telephone)"
                 class="font-semibold text-sb-ink underline underline-offset-4"
-                >{{ site.telephone }}</a
+                >{{ contact.telephone }}</a
               >
             </template>
           </i18n-t>
