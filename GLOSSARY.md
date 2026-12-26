@@ -153,7 +153,7 @@ _Avoid_: idempotency key (outside the code), retry
 The number of an order shown to the guest and the restaurant.
 
 **Order status**:
-Where the order stands for the restaurant: open, in progress, completed or cancelled.
+Where the order stands for the restaurant: open, in progress, completed or cancelled. Guests read it as received, in the kitchen, done or cancelled ("Erhalten", "In der Küche", "Fertig", "Storniert"); done says nothing about a delivery's arrival.
 _Avoid_: state, state machine state
 
 **Payment status**:

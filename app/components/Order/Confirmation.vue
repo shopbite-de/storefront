@@ -6,7 +6,8 @@ import { formatDate } from "~/utils/formatDate";
  * Order confirmation and order page of the presets (#445): what the guest
  * sees right after ordering (`success`) and when opening the order later
  * (`detail`). Loads the order of the session in the browser
- * (`useOrder`, ADR 0001 step 5).
+ * (`useOrder`, ADR 0001 step 5). While the state of orders is followed
+ * (#647, in preview) the page shows it and keeps it up to date.
  */
 const props = withDefaults(
   defineProps<{
@@ -20,6 +21,12 @@ const { order, load } = useOrder(props.orderId);
 const contact = useShopContact();
 // the restaurant's clock, on the server and in the browser
 const { timeZone } = useShopConfig();
+
+const { status, expected } = useOrderStatus(props.orderId, order, timeZone);
+// what the page promises before that is over then
+const CALL = "order.confirmation.callUs";
+const CALL_AFTER = "order.confirmation.callUsAfter";
+const isFinal = computed(() => !!status.value && isFinalStatus(status.value));
 
 const state = ref<"loading" | "ready" | "failed">("loading");
 
@@ -47,7 +54,22 @@ onMounted(async () => {
       <h1 class="font-display text-4xl leading-tight sm:text-5xl">
         {{ $t("order.confirmation.thanks") }}
       </h1>
-      <p class="text-lg">
+      <OrderSteadyText v-if="isFinal && order" class="text-lg">
+        <i18n-t keypath="order.confirmation.number">
+          <template #number>
+            <strong class="tabular-nums">{{ order.number }}</strong>
+          </template>
+        </i18n-t>
+        <template #reserve>
+          {{ $t("order.confirmation.received") }}
+          <i18n-t keypath="order.confirmation.number">
+            <template #number>
+              <strong class="tabular-nums">{{ order.number }}</strong>
+            </template>
+          </i18n-t>
+        </template>
+      </OrderSteadyText>
+      <p v-else class="text-lg">
         {{ $t("order.confirmation.received") }}
         <i18n-t v-if="order?.number" keypath="order.confirmation.number">
           <template #number>
@@ -84,16 +106,23 @@ onMounted(async () => {
         {{ $t("order.confirmation.reload") }}
       </p>
     </div>
-    <section
-      v-else-if="order"
-      aria-labelledby="bestellung-details"
-      class="rounded-sb-card border border-sb-line bg-sb-surface p-6"
-    >
-      <h2 id="bestellung-details" class="mb-4 font-display text-2xl">
-        {{ $t("order.shared.yourOrder") }}
-      </h2>
-      <OrderDetail :order="order" />
-    </section>
+    <template v-else-if="order">
+      <OrderStatus
+        v-if="status"
+        :status="status"
+        :fulfillment="order.fulfillment"
+        :expected="expected"
+      />
+      <section
+        aria-labelledby="bestellung-details"
+        class="rounded-sb-card border border-sb-line bg-sb-surface p-6"
+      >
+        <h2 id="bestellung-details" class="mb-4 font-display text-2xl">
+          {{ $t("order.shared.yourOrder") }}
+        </h2>
+        <OrderDetail :order="order" :has-status-above="!!status" />
+      </section>
+    </template>
 
     <section
       v-if="contact.telephone"
@@ -104,8 +133,12 @@ onMounted(async () => {
         <h2 id="bestellung-anrufen" class="font-bold">
           {{ $t("order.confirmation.somethingWrong") }}
         </h2>
-        <p class="text-sb-ink-muted">
-          {{ $t("order.confirmation.callUs") }}
+        <OrderSteadyText v-if="status" class="text-sb-ink-muted">
+          {{ $t(isFinal ? CALL_AFTER : CALL) }}
+          <template #reserve>{{ $t(isFinal ? CALL : CALL_AFTER) }}</template>
+        </OrderSteadyText>
+        <p v-else class="text-sb-ink-muted">
+          {{ $t(CALL) }}
         </p>
       </div>
       <SbButton variant="secondary" :to="toTelHref(contact.telephone)">

@@ -757,3 +757,133 @@ Feature: Mutants of the behaviour scenarios
     And the restaurant is at "Marktplatz 5, 54321 Neustadt" with the telephone "+49 987 654321"
     When I open the start page
     Then AI assistants read "Marktplatz 5, 54321 Neustadt" and the telephone "+49 987 111111"
+
+  # --- the state of an order
+
+  @fail
+  Scenario: M110 in the kitchen although nobody took the order
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    When I keep the confirmation page open
+    And half a minute passes
+    Then my order is "In der Küche"
+
+  @fail
+  Scenario: M111 a delivery time on a pickup order
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I choose "Abholung"
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    When I keep the confirmation page open
+    Then the page tells me my wished time
+
+  @fail
+  Scenario: M112 a call asked for although the order is in the kitchen
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    When I keep the confirmation page open
+    And the restaurant takes my order into the kitchen
+    And half a minute passes
+    Then I am asked to call the restaurant
+
+  @fail
+  Scenario: M113 a change told although there was none
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    When I keep the confirmation page open
+    And half a minute passes
+    Then I was told so once, and nothing moved
+
+  @fail
+  Scenario: M114 no more questions while the order is open
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    When I keep the confirmation page open
+    Then the page asks no more
+
+  @fail
+  Scenario: M115 the usual pace on a page in the background
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    When I keep the confirmation page open
+    And I look at another tab
+    And two minutes pass
+    Then the page has asked at most every 15 seconds
+
+  @fail
+  Scenario: M116 no question on a page in view
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    When I keep the confirmation page open
+    And two minutes pass
+    Then the page has not asked meanwhile
+
+  @fail
+  Scenario: M117 fewer questions while the state can be read
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    When I keep the confirmation page open
+    And two minutes pass
+    Then the page has asked less often
+
+  @fail
+  Scenario: M118 a dish more in the other tab's cart
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    When I keep the confirmation page open
+    And I add a "Spaghetti Bolognese" to the cart in another tab
+    Then the cart in the other tab holds 2 dish
+
+  @fail
+  Scenario: M119 one order although none was placed
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then my order is still one order
+
+  @fail
+  Scenario: M120 a single question while the session lives
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    When I keep the confirmation page open
+    And two minutes pass
+    Then the page has asked once since then

@@ -13,6 +13,8 @@
     "fulfillment": {
       "delivery": {
         "wishedTime": "Requested delivery time",
+        "wishedTimeAt": "Requested delivery time: {time}",
+        "approximateTime": "Delivery at about {time}",
         "leadTimeHint": "Delivery takes about {minutes} minutes, a little longer at busy times.",
         "noneLeftToday": "No more delivery times are available today.",
         "noneAvailableNow": "No delivery time available at the moment. Please try again later.",
@@ -20,6 +22,8 @@
       },
       "pickup": {
         "wishedTime": "Requested pickup time",
+        "wishedTimeAt": "Requested pickup time: {time}",
+        "approximateTime": "Ready for pickup at about {time}",
         "leadTimeHint": "Ready for pickup in about {minutes} minutes, a little longer at busy times.",
         "noneLeftToday": "No more pickup times are available today.",
         "noneAvailableNow": "No pickup time available at the moment. Please try again later.",
@@ -169,6 +173,7 @@
       "reload": "Please reload the page or call us.",
       "somethingWrong": "Something not right?",
       "callUs": "Call us straight away and we can still change your order.",
+      "callUsAfter": "Call us and we will be happy to help.",
       "call": "Call:",
       "toHome": "Back to the home page"
     },
@@ -179,6 +184,25 @@
       "taxExcluded": "plus VAT {rate}%",
       "dishNumber": "No. {number}",
       "shippingCosts": "Delivery costs"
+    },
+    "progress": {
+      "heading": "Your order's progress",
+      "open": {
+        "title": "Received",
+        "text": "We have received your order."
+      },
+      "inProgress": {
+        "title": "In the kitchen",
+        "text": "The kitchen has your order."
+      },
+      "completed": {
+        "title": "Done",
+        "text": "The kitchen has finished your order."
+      },
+      "cancelled": {
+        "title": "Cancelled",
+        "text": "Your order has been cancelled. Please call us."
+      }
     },
     "orderStatus": {
       "open": "Open",

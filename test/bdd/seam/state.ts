@@ -4,6 +4,7 @@
  * backend would have sent and the orders it took.
  */
 import { shopLocale } from "#shopbite-locale";
+import type { Order, OrderStatus } from "../../../shared/domain";
 import type { Backend, BackendSession, ShopPort } from "../../../server/ports";
 import {
   createMemoryBackend,
@@ -38,6 +39,22 @@ export const outbox: MemoryMail[] = [];
 
 /** The orders the running scenario's backend took. */
 export const placedOrders: { number: string; email: string }[] = [];
+
+/** The status the restaurant gave an order, by its number. */
+const statuses = new Map<string, OrderStatus>();
+
+/** The restaurant changes the status of an order it took. */
+export function setOrderStatus(number: string, status: OrderStatus) {
+  if (!placedOrders.some((order) => order.number === number)) {
+    throw new TypeError(`There is no order ${number}.`);
+  }
+  statuses.set(number, status);
+}
+
+const withStatus = (order: Order): Order => ({
+  ...order,
+  status: statuses.get(order.number) ?? order.status,
+});
 
 let running: Running | undefined;
 
@@ -84,6 +101,7 @@ export function startScenario(
   holdPaymentMethod(false);
   outbox.length = 0;
   placedOrders.length = 0;
+  statuses.clear();
   // the memory checkout reads `seed.shop.config.acceptsOrders` on every
   // order: `changeScenario` swaps the config object in this same `shop`
   const memory = createMemoryBackend(
@@ -130,7 +148,21 @@ export function startScenario(
         await postalCodeOf(session),
       ),
   };
-  Object.assign(backend, { ...memory, cart, checkout, shop: liveShop(shop) });
+  const orders: Backend["orders"] = {
+    getOrder: async (session, orderId) =>
+      withStatus(await memory.orders.getOrder(session, orderId)),
+    listOrders: async (...args) => {
+      const page = await memory.orders.listOrders(...args);
+      return { ...page, orders: page.orders.map(withStatus) };
+    },
+  };
+  Object.assign(backend, {
+    ...memory,
+    cart,
+    checkout,
+    orders,
+    shop: liveShop(shop),
+  });
   running = { scenario, shop, checkout: seedCheckout };
   return running;
 }

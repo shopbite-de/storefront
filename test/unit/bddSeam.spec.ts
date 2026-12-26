@@ -3,6 +3,7 @@ import { demoSeed } from "../../server/adapters/memory";
 import { wantsTestSeams } from "../../modules/test-seams";
 import {
   middayTimeZone,
+  parseOrderStatus,
   parseScenario,
   scenarioCart,
   scenarioCatalog,
@@ -164,6 +165,16 @@ describe("behaviour test seam: the scenario's restaurant", () => {
     expect(() => parseScenario({ deliveryCosts: "2,50" })).toThrow(
       /deliveryCosts/,
     );
+  });
+
+  it("takes only the domain's statuses for an order", () => {
+    const change = { number: "10000", status: "in_progress" };
+    expect(parseOrderStatus(change)).toEqual(change);
+    expect(() => parseOrderStatus({ ...change, status: "done" })).toThrow(
+      /in_progress/,
+    );
+    expect(() => parseOrderStatus({ status: "open" })).toThrow(/number/);
+    expect(() => parseOrderStatus(undefined)).toThrow();
   });
 
   it("refuses scenarios it does not understand", () => {

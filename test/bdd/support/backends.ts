@@ -25,6 +25,9 @@ export type RestaurantScenario = Readonly<{
   acceptsOrders?: boolean;
 }>;
 
+/** What the kitchen (receipt printer) and the backoffice do with an order. */
+export type HandledStatus = "in_progress" | "completed" | "cancelled";
+
 /** Where the restaurant is and how to call it. */
 export type RestaurantContact = Readonly<{
   address: Readonly<{ street: string; postalCode: string; city: string }>;
@@ -78,6 +81,8 @@ export interface Backend {
   finish(): Promise<void>;
   /** Numbers of the orders placed with this e-mail since the scenario started. */
   ordersBy(email: string): Promise<string[]>;
+  /** During a scenario: the status of the one order placed with this e-mail. */
+  setOrderStatus(email: string, status: HandledStatus): Promise<void>;
   /** Mails to `to` since the scenario started (waits up to `timeoutMs`). */
   mailsTo(to: string, timeoutMs?: number): Promise<SentMail[]>;
 }
@@ -156,6 +161,15 @@ function memoryBackend(request: APIRequestContext): Backend {
       );
     }
   };
+  const ordersBy = async (email: string) => {
+    const response = await request.get("/api/_test/orders");
+    const { orders } = (await response.json()) as {
+      orders: { number: string; email: string }[];
+    };
+    return orders
+      .filter((order) => order.email.toLowerCase() === email.toLowerCase())
+      .map((order) => order.number);
+  };
   return {
     name: "memory",
     start: (scenario = {}) => send("POST", scenario),
@@ -178,14 +192,17 @@ function memoryBackend(request: APIRequestContext): Backend {
     deliverOnlyTo: (deliversTo) => send("PATCH", { deliversTo }),
     takeCashOnlyIn: (cashIn) => send("PATCH", { cashIn }),
     finish: async () => {},
-    async ordersBy(email) {
-      const response = await request.get("/api/_test/orders");
-      const { orders } = (await response.json()) as {
-        orders: { number: string; email: string }[];
-      };
-      return orders
-        .filter((order) => order.email.toLowerCase() === email.toLowerCase())
-        .map((order) => order.number);
+    ordersBy,
+    async setOrderStatus(email, status) {
+      const [number] = await ordersBy(email);
+      const response = await request.patch("/api/_test/orders", {
+        data: { number, status },
+      });
+      if (!response.ok()) {
+        throw new Error(
+          `PATCH /api/_test/orders: HTTP ${response.status()} ${response.statusText()}`,
+        );
+      }
     },
     mailsTo: (to, timeoutMs = 2000) =>
       poll(async () => {
@@ -520,6 +537,24 @@ function shopwareBackend(request: APIRequestContext): Backend {
       });
       return found.data.map(
         (order: { orderNumber: string }) => order.orderNumber,
+      );
+    },
+    async setOrderStatus(email, status) {
+      const found = await admin("POST", "/search/order", {
+        filter: [
+          { type: "equals", field: "orderCustomer.email", value: email },
+        ],
+        includes: { order: ["id"] },
+      });
+      // the transitions of Shopware's order state machine
+      const transition = {
+        in_progress: "process",
+        completed: "complete",
+        cancelled: "cancel",
+      }[status];
+      await admin(
+        "POST",
+        `/_action/order/${found.data[0]?.id}/state/${transition}`,
       );
     },
     mailsTo: (to, timeoutMs = 30_000) =>

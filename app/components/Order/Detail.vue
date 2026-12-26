@@ -7,7 +7,11 @@ import type { Order } from "../../../shared/domain";
  * (ADR 0001, step 5). Every state is spelled out, nothing depends on
  * colour.
  */
-const props = defineProps<{ order: Order }>();
+const props = defineProps<{
+  order: Order;
+  /** The page shows the order's state itself (#647). */
+  hasStatusAbove?: boolean;
+}>();
 
 const { getFormattedMoney } = useCommercePrice();
 const { t } = useI18n();
@@ -30,7 +34,9 @@ const facts = computed(() =>
   [
     {
       label: t("order.detail.status"),
-      value: t(ORDER_STATUS_MESSAGE[props.order.status]),
+      value: props.hasStatusAbove
+        ? ""
+        : t(ORDER_STATUS_MESSAGE[props.order.status]),
     },
     {
       label: t("order.shared.deliveryOrPickup"),

@@ -11,6 +11,7 @@ export const TEST_SEAM_ROUTES = [
   { route: "/api/_test/scenario", method: "patch", file: "scenario.route.ts" },
   { route: "/api/_test/mails", method: "get", file: "records.get.ts" },
   { route: "/api/_test/orders", method: "get", file: "records.get.ts" },
+  { route: "/api/_test/orders", method: "patch", file: "orderStatus.patch.ts" },
   { route: "/api/_test/held", method: "get", file: "records.get.ts" },
 ] as const;
 
@@ -24,8 +25,9 @@ export function wantsTestSeams(
 /**
  * Test seams of the behaviour tests (test/bdd): a route that starts a
  * scenario on the memory adapter (opening hours, checkout switch, fresh
- * state) and three that tell the mails it would have sent, the orders it
- * took and how many payment methods it holds.
+ * state), one that sets the status of an order, and three that tell the
+ * mails it would have sent, the orders it took and how many payment methods
+ * it holds.
  *
  * They exist only in a build made with SHOPBITE_TEST_SEAMS=1 of the
  * storefront itself (never in a shop extending the layer). The Docker

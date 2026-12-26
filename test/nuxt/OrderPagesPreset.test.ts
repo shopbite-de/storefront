@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mountSuspended, mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
-import { ref } from "vue";
+import { computed, ref, type Ref } from "vue";
 import ConfirmationPreset from "~/components/Order/Confirmation.vue";
 import DetailPreset from "~/components/Order/Detail.vue";
-import type { Order } from "../../shared/domain";
+import type { Order, OrderStatus } from "../../shared/domain";
+import { expectedTime, type OrderAnswer } from "~/utils/orderStatus";
 import { eur } from "../support/dishes";
 
 // Order confirmation and order page of the presets (#445), on the domain
@@ -13,7 +14,18 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
 }));
 
-const loaded = ref<Order | null>(null);
+const loaded = ref<OrderAnswer | null>(null);
+/** The state the page follows (`useOrderStatus`), null with the switch off. */
+const status = ref<OrderStatus | null>(null);
+mockNuxtImport(
+  "useOrderStatus",
+  () => (_: string, order: Ref<OrderAnswer | null>, timeZone: Ref<string>) => ({
+    status,
+    expected: computed(
+      () => order.value && expectedTime(order.value, 30, timeZone.value),
+    ),
+  }),
+);
 mockNuxtImport("useOrder", () => (orderId: string) => ({
   order: loaded,
   load: async () => {
@@ -91,6 +103,7 @@ describe("order pages with a preset (#445)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     loaded.value = null;
+    status.value = null;
     Object.assign(useRuntimeConfig().public.site, {
       telephone: "0123 456789",
     });
@@ -179,5 +192,121 @@ describe("order pages with a preset (#445)", () => {
       props: { order: { ...sampleOrder, taxIncluded: false } },
     });
     expect(wrapper.text()).toContain("zzgl. MwSt. 7 %");
+  });
+});
+
+// The state of the order on the page (#647), in preview
+describe("the order's state on both pages", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    loaded.value = null;
+    status.value = null;
+  });
+
+  async function pageOf(kind: "success" | "detail", order: Partial<Order>) {
+    mocks.fetch.mockResolvedValue({ ...sampleOrder, ...order });
+    status.value = order.status ?? "open";
+    const wrapper = await mountSuspended(ConfirmationPreset, {
+      props: { orderId: "order-1", kind },
+    });
+    await flushPromises();
+    return wrapper;
+  }
+
+  /** What a guest sees: without the invisible texts that keep the space. */
+  const visibleText = (wrapper: { element: Element }) => {
+    const copy = wrapper.element.cloneNode(true) as Element;
+    copy
+      .querySelectorAll('[aria-hidden="true"], .invisible')
+      .forEach((el) => el.remove());
+    return copy.textContent!.replace(/\s+/g, " ");
+  };
+
+  const WORDS = {
+    open: ["Erhalten", "Ihre Bestellung ist bei uns eingegangen."],
+    in_progress: ["In der Küche", "Die Küche hat Ihre Bestellung."],
+    completed: ["Fertig", "Die Küche ist mit Ihrer Bestellung fertig."],
+    cancelled: [
+      "Storniert",
+      "Ihre Bestellung wurde storniert. Bitte rufen Sie uns an.",
+    ],
+  } as const;
+
+  it.each(
+    (["success", "detail"] as const).flatMap((kind) =>
+      (Object.keys(WORDS) as OrderStatus[]).map((state) => [kind, state]),
+    ) as ["success" | "detail", OrderStatus][],
+  )("%s: %s in its own words, in one live region", async (kind, state) => {
+    const wrapper = await pageOf(kind, { status: state });
+    const regions = wrapper.findAll('[role="status"]');
+    expect(regions).toHaveLength(1);
+    expect(regions[0]!.attributes("aria-atomic")).toBe("true");
+    for (const words of WORDS[state]) {
+      expect(regions[0]!.text()).toContain(words);
+    }
+    // not a second time in the words of the backend
+    expect(visibleText(wrapper)).not.toMatch(
+      /In Bearbeitung|Abgeschlossen|Abgebrochen/,
+    );
+    expect(wrapper.findAll("dt").map((term) => term.text())).not.toContain(
+      "Status",
+    );
+  });
+
+  it("changes the words in the region that is there already", async () => {
+    const wrapper = await pageOf("success", { status: "open" });
+    const region = wrapper.find('[role="status"]').element;
+    status.value = "in_progress";
+    await flushPromises();
+    expect(wrapper.find('[role="status"]').element).toBe(region);
+    expect(region.textContent).toContain("In der Küche");
+    // the time is not read out again with every state
+    expect(region.textContent).not.toMatch(/\d\d:\d\d/);
+  });
+
+  it("keeps the space of the longest words", async () => {
+    const wrapper = await pageOf("success", { status: "open" });
+    const kept = wrapper
+      .findAll('[aria-hidden="true"].invisible')
+      .map((el) => el.text())
+      .join(" ");
+    for (const [, text] of Object.values(WORDS)) expect(kept).toContain(text);
+  });
+
+  it("shows the wished time, or an approximate one", async () => {
+    const wished = await pageOf("success", {});
+    expect(visibleText(wished)).toContain("Wunschlieferzeit: 19:15 Uhr");
+    // ordered at 19:30 in Berlin, 30 minutes for a delivery
+    const delivery = await pageOf("success", { wishedTime: null });
+    expect(visibleText(delivery)).toContain("Lieferung ca. 20:00 Uhr");
+    const pickup = await pageOf("success", {
+      wishedTime: null,
+      fulfillment: "pickup",
+    });
+    expect(visibleText(pickup)).toContain("Abholbereit ca. 20:00 Uhr");
+  });
+
+  it("promises nothing that is over", async () => {
+    const cancelled = visibleText(
+      await pageOf("success", { status: "cancelled" }),
+    );
+    expect(cancelled).not.toMatch(/bereiten sie jetzt vor|noch ändern/);
+    expect(cancelled).not.toContain("Wunschlieferzeit");
+    expect(cancelled).toContain("Ihre Bestellnummer ist 10042");
+    const done = visibleText(await pageOf("success", { status: "completed" }));
+    expect(done).not.toMatch(/bereiten sie jetzt vor|noch ändern|geliefert/);
+  });
+
+  it("says no more than before with the switch off", async () => {
+    mocks.fetch.mockResolvedValue(sampleOrder);
+    const wrapper = await mountSuspended(ConfirmationPreset, {
+      props: { orderId: "order-1", kind: "success" },
+    });
+    await flushPromises();
+    expect(wrapper.text()).not.toMatch(/Stand Ihrer Bestellung|Erhalten/);
+    expect(wrapper.findAll(".invisible")).toHaveLength(0);
+    expect(wrapper.findAll("dt").map((term) => term.text())).toContain(
+      "Status",
+    );
   });
 });

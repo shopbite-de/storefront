@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  isFeatureOn,
-  type PreviewFeature,
-} from "../../server/utils/previewFeature";
+import { isFeatureOn } from "../../server/utils/previewFeature";
 
-// a name of its own, so the rule is tested while no feature is in preview
-const example = "example" as PreviewFeature;
+const example = "orderStatus";
 
 const config = (on?: boolean, demoBanner?: boolean) => ({
   shopBite: { feature: { [example]: on } },

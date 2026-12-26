@@ -1,0 +1,413 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
+import { flushPromises } from "@vue/test-utils";
+import { defineComponent, h, ref, type Ref } from "vue";
+import { useOrderStatus } from "~/composables/useOrderStatus";
+import type { OrderAnswer } from "~/utils/orderStatus";
+import type { OrderStatus } from "../../shared/domain";
+
+/**
+ * The state of an order on an open page (#647): what the guest sees and when
+ * the next request goes out.
+ *
+ * | state               | page        | last answer          | shown          | next request                    |
+ * | ------------------- | ----------- | -------------------- | -------------- | ------------------------------- |
+ * | open, in_progress   | visible     | ok                   | its state      | 15 s after the answer           |
+ * | open, in_progress   | visible     | running (slow)       | last known     | none before it ends (30 s most) |
+ * | open, in_progress   | visible     | failed 1, 2, 3 …     | last known     | after 30, 60, 60 … s            |
+ * | any                 | any         | 404, session ended   | last known     | never                           |
+ * | any                 | any         | older than a newer   | the newer      | as the newer says               |
+ * | open, in_progress   | hidden      | any                  | last known     | none                            |
+ * | open, in_progress   | coming back | any but 404          | last known     | at once, 15 s after the last    |
+ * |                     |             |                      |                | request at the earliest         |
+ * | completed, cancelled| any         | any                  | its state      | never                           |
+ * | any, 3 h past due   | any         | any                  | last known     | never                           |
+ */
+const NOW = new Date("2026-11-21T17:00:00Z"); // 18:00 in Berlin
+
+// `$fetch` is a Nuxt auto-import (bound at module load)
+const { fetched } = vi.hoisted(() => ({ fetched: vi.fn() }));
+mockNuxtImport("$fetch", () => fetched);
+let visibility: DocumentVisibilityState = "visible";
+
+const orderOf = (
+  status: OrderStatus,
+  values: Partial<OrderAnswer> = {},
+): OrderAnswer =>
+  ({
+    id: "order-1",
+    status,
+    placedAt: NOW.toISOString(),
+    wishedTime: { date: "2026-11-21", time: { minutes: 18 * 60 + 30 } },
+    shippingMethod: { id: "delivery", name: "Lieferung" },
+    fulfillment: "delivery",
+    followsStatus: true,
+    ...values,
+  }) as OrderAnswer;
+
+const failure = (statusCode: number, code?: string) =>
+  Object.assign(new Error(String(statusCode)), {
+    statusCode,
+    data: code ? { data: { code } } : undefined,
+  });
+
+let page: { status: Ref<OrderStatus | null>; unmount: () => void };
+
+async function open(first: OrderAnswer | null) {
+  const order = ref<OrderAnswer | null>(first);
+  let status!: Ref<OrderStatus | null>;
+  const wrapper = await mountSuspended(
+    defineComponent({
+      setup() {
+        ({ status } = useOrderStatus("order-1", order, ref("Europe/Berlin")));
+        return () => h("p");
+      },
+    }),
+  );
+  page = { status, unmount: () => wrapper.unmount() };
+  return { ...page, order };
+}
+
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+function show(state: DocumentVisibilityState) {
+  visibility = state;
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+const cachePage = () => window.dispatchEvent(new Event("pagehide"));
+const restorePage = () =>
+  window.dispatchEvent(
+    Object.assign(new Event("pageshow"), { persisted: true }),
+  );
+
+/** An answer that comes when the test says so. */
+function late() {
+  let answer!: (value: OrderAnswer) => void;
+  let signal: AbortSignal | undefined;
+  fetched.mockImplementationOnce(
+    (_: string, options: { signal: AbortSignal }) => {
+      signal = options.signal;
+      return new Promise((resolve) => (answer = resolve));
+    },
+  );
+  return {
+    answer: (value: OrderAnswer) => answer(value),
+    isAborted: () => signal?.aborted,
+  };
+}
+
+beforeEach(() => {
+  visibility = "visible";
+  vi.spyOn(document, "visibilityState", "get").mockImplementation(
+    () => visibility,
+  );
+  fetched.mockReset();
+  fetched.mockImplementation(async () => orderOf("open"));
+});
+
+afterEach(() => {
+  page?.unmount();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+async function followed(first: OrderAnswer) {
+  // mounting needs the real timers
+  const opened = await open(null);
+  vi.useFakeTimers({
+    toFake: ["Date", "setTimeout", "clearTimeout"],
+    now: NOW,
+  });
+  opened.order.value = first;
+  await flushPromises();
+  return opened;
+}
+
+describe("a page with the switch off", () => {
+  it("has no state to show and never asks again", async () => {
+    const { status } = await followed(
+      orderOf("open", { followsStatus: undefined }),
+    );
+    show("hidden");
+    show("visible");
+    await pass(3_600_000);
+    expect(status.value).toBeNull();
+    expect(fetched).not.toHaveBeenCalled();
+  });
+});
+
+describe("a visible page", () => {
+  it.each(["open", "in_progress"] as const)(
+    "asks every 15 seconds while the order is %s",
+    async (state) => {
+      fetched.mockImplementation(async () => orderOf(state));
+      const { status } = await followed(orderOf(state));
+      expect(status.value).toBe(state);
+      await pass(14_999);
+      expect(fetched).toHaveBeenCalledTimes(0);
+      await pass(1);
+      expect(fetched).toHaveBeenCalledTimes(1);
+      await pass(60_000);
+      expect(fetched).toHaveBeenCalledTimes(5);
+      // the existing route, read only, never sent twice by the client
+      expect(fetched).toHaveBeenLastCalledWith(
+        "/api/orders/order-1",
+        expect.objectContaining({ retry: 0 }),
+      );
+      expect(fetched.mock.lastCall![1]).not.toHaveProperty("method");
+    },
+  );
+
+  it("shows the new state, also a step back", async () => {
+    const { status } = await followed(orderOf("open"));
+    for (const state of ["in_progress", "open"] as const) {
+      fetched.mockImplementationOnce(async () => orderOf(state));
+      await pass(15_000);
+      expect(status.value).toBe(state);
+    }
+  });
+
+  it.each(["completed", "cancelled"] as const)(
+    "stops for good once the order is %s",
+    async (state) => {
+      const { status } = await followed(orderOf("in_progress"));
+      fetched.mockImplementation(async () => orderOf(state));
+      await pass(15_000);
+      expect(status.value).toBe(state);
+      show("hidden");
+      show("visible");
+      await pass(3_600_000);
+      expect(fetched).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(["completed", "cancelled"] as const)(
+    "never asks about an order that is %s from the start",
+    async (state) => {
+      const { status } = await followed(orderOf(state));
+      await pass(3_600_000);
+      expect(status.value).toBe(state);
+      expect(fetched).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("a slow answer", () => {
+  it("lets no second request go out, and ends by itself", async () => {
+    const { status } = await followed(orderOf("in_progress"));
+    const slow = late();
+    await pass(15_000);
+    await pass(29_000);
+    show("hidden");
+    show("visible");
+    expect(fetched).toHaveBeenCalledTimes(1);
+    await pass(1_000);
+    expect(slow.isAborted()).toBe(true);
+    // given up is a failure: the next one waits longer
+    await pass(29_999);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    await pass(1);
+    expect(fetched).toHaveBeenCalledTimes(2);
+    expect(status.value).toBe("open");
+    // the old answer comes after the new one
+    slow.answer(orderOf("cancelled"));
+    await flushPromises();
+    expect(status.value).toBe("open");
+  });
+
+  it("counts when it comes in time; the pause starts after it", async () => {
+    const { status } = await followed(orderOf("open"));
+    const slow = late();
+    await pass(15_000 + 20_000);
+    slow.answer(orderOf("in_progress"));
+    await flushPromises();
+    expect(status.value).toBe("in_progress");
+    await pass(14_999);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    await pass(1);
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("a failed answer", () => {
+  it.each([
+    ["the network", failure(0)],
+    ["Shopware away", failure(503, "backend_unavailable")],
+    // a proxy during a deploy, not the storefront: the session lives on
+    ["a proxy's 404", failure(404)],
+  ])("keeps the last state and asks less often: %s", async (_, error) => {
+    fetched.mockRejectedValue(error);
+    const { status } = await followed(orderOf("in_progress"));
+    await pass(15_000);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    let asked = 1;
+    for (const pause of [30_000, 60_000, 60_000]) {
+      await pass(pause - 1);
+      expect(fetched).toHaveBeenCalledTimes(asked);
+      await pass(1);
+      expect(fetched).toHaveBeenCalledTimes(++asked);
+      expect(status.value).toBe("in_progress");
+    }
+    // an answer again: the usual pace
+    fetched.mockImplementation(async () => orderOf("in_progress"));
+    await pass(60_000);
+    await pass(15_000);
+    expect(fetched).toHaveBeenCalledTimes(asked + 2);
+  });
+
+  it("is one that is no order (a hotspot's login page)", async () => {
+    fetched.mockResolvedValue("<html>Log in</html>");
+    const { status } = await followed(orderOf("in_progress"));
+    await pass(15_000);
+    expect(status.value).toBe("in_progress");
+    await pass(29_999);
+    expect(fetched).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["not_found", 404],
+    ["unauthenticated", 401],
+  ])("ends the questions with the session (%s)", async (code, statusCode) => {
+    fetched.mockRejectedValue(failure(statusCode, code));
+    const { status } = await followed(orderOf("in_progress"));
+    await pass(15_000);
+    show("hidden");
+    await pass(60_000);
+    show("visible");
+    await pass(3_600_000);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(status.value).toBe("in_progress");
+  });
+});
+
+describe("a hidden page", () => {
+  it("does not ask; back again it asks at once", async () => {
+    const { status } = await followed(orderOf("open"));
+    show("hidden");
+    await pass(600_000);
+    expect(fetched).not.toHaveBeenCalled();
+    fetched.mockImplementation(async () => orderOf("in_progress"));
+    show("visible");
+    await flushPromises();
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(status.value).toBe("in_progress");
+    await pass(15_000);
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
+  it("opened in the background waits until it is seen", async () => {
+    visibility = "hidden";
+    await followed(orderOf("open"));
+    await pass(60_000);
+    expect(fetched).not.toHaveBeenCalled();
+    show("visible");
+    expect(fetched).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps 15 seconds between requests, however often the guest returns", async () => {
+    await followed(orderOf("open"));
+    await pass(15_000);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 14; i++) {
+      show("hidden");
+      show("visible");
+      await pass(1_000);
+    }
+    expect(fetched).toHaveBeenCalledTimes(1);
+    await pass(1_000);
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks at once on return, also after failures", async () => {
+    fetched.mockRejectedValue(failure(503, "backend_unavailable"));
+    await followed(orderOf("open"));
+    await pass(15_000 + 30_000);
+    expect(fetched).toHaveBeenCalledTimes(2);
+    show("hidden");
+    await pass(20_000);
+    show("visible");
+    expect(fetched).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("a page restored by the back button", () => {
+  it("gives the request of before up and asks again, once", async () => {
+    const { status } = await followed(orderOf("open"));
+    const before = late();
+    await pass(15_000);
+    show("hidden");
+    cachePage();
+    expect(before.isAborted()).toBe(true);
+    await pass(60_000);
+    expect(fetched).toHaveBeenCalledTimes(1);
+
+    fetched.mockImplementation(async () => orderOf("in_progress"));
+    // browsers differ in which of the two they send first
+    visibility = "visible";
+    restorePage();
+    show("visible");
+    await flushPromises();
+    expect(fetched).toHaveBeenCalledTimes(2);
+    expect(status.value).toBe("in_progress");
+    before.answer(orderOf("cancelled"));
+    await flushPromises();
+    expect(status.value).toBe("in_progress");
+    await pass(15_000);
+    expect(fetched).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("the end", () => {
+  it("comes three hours after the order was due", async () => {
+    // wished for 18:30, so until 21:30
+    await followed(orderOf("open"));
+    await pass(3.5 * 3_600_000 - 60_000);
+    const asked = fetched.mock.calls.length;
+    expect(asked).toBeGreaterThan(800);
+    await pass(120_000);
+    const last = fetched.mock.calls.length;
+    await pass(3_600_000);
+    show("hidden");
+    show("visible");
+    await pass(60_000);
+    expect(fetched).toHaveBeenCalledTimes(last);
+  });
+
+  it("is over for an order of last week", async () => {
+    await followed(
+      orderOf("open", {
+        placedAt: "2026-11-14T17:00:00Z",
+        wishedTime: { date: "2026-11-14", time: { minutes: 1110 } },
+      } as Partial<OrderAnswer>),
+    );
+    await pass(60_000);
+    expect(fetched).not.toHaveBeenCalled();
+  });
+});
+
+describe("leaving the page", () => {
+  it("stops everything", async () => {
+    const { status, unmount } = await followed(orderOf("open"));
+    const running = late();
+    await pass(15_000);
+    unmount();
+    expect(running.isAborted()).toBe(true);
+    running.answer(orderOf("cancelled"));
+    await flushPromises();
+    show("hidden");
+    show("visible");
+    restorePage();
+    await pass(600_000);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(status.value).toBe("open");
+  });
+
+  it("before the order is loaded starts nothing", async () => {
+    const { order, unmount } = await open(null);
+    unmount();
+    order.value = orderOf("open");
+    await flushPromises();
+    show("visible");
+    expect(fetched).not.toHaveBeenCalled();
+  });
+});
