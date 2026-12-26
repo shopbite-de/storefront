@@ -6,8 +6,10 @@ import type { OrderAnswer } from "../../../app/utils/orderStatus";
  * and a visitor without a session are all 404. While the state of orders
  * is followed (#647, in preview) the answer carries the mark
  * `followsStatus` and the open page asks again. The read never extends
- * the session: it sets a cookie only when the backend hands out a new
- * token, and then not over a newer one (`visitorSession.ts`).
+ * the session. Apart from the one-time takeover of the old layer's
+ * `sw-context-token` cookie it sets a cookie only when the backend hands
+ * out a new token, and never seals one over a version this process knows
+ * to be newer (`visitorSession.ts`).
  */
 export default defineEventHandler((event) =>
   answerVisitor(

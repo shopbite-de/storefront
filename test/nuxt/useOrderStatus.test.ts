@@ -314,12 +314,21 @@ describe("a failed answer", () => {
     ["unauthenticated", 401],
   ])("ends the questions with the session (%s)", async (code, statusCode) => {
     fetched.mockRejectedValue(failure(statusCode, code));
-    const { status } = await followed(orderOf("in_progress"));
+    const { status, expected } = await followed(
+      orderOf("in_progress", { wishedTime: null }),
+    );
     await pass(15_000);
     show("hidden");
     await pass(60_000);
     show("visible");
     await pass(3_600_000);
+    expect(expected.value).toMatchObject({ time: "18:30", isOver: false });
+    // back the next day: "ca. 18:30" is gone, and still nothing is asked
+    show("hidden");
+    await pass(24 * 3_600_000);
+    show("visible");
+    await pass(60_000);
+    expect(expected.value).toMatchObject({ isOver: true });
     expect(fetched).toHaveBeenCalledTimes(1);
     expect(status.value).toBe("in_progress");
   });
