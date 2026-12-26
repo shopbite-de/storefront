@@ -65,6 +65,7 @@ const env = {
     city: "Umgebungsstadt",
     country: "DE",
   },
+  geo: { latitude: 50.1, longitude: 8.9 },
 };
 const admin = {
   telephone: "+49 123 456789",
@@ -146,6 +147,7 @@ async function shown() {
       telephone: schema.telephone,
       address: schema.address,
       sameAs: schema.sameAs,
+      geo: schema.geo,
     },
     title: toValue(title) as string,
     description: toValue(description) as string,
@@ -218,6 +220,7 @@ describe("contact data from the Administration (#298)", () => {
     expect(page.google).toBe("https://maps.example/environment");
     expect(page.tel).toEqual(everywhere("tel:0111111111", "0111 111111"));
     expect(page.schema.telephone).toBe("0111 111111");
+    expect(page.schema.geo).toMatchObject({ latitude: 50.1, longitude: 8.9 });
     expect(page.title).toContain("Esempio Umgebungsstadt |");
     expect(JSON.stringify(page)).not.toMatch(/Muster|456789/);
   });
@@ -227,6 +230,7 @@ describe("contact data from the Administration (#298)", () => {
       telephone: "",
       googleBusinessProfileUrl: "",
       address: { street: "", postalCode: "", city: "", country: "DE" },
+      geo: { latitude: "", longitude: "" },
     });
     answers({ ...base, contactFromAdmin: true });
     const page = await shown();

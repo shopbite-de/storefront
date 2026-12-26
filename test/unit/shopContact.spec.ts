@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   shopContact,
   type ShopConfigAnswer,
@@ -15,6 +15,7 @@ const site: SiteContact = {
   },
   telephone: "0111 111111",
   googleBusinessProfileUrl: "https://maps.example/environment",
+  geo: { latitude: 50.1, longitude: 8.9 },
 };
 const nothing: SiteContact = {
   address: { street: "", postalCode: "", city: "", country: "DE" },
@@ -48,6 +49,8 @@ describe("the shop's contact data", () => {
       ...admin,
       // the plugin has no country
       address: { ...admin.address, country: "AT" },
+      // the environment's coordinates are those of another address
+      geo: undefined,
     });
   });
 
@@ -59,6 +62,7 @@ describe("the shop's contact data", () => {
         expect(shopContact(site, config({ ...admin, address }))).toEqual({
           ...admin,
           address: site.address,
+          geo: site.geo,
         });
       }
     },
@@ -84,6 +88,7 @@ describe("the shop's contact data", () => {
     expect(shopContact(site, config({ address }))).toEqual({
       ...site,
       address: { ...address, country: "AT" },
+      geo: undefined,
     });
   });
 
@@ -115,7 +120,72 @@ describe("the shop's contact data", () => {
   });
 });
 
+describe("the coordinates of the environment", () => {
+  const geoWith = (
+    address: ShopConfigAnswer["address"],
+    on: true | undefined,
+  ) =>
+    shopContact(
+      // Nuxt parses a numeric env value into a number
+      {
+        ...site,
+        address: { ...site.address, postalCode: 11111 as unknown as string },
+      },
+      { ...config({ address }), contactFromAdmin: on },
+    ).geo;
+
+  it("stay with the same address in the Administration", () => {
+    const { street, postalCode, city } = site.address;
+    expect(geoWith({ street, postalCode, city }, true)).toEqual(site.geo);
+    expect(
+      geoWith(
+        { street: " umgebungsweg  1", postalCode, city: "UMGEBUNGSSTADT " },
+        true,
+      ),
+    ).toEqual(site.geo);
+  });
+
+  it.each(["street", "postalCode", "city"] as const)(
+    "are left out when the %s in the Administration differs",
+    (part) => {
+      const { street, postalCode, city } = site.address;
+      const address = { street, postalCode, city, [part]: "2" };
+      expect(geoWith(address, true)).toBeUndefined();
+    },
+  );
+
+  it("stay while the environment's address is used", () => {
+    expect(geoWith(null, true)).toEqual(site.geo);
+    expect(geoWith({ ...admin.address, city: "" }, true)).toEqual(site.geo);
+    expect(shopContact(site, null).geo).toEqual(site.geo);
+  });
+
+  it("stay while the feature is switched off", () => {
+    expect(geoWith(admin.address, undefined)).toEqual(site.geo);
+  });
+});
+
 describe("contact data as untrusted text", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("read the link in a browser without URL.canParse (Safari 16)", () => {
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static override canParse = undefined as never;
+      },
+    );
+    const link = (googleBusinessProfileUrl: string) =>
+      shopContact(site, config({ googleBusinessProfileUrl }))
+        .googleBusinessProfileUrl;
+    expect(link("https://maps.example/admin")).toBe(
+      "https://maps.example/admin",
+    );
+    expect(link("maps.example")).toBe(site.googleBusinessProfileUrl);
+  });
+
   it("link only to http and https", () => {
     for (const googleBusinessProfileUrl of [
       "javascript:alert(1)",
