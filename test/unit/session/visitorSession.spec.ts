@@ -346,6 +346,29 @@ describe("visitor session", () => {
     }
   });
 
+  it("sets no cookie on a read that asks not to extend the session", async () => {
+    const start = Date.now();
+    const { sealer, registry, visit } = setup();
+    const value = await cookieWith(visit, "token-1");
+    const at = (cookies: Jar) =>
+      createVisitorSession({
+        sealer,
+        registry,
+        cookies,
+        cookieName: COOKIE,
+        maxAgeSeconds: 30 * DAY,
+        now: () => start + 2 * DAY * 1000,
+      });
+    const quiet = jar({ [COOKIE]: value });
+    const read = at(quiet).scope("shopware", { create: false, extend: false });
+    expect(await read.read()).toBe("token-1");
+    expect(quiet.set).toEqual([]);
+    // any other request of the visitor still extends it
+    const page = jar({ [COOKIE]: value });
+    await at(page).scope("shopware", { create: false }).read();
+    expect(page.set).toHaveLength(1);
+  });
+
   it("re-seals a cookie of a previous password with the current one (rotation)", async () => {
     const old = createSealer({ passwords: ["o".repeat(40)], name: COOKIE });
     const registry = createSessionRegistry({ maxEntries: 100 });
