@@ -1,12 +1,23 @@
+import { randomUUID } from "node:crypto";
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import {
+  cartButton,
+  dishCard,
+  gotoHydrated,
+  openCart,
+  register,
+  waitForHydration,
+} from "../bdd/support/storefront";
 
 /**
- * Accessibility checks of the preset pages (#446): axe (WCAG 2.1 AA) on
- * home, menu, product sheet, cart and checkout. Serious and critical
- * violations fail; the full report is attached to the test. The preset is
- * chosen at build time (NUXT_SHOPBITE_PRESET), CI runs one build per preset.
- * Reads the menu of the configured backend, never registers or orders.
+ * Accessibility checks of the preset pages (#446): axe (WCAG 2.1 AA) on the
+ * pages a guest and a customer see. Serious and critical violations fail;
+ * the full report is attached to the test. The preset is runtime config
+ * (NUXT_PUBLIC_SHOP_BITE_THEME_PRESET), CI runs the suite once per preset.
+ * Runs on the memory backend's demo restaurant (#469), which
+ * `restaurant.setup.ts` opens once for all tests: a test changes nothing
+ * but its own visitor's cart, account and orders.
  */
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
 
@@ -25,18 +36,6 @@ async function expectNoSeriousViolations(page: Page, name: string) {
       targets: v.nodes.slice(0, 5).map((node) => node.target.join(" ")),
     }));
   expect(serious, `${name}: serious axe violations`).toEqual([]);
-}
-
-/** Waits until Nuxt has hydrated, so clicks reach their handlers. */
-async function gotoHydrated(page: Page, url: string) {
-  await page.goto(url);
-  await page.waitForFunction(
-    () =>
-      (
-        window as unknown as { useNuxtApp?: () => { isHydrating?: boolean } }
-      ).useNuxtApp?.().isHydrating === false,
-  );
-  await page.waitForLoadState("networkidle");
 }
 
 async function menuUrl(page: Page) {
@@ -66,46 +65,161 @@ test("menu page", async ({ page }) => {
 });
 
 test("product sheet", async ({ page }) => {
-  const menu = await menuUrl(page);
-  await gotoHydrated(page, menu);
-  const productHref = await page
-    .locator('main a[href*="produkt="]')
-    .first()
-    .getAttribute("href");
-  expect(productHref, "menu lists a product").toBeTruthy();
-  // open it on the menu page, which lists every dish (the product's own
-  // category may be empty on the demo backend)
-  const number = new URL(productHref!, "http://shop").searchParams.get(
-    "produkt",
-  );
-  await gotoHydrated(page, `${menu}?produkt=${number}`);
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await gotoHydrated(page, await menuUrl(page));
+  // a dish with a choice of variant and extras
+  await dishCard(page, "Pizza Margherita").getByRole("link").click();
+  const sheet = page.getByRole("dialog", { name: /Pizza Margherita$/ });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("radio").first()).toBeVisible();
+  await waitForHydration(page);
   await expectNoSeriousViolations(page, "product-sheet");
 });
 
-test("cart and checkout", async ({ page }) => {
+/** Puts a dish without choices into the cart, from its card on the menu. */
+async function addDish(page: Page) {
   await gotoHydrated(page, await menuUrl(page));
-  const add = page
-    .locator('[data-testid="menu-add"]:not([aria-haspopup])')
-    .first();
-  // cards hydrate when they come close to the viewport
+  const add = dishCard(page, "Spaghetti Bolognese").getByTestId("menu-add");
+  // cards hydrate when they come close to the viewport; one that has not
+  // yet drops the click: press again
   await add.scrollIntoViewIfNeeded();
-  const cart = page.getByRole("button", { name: /^Warenkorb, / }).first();
   await expect(async () => {
     await add.click();
-    await expect(cart).not.toHaveAccessibleName("Warenkorb, 0 Artikel", {
+    await expect(cartButton(page)).toHaveAccessibleName(/^Warenkorb, [1-9]/, {
       timeout: 3000,
     });
-  }).toPass({ timeout: 20000 });
+  }).toPass({ timeout: 20_000 });
+}
 
-  await cart.click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+test("cart and checkout", async ({ page }) => {
+  await addDish(page);
+  const cart = await openCart(page);
+  await expect(cart.getByRole("group", { name: /^Menge / })).toHaveCount(1);
   await expectNoSeriousViolations(page, "cart");
 
   await gotoHydrated(page, "/bestellung/kasse");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kasse");
   await expect(page.getByText("Ihr Warenkorb ist noch leer.")).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Angaben speichern", exact: true }),
+  ).toBeVisible();
   await expectNoSeriousViolations(page, "checkout");
+});
+
+/** Registers an account of this test's own, which opens the overview. */
+async function becomeCustomer(page: Page) {
+  await register(page, {
+    email: `a11y-${randomUUID()}@example.com`,
+    password: "a-long-password-1",
+  });
+  await page.waitForURL(/\/konto$/);
+}
+
+test("account pages", async ({ page }) => {
+  await becomeCustomer(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Hallo Erika",
+  );
+  await expect(
+    page.getByRole("heading", { name: "Liefer- und Rechnungsadresse" }),
+  ).toBeVisible();
+  await waitForHydration(page);
+  await expectNoSeriousViolations(page, "account-overview");
+
+  await gotoHydrated(page, "/konto/bestellungen");
+  await expect(page.getByText("Sie haben noch nichts bestellt.")).toBeVisible();
+  await expectNoSeriousViolations(page, "account-orders-empty");
+
+  await addDish(page);
+  await gotoHydrated(page, "/bestellung/kasse");
+  await page
+    .getByRole("button", { name: "Zahlungspflichtig bestellen", exact: true })
+    .click();
+  await page.waitForURL(/\/bestellung\/[^/]+\/erfolg$/);
+  await gotoHydrated(page, "/konto/bestellungen");
+  const order = page.getByRole("main").getByRole("link", {
+    name: /^Bestellung /,
+  });
+  await expect(order).toHaveCount(1);
+  await expectNoSeriousViolations(page, "account-orders");
+
+  await order.click();
+  await page.waitForURL(/\/konto\/bestellung\/[^/]+$/);
+  await expect(
+    page.getByRole("main").getByText("Spaghetti Bolognese"),
+  ).toBeVisible();
+  await waitForHydration(page);
+  await expectNoSeriousViolations(page, "account-order");
+});
+
+test("account profile and delete dialog", async ({ page }) => {
+  await becomeCustomer(page);
+  await gotoHydrated(page, "/konto/profil");
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("textbox", { name: "Vorname", exact: true }),
+  ).toHaveValue("Erika");
+  await expectNoSeriousViolations(page, "account-profile");
+
+  // both forms with their errors, and the field a new e-mail asks for
+  await main.getByRole("textbox", { name: "Vorname", exact: true }).fill("");
+  await main
+    .getByRole("textbox", { name: "E-Mail", exact: true })
+    .fill("someone-else@example.com");
+  await main.getByRole("button", { name: "Speichern", exact: true }).click();
+  await main
+    .getByRole("button", { name: "Passwort ändern", exact: true })
+    .click();
+  await expect(
+    main.getByRole("textbox", { name: "Vorname", exact: true }),
+  ).toHaveAttribute("aria-invalid", "true");
+  await expect(
+    main.getByRole("textbox", { name: "Aktuelles Passwort" }),
+  ).toHaveAttribute("aria-invalid", "true");
+  await expectNoSeriousViolations(page, "account-profile-errors");
+
+  await main.getByRole("button", { name: "Konto löschen" }).click();
+  await expect(
+    page.getByRole("alertdialog", { name: "Kundenkonto löschen?" }),
+  ).toBeVisible();
+  await expectNoSeriousViolations(page, "account-delete-dialog");
+});
+
+test("account addresses, address sheet and delete dialog", async ({ page }) => {
+  await becomeCustomer(page);
+  await gotoHydrated(page, "/konto/adressen");
+  await page.getByRole("button", { name: "Neue Adresse" }).click();
+  const sheet = page.getByRole("dialog", { name: "Neue Adresse" });
+  await expect(sheet).toBeVisible();
+  await expectNoSeriousViolations(page, "account-address-sheet");
+
+  const save = sheet.getByRole("button", { name: "Adresse speichern" });
+  await save.click();
+  await expect(sheet.locator('[aria-invalid="true"]')).not.toHaveCount(0);
+  await expectNoSeriousViolations(page, "account-address-sheet-errors");
+
+  for (const [label, value] of [
+    ["Vorname", "Erika"],
+    ["Nachname", "Muster"],
+    ["Straße und Hausnummer", "Beispielweg 2"],
+    ["PLZ", "12345"],
+    ["Ort", "Musterstadt"],
+    ["Telefon", "0123456789"],
+  ] as const) {
+    await sheet.getByRole("textbox", { name: label, exact: true }).fill(value);
+  }
+  await save.click();
+  await expect(page.getByText("Die Adresse ist angelegt.")).toBeVisible();
+  await expect(sheet).toBeHidden();
+  // one address in use, one that can be deleted
+  const remove = page.getByRole("button", { name: /^Löschen/ });
+  await expect(remove).toHaveCount(1);
+  await expectNoSeriousViolations(page, "account-addresses");
+
+  await remove.click();
+  await expect(
+    page.getByRole("alertdialog", { name: "Adresse löschen?" }),
+  ).toBeVisible();
+  await expectNoSeriousViolations(page, "account-address-delete-dialog");
 });
 
 /** An order as the BFF answers it (domain `Order`), so no real order is placed. */
@@ -228,16 +342,13 @@ test("search, contact, wishlist, content and error pages", async ({ page }) => {
   await expect(page.getByRole("search")).toBeVisible();
   await expectNoSeriousViolations(page, "search");
 
-  // the contact page exists only with the contact form feature
-  const contact = await page.goto("/kontakt");
-  if (contact?.ok()) {
-    await gotoHydrated(page, "/kontakt");
-    await page.getByRole("button", { name: "Nachricht senden" }).click();
-    await expect(
-      page.getByText("Bitte geben Sie einen Betreff an."),
-    ).toBeVisible();
-    await expectNoSeriousViolations(page, "contact");
-  }
+  // needs the contact form feature, which playwright.config.ts switches on
+  await gotoHydrated(page, "/kontakt");
+  await page.getByRole("button", { name: "Nachricht senden" }).click();
+  await expect(
+    page.getByText("Bitte geben Sie einen Betreff an."),
+  ).toBeVisible();
+  await expectNoSeriousViolations(page, "contact");
 
   await gotoHydrated(page, "/merkliste");
   await expectNoSeriousViolations(page, "wishlist");

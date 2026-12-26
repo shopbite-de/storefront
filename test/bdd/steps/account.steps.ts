@@ -1,36 +1,11 @@
 import { expect, type Browser, type Page } from "@playwright/test";
 import { Given, Then, When, type World } from "./fixtures";
-import { gotoHydrated, logIn, waitForHydration } from "../support/storefront";
-
-/** Fills the registration form (page /registrierung) and sends it. */
-async function register(page: Page, world: World) {
-  await gotoHydrated(page, "/registrierung");
-  const form = page.getByRole("main");
-  for (const [label, value] of [
-    ["Vorname", "Erika"],
-    ["Nachname", "Muster"],
-    ["E-Mail", world.email],
-    ["Passwort", world.password],
-    ["Passwort wiederholen", world.password],
-    ["Straße und Hausnummer", "Musterstraße 1"],
-    ["PLZ", "12345"],
-    ["Ort", "Musterstadt"],
-    ["Telefon", "0123456789"],
-  ] as const) {
-    await form.getByRole("textbox", { name: label, exact: true }).fill(value);
-  }
-  await form
-    .getByRole("checkbox", { name: /Datenschutzerklärung gelesen/ })
-    .check();
-  await Promise.all([
-    page.waitForResponse(
-      (r) =>
-        r.url().includes("/api/account/register") &&
-        r.request().method() === "POST",
-    ),
-    form.getByRole("button", { name: "Angaben speichern" }).click(),
-  ]);
-}
+import {
+  gotoHydrated,
+  logIn,
+  register,
+  waitForHydration,
+} from "../support/storefront";
 
 async function logOut(page: Page) {
   await gotoHydrated(page, "/konto");
