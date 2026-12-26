@@ -1,0 +1,144 @@
+Feature: Searching the menu
+  Whichever way guests reach the results of a search, "nothing found" is
+  only said when nothing was found, and the restaurant's statistics hold
+  each search once, with the number of dishes the guest saw.
+
+  Background:
+    Given the restaurant is open
+
+  Scenario: From the menu page
+    When I open the menu
+    And I search for "Bolognese"
+    Then the search says it found 3 dishes for "Bolognese"
+    And these searches were reported
+      | Bolognese | 3 |
+
+  Scenario: From the menu page, the answer takes a while
+    Given a search takes a while
+    When I open the menu
+    And I search for "Bolognese"
+    Then the page says that it is searching
+    And these searches were reported
+      |  |
+    When the search is answered
+    Then the search says it found 3 dishes for "Bolognese"
+    And these searches were reported
+      | Bolognese | 3 |
+
+  Scenario: A link to the results
+    When I open the link to the search for "Bolognese"
+    Then the search says it found 3 dishes for "Bolognese"
+    And these searches were reported
+      | Bolognese | 3 |
+
+  Scenario: Nothing found
+    When I open the menu
+    And I search for "Sushi"
+    Then the search says it found 0 dishes for "Sushi"
+    And these searches were reported
+      | Sushi | 0 |
+
+  Scenario: Another search on the results page
+    When I open the link to the search for "Sushi"
+    And I search for "Bolognese"
+    Then the search says it found 3 dishes for "Bolognese"
+    And these searches were reported
+      | Sushi     | 0 |
+      | Bolognese | 3 |
+
+  Scenario: Another search on the results page, the answer takes a while
+    Given a search takes a while
+    When I open the link to the search for "Bolognese"
+    And I search for "Sushi"
+    Then the page says that it is searching
+    When the search is answered
+    Then the search says it found 0 dishes for "Sushi"
+    And these searches were reported
+      | Bolognese | 3 |
+      | Sushi     | 0 |
+
+  Scenario: Another search before the first one is answered
+    Given a search takes a while
+    When I open the menu
+    And I search for "Bolognese"
+    And I search for "Margherita"
+    Then the page says that it is searching
+    When the search is answered
+    Then the search says it found 1 dish for "Margherita"
+    And these searches were reported
+      | Margherita | 1 |
+
+  Scenario: Back to the search before
+    When I open the link to the search for "Bolognese"
+    And I search for "Margherita"
+    Then the search says it found 1 dish for "Margherita"
+    When I go back
+    Then the search says it found 3 dishes for "Bolognese"
+    And these searches were reported
+      | Bolognese  | 3 |
+      | Margherita | 1 |
+      | Bolognese  | 3 |
+
+  Scenario: Back to the results from another page
+    When I open the menu
+    And I search for "Bolognese"
+    Then the search says it found 3 dishes for "Bolognese"
+    When I open my wishlist from the results
+    And I go back
+    Then the search says it found 3 dishes for "Bolognese"
+    And these searches were reported
+      | Bolognese | 3 |
+      | Bolognese | 3 |
+
+  Scenario: Sorting the results is no other search
+    When I open the link to the search for "Bolognese"
+    And I sort the dishes by "Preis aufsteigend"
+    Then the first dish is "Spaghetti Bolognese"
+    And these searches were reported
+      | Bolognese | 3 |
+
+  Scenario: A sorting that fails keeps the results
+    When I open the link to the search for "Bolognese"
+    And the connection breaks
+    And I sort the dishes by "Preis aufsteigend"
+    Then the search says it found 3 dishes for "Bolognese"
+    And the first dish is "Gnocchi Bolognese"
+    And these searches were reported
+      | Bolognese | 3 |
+
+  Scenario: From the menu page, the search fails
+    When I open the menu
+    And the connection breaks
+    And I search for "Bolognese"
+    Then the page says that the search failed
+    And these searches were reported
+      |  |
+    When the connection is back
+    And I try the search again with the keyboard
+    Then the search says it found 3 dishes for "Bolognese"
+    And the search result has the focus
+    And these searches were reported
+      | Bolognese | 3 |
+
+  Scenario: Another search on the results page fails
+    When I open the link to the search for "Bolognese"
+    And the connection breaks
+    And I search for "Margherita"
+    Then the page says that the search failed
+    And these searches were reported
+      | Bolognese | 3 |
+    When the connection is back
+    And I search for "Salami"
+    Then the search says it found 1 dish for "Salami"
+    And these searches were reported
+      | Bolognese | 3 |
+      | Salami    | 1 |
+
+  # the server cannot reach a Shopware that this scenario would have to stop
+  @memory-only
+  Scenario: A link to the results, the search fails
+    Given the backend answers no search
+    When I open the link to the search for "Bolognese"
+    Then the page says that the search failed
+    And these searches were reported
+      |  |

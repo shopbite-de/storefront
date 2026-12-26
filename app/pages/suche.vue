@@ -22,36 +22,55 @@ const { searchFallbackCategoryId } = useRuntimeConfig().public.shopBite;
 const searchQuery = computed(() => String(route.query.q ?? "").trim());
 
 const {
-  showSkeleton,
-  loading,
   dishes,
   sortings,
   currentSorting: currentSortingOrder,
-  applySearch,
+  isLoading,
+  isAnswered,
+  hasFailed,
   changeSorting,
-} = useListingSearch(searchQuery.value);
+  refresh,
+} = useListingSearch(searchQuery);
 
 // Derived from the listing data instead of snapshotted at setup time, which
 // rendered the placeholder on the server and the actual sorting on the
 // client: a hydration mismatch (#295, same as #239 in Category/Listing.vue).
 const { currentSorting } = useSortingSelection(currentSortingOrder);
 
-// Re-fetch when the URL query changes (e.g. user searches again from this
-// page). applySearch sends no order, so the response falls back to the
+// Another term (e.g. the guest searches again from this page) comes in the
 // default sorting; drop the override so the select follows it.
-watch(searchQuery, (q) => {
+watch(searchQuery, () => {
   currentSorting.value = SORTING_PLACEHOLDER;
-  return applySearch(q);
+  isRetrying.value = false;
 });
 
-useSearchTracking(searchQuery, dishes, showSkeleton);
+useSearchTracking(searchQuery, dishes, isAnswered);
+
+// The failed search again. Its box stays until the answer is there, and
+// takes the focus of its button along when it goes: on to the result.
+const isRetrying = ref(false);
+const attempts = ref(0);
+const failedBox = useTemplateRef<HTMLElement>("failedBox");
+const resultStatus = useTemplateRef<HTMLElement>("resultStatus");
+
+async function retry() {
+  const term = searchQuery.value;
+  isRetrying.value = true;
+  await refresh();
+  if (term !== searchQuery.value) return;
+  const hadFocus = failedBox.value?.contains(document.activeElement);
+  attempts.value++;
+  isRetrying.value = false;
+  await nextTick();
+  if (hadFocus) resultStatus.value?.focus();
+}
 
 // Fallback: fetch a curated category listing when search returns no results.
 // The category should have a dynamic product group assigned in Shopware.
 const showFallback = computed(
   () =>
-    !showSkeleton.value &&
-    !loading.value &&
+    !!searchQuery.value &&
+    isAnswered.value &&
     dishes.value.length === 0 &&
     !!searchFallbackCategoryId,
 );
@@ -83,7 +102,7 @@ watch(showFallback, (visible) => {
 
 watch(currentSorting, async (val) => {
   if (val === SORTING_PLACEHOLDER || val === currentSortingOrder.value) return;
-  await changeSorting(val, searchQuery.value);
+  await changeSorting(val);
 });
 
 const searchInput = ref(searchQuery.value);
@@ -144,14 +163,32 @@ function submitSearch() {
       </SbButton>
     </form>
 
+    <!-- a failed search has found neither nothing nor something -->
     <div
-      v-if="searchQuery"
+      v-if="searchQuery && (hasFailed || isRetrying)"
+      ref="failedBox"
+      class="flex max-w-2xl flex-col items-start gap-3 rounded-sb-control border-[1.5px] border-sb-danger p-4 text-sm"
+    >
+      <!-- a new element after each attempt, so a screen reader reads it again -->
+      <p :key="attempts" role="alert">
+        <strong class="block">{{ $t("common.error.failedTitle") }}</strong>
+        {{ $t("common.error.failedText") }}
+      </p>
+      <SbButton variant="secondary" :loading="isRetrying" @click="retry">{{
+        $t("order.deliveryTime.retry")
+      }}</SbButton>
+    </div>
+    <div
+      v-else-if="searchQuery"
       class="flex max-w-2xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
     >
-      <p role="status" class="text-sb-ink-muted">
-        <template v-if="showSkeleton || loading">{{
-          $t("menu.search.searching")
-        }}</template>
+      <p
+        ref="resultStatus"
+        role="status"
+        tabindex="-1"
+        class="text-sb-ink-muted"
+      >
+        <template v-if="isLoading">{{ $t("menu.search.searching") }}</template>
         <template v-else>{{ resultLabel }}</template>
       </p>
       <SbSelect
@@ -167,7 +204,7 @@ function submitSearch() {
     <div
       v-if="dishes.length > 0"
       class="grid max-w-3xl grid-cols-1 gap-3"
-      :class="{ 'pointer-events-none opacity-40': loading }"
+      :class="{ 'pointer-events-none opacity-40': isLoading }"
     >
       <MenuBonCardWhenVisible
         v-for="dish in dishes"
@@ -178,7 +215,7 @@ function submitSearch() {
         @select="quickView.show"
       />
     </div>
-    <template v-else-if="searchQuery && !showSkeleton && !loading">
+    <template v-else-if="searchQuery && isAnswered">
       <template v-if="showFallback && fallbackDishes?.length">
         <h2 class="font-display text-2xl">
           {{ $t("menu.search.fallbackTitle") }}

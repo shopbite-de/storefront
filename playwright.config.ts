@@ -151,6 +151,10 @@ export default defineConfig<ConfigOptions>({
       NUXT_PUBLIC_SHOP_BITE_FEATURE_CONTACT_FORM: "true",
       // a demo has the features in preview on: these tests are of any shop
       NUXT_PUBLIC_SHOP_BITE_FEATURE_DEMO_BANNER: "false",
+      // what is reported to Matomo waits in the page's queue (`_paq`); the
+      // address leads nowhere, so no script takes it from there
+      NUXT_PUBLIC_SCRIPTS_MATOMO_ANALYTICS_MATOMO_URL: "http://matomo.invalid",
+      NUXT_PUBLIC_SCRIPTS_MATOMO_ANALYTICS_SITE_ID: "1",
       // in the footer larger than any other text of an empty checkout
       NUXT_PUBLIC_SITE_NAME: "ShopBite Demo",
       // production does not start without one; a test value will do

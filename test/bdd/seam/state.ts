@@ -4,7 +4,11 @@
  * backend would have sent and the orders it took.
  */
 import { shopLocale } from "#shopbite-locale";
-import type { Order, OrderStatus } from "../../../shared/domain";
+import {
+  DomainError,
+  type Order,
+  type OrderStatus,
+} from "../../../shared/domain";
 import type { Backend, BackendSession, ShopPort } from "../../../server/ports";
 import {
   createMemoryBackend,
@@ -80,6 +84,17 @@ function liveShop(shop: Shop): ShopPort {
     listBranches: async () => structuredClone(shop.branches),
   };
 }
+
+/** The memory catalog, whose search fails while the scenario says so. */
+const withSearch = (catalog: Backend["catalog"]): Backend["catalog"] => ({
+  ...catalog,
+  searchDishes: async (...args) => {
+    if (running?.scenario.searchFails) {
+      throw new DomainError("backend_unavailable", "The search fails.");
+    }
+    return catalog.searchDishes(...args);
+  },
+});
 
 /**
  * A new scenario: a fresh demo restaurant, no visitors, carts, accounts or
@@ -158,6 +173,7 @@ export function startScenario(
   };
   Object.assign(backend, {
     ...memory,
+    catalog: withSearch(memory.catalog),
     cart,
     checkout,
     orders,
@@ -198,7 +214,7 @@ export function changeScenario(
     const demo = demoSeed(shopLocale);
     const catalog = scenarioCatalog(demo.catalog, scenario);
     Object.assign(backend, {
-      catalog: createMemoryBackend({ ...demo, catalog }).catalog,
+      catalog: withSearch(createMemoryBackend({ ...demo, catalog }).catalog),
     });
   }
   running.scenario = scenario;

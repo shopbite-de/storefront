@@ -1,67 +1,64 @@
 import type { NitroFetchRequest } from "nitropack";
+import type { Ref } from "vue";
 import type { MenuListing } from "../../shared/domain";
 
-/** The search results from the BFF (`/api/search`, MenuListing). */
-export function useListingSearch(initialQuery: string) {
-  const nuxtApp = useNuxtApp();
-  const loading = ref(false);
-  let currentController: AbortController | null = null;
+/**
+ * The dishes found for `query` from the BFF (`/api/search`, MenuListing).
+ * Another term loads by itself; the dishes of the term before stay until
+ * its answer is there, so what `dishes` holds belongs to `query` only while
+ * `isAnswered`. A term without an answer has either `isLoading` or
+ * `hasFailed`.
+ */
+export function useListingSearch(query: Ref<string>) {
+  // the guest's sorting, for the term it was chosen for
+  let sorting: { term: string; order: string } | undefined;
 
-  async function fetchSearch(
-    query: string,
-    order?: string,
-    signal?: AbortSignal,
-  ): Promise<MenuListing> {
-    return await $fetch("/api/search" as NitroFetchRequest, {
-      query: {
-        query,
-        ...(order && { order }),
-      },
-      signal,
-    });
-  }
-
-  const hasInitialQuery = initialQuery.trim().length > 0;
-
-  const { data: listing, pending } = useLazyAsyncData(
-    `search-${initialQuery}`,
-    () => fetchSearch(initialQuery),
-    {
-      immediate: hasInitialQuery,
+  const {
+    data: listing,
+    status,
+    refresh,
+  } = useLazyAsyncData(
+    () => `search-${query.value}`,
+    async (_nuxtApp, { signal }): Promise<MenuListing | null> => {
+      const term = query.value;
+      if (sorting?.term !== term) sorting = undefined;
+      const order = sorting?.order;
+      if (!term) return null;
+      try {
+        return await $fetch<MenuListing>("/api/search" as NitroFetchRequest, {
+          query: { query: term, ...(order && { order }) },
+          signal,
+        });
+      } catch (error) {
+        // a failed sorting keeps the dishes the guest sees
+        if (order && listing.value) return listing.value;
+        throw error;
+      }
     },
   );
 
-  const showSkeleton = computed(() => pending.value && !nuxtApp.isHydrating);
   const dishes = computed(() => listing.value?.dishes ?? []);
   const sortings = computed(() => listing.value?.sortings ?? []);
   const currentSorting = computed(() => listing.value?.sorting ?? undefined);
 
-  async function applySearch(query: string, order?: string) {
-    currentController?.abort();
-    currentController = new AbortController();
-    const { signal } = currentController;
+  const isAnswered = computed(() => status.value === "success");
+  const hasFailed = computed(() => status.value === "error");
+  // `idle` too: on a client-side navigation the load starts after the setup
+  const isLoading = computed(() => !isAnswered.value && !hasFailed.value);
 
-    loading.value = true;
-    try {
-      listing.value = await fetchSearch(query, order, signal);
-    } catch (e) {
-      if ((e as { name?: string }).name !== "AbortError") throw e;
-    } finally {
-      loading.value = false;
-    }
-  }
-
-  async function changeSorting(order: string, query: string) {
-    await applySearch(query, order);
+  async function changeSorting(order: string) {
+    sorting = { term: query.value, order };
+    await refresh();
   }
 
   return {
-    showSkeleton,
-    loading,
     dishes,
     sortings,
     currentSorting,
-    applySearch,
+    isLoading,
+    isAnswered,
+    hasFailed,
     changeSorting,
+    refresh,
   };
 }
