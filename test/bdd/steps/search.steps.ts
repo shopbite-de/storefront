@@ -177,7 +177,8 @@ When("the scripts have loaded", async ({ page }) => {
   await waitForHydration(page);
 });
 
-When("my screen is a phone's", async ({ page }) => {
+/** Before a page is open: resizing one shifts its layout, some frames later. */
+Given("my screen is a phone's", async ({ page }) => {
   await page.setViewportSize(SCREENS.phone);
 });
 
