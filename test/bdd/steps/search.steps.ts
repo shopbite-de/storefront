@@ -4,6 +4,7 @@ import { Given, Then, When } from "./fixtures";
 import {
   gotoHydrated,
   hold,
+  hydrated,
   SCREENS,
   waitForHydration,
 } from "../support/storefront";
@@ -26,6 +27,18 @@ const held = new WeakMap<Page, Awaited<ReturnType<typeof hold>>>();
 
 Given("a search takes a while", async ({ page }) => {
   held.set(page, await hold(page, SEARCH, "GET"));
+});
+
+Given("the suggestions never come", async ({ backend }) => {
+  await backend.answerSectionDishes("never");
+});
+
+Given("the suggestions fail", async ({ backend }) => {
+  await backend.answerSectionDishes("error");
+});
+
+When("the suggestions come after all", async ({ backend }) => {
+  await backend.answerSectionDishes("usual");
 });
 
 When("the search is answered", async ({ page }) => {
@@ -55,6 +68,24 @@ When(
   "I open the link to the search for {string}",
   async ({ page }, term: string) => {
     await gotoHydrated(page, `/suche?q=${encodeURIComponent(term)}`);
+  },
+);
+
+/** The server's part, and that the browser takes the page over as it is. */
+When(
+  "I open the link to the search for {string} and get the page within {int} seconds",
+  async ({ page }, term: string, seconds: number) => {
+    const mismatches: string[] = [];
+    page.on("console", (message) => {
+      if (/hydration/i.test(message.text())) mismatches.push(message.text());
+    });
+    await page.goto(`/suche?q=${encodeURIComponent(term)}`, {
+      waitUntil: "commit",
+      timeout: seconds * 1000,
+    });
+    // the network may never be idle: the browser asks for what is missing
+    await hydrated(page);
+    expect(mismatches).toEqual([]);
   },
 );
 
@@ -173,6 +204,13 @@ Then("the title of the page is {string}", async ({ page }, title: string) => {
 Then("the page suggests {string}", async ({ page }, dish: string) => {
   await expect(
     suggestions(page).getByRole("heading", { level: 3, name: dish }),
+  ).toBeVisible();
+});
+
+Then("the page suggests nothing", async ({ page }) => {
+  await expect(suggestions(page)).toHaveCount(0);
+  await expect(
+    main(page).getByRole("link", { name: "Zur Startseite" }),
   ).toBeVisible();
 });
 

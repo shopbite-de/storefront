@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import type { NitroFetchRequest } from "nitropack";
-import type { Dish, MenuListing } from "../../shared/domain";
+import type { Dish } from "../../shared/domain";
 import MenuBonCard from "~/components/Menu/BonCard.vue";
 
 // Cards hydrate as they scroll into view, see Category/Listing.vue (#314).
@@ -73,15 +72,26 @@ const showFallback = computed(
     !!searchFallbackCategoryId,
 );
 
+const SUGGESTIONS_WAIT_MS = 1_000;
+
 const { data: fallbackDishes, refresh: refreshFallback } = useLazyAsyncData<
-  readonly Dish[]
+  readonly Dish[] | undefined
 >(
   "search-fallback-listing",
-  async () => {
-    const result = await $fetch<MenuListing>(
-      `/api/listing/${searchFallbackCategoryId}` as NitroFetchRequest,
-    );
-    return result.dishes;
+  () => {
+    const suggestions = $fetch<readonly Dish[]>("/api/search/suggestions", {
+      retry: 0,
+    });
+    if (import.meta.client) return suggestions;
+    // The page does not wait for them longer than this; settled here, so an
+    // answer that is late cannot get into the page's data without its HTML.
+    // Not null: that would count as loaded, and the browser would not ask.
+    return Promise.race([
+      suggestions,
+      new Promise<undefined>((resolve) =>
+        setTimeout(resolve, SUGGESTIONS_WAIT_MS),
+      ),
+    ]);
   },
   { immediate: false },
 );
@@ -100,7 +110,7 @@ onServerPrefetch(async () => {
 });
 
 // Immediate: on a page loaded directly the answer is there from the start, and
-// the suggestions may be missing (the server could not load them).
+// the suggestions may be missing (late or failed on the server).
 watch(
   showFallback,
   (visible) => {
