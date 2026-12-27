@@ -9,12 +9,9 @@ import { defineNuxtRouteMiddleware, navigateTo } from "#app";
 export default defineNuxtRouteMiddleware((to) => {
   const { search, ...query } = to.query;
   const term = Array.isArray(search) ? search[0] : search;
-  if (!term || query.q !== undefined) return;
+  if (!term || query.q !== undefined || isFilePath(to.path)) return;
   // the pages with a search form: the results and the menu sections
   if (to.name !== "suche" && to.name !== "all") return;
 
-  return navigateTo(
-    { name: "suche", query: { ...query, q: term } },
-    { replace: true },
-  );
+  return navigateTo({ name: "suche", query: { ...query, q: term } });
 });

@@ -29,9 +29,8 @@ if (page.value) {
     description: page.value.description,
   });
 } else {
-  // Scanner requests (`/wp-login.php`, `/.env`) are no section paths;
-  // answer them without asking the backend.
-  if (/\.[a-z0-9]+$/i.test(route.path)) {
+  // no section path: answered without asking the backend
+  if (isFilePath(route.path)) {
     throw createNotFoundError(`Page ${route.path} not found!`);
   }
 
