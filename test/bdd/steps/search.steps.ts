@@ -89,6 +89,23 @@ When(
   },
 );
 
+When(
+  "I follow a link in the shop to {string}",
+  async ({ page }, path: string) => {
+    await page.evaluate(
+      (to) =>
+        (
+          window as unknown as {
+            useNuxtApp: () => { $router: { push: (to: string) => unknown } };
+          }
+        )
+          .useNuxtApp()
+          .$router.push(to),
+      path,
+    );
+  },
+);
+
 When("I open my wishlist from the results", async ({ page }) => {
   await page
     .getByRole("banner")

@@ -242,6 +242,16 @@ Feature: Searching the menu
     When I search for "Bolognese"
     Then the search says it found 3 dishes for "Bolognese"
 
+  Scenario: Back from an old address inside the shop
+    When I open the link to the search for "Bolognese"
+    And I search for "Margherita"
+    Then the search says it found 1 dish for "Margherita"
+    When I follow a link in the shop to "/Speisekarte/Pizza/?search=Salami"
+    Then the search says it found 1 dish for "Salami"
+    When I go back
+    Then the search says it found 1 dish for "Margherita"
+    And the search field says "Margherita"
+
   Scenario: From a menu section to the results, nothing jumps
     Given a search takes a while
     When I open the menu section "Pizza"
