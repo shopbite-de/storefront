@@ -296,12 +296,22 @@ export type Order = Readonly<{
   note: string | null;
 }>;
 
+/** A cart line as far as it says what is ordered. */
+export type ShownLine = Readonly<{
+  id: Id;
+  quantity: number;
+  extraIds: readonly Id[];
+}>;
+
 /**
- * What the page showed the guest who pressed the order button: the total
- * and the methods the order is placed by. Null: not known, not compared.
+ * What the page showed the guest who pressed the order button: the total,
+ * the lines and the methods the order is placed by. Null: not known, not
+ * compared.
  */
 export type ShownOrder = Readonly<{
   total: Money | null;
+  /** Missing in the request of a page from before #660. */
+  lines?: readonly ShownLine[] | null;
   shippingMethodId: Id | null;
   paymentMethodId: Id | null;
 }>;

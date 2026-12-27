@@ -1,3 +1,4 @@
+import { shownLines } from "../../app/utils/shownLines";
 import { describe, expect, it } from "vitest";
 import { createMemoryBackend, demoSeed } from "../../server/adapters/memory";
 import type { Backend } from "../../server/ports";
@@ -397,6 +398,7 @@ describe("an order that is not the one the page showed (#606)", () => {
         }),
       shown: {
         total: cart.total,
+        lines: shownLines(cart.lines),
         shippingMethodId: cart.shippingMethodId,
         paymentMethodId: cart.paymentMethodId,
       } satisfies ShownOrder,
@@ -428,6 +430,35 @@ describe("an order that is not the one the page showed (#606)", () => {
       differs: ["shippingMethodId", "paymentMethodId", "total"],
     });
     expect(asked).not.toContain("order");
+  });
+
+  it.each([
+    ["an extra less", { extraIds: [] }, { extras: ["dip"] }],
+    ["an extra more", { extraIds: ["dip"] }, {}],
+    ["another quantity", { quantity: 7 }, {}],
+    ["another dish", { id: "other" }, {}],
+  ])("refuses %s at the same total (#660)", async (_, change, has) => {
+    const { cart } = await checkout();
+    const [line] = cart.lines;
+    const dip = { id: "dip", name: "Dip", unitPrice: money(0, "EUR") };
+    const { press, shown, asked } = await checkout({
+      cartNames: {
+        lines: [{ ...line!, extras: "extras" in has ? [dip] : [] }],
+      },
+    });
+    const [seen] = shown.lines;
+    const error = await rejection(() =>
+      press({ ...shown, lines: [{ ...seen!, ...change }] }),
+    );
+    expect((error as DomainError).code).toBe("order_not_as_shown");
+    expect((error as DomainError).details).toEqual({ differs: ["lines"] });
+    expect(asked).not.toContain("order");
+  });
+
+  it("takes the order of a page that does not name the lines", async () => {
+    const { press, shown } = await checkout();
+    const { lines: _, ...older } = shown;
+    expect((await press(older)).order.number).toMatch(/\S/);
   });
 
   it("is no unanswered order: the same attempt orders once it is as shown", async () => {

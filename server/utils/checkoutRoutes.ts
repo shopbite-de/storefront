@@ -9,9 +9,11 @@ import {
   type GuestDetails,
   type Money,
   type Salutation,
+  type ShownLine,
   type ShownOrder,
   type WishedTime,
 } from "../../shared/domain";
+import { MAX_SHOWN_LINES } from "../../app/utils/shownLines";
 import type { Backend, BackendSession } from "../ports";
 import { receiveBody } from "./requestBody";
 import { shopPath } from "./shopPaths";
@@ -269,6 +271,40 @@ export type PlaceOrderInput = Readonly<{
 const isMissing = (value: unknown): value is undefined | null =>
   value === undefined || value === null;
 
+/** Far above any cart; a page leaves the lines of a longer one out. */
+const MAX_EXTRAS = 100;
+
+/** Only compared, so of any form: the backend chooses the ids. */
+function shownId(value: unknown, field: string): string {
+  if (typeof value !== "string" || !value || value.length > MAX_TEXT) {
+    invalid(field);
+  }
+  return value as string;
+}
+
+function shownLinesOf(value: unknown): readonly ShownLine[] | null {
+  if (isMissing(value)) return null;
+  if (!Array.isArray(value) || value.length > MAX_SHOWN_LINES) {
+    invalid("shown.lines");
+  }
+  return (value as unknown[]).map((entry) => {
+    const { id, quantity, extraIds } = Object(entry);
+    if (!Number.isSafeInteger(quantity) || quantity < 1) {
+      invalid("shown.lines.quantity");
+    }
+    if (!Array.isArray(extraIds) || extraIds.length > MAX_EXTRAS) {
+      invalid("shown.lines.extraIds");
+    }
+    return {
+      id: shownId(id, "shown.lines.id"),
+      quantity,
+      extraIds: (extraIds as unknown[]).map((extra) =>
+        shownId(extra, "shown.lines.extraIds"),
+      ),
+    };
+  });
+}
+
 /** What the page showed; a value that is missing is not compared. */
 function shownOf(value: unknown): ShownOrder | null {
   if (isMissing(value)) return null;
@@ -287,6 +323,7 @@ function shownOf(value: unknown): ShownOrder | null {
   }
   return {
     total,
+    lines: shownLinesOf(input.lines),
     shippingMethodId: idOf("shippingMethodId"),
     paymentMethodId: idOf("paymentMethodId"),
   };
@@ -294,7 +331,8 @@ function shownOf(value: unknown): ShownOrder | null {
 
 /**
  * `POST /api/checkout/orders`: `{ attemptId, wishedTime: { date, time },
- * note?, shown?: { total?, shippingMethodId?, paymentMethodId? } }`.
+ * note?, shown?: { total?, lines?: { id, quantity, extraIds }[],
+ * shippingMethodId?, paymentMethodId? } }`.
  */
 export function placeOrderBody(body: unknown): PlaceOrderInput {
   if (!body || typeof body !== "object") invalid("body");
