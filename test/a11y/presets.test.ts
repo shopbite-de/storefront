@@ -126,6 +126,14 @@ test("cart and checkout, a dish sold out", async ({ page }) => {
           subjectId: "gone",
           subjectName: "Tiramisu",
         },
+        {
+          code: "quantity_adjusted",
+          severity: "warning",
+          text: "",
+          subjectId: seen.lines[0].id,
+          subjectName: "Spaghetti Bolognese",
+          quantity: 1,
+        },
       ];
       localStorage.setItem(key, JSON.stringify(seen));
     });
@@ -135,10 +143,13 @@ test("cart and checkout, a dish sold out", async ({ page }) => {
   const told = "„Tiramisu“ ist leider nicht mehr verfügbar";
   const cart = await openCart(page);
   await expect(cart.getByRole("status").first()).toContainText(told);
+  await expect(cart.getByRole("button", { name: "Verstanden" })).toHaveCount(2);
   await expectNoSeriousViolations(page, "cart-changed");
 
   await gotoHydrated(page, "/bestellung/kasse");
-  await expect(page.getByRole("main").getByText(told)).toBeVisible();
+  const main = page.getByRole("main");
+  await expect(main.getByText(`${told}.`, { exact: true })).toBeVisible();
+  await expect(main.getByText(/^\s*Die Menge ist jetzt 1/)).toBeVisible();
   await expectNoSeriousViolations(page, "checkout-changed");
 });
 

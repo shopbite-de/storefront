@@ -1318,3 +1318,11 @@ Feature: Mutants of the behaviour scenarios
     Then I am told that my cart has changed
     When a notice pushes the order button down
     Then the page did not jump since the press
+
+  @fail
+  Scenario: M154 a dish gone from the open cart although none has
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I open my cart on a phone
+    And I press for one more "Spaghetti Bolognese" in the open cart on a slow connection
+    Then I see at its place that "Spaghetti Bolognese" is no longer available
