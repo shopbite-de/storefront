@@ -657,7 +657,20 @@ export function createShopwareCatalog(
             limit: 1,
             includes: { product_listing: ["streamId"], product: ["id"] },
           },
-        ).then((result) => result.streamId),
+        ).then(
+          (result) => result.streamId,
+          (error: unknown) => {
+            // a broken group: the section's own listing is refused as well,
+            // so it lists nothing the search could miss
+            if (
+              isDomainError(error, "invalid_value") ||
+              isDomainError(error, "not_found")
+            ) {
+              return null;
+            }
+            throw error;
+          },
+        ),
       ),
     );
     return [...new Set(groupIds.filter((id) => typeof id === "string"))];
