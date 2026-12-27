@@ -142,13 +142,23 @@ async function openFilterDrawer() {
       />
       <MenuOrderMode class="mb-4 lg:hidden" />
       <CategorySearchInput class="mb-4" />
-      <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <!-- Two rows below 24.75rem, where the web font needs them, else one:
+           the screen's width decides, not the text's. The system's font is
+           narrower, so a phone got the second row, and the dishes jumped,
+           once the web font had loaded (#670). With filters chosen the button
+           is wider and may take the second row: the sorting stays readable. -->
+      <div
+        class="mb-4 flex flex-wrap items-center justify-between gap-3"
+        :class="{
+          'min-[24.75rem]:flex-nowrap': !selectedPropertyFilters.length,
+        }"
+      >
         <SbSelect
           v-model="currentSorting"
           :label="$t('menu.shared.sorting')"
           :placeholder="$t('menu.shared.sortingPlaceholder')"
           :options="presetSortingOptions"
-          class="max-w-72"
+          class="max-w-72 min-w-0 basis-full"
         />
         <template v-if="moreThanOneFilterAndOption">
           <!-- The right column holds the cart, so the filters live in a
@@ -156,6 +166,7 @@ async function openFilterDrawer() {
           <SbButton
             :variant="selectedPropertyFilters.length ? 'primary' : 'secondary'"
             aria-haspopup="dialog"
+            class="shrink-0"
             @click="openFilterDrawer"
           >
             {{ $t("menu.listing.filter") }}

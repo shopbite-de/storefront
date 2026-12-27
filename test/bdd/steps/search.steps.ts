@@ -177,8 +177,25 @@ When("the scripts have loaded", async ({ page }) => {
   await waitForHydration(page);
 });
 
-When("my screen is a phone's", async ({ page }) => {
-  await page.setViewportSize(SCREENS.phone);
+When(
+  /^my screen is a (phone|desktop)'s$/,
+  async ({ page }, screen: keyof typeof SCREENS) => {
+    await page.setViewportSize(SCREENS[screen]);
+  },
+);
+
+/** Fonts held by "the fonts take a while", per page. */
+const fonts = new WeakMap<Page, Awaited<ReturnType<typeof hold>>>();
+
+Given("the fonts take a while", async ({ page }) => {
+  fonts.set(page, await hold(page, "**/*.woff2", "GET"));
+});
+
+When("the fonts have loaded", async ({ page }) => {
+  // the page is shown in the system's font first
+  await expect.poll(() => fonts.get(page)!.sent()).toBeGreaterThan(0);
+  fonts.get(page)!.release();
+  await page.evaluate(() => document.fonts.ready.then(() => {}));
 });
 
 type Watched = { shifts?: PerformanceObserver; shifted?: number };
