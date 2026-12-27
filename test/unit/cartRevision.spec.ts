@@ -162,3 +162,49 @@ describe("the revision of a cart", () => {
     expect(again.follows).not.toBe(first.revision);
   });
 });
+
+describe("a login that puts two carts together", () => {
+  /** The backend gives the guest the customer's state of another device. */
+  const login = (guest: BackendSession, during = async () => {}) => ({
+    guest,
+    run: async () => {
+      await during();
+      await guest.write("customer");
+    },
+  });
+
+  it("gives the customer's cart on the other device a new revision", async () => {
+    const revisions = createCartRevisions();
+    const phone = await revisions.read(sessionOf("customer"), cart);
+    const { guest, run } = login(sessionOf("guest"));
+    await revisions.merge(guest, run);
+    const again = await revisions.read(sessionOf("customer"), cart);
+    expect(again.follows).not.toBe(phone.revision);
+  });
+
+  it("makes that cart unknown already while it runs", async () => {
+    const revisions = createCartRevisions();
+    const phone = await revisions.read(sessionOf("customer"), cart);
+    let during = phone;
+    const { guest, run } = login(sessionOf("guest"), async () => {
+      during = await revisions.read(sessionOf("customer"), cart);
+    });
+    await revisions.merge(guest, run);
+    expect(during.follows).not.toBe(phone.revision);
+  });
+
+  it("changes nothing when it is refused", async () => {
+    const revisions = createCartRevisions();
+    const phone = await revisions.read(sessionOf("customer"), cart);
+    const guest = await revisions.read(sessionOf("guest"), cart);
+    await expect(
+      revisions.merge(sessionOf("guest"), fails("not_found")),
+    ).rejects.toThrow();
+    expect((await revisions.read(sessionOf("customer"), cart)).follows).toBe(
+      phone.revision,
+    );
+    expect((await revisions.read(sessionOf("guest"), cart)).follows).toBe(
+      guest.revision,
+    );
+  });
+});

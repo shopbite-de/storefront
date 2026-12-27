@@ -758,3 +758,47 @@ describe("an earlier order again (#674)", () => {
     ).toMatchObject({ statusCode: 403 });
   });
 });
+
+describe("a login that puts two carts together (#660)", () => {
+  it.each([
+    ["POST /api/account/login", "login", { email: "a@b.de", password: "x" }],
+    [
+      "POST /api/account/register/confirm",
+      "confirmRegistration",
+      { em: "e", hash: "h" },
+    ],
+    [
+      "POST /api/account/password",
+      "changePassword",
+      { currentPassword: "geheim-12345", newPassword: "geheim-67890" },
+    ],
+  ] as const)(
+    "%s: the customer's other device knows nothing of it",
+    async (route, method, body) => {
+      // Shopware hands out the state the customer has on the other device
+      const joins = async (session: { write: (state: string) => unknown }) => {
+        await session.write("the-customers-state");
+        return {};
+      };
+      await setup((given) => ({
+        ...given,
+        customer: { ...given.customer, [method]: joins },
+      }));
+      const [verb, path] = route.split(" ") as [string, string];
+      const logIn = (client: Client) =>
+        send(client, { method: verb, path, body });
+      const revisionOf = async (client: Client) =>
+        (
+          (await send(client, { method: "GET", path: "/api/cart" })).body as {
+            follows: string;
+          }
+        ).follows;
+      const [phone, laptop] = [browser(), browser()];
+      expect((await logIn(phone)).error).toBeUndefined();
+      const seen = await revisionOf(phone);
+      expect(await revisionOf(phone)).toBe(seen);
+      await logIn(laptop);
+      expect(await revisionOf(phone)).not.toBe(seen);
+    },
+  );
+});

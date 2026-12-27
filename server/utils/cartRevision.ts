@@ -26,11 +26,6 @@ type Entry = {
   unsettledUntil: number;
 };
 
-const unknown = (): CartRevision => ({
-  revision: randomUUID(),
-  follows: randomUUID(),
-});
-
 /** The write may have reached the backend although it failed. */
 const mayHaveLanded = (error: unknown) =>
   !isDomainError(error) ||
@@ -48,6 +43,12 @@ export function createCartRevisions(
   const unsettledMs = options.unsettledMs ?? 5 * 60_000;
   const now = options.now ?? Date.now;
   const entries = new Map<string, Entry>();
+  // so that a browser can tell that several processes answer it
+  const process = randomUUID().slice(0, 8);
+  const fresh = () => `${process}:${randomUUID()}`;
+  const unknown = (): CartRevision => ({ revision: fresh(), follows: fresh() });
+  /** Logins on their way: each may add to a cart nobody can name yet. */
+  let merging = 0;
 
   function put(key: string, entry: Entry): Entry {
     entries.delete(key);
@@ -62,14 +63,14 @@ export function createCartRevisions(
     put(
       key,
       entries.get(key) ?? {
-        revision: randomUUID(),
+        revision: fresh(),
         running: 0,
         unsettledUntil: 0,
       },
     );
 
   const isCalm = (entry: Entry) =>
-    entry.running === 0 && entry.unsettledUntil <= now();
+    merging === 0 && entry.running === 0 && entry.unsettledUntil <= now();
 
   /** A read of the cart: it follows its own revision. */
   async function read<T extends object>(
@@ -100,8 +101,8 @@ export function createCartRevisions(
     const key = await session.read();
     const entry = key ? entryOf(key) : undefined;
     const before = entry?.revision;
-    const follows = !entry ? null : isCalm(entry) ? before! : randomUUID();
-    const mine = randomUUID();
+    const follows = !entry ? null : isCalm(entry) ? before! : fresh();
+    const mine = fresh();
     if (entry) {
       entry.running++;
       entry.revision = mine;
@@ -121,15 +122,14 @@ export function createCartRevisions(
     }
     const after = await session.read();
     if (!after) return { answer, revision: unknown() };
-    // the first write gives the session its state, a backend may replace it
-    if (after !== key) {
-      put(after, { revision: mine, running: 0, unsettledUntil: 0 });
-      return { answer, revision: { revision: mine, follows } };
-    }
+    // the first write gives the session its state, a backend may replace it,
+    // also by one another device uses already (a login)
+    const reached = entryOf(after);
+    if (after !== key) reached.revision = mine;
     return {
       answer,
       revision:
-        isCalm(entry!) && entry!.revision === mine
+        isCalm(reached) && reached.revision === mine
           ? { revision: mine, follows }
           : unknown(),
     };
@@ -149,6 +149,23 @@ export function createCartRevisions(
     (await track(session, run)).answer;
 
   /**
+   * A login or logout: the backend may put the cart together with the one
+   * the customer has on another device. Which cart that is shows only in the
+   * answer, so until then no cart is certain.
+   */
+  async function merge<T>(
+    session: BackendSession,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    merging++;
+    try {
+      return await change(session, run);
+    } finally {
+      merging--;
+    }
+  }
+
+  /**
    * A request that replaces the session's state but keeps the cart (a guest
    * saves their details): the new state goes on with the revision.
    */
@@ -164,7 +181,7 @@ export function createCartRevisions(
     return answer;
   }
 
-  return { read, write, change, keep, size: () => entries.size };
+  return { read, write, change, merge, keep, size: () => entries.size };
 }
 
 export const cartRevisions = createCartRevisions();

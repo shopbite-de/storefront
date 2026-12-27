@@ -34,17 +34,21 @@ const answer = (
   lines: CartLine[],
   revision: string | null = "1",
   follows: string | null = revision,
-): CartAnswer => ({ ...cart({ lines }), revision, follows });
+): CartAnswer => ({
+  ...cart({ lines }),
+  revision: revision && `p1:${revision}`,
+  follows: follows && `p1:${follows}`,
+});
 
 const seen = (lines: CartLine[], revision = "1"): SeenCart =>
-  seeCart(answer(lines, revision), [], "none", []);
+  seeCart(answer(lines, revision), null, "none", []);
 
 const told = (
   before: SeenCart | null,
   next: CartAnswer,
   change?: GuestChange,
 ) =>
-  seeCart(next, [before], change, before?.changes ?? []).changes.map(
+  seeCart(next, before, change, before?.changes ?? []).changes.map(
     ({ code, subjectName, extraName, quantity }) =>
       [code, subjectName, extraName ?? quantity].filter(
         (part) => part !== undefined,
@@ -194,7 +198,7 @@ describe("a guest's own change", () => {
 describe("a message told before", () => {
   const lowered = seeCart(
     answer([line("Pizza", 3)]),
-    [seen([line("Pizza", 5), line("Cola", 1)])],
+    seen([line("Pizza", 5), line("Cola", 1)]),
     "none",
     [],
   );
@@ -240,13 +244,41 @@ describe("a message told before", () => {
   it("goes with the cart: an order, a logout, an ended session", () => {
     expect(again([], "none", "9")).toEqual([]);
     // no session at all: the answer has no revision either
-    const unread = seeCart(
-      answer([]),
-      [seen([line("Tiramisu", 1)])],
-      "none",
-      [],
-    );
+    const unread = seeCart(answer([]), seen([line("Tiramisu", 1)]), "none", []);
     expect(unread.changes).toHaveLength(1);
     expect(told(unread, answer([], null), "none")).toEqual([]);
+  });
+});
+
+it("does not come back through another tab once it was read", () => {
+  const now = answer([line("Cola", 1)]);
+  const toldInA = seeCart(now, seen([line("Cola", 3)]), "none", []);
+  expect(toldInA.changes).toHaveLength(1);
+  const read = { ...toldInA, changes: [] };
+  // the other tab still shows three, the browser knows better
+  const inB = seeCart(now, read, "none", read.changes);
+  expect(inB.changes).toEqual([]);
+  expect(seeCart(now, inB, "none", inB.changes).changes).toEqual([]);
+});
+
+describe("several server processes", () => {
+  const NOW = 1_000_000;
+  const see = (known: SeenCart, revision: string, now: number) =>
+    seeCart(
+      { ...cart({ lines: [line("Cola", 1)] }), revision, follows: revision },
+      known,
+      "none",
+      known.changes,
+      now,
+    );
+
+  it("tell nothing for a while: one does not know what went through another", () => {
+    const first = seen([line("Cola", 2)]);
+    const other = see(first, "p2:1", NOW);
+    expect(other.changes).toEqual([]);
+    const lowered = { ...other, lines: first.lines };
+    expect(see(lowered, "p2:1", NOW + 60_000).changes).toEqual([]);
+    // after a restart it is one process again
+    expect(see(lowered, "p2:1", NOW + 11 * 60_000).changes).toHaveLength(1);
   });
 });

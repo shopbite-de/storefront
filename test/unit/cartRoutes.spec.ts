@@ -350,7 +350,7 @@ describe("the revision of an answer (#660)", () => {
     const client = browser();
     const added = await addCola(client);
     const { revision } = added.body as Revision;
-    expect(revision).toMatch(/^[0-9a-f-]{36}$/);
+    expect(revision).toMatch(/^[0-9a-f]{8}:[0-9a-f-]{36}$/);
     // and the cookie does not grow with it
     const [cookie] = added.event.setCookies;
     await addCola(client);

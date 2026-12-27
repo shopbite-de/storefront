@@ -19,9 +19,9 @@ const { backend } = vi.hoisted(() => ({
   },
 }));
 
-const answer = (follows = `r${backend.revision}`): CartAnswer => ({
+const answer = (follows = `p:r${backend.revision}`): CartAnswer => ({
   ...cart({ lines: backend.lines as CartLine[] }),
-  revision: `r${backend.revision}`,
+  revision: `p:r${backend.revision}`,
   follows,
 });
 
@@ -30,7 +30,7 @@ registerEndpoint("/api/cart/lines/a", {
   method: "PATCH",
   handler: async (event: H3Event) => {
     const { quantity } = await readBody<{ quantity: number }>(event);
-    const before = `r${backend.revision++}`;
+    const before = `p:r${backend.revision++}`;
     backend.lines = [pizza(Math.min(quantity, backend.most))];
     return answer(before);
   },

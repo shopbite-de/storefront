@@ -1,3 +1,5 @@
+import { cartRevisions } from "../../utils/cartRevision";
+
 /**
  * Changes the password (`{ currentPassword, newPassword }`) and answers
  * `{ loggedIn }`: the password is changed; `false` when the session could
@@ -9,10 +11,8 @@ export default defineEventHandler((event) =>
     const { currentPassword, newPassword } = passwordChangeBody(
       await readBody(event),
     );
-    return backend.customer.changePassword(
-      session,
-      currentPassword,
-      newPassword,
+    return cartRevisions.merge(session, () =>
+      backend.customer.changePassword(session, currentPassword, newPassword),
     );
   }),
 );
