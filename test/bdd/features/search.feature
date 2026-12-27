@@ -91,24 +91,24 @@ Feature: Searching the menu
       | Bolognese | 3 |
 
   Scenario: Sorting the results is no other search
-    When I open the link to the search for "Bolognese"
+    When I open the link to the search for "Gorgonzola"
     And I sort the dishes by "Preis aufsteigend"
-    Then the first dish is "Spaghetti Bolognese"
+    Then the first dish is "Spaghetti Gorgonzola"
     And these searches were reported
-      | Bolognese | 3 |
+      | Gorgonzola | 2 |
 
   Scenario: A sorting that fails keeps the results
-    When I open the link to the search for "Bolognese"
+    When I open the link to the search for "Gorgonzola"
     And the connection breaks
     And I sort the dishes by "Preis aufsteigend"
-    Then the search says it found 3 dishes for "Bolognese"
-    And the first dish is "Gnocchi Bolognese"
+    Then the search says it found 2 dishes for "Gorgonzola"
+    And the first dish is "Bistecca al Gorgonzola"
     And the results are sorted by "Beste Ergebnisse"
     And these searches were reported
-      | Bolognese | 3 |
+      | Gorgonzola | 2 |
     When the connection is back
     And I sort the dishes by "Preis aufsteigend"
-    Then the first dish is "Spaghetti Bolognese"
+    Then the first dish is "Spaghetti Gorgonzola"
     And the results are sorted by "Preis aufsteigend"
 
   Scenario: Sorting while another search is on its way, which fails
