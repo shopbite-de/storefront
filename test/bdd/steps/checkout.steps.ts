@@ -705,7 +705,14 @@ async function holdTimers(page: Page, ms: number) {
       return 0;
     }) as typeof window.setTimeout;
   }, ms);
-  return () => page.evaluate(() => (window as Held).runHeldTimer!());
+  return async () => {
+    const ran = await page.evaluate(() => {
+      const run = (window as Held).runHeldTimer;
+      run?.();
+      return !!run;
+    });
+    expect(ran, `the page set a timer of ${ms} ms`).toBe(true);
+  };
 }
 
 /**
