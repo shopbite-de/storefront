@@ -390,16 +390,46 @@ export function opensSeveralTimes(
   return own.length > 1;
 }
 
-/** The part of the day an opening is in, by its middle. */
-export function partOfDay({
-  opens,
-  closes,
-}: ServiceSpan): "morning" | "noon" | "afternoon" | "evening" {
-  const middle = (opens + closes) / 2;
+/**
+ * Whether the server takes a time (minutes of the opening's day) in this
+ * opening. One grid step of grace before the earliest time, because the
+ * browser's clock moves on once a minute; none before the opening starts.
+ */
+export function takesTime(
+  { ready, span, latest }: TodayOpening,
+  minutes: number,
+): boolean {
+  return (
+    minutes >= Math.max(span.opens, ready - WISHED_TIME_STEP) &&
+    minutes <= latest
+  );
+}
+
+export type PartOfDay = "night" | "morning" | "noon" | "afternoon" | "evening";
+
+/** Until when a time of day is one of the night. */
+const NIGHT_ENDS = 5 * 60;
+
+/**
+ * The part of the day an opening is in, by its middle; one that starts in
+ * the night is the night's.
+ */
+export function partOfDay({ opens, closes }: ServiceSpan): PartOfDay {
+  if (opens >= 0 && opens < NIGHT_ENDS) return "night";
+  // last night's opening, seen from today
+  const day = opens < 0 ? MINUTES_PER_DAY : 0;
+  const middle = (opens + closes) / 2 + day;
   if (middle < 11 * 60) return "morning";
   if (middle < 15 * 60) return "noon";
   if (middle < 17.5 * 60) return "afternoon";
   return "evening";
+}
+
+/** The part of the day of a time in an opening: 00:30 is not "evening". */
+export function partOfDayAt(minutes: number, span: ServiceSpan): PartOfDay {
+  const ofDay =
+    ((minutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+  return ofDay < NIGHT_ENDS ? "night" : partOfDay(span);
 }
 
 /**

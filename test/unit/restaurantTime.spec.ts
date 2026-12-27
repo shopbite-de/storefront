@@ -8,6 +8,7 @@ import {
   openingsToday,
   opensSeveralTimes,
   partOfDay,
+  partOfDayAt,
   restaurantNow,
   servicePeriodsOn,
   serviceSpans,
@@ -452,8 +453,20 @@ describe("openingsToday (#653)", () => {
     [14, 17, "afternoon"],
     [17.5, 23, "evening"],
     [17, 25.5, "evening"],
+    [0, 4, "night"],
+    [4.9, 14, "night"],
+    [5, 10, "morning"],
+    // last night's opening, seen after midnight
+    [-6, 2, "evening"],
   ])("calls %d to %d the %s", (opens, closes, part) => {
     expect(partOfDay({ opens: opens * 60, closes: closes * 60 })).toBe(part);
+  });
+
+  it("calls a time after midnight one of the night", () => {
+    const late = { opens: 17.5 * 60, closes: 25.5 * 60 };
+    expect(partOfDayAt(19 * 60, late)).toBe("evening");
+    expect(partOfDayAt(24.5 * 60, late)).toBe("night");
+    expect(partOfDayAt(-30, { opens: -360, closes: 90 })).toBe("evening");
   });
 });
 
