@@ -107,6 +107,10 @@ watch(currentSorting, async (val) => {
 });
 
 const searchInput = ref(searchQuery.value);
+// back and forward: the field says what the page shows
+watch(searchQuery, (term) => {
+  searchInput.value = term;
+});
 
 // Presets (#445): bon cards, a labelled search form and a native select.
 const { menuView } = useThemePreset();

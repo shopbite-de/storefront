@@ -10,6 +10,9 @@ const status = (page: Page) => main(page).getByRole("status");
 const retry = (page: Page) =>
   main(page).getByRole("button", { name: "Erneut versuchen" });
 
+const field = (page: Page) =>
+  main(page).getByRole("search").getByRole("searchbox");
+
 /** Searches held by "a search takes a while", per page. */
 const held = new WeakMap<Page, Awaited<ReturnType<typeof hold>>>();
 
@@ -62,6 +65,14 @@ When("I go back", async ({ page }) => {
   await page.goBack();
 });
 
+When("I go forward", async ({ page }) => {
+  await page.goForward();
+});
+
+When("I open the address {string}", async ({ page }, path: string) => {
+  await gotoHydrated(page, path);
+});
+
 When("I try the search again with the keyboard", async ({ page }) => {
   await retry(page).focus();
   await page.keyboard.press("Enter");
@@ -85,6 +96,14 @@ Then(
     await expect(retry(page)).toHaveCount(0);
   },
 );
+
+Then("the search field says {string}", async ({ page }, term: string) => {
+  await expect(field(page)).toHaveValue(term);
+});
+
+Then("the title of the page is {string}", async ({ page }, title: string) => {
+  await expect(page).toHaveTitle(new RegExp(`^${title}\\b`));
+});
 
 Then("the page says that the search failed", async ({ page }) => {
   await expect(main(page).getByRole("alert")).toContainText(
