@@ -19,6 +19,7 @@ import {
 } from "../../app/utils/restaurantTime";
 import { shippingLeadTime } from "../../app/utils/leadTime";
 import { isSameMoney } from "../../app/utils/money";
+import { isSameLines, shownLines } from "../../app/utils/shownLines";
 import type { Backend, BackendSession } from "../ports";
 import type { PlaceOrderInput } from "./checkoutRoutes";
 
@@ -66,8 +67,9 @@ export function checkWishedTime(
 }
 
 /**
- * The cart about to be ordered has the total and the methods the guest's
- * page showed (#606). What the page or the cart does not name counts as
+ * The cart about to be ordered has the total, the lines (#660: a free extra
+ * that sold out leaves the total as it was) and the methods the guest's page
+ * showed (#606). What the page or the cart does not name counts as
  * the same. Where the cart names another method, the saved selection
  * decides, as on the page: it is what the page shows, so a cart that names
  * another one for good does not refuse every press. Only then is it read.
@@ -88,6 +90,9 @@ async function checkShown(
   const differs = [
     ...methods,
     ...(shown.total && !isSameMoney(shown.total, cart.total) ? ["total"] : []),
+    ...(shown.lines && !isSameLines(shown.lines, shownLines(cart.lines))
+      ? ["lines"]
+      : []),
   ];
   if (!differs.length) return;
   throw new DomainError(
@@ -127,7 +132,7 @@ const statusUnknown = () =>
  * - A new attempt with an empty cart is `order_already_placed` with the
  *   session's order of the last 15 minutes (another tab, a reload), never
  *   a new success; without one it is `cart_empty`.
- * - A cart with another total or method than the page showed is
+ * - A cart with another total, line or method than the page showed is
  *   `order_not_as_shown`, before anything is sent (`checkShown`).
  * - A placed order whose payment cannot be started is still answered,
  *   `paymentFailed`, so the guest goes to the payment retry.

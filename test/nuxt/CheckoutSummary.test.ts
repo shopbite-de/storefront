@@ -266,6 +266,7 @@ describe("Checkout Summary order button", () => {
       wishedTime: { date: "2026-11-21", time: "19:15" },
       shown: {
         total: { amountMinor: 1200, currency: "EUR" },
+        lines: expect.any(Array),
         shippingMethodId: "sm1",
         paymentMethodId: "pm1",
       },

@@ -317,6 +317,7 @@ const showsOtherMethods = (agreed: CheckoutSelection) =>
 async function handleCreateOrder() {
   // before anything here loads the cart: what the guest agreed to pay
   const shownTotal = total.value;
+  const shownDishes = shownLines(cart.value?.lines ?? []);
   const shownTime = selectedDeliveryTime.value;
   const shownOpening = openingOf(shownTime)?.key;
   const chosenBefore = timesChosen;
@@ -377,6 +378,11 @@ async function handleCreateOrder() {
         reportChanged("totalChanged");
         return;
       }
+      // who changed it is not certain (e.g. another tab): only that it did
+      if (!isSameLines(shownLines(cart.value?.lines ?? []), shownDishes)) {
+        reportCartChanged([]);
+        return;
+      }
     }
 
     // the guest wants another time than the one pressed for
@@ -394,7 +400,11 @@ async function handleCreateOrder() {
 
     const placed = await placeOrder({
       wishedTime,
-      shown: { total: shownTotal, ...shownMethods() },
+      shown: {
+        total: shownTotal,
+        lines: shownDishes.length > MAX_SHOWN_LINES ? null : shownDishes,
+        ...shownMethods(),
+      },
     });
     trackOrder(placed.order);
     forgetTime();
@@ -429,11 +439,15 @@ async function handleCreateOrder() {
         return;
       }
       const { differs } = domainErrorDetails(error);
-      reportChanged(
-        Array.isArray(differs) && differs.every((field) => field === "total")
-          ? "totalChanged"
-          : "changeNotSaved",
-      );
+      const isOnly = (...fields: string[]) =>
+        Array.isArray(differs) &&
+        differs.every((field) => fields.includes(field));
+      if (isOnly("lines")) reportCartChanged([]);
+      else {
+        reportChanged(
+          isOnly("total", "lines") ? "totalChanged" : "changeNotSaved",
+        );
+      }
       return;
     }
     if (code === "outside_ordering_window") {

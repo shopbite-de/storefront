@@ -670,6 +670,25 @@ describe("security of the checkout routes", () => {
         "invalid_value",
       ],
       [{ shown: { shippingMethodId: "../x" } }, 400, "invalid_value"],
+      ...(
+        [
+          "all",
+          [null],
+          [{ id: "", quantity: 1, extraIds: [] }],
+          [{ id: "a", quantity: 0, extraIds: [] }],
+          [{ id: "a", quantity: 1 }],
+          [{ id: "a", quantity: 1, extraIds: [7] }],
+          [{ id: "a", quantity: 1, extraIds: Array(101).fill("x") }],
+          Array(201).fill({ id: "a", quantity: 1, extraIds: [] }),
+        ] as unknown[]
+      ).map(
+        (lines) =>
+          [{ shown: { lines } }, 400, "invalid_value"] as [
+            Record<string, unknown>,
+            number,
+            string,
+          ],
+      ),
       [{ shown: { paymentMethodId: 7 } }, 400, "invalid_value"],
       // before now plus the lead time, after closing, another day
       [

@@ -1,3 +1,4 @@
+import { shownLines } from "~/utils/shownLines";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   mockNuxtImport,
@@ -857,6 +858,7 @@ describe("a payment method picked instead of a blocked one", () => {
     expect(mocks.placeOrder.mock.calls[0]![0].shown).toEqual({
       ...CARD,
       total: eur(1550),
+      lines: shownLines(PICKUP_CART.lines),
     });
   });
 
@@ -884,6 +886,7 @@ describe("a payment method picked instead of a blocked one", () => {
 describe("an order that is not the one shown at the press", () => {
   const SHOWN = {
     total: eur(1200),
+    lines: shownLines(PICKUP_CART.lines),
     shippingMethodId: "pickup",
     paymentMethodId: "cash",
   };
@@ -1020,6 +1023,38 @@ describe("an order that is not the one shown at the press", () => {
       shippingMethodId: "delivery",
     });
   });
+
+  // who changed it is not certain, e.g. after a restart of the storefront
+  it.each([
+    ["the backend refused the order for", true],
+    ["its own check finds", false],
+  ])(
+    "shows the lines %s, and orders them on the next press (#660)",
+    async (_, refused) => {
+      const page = await mountCheckout();
+      const [line] = PICKUP_CART.lines;
+      const other = { ...PICKUP_CART, lines: [{ ...line!, quantity: 3 }] };
+      if (refused) {
+        mocks.placeOrder.mockImplementationOnce(async () => {
+          answers.cart = other;
+          throw refusal("lines");
+        });
+      } else answers.cart = other;
+      await page.button().trigger("click");
+      await vi.waitFor(() =>
+        expect(page.text()).toContain("Ihre Bestellung wurde noch nicht"),
+      );
+      expect(mocks.placeOrder).toHaveBeenCalledTimes(refused ? 1 : 0);
+      await page.isReady();
+      mocks.placeOrder.mockClear();
+      await page.button().trigger("click");
+      await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+      expect(ordered()[0].shown).toEqual({
+        ...SHOWN,
+        lines: shownLines(other.lines),
+      });
+    },
+  );
 
   it("shows the total the backend refused the order for, and orders at it on the next press", async () => {
     const page = await mountCheckout();
