@@ -4,8 +4,8 @@ import { dishLink } from "../../app/utils/productUrl";
 import { restaurantNow } from "../../app/utils/restaurantTime";
 import { toAbsoluteUrl } from "../../app/utils/seo";
 import type {
-  Dish,
   Holiday,
+  MenuDish,
   MenuSection,
   OpeningHours,
 } from "../../shared/domain";
@@ -74,22 +74,31 @@ export type LlmsTxtInput = {
   timeZone: string;
 };
 
+/** Sub-sections before their section, else in menu order. */
+const inOrder = (sections: readonly MenuSection[]): string[] =>
+  sections.flatMap((section) => [...inOrder(section.children), section.id]);
+
 /**
- * The menu part from the catalog: each section lists the dishes assigned
- * to it directly, alphabetically (numbers in natural order, "Pizza 9"
- * before "Pizza 10"), with their link, price and main ingredients.
+ * The menu part from the catalog: each section lists its dishes
+ * alphabetically (numbers in natural order, "Pizza 9" before "Pizza 10"),
+ * with their link, price and main ingredients. Every dish is listed once:
+ * in the first section of its own that shows it, a sub-section before its
+ * parent as on the parent's page, else in the first one that lists it by a
+ * rule.
  */
 export function toLlmsMenu(
   sections: readonly MenuSection[],
-  dishes: readonly Dish[],
+  dishes: readonly MenuDish[],
   siteUrl: string,
   language: string,
 ): LlmsMenuSection[] {
-  const bySection = new Map<string, Dish[]>();
+  const order = inOrder(sections);
+  const bySection = new Map<string, MenuDish[]>();
   for (const dish of dishes) {
-    for (const id of dish.sectionIds) {
-      bySection.set(id, [...(bySection.get(id) ?? []), dish]);
-    }
+    const shownIn = order.filter((id) => dish.shownInIds.includes(id));
+    const place =
+      shownIn.find((id) => dish.sectionIds.includes(id)) ?? shownIn[0];
+    if (place) bySection.set(place, [...(bySection.get(place) ?? []), dish]);
   }
   const toSection = (section: MenuSection): LlmsMenuSection => ({
     name: section.name,

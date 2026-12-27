@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createMemoryBackend } from "../../server/adapters/memory";
+import { createMemoryBackend, demoSeed } from "../../server/adapters/memory";
 import type { ShopConfig } from "../../shared/domain";
 import type { Backend } from "../../server/ports";
 import { CACHE_TTL, stubNitro } from "./nitroStubs";
@@ -41,8 +41,8 @@ async function llmsTxt(
     ...config,
     ...admin,
   }),
+  memory = createMemoryBackend(),
 ) {
-  const memory = createMemoryBackend();
   const backend = {
     ...memory,
     shop: {
@@ -104,5 +104,49 @@ describe("contact data in /llms.txt", () => {
     expect(text).toContain("Umgebungsweg 1, 11111 Umgebungsstadt\n");
     expect(text).toContain(": 0111 111111\n");
     expect(text).not.toMatch(/Musterort|Google:/);
+  });
+});
+
+describe("the menu in /llms.txt", () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("has a dish that a section lists only by a rule, under that section", async () => {
+    const seed = demoSeed();
+    const { catalog } = seed;
+    const [pizza, pasta] = catalog.sections;
+    const [first] = catalog.dishes;
+    const added = (name: string, listedInIds: string[]) => ({
+      ...first!,
+      id: name,
+      number: name,
+      name,
+      path: null,
+      sectionIds: [],
+      listedInIds,
+    });
+    const text = await llmsTxt(
+      undefined,
+      createMemoryBackend({
+        ...seed,
+        catalog: {
+          ...catalog,
+          dishes: [
+            ...catalog.dishes,
+            added("Tagesgericht", [pasta!.id]),
+            added("Extra Soße", []),
+          ],
+        },
+      }),
+    );
+    const [, ofPasta] = text.split(`### [${pasta!.name}](`);
+    expect(ofPasta!.split("\n### ")[0]).toContain("- [Tagesgericht](");
+    expect(text.split("[Tagesgericht](")).toHaveLength(2);
+    expect(text).toContain(`### [${pizza!.name}](`);
+    expect(text).not.toContain("Extra Soße");
   });
 });

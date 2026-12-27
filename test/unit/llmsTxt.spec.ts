@@ -12,7 +12,7 @@ import {
   type MenuSection,
   type Weekday,
 } from "../../shared/domain";
-import { dish } from "../support/dishes";
+import { menuDish as dish } from "../support/dishes";
 
 // the German shop's words (ADR 0002: the builder takes the locale's)
 const DE = { t: messages("de").t, language: "de-DE" };
@@ -232,6 +232,46 @@ describe("toLlmsMenu", () => {
     path,
     seo: { title: null, description: null, indexable: true },
     children,
+  });
+
+  /** The names below each section, sub-sections after their parent. */
+  const outline = (menu: ReturnType<typeof toLlmsMenu>): string[] =>
+    menu.flatMap(({ name, items, sections }) => [
+      `${name}: ${items.map((item) => item.name).join(", ")}`,
+      ...outline(sections ?? []),
+    ]);
+  const shown = (id: string, sectionIds: string[], shownInIds: string[]) =>
+    dish({ id, name: id, number: id, sectionIds, shownInIds });
+
+  it("lists every dish once: under a section of its own, else under one that lists it by a rule", () => {
+    const menu = toLlmsMenu(
+      [
+        section("today", "Heute", "/Heute/"),
+        section("pizza", "Pizza", "/Pizza/", [
+          section("spezial", "Spezial", "/Pizza/Spezial/"),
+        ]),
+        section("lunch", "Mittag", "/Mittag/"),
+      ],
+      [
+        shown("only by a rule", [], ["lunch", "today"]),
+        shown("own and by a rule", ["pizza"], ["today", "pizza"]),
+        // like the page of "Pizza", which lists it under the sub-section
+        shown("in both", ["pizza", "spezial"], ["pizza", "spezial"]),
+        shown("in two", ["lunch", "pizza"], ["lunch", "pizza"]),
+        // "today" lists by a rule that does not match it
+        shown("not shown", ["today"], []),
+      ],
+      "https://pizza.example.com",
+    );
+    expect(outline(menu)).toEqual([
+      "Heute: only by a rule",
+      "Pizza: in two, own and by a rule",
+      "Spezial: in both",
+      "Mittag: ",
+    ]);
+    expect(menu[0]!.items[0]!.url).toBe(
+      "https://pizza.example.com/Heute/?produkt=only+by+a+rule",
+    );
   });
 
   it("lists each section's own dishes by name with link, price and ingredients", () => {

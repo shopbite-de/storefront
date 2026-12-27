@@ -86,6 +86,17 @@ export type Dish = Readonly<{
   path: string | null;
 }>;
 
+/** A dish with the places of the menu a guest finds it in. */
+export type MenuDish = Dish &
+  Readonly<{
+    /**
+     * Ids of the menu's sections that show the dish directly, its own ones
+     * (`sectionIds`) and those that list it by a rule. A section that lists
+     * by a rule shows no other dish, whatever it is a section of.
+     */
+    shownInIds: readonly Id[];
+  }>;
+
 /** A choice that tells variants apart ("Größe"), with its options. */
 export type VariantGroup = Readonly<{
   id: Id;
