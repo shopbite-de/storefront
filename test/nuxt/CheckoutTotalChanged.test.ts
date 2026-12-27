@@ -49,12 +49,59 @@ const { answers, mocks } = vi.hoisted(() => ({
   mocks: { placeOrder: vi.fn(), checkAcceptsOrders: vi.fn() },
 }));
 
+/** The page's requests under way, and those a test holds back. */
+const noRequests = () => ({ running: 0, held: 0 });
+/** Of the running test; one left over from the test before counts there. */
+let requests = noRequests();
+
+/** What a request waits for until the test lets it go on. */
+async function heldBy(gate: Promise<void> | undefined) {
+  const ofTest = requests;
+  ofTest.held++;
+  await gate;
+  ofTest.held--;
+}
+
+// the real one, also while a test fakes the timers
+const startTimeout = globalThis.setTimeout;
+const nextTurn = () => new Promise((resolve) => startTimeout(resolve, 20));
+
+/**
+ * Waits until `check` passes. The patience is counted in turns of the event
+ * loop the page works in, not in milliseconds: a busy machine slows both
+ * down alike (`vi.waitFor` gave up after a second in which the page had
+ * hardly run).
+ */
+async function until<T>(check: () => T): Promise<T> {
+  for (let turns = 1; ; turns++) {
+    try {
+      return check();
+    } catch (error) {
+      if (turns === 100) throw error;
+    }
+    if (vi.isFakeTimers()) vi.advanceTimersByTime(50);
+    await nextTurn();
+  }
+}
+
+/**
+ * Waits until the page has done all it can: every request is answered or
+ * held back by the test, and the answers have been worked on.
+ */
+async function atRest() {
+  for (let quiet = 0; quiet < 3;) {
+    await nextTurn();
+    await flushPromises();
+    quiet = requests.running === requests.held ? quiet + 1 : 0;
+  }
+}
+
 /** What becomes of a write before the backend saves it. */
 async function writeOutcome() {
-  await answers.writeReady;
+  await heldBy(answers.writeReady);
   const outcome = answers.writes.shift();
-  if (outcome === "late") await answers.turn;
-  if (outcome === "never") await new Promise(() => {});
+  if (outcome === "late") await heldBy(answers.turn);
+  if (outcome === "never") await heldBy(new Promise(() => {}));
   if (outcome === "refused") {
     throw Object.assign(new Error(), { statusCode: 503 });
   }
@@ -66,7 +113,7 @@ registerEndpoint("/api/cart", async () => {
   // the cart as the backend has it when it is asked, however late it answers
   const now = answers.cart as Cart;
   if (answers.cartFails) throw Object.assign(new Error(), { statusCode: 503 });
-  await answers.cartDelays.shift();
+  await heldBy(answers.cartDelays.shift());
   return now;
 });
 registerEndpoint("/api/cart/lines/line-1", {
@@ -79,7 +126,7 @@ registerEndpoint("/api/cart/lines/line-1", {
 registerEndpoint("/api/cart/vouchers", {
   method: "POST",
   handler: async () => {
-    await answers.writeReady;
+    await heldBy(answers.writeReady);
     return (answers.cart = VOUCHER_CART);
   },
 });
@@ -106,7 +153,7 @@ registerEndpoint("/api/checkout/selection", {
   method: "GET",
   handler: async (event: H3Event) => {
     answers.selectionsAsked++;
-    if (getQuery(event).settled === "1") await answers.turn;
+    if (getQuery(event).settled === "1") await heldBy(answers.turn);
     if (answers.savedSelection) return answers.savedSelection;
     throw Object.assign(new Error(), { statusCode: 503 });
   },
@@ -223,13 +270,13 @@ async function mountCheckout() {
   await flushPromises();
   const button = () => wrapper.findAll("button").at(-1)!;
   const isReady = () =>
-    vi.waitFor(() => {
+    until(() => {
       expect(button().text()).toBe("Zahlungspflichtig bestellen");
       expect(canBePressed(button())).toBe(true);
     });
   await isReady();
   // the checks of the mounted page are done
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await atRest();
   return {
     button,
     isReady,
@@ -246,11 +293,25 @@ async function mountCheckout() {
 
 type Checkout = Awaited<ReturnType<typeof mountCheckout>>;
 
+// only ends a test that hangs: on a busy machine the longest take over 5 s
+vi.setConfig({ testTimeout: 30_000 });
+
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 beforeEach(() => {
+  const ofTest = (requests = noRequests());
+  const send = globalThis.fetch;
+  vi.stubGlobal("fetch", async (...args: Parameters<typeof send>) => {
+    ofTest.running++;
+    try {
+      return await send(...args);
+    } finally {
+      ofTest.running--;
+    }
+  });
   useState("checkout-selection-unsure").value = false;
   answers.cart = PICKUP_CART;
   answers.cartFails = false;
@@ -298,20 +359,20 @@ describe("the total when the order button is pressed", () => {
     answers.cart = { ...PICKUP_CART, subtotal: eur(1300), total: eur(1300) };
 
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(page.text()).toContain(TOTAL_CHANGED));
+    await until(() => expect(page.text()).toContain(TOTAL_CHANGED));
     expect(mocks.placeOrder).not.toHaveBeenCalled();
     expect(page.total()).toContain("13,00");
 
     await page.isReady();
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    await until(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
     expect(page.text()).not.toContain(TOTAL_CHANGED);
   });
 
   it("orders with one press at the same total", async () => {
     const page = await mountCheckout();
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    await until(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
     expect(page.text()).not.toContain(TOTAL_CHANGED);
   });
 
@@ -319,13 +380,13 @@ describe("the total when the order button is pressed", () => {
     const page = await mountCheckout();
     answers.cartFails = true;
     await page.choose("delivery");
-    await vi.waitFor(() => expect(answers.selected).toHaveLength(1));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await until(() => expect(answers.selected).toHaveLength(1));
+    await atRest();
     expect(page.total()).toContain("12,00");
 
     answers.cartFails = false;
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(page.text()).toContain(TOTAL_CHANGED));
+    await until(() => expect(page.text()).toContain(TOTAL_CHANGED));
     expect(mocks.placeOrder).not.toHaveBeenCalled();
     expect(page.total()).toContain("14,50");
   });
@@ -336,11 +397,11 @@ describe("the total when the order button is pressed", () => {
     answers.writeReady = saved.opened;
     await page.choose("delivery");
     await page.button().trigger("click");
-    // long enough for a check that does not wait for the switch
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    // what a check does that does not wait for the switch
+    await atRest();
     saved.open();
 
-    await vi.waitFor(() => expect(page.text()).toContain(TOTAL_CHANGED));
+    await until(() => expect(page.text()).toContain(TOTAL_CHANGED));
     expect(mocks.placeOrder).not.toHaveBeenCalled();
     expect(page.total()).toContain("14,50");
   });
@@ -357,7 +418,7 @@ describe("the total when the order button is pressed", () => {
     await useCartData().refresh();
     accepts.open();
 
-    await vi.waitFor(() => expect(page.text()).toContain(TOTAL_CHANGED));
+    await until(() => expect(page.text()).toContain(TOTAL_CHANGED));
     expect(mocks.placeOrder).not.toHaveBeenCalled();
   });
 
@@ -383,7 +444,7 @@ describe("the total when the order button is pressed", () => {
     expect(page.text()).toContain("Zahlungsart: Bar");
 
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(page.text()).toContain(PAYMENT_REPLACED));
+    await until(() => expect(page.text()).toContain(PAYMENT_REPLACED));
     expect(status.text()).toBe("Zahlungsart geändert: Karte statt Bar");
     // at the shipping method too, but announced once
     expect(page.text().split("Zahlungsart geändert:")).toHaveLength(3);
@@ -393,11 +454,11 @@ describe("the total when the order button is pressed", () => {
 
     await page.isReady();
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    await until(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
     expect(mocks.placeOrder.mock.calls[0]![0].shown.paymentMethodId).toBe(
       "card",
     );
-    await vi.waitFor(() => expect(status.text()).toBe(""));
+    await until(() => expect(status.text()).toBe(""));
   });
 
   // nothing on this page knows of the change: a save from before a reload
@@ -414,13 +475,13 @@ describe("the total when the order button is pressed", () => {
         ...change,
       };
       await page.button().trigger("click");
-      await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+      await until(() => expect(page.text()).toContain(NOT_SAVED));
       expect(mocks.placeOrder).not.toHaveBeenCalled();
       expect(page.radio(id).attributes("aria-checked")).toBe("true");
 
       await page.isReady();
       await page.button().trigger("click");
-      await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+      await until(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
     });
   });
 
@@ -431,7 +492,7 @@ describe("the total when the order button is pressed", () => {
     const page = await mountCheckout();
     answers.cart = { ...PICKUP_CART, ...change };
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    await until(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
     expect(page.text()).not.toContain(NOT_SAVED);
   });
 
@@ -440,7 +501,7 @@ describe("the total when the order button is pressed", () => {
     const page = await mountCheckout();
     answers.cart = cart({ lines: [], subtotal: eur(0), total: eur(0) });
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    await until(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
     expect(page.text()).not.toContain(TOTAL_CHANGED);
   });
 
@@ -469,22 +530,22 @@ describe("the total when the order button is pressed", () => {
       answers.cartsAsked = 0;
       await page.button().trigger("click");
       // the check has the cart from before the change
-      await vi.waitFor(() => expect(answers.cartsAsked).toBe(1));
+      await until(() => expect(answers.cartsAsked).toBe(1));
       const saved = gate();
       answers.writeReady = saved.opened;
       await change(page);
       checked.open();
-      // long enough for a check that does not wait for the change
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      // what a check does that does not wait for the change
+      await atRest();
       saved.open();
 
-      await vi.waitFor(() => expect(page.text()).toContain(TOTAL_CHANGED));
+      await until(() => expect(page.text()).toContain(TOTAL_CHANGED));
       expect(mocks.placeOrder).not.toHaveBeenCalled();
       expect(page.total()).toContain(total);
 
       await page.isReady();
       await page.button().trigger("click");
-      await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+      await until(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
     });
   });
 
@@ -498,7 +559,7 @@ describe("the total when the order button is pressed", () => {
       while (changing) await selectPaymentMethod("cash");
     })();
     await page.button().trigger("click");
-    await vi.waitFor(() =>
+    await until(() =>
       expect(page.text()).toContain("konnten nicht geprüft werden"),
     );
     changing = false;
@@ -511,19 +572,19 @@ describe("the total when the order button is pressed", () => {
     const page = await mountCheckout();
     answers.cart = DELIVERY_CART;
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(page.text()).toContain(TOTAL_CHANGED));
+    await until(() => expect(page.text()).toContain(TOTAL_CHANGED));
 
     // the old total again
     answers.cart = PICKUP_CART;
     await useCartData().refresh();
-    await vi.waitFor(() => expect(page.text()).not.toContain(TOTAL_CHANGED));
+    await until(() => expect(page.text()).not.toContain(TOTAL_CHANGED));
 
     answers.cart = DELIVERY_CART;
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(page.text()).toContain(TOTAL_CHANGED));
+    await until(() => expect(page.text()).toContain(TOTAL_CHANGED));
     // another method at the same total
     await page.choose("delivery");
-    await vi.waitFor(() => expect(page.text()).not.toContain(TOTAL_CHANGED));
+    await until(() => expect(page.text()).not.toContain(TOTAL_CHANGED));
   });
 });
 
@@ -545,12 +606,12 @@ describe("a change that is not saved while the order button waits for it", () =>
     await change(page);
     await page.button().trigger("click");
     saved.open();
-    await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+    await until(() => expect(page.text()).toContain(NOT_SAVED));
     await page.isReady();
     expect(mocks.placeOrder).not.toHaveBeenCalled();
 
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    await until(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
   });
 
   it.each(CHANGES)(
@@ -562,12 +623,12 @@ describe("a change that is not saved while the order button waits for it", () =>
       await change(page);
       await page.button().trigger("click");
       await vi.advanceTimersByTimeAsync(61_000);
-      await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+      await until(() => expect(page.text()).toContain(NOT_SAVED));
       await page.isReady();
       expect(mocks.placeOrder).not.toHaveBeenCalled();
 
       await page.button().trigger("click");
-      await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+      await until(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
     },
   );
 
@@ -577,7 +638,7 @@ describe("a change that is not saved while the order button waits for it", () =>
     answers.cartDelays = [new Promise(() => {})];
     await page.button().trigger("click");
     await vi.advanceTimersByTimeAsync(31_000);
-    await vi.waitFor(() =>
+    await until(() =>
       expect(page.text()).toContain("konnten nicht geprüft werden"),
     );
     await page.isReady();
@@ -594,19 +655,19 @@ describe("a change that is not saved while the order button waits for it", () =>
     answers.writes.push("lost");
     answers.savedSelection = undefined;
     await page.choose("delivery");
-    await vi.waitFor(() =>
+    await until(() =>
       expect(page.text()).toContain("konnte nicht gespeichert werden"),
     );
 
     answers.savedSelection = answers.selection;
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+    await until(() => expect(page.text()).toContain(NOT_SAVED));
     expect(mocks.placeOrder).not.toHaveBeenCalled();
     expect(page.radio("delivery").attributes("aria-checked")).toBe("true");
 
     await page.isReady();
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    await until(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
   });
 
   // the save and the read after it wait for the visitor's turn on the server
@@ -623,20 +684,20 @@ describe("a change that is not saved while the order button waits for it", () =>
     await page.choose("delivery");
     await vi.advanceTimersByTimeAsync(31_000);
     // the read after the save: answered, if it does not wait for its turn
-    await vi.waitFor(() => expect(answers.selectionsAsked).toBe(1));
+    await until(() => expect(answers.selectionsAsked).toBe(1));
     await flushPromises();
     await vi.advanceTimersByTimeAsync(100);
     await vi.advanceTimersByTimeAsync(31_000);
-    await vi.waitFor(() =>
+    await until(() =>
       expect(page.text()).toContain("konnte nicht gespeichert werden"),
     );
     expect(page.radio("pickup").attributes("aria-checked")).toBe("true");
 
     // nobody can tell yet: no order
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(answers.selectionsAsked).toBe(2));
+    await until(() => expect(answers.selectionsAsked).toBe(2));
     await vi.advanceTimersByTimeAsync(31_000);
-    await vi.waitFor(() =>
+    await until(() =>
       expect(page.text()).toContain("konnten nicht geprüft werden"),
     );
     expect(mocks.placeOrder).not.toHaveBeenCalled();
@@ -646,13 +707,13 @@ describe("a change that is not saved while the order button waits for it", () =>
     turn.open();
     await page.isReady();
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+    await until(() => expect(page.text()).toContain(NOT_SAVED));
     expect(mocks.placeOrder).not.toHaveBeenCalled();
     expect(page.radio("delivery").attributes("aria-checked")).toBe("true");
 
     await page.isReady();
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    await until(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
   });
 
   it("does not order at the total of a quantity saved after it was given up", async () => {
@@ -667,10 +728,11 @@ describe("a change that is not saved while the order button waits for it", () =>
     expect(page.total()).toContain("12,00");
 
     await page.button().trigger("click");
-    // long enough for a check that does not wait for the quantity
+    // what a check does that does not wait for the quantity
     await vi.advanceTimersByTimeAsync(1_000);
+    await atRest();
     turn.open();
-    await vi.waitFor(() => expect(page.text()).toContain(TOTAL_CHANGED));
+    await until(() => expect(page.text()).toContain(TOTAL_CHANGED));
     expect(mocks.placeOrder).not.toHaveBeenCalled();
     expect(page.total()).toContain("24,00");
   });
@@ -684,7 +746,7 @@ describe("a change that is not saved while the order button waits for it", () =>
     await page.button().trigger("click");
     answers.cartDelays = [new Promise(() => {}), new Promise(() => {})];
     saved.open();
-    await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+    await until(() => expect(page.text()).toContain(NOT_SAVED));
     await page.isReady();
   });
 
@@ -698,12 +760,12 @@ describe("a change that is not saved while the order button waits for it", () =>
     // the cart that the message loads has another total
     answers.cart = { ...PICKUP_CART, subtotal: eur(1300), total: eur(1300) };
     saved.open();
-    await vi.waitFor(() => expect(page.total()).toContain("13,00"));
+    await until(() => expect(page.total()).toContain("13,00"));
     expect(page.text()).toContain(NOT_SAVED);
 
     await page.isReady();
     await page.choose("delivery");
-    await vi.waitFor(() => expect(page.text()).not.toContain(NOT_SAVED));
+    await until(() => expect(page.text()).not.toContain(NOT_SAVED));
   });
 });
 
@@ -728,13 +790,13 @@ describe("a payment method picked instead of a blocked one", () => {
       ],
     };
     await page.choose("delivery");
-    await vi.waitFor(() =>
+    await until(() =>
       expect(page.button().text()).toBe("Aktuell ist keine Zahlart verfügbar"),
     );
     expect(page.button().attributes("disabled")).toBeDefined();
     // the checkout's own try does not help here
-    await vi.waitFor(() => expect(answers.selected).toHaveLength(2));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await until(() => expect(answers.selected).toHaveLength(2));
+    await atRest();
     answers.selection = CARD;
     answers.cartAfterSelection = CARD_CART;
     return page;
@@ -747,7 +809,7 @@ describe("a payment method picked instead of a blocked one", () => {
     expect(page.total()).toContain("15,50");
 
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    await until(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
     expect(mocks.placeOrder.mock.calls[0]![0].shown).toEqual({
       ...CARD,
       total: eur(1550),
@@ -767,7 +829,7 @@ describe("a payment method picked instead of a blocked one", () => {
     await page.radio("card").trigger("click");
     await page.button().trigger("click");
     saved.open();
-    await vi.waitFor(() => expect(page.text()).toContain(TOTAL_CHANGED));
+    await until(() => expect(page.text()).toContain(TOTAL_CHANGED));
     expect(mocks.placeOrder).not.toHaveBeenCalled();
     expect(page.total()).toContain("13,00");
   });
@@ -797,7 +859,7 @@ describe("an order that is not the one shown at the press", () => {
   it("sends the total and the methods shown", async () => {
     const page = await mountCheckout();
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    await until(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
     expect(ordered()[0].shown).toEqual(SHOWN);
   });
 
@@ -811,16 +873,16 @@ describe("an order that is not the one shown at the press", () => {
     await page.button().trigger("click");
     deliveryElsewhere("card");
     await page.radio("card").trigger("click");
-    await vi.waitFor(() => expect(answers.selected).toHaveLength(1));
+    await until(() => expect(answers.selected).toHaveLength(1));
     accepts.open();
 
-    await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+    await until(() => expect(page.text()).toContain(NOT_SAVED));
     expect(mocks.placeOrder).not.toHaveBeenCalled();
     expect(page.radio("delivery").attributes("aria-checked")).toBe("true");
 
     await page.isReady();
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    await until(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
     expect(ordered()[0].shown).toEqual({
       ...SHOWN,
       shippingMethodId: "delivery",
@@ -843,7 +905,7 @@ describe("an order that is not the one shown at the press", () => {
     };
     deliveryElsewhere("card");
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+    await until(() => expect(page.text()).toContain(NOT_SAVED));
     expect(mocks.placeOrder).not.toHaveBeenCalled();
     expect(page.radio("delivery").attributes("aria-checked")).toBe("true");
   });
@@ -860,7 +922,7 @@ describe("an order that is not the one shown at the press", () => {
     answers.cart = answers.cartAfterSelection;
     await useCheckoutMethods().refreshSelection();
     accepts.open();
-    await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+    await until(() => expect(page.text()).toContain(NOT_SAVED));
     expect(mocks.placeOrder).not.toHaveBeenCalled();
   });
 
@@ -882,7 +944,7 @@ describe("an order that is not the one shown at the press", () => {
     };
     await page.choose("delivery");
     accepts.open();
-    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    await until(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
     expect(ordered()[0].shown).toEqual({
       ...SHOWN,
       shippingMethodId: "delivery",
@@ -897,13 +959,13 @@ describe("an order that is not the one shown at the press", () => {
       throw refusal("shippingMethodId");
     });
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(page.text()).toContain(NOT_SAVED));
+    await until(() => expect(page.text()).toContain(NOT_SAVED));
     expect(mocks.placeOrder).toHaveBeenCalledOnce();
     await page.isReady();
     expect(page.radio("delivery").attributes("aria-checked")).toBe("true");
 
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledTimes(2));
+    await until(() => expect(mocks.placeOrder).toHaveBeenCalledTimes(2));
     expect(ordered()[1].shown).toEqual({
       ...SHOWN,
       shippingMethodId: "delivery",
@@ -917,12 +979,12 @@ describe("an order that is not the one shown at the press", () => {
       throw refusal("total");
     });
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(page.text()).toContain(TOTAL_CHANGED));
+    await until(() => expect(page.text()).toContain(TOTAL_CHANGED));
     expect(page.total()).toContain("13,00");
     await page.isReady();
 
     await page.button().trigger("click");
-    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledTimes(2));
+    await until(() => expect(mocks.placeOrder).toHaveBeenCalledTimes(2));
     expect(ordered()[1].shown).toEqual({ ...SHOWN, total: eur(1300) });
   });
 });

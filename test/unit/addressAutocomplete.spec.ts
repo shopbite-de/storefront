@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { ofetch } from "ofetch";
+import { createFetch } from "ofetch";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubNitro, type TestEvent } from "./nitroStubs";
 
@@ -167,22 +167,35 @@ describe("/api/address/autocomplete", () => {
     vi.useRealTimers();
     const handler = await loadHandler();
     // a provider that takes the request and falls silent, before its answer
-    // or in the middle of it
+    // or in the middle of it; only then the limit is over, however long a
+    // busy machine takes until there
+    const limits: number[] = [];
+    let reachLimit = () => {};
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      limits.push(ms);
+      const limit = new AbortController();
+      reachLimit = () =>
+        limit.abort(new DOMException("No answer.", "TimeoutError"));
+      return limit.signal;
+    });
     let asked = 0;
     const provider = createServer((_, response) => {
       if (++asked === 2) response.write('{"features":');
+      else reachLimit();
     });
     await new Promise<void>((ready) => provider.listen(0, "127.0.0.1", ready));
     const { port } = provider.address() as AddressInfo;
-    fetchMock.mockImplementation((_, options) =>
-      ofetch(`http://127.0.0.1:${port}/?apiKey=${API_KEY}`, options),
-    );
-    const limits: number[] = [];
-    const limitOf = AbortSignal.timeout.bind(AbortSignal);
-    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
-      limits.push(ms);
-      return limitOf(50);
+    const request = createFetch({
+      fetch: async (...args) => {
+        const response = await fetch(...args);
+        // the answer has begun: its body is what never ends
+        reachLimit();
+        return response;
+      },
     });
+    fetchMock.mockImplementation((_, options) =>
+      request(`http://127.0.0.1:${port}/?apiKey=${API_KEY}`, options),
+    );
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
 
     try {
@@ -203,7 +216,7 @@ describe("/api/address/autocomplete", () => {
         "Address autocomplete: no answer from the provider within 4000 ms",
       ]);
     }
-  }, 2_000);
+  });
 
   it("answers an identical lookup from a short-lived cache", async () => {
     const handler = await loadHandler();

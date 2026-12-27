@@ -337,8 +337,8 @@ Feature: Searching the menu
 
   Scenario: From a menu section to the results, nothing jumps
     Given a search takes a while
-    When I open the menu section "Pizza"
     And my screen is a phone's
+    When I open the address "/Speisekarte/Pizza/"
     And I watch whether the page jumps
     And I search for "Bolognese"
     Then the page says that it is searching
@@ -347,10 +347,13 @@ Feature: Searching the menu
     And the page has not jumped
 
   Scenario Outline: From <before> to <after> on the results page, nothing jumps
-    When I open the link to the search for "<before>"
+    Given a search takes a while
     And my screen is a phone's
+    When I open the link to the search for "<before>"
     And I watch whether the page jumps
     And I search for "<after>"
+    Then the page says that it is searching
+    When the search is answered
     Then the search says it found <dishes> for "<after>"
     And the page has not jumped
 

@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { ORDER_LIMIT_MS } from "../../../app/utils/bffWrite";
 import type { Backend } from "../support/backends";
 import { Given, Then, When, type World } from "./fixtures";
 import {
@@ -684,6 +685,30 @@ When(
 );
 
 /**
+ * Takes the page's timers of `ms` out of the clock's hands: the function
+ * returned runs the newest one. Not `page.clock`: it moves the page's time of
+ * day too, and minutes later the wished time can be over.
+ */
+async function holdTimers(page: Page, ms: number) {
+  type Held = { runHeldTimer?: () => void };
+  await page.evaluate((held) => {
+    const start = window.setTimeout.bind(window) as (
+      ...args: unknown[]
+    ) => number;
+    window.setTimeout = ((
+      run: () => void,
+      delay?: number,
+      ...rest: unknown[]
+    ) => {
+      if (delay !== held) return start(run, delay, ...rest);
+      (window as Held).runHeldTimer = run;
+      return 0;
+    }) as typeof window.setTimeout;
+  }, ms);
+  return () => page.evaluate(() => (window as Held).runHeldTimer!());
+}
+
+/**
  * Presses the button on a connection that dies without an error: `arrives`
  * tells whether the request still got through.
  */
@@ -696,11 +721,10 @@ async function placeOrderUnanswered(page: Page, arrives: boolean) {
     if (arrives) await route.fetch();
     done();
   });
-  await page.clock.install();
+  const reachLimit = await holdTimers(page, ORDER_LIMIT_MS);
   await orderButton(page).click();
   await over;
-  // the order's limit (ORDER_LIMIT_MS)
-  await page.clock.fastForward(331_000);
+  await reachLimit();
   await expect(notConfirmed(page)).toBeVisible();
   await page.waitForLoadState("networkidle");
   expect(sent, "order requests").toBe(1);
