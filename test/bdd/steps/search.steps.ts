@@ -1,7 +1,12 @@
 import { expect, type Page } from "@playwright/test";
 import type { DataTable } from "playwright-bdd";
 import { Given, Then, When } from "./fixtures";
-import { gotoHydrated, hold, waitForHydration } from "../support/storefront";
+import {
+  gotoHydrated,
+  hold,
+  SCREENS,
+  waitForHydration,
+} from "../support/storefront";
 
 const SEARCH = "**/api/search?*";
 
@@ -105,6 +110,30 @@ When("the scripts have loaded", async ({ page }) => {
   await waitForHydration(page);
 });
 
+When("my screen is a phone's", async ({ page }) => {
+  await page.setViewportSize(SCREENS.phone);
+});
+
+type Watched = { shifts?: PerformanceObserver; shifted?: number };
+
+/**
+ * Adds up every layout shift from here on, also those that the web vital
+ * forgives in the first half second after a tap: a fast machine is done
+ * within it, a slow phone is not.
+ */
+When("I watch whether the page jumps", async ({ page }) => {
+  await page.evaluate(() => {
+    const watched = window as unknown as Watched;
+    watched.shifted = 0;
+    watched.shifts = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        watched.shifted! += (entry as unknown as { value: number }).value;
+      }
+    });
+    watched.shifts.observe({ type: "layout-shift" });
+  });
+});
+
 When("I try the search again with the keyboard", async ({ page }) => {
   await retry(page).focus();
   await page.keyboard.press("Enter");
@@ -145,6 +174,16 @@ Then("the page suggests {string}", async ({ page }, dish: string) => {
   await expect(
     suggestions(page).getByRole("heading", { level: 3, name: dish }),
   ).toBeVisible();
+});
+
+Then("the page has not jumped", async ({ page }) => {
+  const shifted = await page.evaluate(async () => {
+    // a shift is reported after the frame it happened in
+    for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return (window as unknown as Watched).shifted!;
+  });
+  expect(shifted).toBeLessThanOrEqual(0.1);
 });
 
 Then("the page says that the search failed", async ({ page }) => {

@@ -1054,7 +1054,7 @@ Feature: Mutants of the behaviour scenarios
     When I go to the checkout
     Then I am told that the time has changed
 
-  # --- search.feature, the field, the title, the suggestions
+  # --- search.feature, the field, the title, the suggestions, the footer
 
   @fail
   Scenario: M141 the field of another search
@@ -1073,3 +1073,11 @@ Feature: Mutants of the behaviour scenarios
     Given the restaurant is open
     When I open the link to the search for "Bolognese"
     Then the page suggests "Tiramisu"
+
+  @fail
+  Scenario: M144 no jump although the footer comes into view
+    Given the restaurant is open
+    When I open the menu section "Pizza"
+    And I watch whether the page jumps
+    And I open my wishlist from the results
+    Then the page has not jumped

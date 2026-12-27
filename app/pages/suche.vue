@@ -144,9 +144,11 @@ function submitSearch() {
 }
 </script>
 
+<!-- At least a screen high: the footer stays out of sight while the results
+     change, so it does not jump. -->
 <template>
   <div
-    class="mx-auto flex w-full max-w-(--sb-container) flex-col gap-6 px-4 pt-8 pb-16 font-body text-sb-ink sm:px-6 sm:pt-12 lg:px-8"
+    class="mx-auto flex min-h-svh w-full max-w-(--sb-container) flex-col gap-6 px-4 pt-8 pb-16 font-body text-sb-ink sm:px-6 sm:pt-12 lg:px-8"
   >
     <LazyProductQuickView
       v-if="quickView.mounted.value"
