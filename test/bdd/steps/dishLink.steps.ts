@@ -1,30 +1,20 @@
 import { expect, type Page } from "@playwright/test";
 import type { DishDetail } from "../../../shared/domain";
-import { Given, Then, When, type World } from "./fixtures";
+import { Given, Then, When } from "./fixtures";
 import {
   dishCard,
   escape,
   openSection,
+  hydrationMismatches,
   SCREENS,
   waitForHydration,
+  watchHydration,
 } from "../support/storefront";
 
 type Screen = keyof typeof SCREENS;
 
-/** What Vue said about the server's page when it took it over. */
-const mismatches = new WeakMap<World, string[]>();
-
-async function openLink(
-  page: Page,
-  world: World,
-  screen: Screen,
-  link: string,
-) {
-  const said: string[] = [];
-  mismatches.set(world, said);
-  page.on("console", (message) => {
-    if (/hydration/i.test(message.text())) said.push(message.text());
-  });
+async function openLink(page: Page, screen: Screen, link: string) {
+  watchHydration(page);
   await page.setViewportSize(SCREENS[screen]);
   await page.goto(link);
   await waitForHydration(page);
@@ -47,14 +37,14 @@ Given("{string} is sold out", async ({ backend }, name: string) => {
 
 When(
   "I open the link of {string} on a {word}",
-  async ({ page, world }, name: string, screen: Screen) => {
-    await openLink(page, world, screen, (await linkOf(page, name)).href);
+  async ({ page }, name: string, screen: Screen) => {
+    await openLink(page, screen, (await linkOf(page, name)).href);
   },
 );
 
 When(
   "I open the link of {string} in size {string} on a {word}",
-  async ({ page, world }, name: string, size: string, screen: Screen) => {
+  async ({ page }, name: string, size: string, screen: Screen) => {
     const link = await linkOf(page, name);
     const answer = await page.request.get("/api/menu/dishes", {
       params: { number: link.searchParams.get("produkt")! },
@@ -67,23 +57,23 @@ When(
       entry.optionIds.includes(option!.id),
     );
     link.searchParams.set("produkt", variant!.number);
-    await openLink(page, world, screen, link.href);
+    await openLink(page, screen, link.href);
   },
 );
 
 When(
   "I open the link of a dish the menu does not have on a {word}",
-  async ({ page, world }, screen: Screen) => {
+  async ({ page }, screen: Screen) => {
     const link = await linkOf(page, "Pizza Margherita");
     link.searchParams.set("produkt", "GIBTSNICHT");
-    await openLink(page, world, screen, link.href);
+    await openLink(page, screen, link.href);
   },
 );
 
 // for the mutants
 When(
   "I open the link of {string} but its page arrives changed",
-  async ({ page, world }, name: string) => {
+  async ({ page }, name: string) => {
     const link = await linkOf(page, name);
     await page.route(link.href, async (route) => {
       const response = await route.fetch();
@@ -92,7 +82,7 @@ When(
         .replace("</h1>", "</h2>");
       await route.fulfill({ response, body });
     });
-    await openLink(page, world, "desktop", link.href);
+    await openLink(page, "desktop", link.href);
   },
 );
 
@@ -114,8 +104,8 @@ Then("the dish sheet says that it is sold out", async ({ page }) => {
   ).toBeDisabled();
 });
 
-Then("the page came to life as the server sent it", async ({ world }) => {
-  expect(mismatches.get(world)).toEqual([]);
+Then("the page came to life as the server sent it", async ({ page }) => {
+  expect(hydrationMismatches(page)).toEqual([]);
 });
 
 /** What a page says about itself, and the dishes it lists. */

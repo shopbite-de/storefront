@@ -30,6 +30,20 @@ export async function waitForHydration(page: Page) {
   await page.waitForLoadState("networkidle");
 }
 
+const mismatches = new WeakMap<Page, string[]>();
+
+/** From here on, keeps what Vue says about the server's page (see below). */
+export function watchHydration(page: Page) {
+  const said: string[] = [];
+  mismatches.set(page, said);
+  page.on("console", (message) => {
+    if (/hydration/i.test(message.text())) said.push(message.text());
+  });
+}
+
+/** What Vue said about the server's page when it took it over. */
+export const hydrationMismatches = (page: Page) => mismatches.get(page);
+
 /** The answer to a cart write (the first one sets the session cookie). */
 export function cartWritten(page: Page): Promise<Response> {
   return page.waitForResponse(

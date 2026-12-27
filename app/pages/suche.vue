@@ -128,7 +128,8 @@ watch(currentSorting, async (val) => {
   }
 });
 
-const searchInput = ref(searchQuery.value);
+const searchFieldId = useId();
+const searchInput = useSearchText(searchFieldId, searchQuery.value);
 // back and forward: the field says what the page shows
 watch(searchQuery, (term) => {
   searchInput.value = term;
@@ -175,6 +176,7 @@ function submitSearch() {
       @submit.prevent="submitSearch"
     >
       <SbField
+        :id="searchFieldId"
         v-slot="{ id, describedBy }"
         :label="$t('menu.search.fieldLabel')"
         class="flex-1"
@@ -183,6 +185,7 @@ function submitSearch() {
           :id="id"
           v-model="searchInput"
           name="q"
+          autocomplete="off"
           type="search"
           enterkeyhint="search"
           :aria-describedby="describedBy"
