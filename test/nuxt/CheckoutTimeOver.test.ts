@@ -7,8 +7,18 @@ import Summary from "~/components/Checkout/Summary.vue";
 // The checkout with its real time field (#653): what the guest is told at
 // the press depends on what the field does with the new clock.
 const { state, mocks } = vi.hoisted(() => ({
-  state: { schedule: null as unknown },
-  mocks: { placeOrder: vi.fn(), navigateTo: vi.fn() },
+  state: {
+    schedule: null as unknown,
+    lead: null as null | Record<
+      "fulfillment" | "shownFulfillment" | "leadTime",
+      { value: unknown }
+    >,
+  },
+  mocks: {
+    placeOrder: vi.fn(),
+    navigateTo: vi.fn(),
+    checkAcceptsOrders: vi.fn(),
+  },
 }));
 
 mockNuxtImport("useServiceSchedule", () => () => ({
@@ -20,11 +30,15 @@ mockNuxtImport("useOpeningHoursData", () => () => ({
   hasFailed: ref(false),
   retry: vi.fn(),
 }));
-mockNuxtImport("useShippingLeadTime", () => () => ({
-  fulfillment: ref("delivery"),
-  leadTime: ref(30),
-  isMethodKnown: ref(true),
-}));
+// one method for the page and its time field
+mockNuxtImport("useShippingLeadTime", () => () => {
+  state.lead ??= {
+    fulfillment: ref("delivery"),
+    shownFulfillment: ref("delivery"),
+    leadTime: ref(30),
+  };
+  return { ...state.lead, isMethodKnown: ref(true) };
+});
 mockNuxtImport("useCheckoutMethods", () => () => ({
   selection: ref({ shippingMethodId: "sm1", paymentMethodId: "pm1" }),
   selectedShippingMethod: ref({ id: "sm1", name: "Lieferung" }),
@@ -57,7 +71,7 @@ mockNuxtImport("useShopConfig", () => () => ({
   acceptsOrders: ref(true),
   timeZone: ref("Europe/Berlin"),
   refresh: vi.fn(),
-  checkAcceptsOrders: vi.fn().mockResolvedValue(true),
+  checkAcceptsOrders: mocks.checkAcceptsOrders,
 }));
 mockNuxtImport("navigateTo", () => mocks.navigateTo);
 mockNuxtImport("useTrackEvent", () => () => ({ trackOrder: vi.fn() }));
@@ -86,6 +100,8 @@ const setTime = (time: string) =>
   vi.setSystemTime(new Date(`2026-11-19T${time}:20+01:00`));
 
 async function checkoutAt(time: string) {
+  state.lead = null;
+  mocks.checkAcceptsOrders.mockReset().mockResolvedValue(true);
   setTime(time);
   const wrapper = await mountSuspended(Summary, {
     global: {
@@ -164,6 +180,100 @@ describe("the press on a checkout from the background (#653)", () => {
     await press(page);
     await field(page).setValue("13:30");
     expect(isTold(page)).toBe(false);
+  });
+
+  it("names the earliest time of the moment while the message stands", async () => {
+    state.schedule = TWICE;
+    const page = await checkoutAt("12:00");
+    setTime("12:12");
+    await press(page);
+    setTime("12:27");
+    vi.advanceTimersByTime(10_000);
+    await flushPromises();
+    expect(field(page).element.value).toBe("13:00");
+    expect(page.text()).toContain("Frühestens möglich ist jetzt 13:00 Uhr");
+  });
+
+  /** The answer to the press's first question takes this long. */
+  const during = (change: () => void) =>
+    mocks.checkAcceptsOrders.mockImplementationOnce(async () => {
+      change();
+      await flushPromises();
+      return true;
+    });
+
+  it("orders no other time than the one shown at the press", async () => {
+    state.schedule = TWICE;
+    const page = await checkoutAt("12:00");
+    during(() => {
+      setTime("12:45");
+      vi.advanceTimersByTime(10_000);
+    });
+    await press(page);
+    expect(mocks.placeOrder).not.toHaveBeenCalled();
+    expect(page.text()).toContain("Frühestens möglich ist jetzt 13:15 Uhr");
+    await press(page);
+    expect(mocks.placeOrder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        wishedTime: { date: "2026-11-19", time: "13:15" },
+      }),
+    );
+  });
+
+  it("orders no other time when a change of the method is saved after the press", async () => {
+    state.schedule = TWICE;
+    const page = await checkoutAt("12:00");
+    // picked, not saved yet
+    state.lead!.shownFulfillment.value = "pickup";
+    await flushPromises();
+    expect(page.get("#kasse-gewaehlte-zeit").text()).toBe(
+      "Abholung heute Mittag, 12:30 Uhr",
+    );
+    during(() => {
+      state.lead!.fulfillment.value = "pickup";
+      state.lead!.leadTime.value = 15;
+    });
+    await press(page);
+    expect(mocks.placeOrder).not.toHaveBeenCalled();
+    expect(page.text()).toContain("Die Zeit hat sich geändert");
+    expect(page.get("#kasse-gewaehlte-zeit").text()).toBe(
+      "Abholung heute Mittag, 12:15 Uhr",
+    );
+    await press(page);
+    expect(mocks.placeOrder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        wishedTime: { date: "2026-11-19", time: "12:15" },
+      }),
+    );
+  });
+
+  it("orders nothing when the method changes during the press", async () => {
+    state.schedule = TWICE;
+    const page = await checkoutAt("12:00");
+    await field(page).setValue("13:30");
+    during(() => {
+      state.lead!.shownFulfillment.value = "pickup";
+      state.lead!.fulfillment.value = "pickup";
+    });
+    await press(page);
+    expect(mocks.placeOrder).not.toHaveBeenCalled();
+    expect(page.text()).toContain("Die Zeit hat sich geändert");
+  });
+
+  it("orders the time of the moment as before while the feature is off", async () => {
+    useNuxtApp().payload.data["shop-config"] = {};
+    state.schedule = TWICE;
+    const page = await checkoutAt("12:00");
+    during(() => {
+      setTime("12:45");
+      vi.advanceTimersByTime(60_000);
+    });
+    await press(page);
+    expect(mocks.placeOrder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        wishedTime: expect.objectContaining({ time: "13:20" }),
+      }),
+    );
   });
 
   it("does not ask for a time when none is left", async () => {

@@ -62,6 +62,7 @@ mockNuxtImport("useShopConfig", () => () => ({
 }));
 mockNuxtImport("useShippingLeadTime", () => () => ({
   fulfillment: ref("delivery"),
+  shownFulfillment: ref("delivery"),
   leadTime: ref(30),
   isMethodKnown: ref(true),
 }));

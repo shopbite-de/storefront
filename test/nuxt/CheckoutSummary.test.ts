@@ -24,6 +24,7 @@ const { state, mocks } = vi.hoisted(() => ({
 
 mockNuxtImport("useShippingLeadTime", () => () => ({
   fulfillment: ref(state.fulfillment),
+  shownFulfillment: ref(state.fulfillment),
   leadTime: ref(30),
   isMethodKnown: ref(true),
 }));

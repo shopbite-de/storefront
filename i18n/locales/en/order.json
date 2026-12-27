@@ -192,7 +192,11 @@
         "earliest": "Your order has not been placed yet. The earliest possible time is now {time}. Please check the time and then order again.",
         "noneLeft": "Your order has not been placed yet. We are not taking any more orders for today."
       },
-      "noTimeChosen": "No valid time chosen yet"
+      "noTimeChosen": "No valid time chosen yet",
+      "timeChanged": {
+        "title": "The time has changed",
+        "description": "Your order has not been placed yet. Please check when and how you will get it and then order again."
+      }
     },
     "confirmation": {
       "thanks": "Thank you for your order",

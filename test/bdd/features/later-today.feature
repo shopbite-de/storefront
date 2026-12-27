@@ -83,6 +83,16 @@ Feature: An order for a later opening today
       | the restaurant is open                        |
       | the restaurant serves lunch now and dinner later |
 
+  Scenario: A guest orders while a change to pickup is still being saved
+    Given the restaurant serves lunch now and dinner later
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose pickup and place the order before that is saved
+    Then I am told that the time has changed
+    And no order is placed
+    When I place the order
+    Then my order is confirmed
+
   Scenario: A guest orders at noon for now
     Given the restaurant serves lunch now and dinner later
     When I go to the checkout

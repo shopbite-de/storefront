@@ -138,7 +138,8 @@ const remembered = shallowRef<RememberedTime | null>(null);
 
 function keepChoice(): void {
   if (chosenOpening.value === null || !selected.value) forgetTime();
-  else if (opensAgain.value) {
+  // after midnight today may open once: an older choice must not outlive this
+  else if (opensAgain.value || rememberedTime()) {
     rememberTime({ opening: chosenOpening.value, time: selected.value });
   }
 }
