@@ -532,6 +532,17 @@ describe("the wished time in a later opening of today (#653)", () => {
   const check = (time: string, laterToday?: boolean, now = noon) =>
     checkWishedTime(wishedTime("2026-11-21", time), now, twice, 30, laterToday);
 
+  it("has the grace only where the lead time counts, not the start", () => {
+    // 12:00 plus 30 minutes
+    expect(() => check("12:25", true)).not.toThrow();
+    expect(() => check("17:25", true)).toThrow();
+    const morning = new Date("2026-11-21T09:00:00+01:00");
+    expect(() => check("11:25", true, morning)).toThrow();
+    expect(() => check("11:30", true, morning)).not.toThrow();
+    // as before without the feature
+    expect(() => check("11:25", false, morning)).not.toThrow();
+  });
+
   it("is taken when the shop has the feature on", () => {
     for (const time of ["12:30", "14:30", "17:30", "19:15", "23:00"]) {
       expect(() => check(time, true), time).not.toThrow();

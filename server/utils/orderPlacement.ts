@@ -15,6 +15,7 @@ import {
   openingsToday,
   restaurantNow,
   shiftDate,
+  takesTime,
   WISHED_TIME_STEP,
   wishedTimeWindow,
 } from "../../app/utils/restaurantTime";
@@ -46,7 +47,8 @@ const outside = () =>
  * span's end, never on a holiday), on the grid. One grid step of grace
  * before the earliest time: the browser's clock moves on once a minute.
  * With `laterToday` it may lie in any opening of today that is left
- * (`openingsToday`, #653).
+ * (`openingsToday`, #653), the grace only after the opening has started
+ * (`takesTime`).
  */
 export function checkWishedTime(
   wished: WishedTime,
@@ -55,12 +57,6 @@ export function checkWishedTime(
   leadMinutes: number | null,
   laterToday = false,
 ): void {
-  const window = wishedTimeWindow(now, schedule, leadMinutes);
-  const windows = laterToday
-    ? openingsToday(now, schedule, leadMinutes)
-    : window.kind === "open"
-      ? [window]
-      : [];
   const today = restaurantNow(now, schedule.timeZone).date;
   const offset =
     wished.date === today
@@ -70,11 +66,21 @@ export function checkWishedTime(
         : null;
   if (offset === null) throw outside();
   const minutes = offset + wished.time.minutes;
-  const isOffered = windows.some(
-    ({ earliest, latest }) =>
-      minutes >= earliest - WISHED_TIME_STEP && minutes <= latest,
-  );
-  if (!isOffered) throw outside();
+  if (laterToday) {
+    const openings = openingsToday(now, schedule, leadMinutes);
+    if (!openings.some((opening) => takesTime(opening, minutes))) {
+      throw outside();
+    }
+    return;
+  }
+  const window = wishedTimeWindow(now, schedule, leadMinutes);
+  if (
+    window.kind !== "open" ||
+    minutes < window.earliest - WISHED_TIME_STEP ||
+    minutes > window.latest
+  ) {
+    throw outside();
+  }
 }
 
 /**
