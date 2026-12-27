@@ -41,6 +41,7 @@ export const memoryCatalog: AdapterFixture<CatalogScenario> = {
               ? null
               : euro(dish.listPrice, scenario.currency),
           sectionIds: dish.sectionIds,
+          listedInIds: dish.listedInIds,
           ingredients: dish.ingredients,
           diets: dish.diets,
           kitchen: dish.kitchen ?? null,
@@ -75,6 +76,8 @@ type Product = Json & {
   calculatedPrice: { unitPrice: number };
   available: boolean;
   categoryIds: string[] | null;
+  /** Product groups that match it. */
+  streamIds?: string[] | null;
   optionIds: string[] | null;
   childCount: number | null;
   markAsTopseller: boolean;
@@ -160,6 +163,9 @@ const price = (unitPrice: number, listPrice?: number) => ({
   listPrice: listPrice === undefined ? null : { price: listPrice },
 });
 
+/** The product group of a section that lists by a rule. */
+const groupOf = (sectionId: string) => `group-of-${sectionId}`;
+
 /** Dishes, variants and extras as Shopware products (inheritance on). */
 function products(scenario: CatalogScenario): Product[] {
   const result: Product[] = [];
@@ -184,6 +190,7 @@ function products(scenario: CatalogScenario): Product[] {
       cover: dish.media ? { media: swMedia(dish.media) } : null,
       sortedProperties: properties,
       categoryIds: [...dish.sectionIds],
+      streamIds: (dish.listedInIds ?? []).map(groupOf),
       markAsTopseller: dish.topSeller ?? false,
     };
     result.push({
@@ -285,9 +292,11 @@ function matches(product: Product, filter: Filter): boolean {
         : (value ?? null) === filter.value;
     }
     case "equalsAny":
-      return String(filter.value)
-        .split("|")
-        .includes(String(fieldOf(product, filter.field!)));
+      return [fieldOf(product, filter.field!)]
+        .flat()
+        .some((value) =>
+          String(filter.value).split("|").includes(String(value)),
+        );
     case "multi":
       return filter.operator === "or"
         ? (filter.queries ?? []).some((query) => matches(product, query))
@@ -314,7 +323,11 @@ function walk(sections: readonly MenuSection[]): MenuSection[] {
   return sections.flatMap((section) => [section, ...walk(section.children)]);
 }
 
-function swCategory(section: MenuSection, depth: number): Json {
+function swCategory(
+  section: MenuSection,
+  depth: number,
+  isDynamic: (sectionId: string) => boolean,
+): Json {
   const customFields = section.icon
     ? { shopbite_category_icon: section.icon }
     : {};
@@ -333,12 +346,15 @@ function swCategory(section: MenuSection, depth: number): Json {
       customFields,
     },
     type: "page",
+    productAssignmentType: isDynamic(section.id) ? "product_stream" : "product",
     active: section.seo.indexable,
     seoUrl: section.path,
     media: swMedia(section.media ?? undefined),
     children:
       depth > 0
-        ? section.children.map((child) => swCategory(child, depth - 1))
+        ? section.children.map((child) =>
+            swCategory(child, depth - 1, isDynamic),
+          )
         : null,
   };
 }
@@ -359,10 +375,13 @@ export const shopwareCatalog: AdapterFixture<CatalogScenario> = {
       ...walk(scenario.sections),
       ...walk(scenario.offMenuSections),
     ];
+    const isDynamic = (sectionId: string) =>
+      scenario.dishes.some((dish) => dish.listedInIds?.includes(sectionId));
     const productById = (id: string) =>
       all.find((product) => product.id === id);
     const listed = all.filter(
-      (product) => product.parentId === null && product.categoryIds,
+      (product) =>
+        product.parentId === null && (product.categoryIds || product.streamIds),
     );
 
     /**
@@ -463,7 +482,10 @@ export const shopwareCatalog: AdapterFixture<CatalogScenario> = {
     function inSection(product: Product, sectionId: string) {
       const section = sections.find((entry) => entry.id === sectionId)!;
       const ids = walk([section]).map((entry) => entry.id);
-      return (product.categoryIds ?? []).some((id) => ids.includes(id));
+      return (
+        (product.categoryIds ?? []).some((id) => ids.includes(id)) ||
+        ids.some((id) => product.streamIds?.includes(groupOf(id)))
+      );
     }
 
     const post = async (path: string, body: Json): Promise<unknown> => {
@@ -472,25 +494,38 @@ export const shopwareCatalog: AdapterFixture<CatalogScenario> = {
         if (!sections.some((section) => section.id === match![1])) {
           throw httpError(404, "Could not find category");
         }
-        return listing(
-          listed.filter((product) => inSection(product, match![1]!)),
-          body,
-          scenario.sortings,
-          scenario.sortings[0]!.key,
-        );
+        const sectionId = match[1]!;
+        const filters = (body.filter as Filter[] | undefined) ?? [];
+        return {
+          ...listing(
+            listed.filter(
+              (product) =>
+                inSection(product, sectionId) &&
+                filters.every((filter) => matches(product, filter)),
+            ),
+            body,
+            scenario.sortings,
+            scenario.sortings[0]!.key,
+          ),
+          streamId: isDynamic(sectionId) ? groupOf(sectionId) : null,
+        };
       }
       if (path === "/search") {
         const words = String(body.search).toLowerCase().split(/\s+/);
         const filters = (body.filter as Filter[] | undefined) ?? [];
+        // Shopware finds sizes and dishes without any, the extras too, and
+        // then shows the dish of a size
+        const hits = all.filter(
+          (product) =>
+            !product.childCount &&
+            filters.every((filter) => matches(product, filter)) &&
+            words.every((word) =>
+              String(product.translated.name).toLowerCase().includes(word),
+            ),
+        );
         return listing(
-          // every product visible in the shop, the extras too
-          all.filter(
-            (product) =>
-              product.parentId === null &&
-              filters.every((filter) => matches(product, filter)) &&
-              words.every((word) =>
-                String(product.translated.name).toLowerCase().includes(word),
-              ),
+          all.filter((product) =>
+            hits.some((hit) => (hit.parentId ?? hit.id) === product.id),
           ),
           body,
           scenario.searchSortings,
@@ -571,13 +606,15 @@ export const shopwareCatalog: AdapterFixture<CatalogScenario> = {
       if ((match = path.match(/^\/category\/(.+)$/))) {
         const section = sections.find((entry) => entry.id === match![1]);
         if (!section) throw httpError(404, "Could not find category");
-        return swCategory(section, 0);
+        return swCategory(section, 0, isDynamic);
       }
       if ((match = path.match(/^\/navigation\/([^/]+)\/([^/]+)$/))) {
         const root = match[2];
         if (root === "menu-root") {
           return [
-            ...scenario.sections.map((section) => swCategory(section, 5)),
+            ...scenario.sections.map((section) =>
+              swCategory(section, 5, isDynamic),
+            ),
             // a link in the menu is no section
             {
               id: "link",
@@ -590,7 +627,7 @@ export const shopwareCatalog: AdapterFixture<CatalogScenario> = {
         }
         const section = sections.find((entry) => entry.id === root);
         if (!section) throw httpError(404, "Could not find category");
-        return section.children.map((child) => swCategory(child, 5));
+        return section.children.map((child) => swCategory(child, 5, isDynamic));
       }
       throw new Error(`unexpected POST ${path}`);
     };

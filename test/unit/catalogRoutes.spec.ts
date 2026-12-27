@@ -247,6 +247,51 @@ describe("/api/listing/[sectionId]", () => {
   });
 });
 
+describe("a listing of what is on the menu", () => {
+  it("is another entry of the section's listing, by `onMenu=1` only", async () => {
+    const { handler, opts } = await route(
+      "../../server/api/listing/[sectionId].get",
+    );
+    const ask = (query: object) => ({
+      params: { sectionId: PIZZA },
+      query: { ...query },
+    });
+    const plain = await opts!.getKey(ask({}));
+    expect(await opts!.getKey(ask({ onMenu: "1" }))).not.toBe(plain);
+    expect(await opts!.getKey(ask({ onMenu: "x" }))).toBe(plain);
+    expect(await handler(ask({ onMenu: "1" }))).toEqual(
+      await catalog.listDishes(PIZZA, { onMenu: true }),
+    );
+  });
+
+  it("is not cached while the backend cannot tell what is on it", async () => {
+    const backend = await memory();
+    for (const isProvisional of [true, undefined] as const) {
+      const setResponseHeader = vi.fn();
+      const { handler } = await route(
+        "../../server/api/search.get",
+        {
+          ...backend,
+          catalog: {
+            ...backend.catalog,
+            searchDishes: async (...args) => ({
+              ...(await backend.catalog.searchDishes(...args)),
+              ...(isProvisional && { isProvisional }),
+            }),
+          },
+        },
+        { setResponseHeader },
+      );
+      expect(await handler({ query: { query: "pizza" } })).toEqual(
+        await catalog.searchDishes("pizza"),
+      );
+      expect(setResponseHeader.mock.calls.map((call) => call.slice(1))).toEqual(
+        isProvisional ? [["cache-control", "no-store"]] : [],
+      );
+    }
+  });
+});
+
 describe("/api/menu/media/[name]", () => {
   const runtime = (backend: string) => () => ({
     shopBite: { backend },

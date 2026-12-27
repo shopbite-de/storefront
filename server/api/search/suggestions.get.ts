@@ -17,12 +17,13 @@ export default defineEventHandler(async (): Promise<readonly Dish[]> => {
   if (!searchFallbackCategoryId) return [];
   try {
     const { dishes } = await bypassOutageBreaker(() =>
+      // the section may list by a rule that extras match too
       $fetch<MenuListing>(`/api/listing/${searchFallbackCategoryId}`, {
+        query: { onMenu: 1 },
         retry: 0,
       }),
     );
-    // a section may list by a rule (a product group) that extras match too
-    return dishes.filter((dish) => dish.sectionIds.length > 0);
+    return dishes;
   } catch (error) {
     // the listing's route has logged it
     throw createError({

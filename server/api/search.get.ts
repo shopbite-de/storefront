@@ -1,5 +1,5 @@
 import { versionedKey } from "../utils/cacheKeys";
-import { askCatalog } from "../utils/catalogData";
+import { askListing } from "../utils/catalogData";
 
 /**
  * Dishes matching a text (MenuListing): `query`, `order`, `p`. An empty
@@ -10,7 +10,7 @@ export default defineCachedEventHandler(
     const { search, order, p } = searchParams(
       getQuery(event) as Record<string, unknown>,
     );
-    return askCatalog(event, (catalog) =>
+    return askListing(event, (catalog) =>
       catalog.searchDishes(search ?? "", toListingQuery({ order, p })),
     );
   },

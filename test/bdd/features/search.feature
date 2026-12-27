@@ -43,7 +43,8 @@ Feature: Searching the menu
     And these searches were reported
       | Currywurst | 0 |
 
-  # the quickstart's extras are products without a menu section
+  # The quickstart's extras are products without a menu section; the memory
+  # menu has none as products, so only the Shopware run fails without the rule.
   Scenario: Extras are found with their dish, not on their own
     When I open the link to the search for "Extra"
     Then the search says it found 0 dishes for "Extra"
