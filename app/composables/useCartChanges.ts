@@ -1,6 +1,7 @@
 import type { Cart, CartAnswer, CartMessage } from "../../shared/domain";
 
-// browser only: the server never loads the cart
+// Only while the browser keeps nothing: else another tab may have seen a
+// newer cart. Browser only: the server never loads the cart.
 let seenHere: SeenCart | null = null;
 
 /**
@@ -13,22 +14,26 @@ export function useCartChanges() {
 
   /** An answer of the BFF is shown; `change`: what the guest did for it. */
   function see(next: Cart, change?: GuestChange) {
-    const stored = storedSeenCart();
-    seenHere = seeCart(
-      next as CartAnswer,
-      [seenHere, stored],
-      change,
-      stored?.changes ?? changes.value,
+    const known = seenHere ?? storedSeenCart();
+    keep(
+      seeCart(
+        next as CartAnswer,
+        known,
+        change,
+        known?.changes ?? changes.value,
+      ),
     );
-    storeSeenCart(seenHere);
-    changes.value = seenHere.changes;
+  }
+
+  function keep(seen: SeenCart) {
+    seenHere = storeSeenCart(seen) ? null : seen;
+    changes.value = seen.changes;
   }
 
   function forget() {
     changes.value = [];
-    if (!seenHere) return;
-    seenHere = { ...seenHere, changes: [] };
-    storeSeenCart(seenHere);
+    const known = seenHere ?? storedSeenCart();
+    if (known) keep({ ...known, changes: [] });
   }
 
   return { changes: computed(() => changes.value), see, forget };

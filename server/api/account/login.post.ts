@@ -1,3 +1,5 @@
+import { cartRevisions } from "../../utils/cartRevision";
+
 /**
  * Logs the session in (`{ email, password }`) and answers the `Customer`.
  * The backend replaces the session's state (a new seal; the cookie before
@@ -9,6 +11,8 @@
 export default defineEventHandler((event) =>
   answerVisitor(event, "write", async (backend, session) => {
     const { email, password } = loginBody(await readBody(event));
-    return backend.customer.login(session, email, password);
+    return cartRevisions.merge(session, () =>
+      backend.customer.login(session, email, password),
+    );
   }),
 );

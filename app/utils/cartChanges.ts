@@ -27,6 +27,8 @@ export type SeenCart = Readonly<{
   revision: string | null;
   lines: readonly SeenLine[];
   changes: readonly CartMessage[];
+  /** Until then nothing is compared: several processes answer (ms). */
+  mixedUntil?: number;
 }>;
 
 /** What the guest did for this answer; "none": a load, a voucher. */
@@ -195,20 +197,29 @@ function stillApplies(
 
 /**
  * The cart just answered as the one seen, with what is to be told about it.
- * `known`: the carts seen before, this tab's own first. Without `change`
- * nobody knows what the guest did: nothing is compared.
+ * `known`: the cart this browser showed last, in any tab: an older one of
+ * this tab may lack what another tab did. Without `change` nobody knows what
+ * the guest did: nothing is compared.
  */
 export function seeCart(
   next: CartAnswer,
-  known: readonly (SeenCart | null)[],
+  known: SeenCart | null,
   change: GuestChange | undefined,
   told: readonly CartMessage[],
+  now = Date.now(),
 ): SeenCart {
   const { revision, follows, lines } = next;
+  const isOther =
+    revision &&
+    known?.revision &&
+    processOf(revision) !== processOf(known.revision);
+  const mixedUntil = isOther ? now + MIXED_FOR_MS : (known?.mixedUntil ?? 0);
   const seen =
     follows === null
       ? []
-      : follows && known.find((cart) => cart?.revision === follows)?.lines;
+      : follows && follows === known?.revision && mixedUntil <= now
+        ? known.lines
+        : null;
   const changes =
     seen && change
       ? differences(expectedLines(seen, change, lines), lines)
@@ -226,8 +237,17 @@ export function seeCart(
       ),
       ...changes,
     ],
+    ...(mixedUntil > now && { mixedUntil }),
   };
 }
+
+/**
+ * One process does not know what a guest changed through another, so after
+ * an answer of another one nothing is compared for a while (a restart is
+ * one too).
+ */
+const MIXED_FOR_MS = 10 * 60_000;
+const processOf = (revision: string | null) => revision?.split(":")[0];
 
 const SEEN_CART_KEY = "shopbite-cart-seen";
 
@@ -245,14 +265,17 @@ export function storedSeenCart(): SeenCart | null {
   }
 }
 
-export function storeSeenCart(seen: SeenCart): void {
+/** Whether the browser kept it. An empty cart is one too, for other tabs. */
+export function storeSeenCart(seen: SeenCart): boolean {
   try {
-    if (seen.lines.length || seen.changes.length) {
+    if (seen.revision || seen.changes.length) {
       localStorage.setItem(SEEN_CART_KEY, JSON.stringify(seen));
     } else {
       localStorage.removeItem(SEEN_CART_KEY);
     }
+    return true;
   } catch {
     // no storage (private mode, blocked, full): this tab still knows it
+    return false;
   }
 }
