@@ -104,7 +104,7 @@ describe("CheckoutVoucherInput", () => {
     await settle();
 
     expect(mockApply).toHaveBeenCalledWith({ code: "SAVE10" });
-    expect(mockSetCart).toHaveBeenCalledWith(applied);
+    expect(mockSetCart).toHaveBeenCalledWith(applied, "none");
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     expect(wrapper.find("input").element.value).toBe("");
   });

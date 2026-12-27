@@ -68,7 +68,12 @@ export function useAddToCart() {
 
     try {
       // Failures are reported by useCartMutations; it resolves undefined.
-      const newCart = await addLine(lineRequest(selectedDish.value));
+      const newCart = await addLine(
+        lineRequest(selectedDish.value),
+        Object.fromEntries(
+          selectedExtras.value.map((extra) => [extra.id, extra.name]),
+        ),
+      );
       if (!newCart) return;
 
       triggerCartItemAdded(selectedDish.value, selectedQuantity.value);

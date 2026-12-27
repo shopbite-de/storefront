@@ -48,11 +48,14 @@ export function useCartMutations() {
    * replaced it, e.g. a login): by then the browser has stored the new
    * cookie of that request's answer.
    */
-  async function write(request: () => Promise<Cart>): Promise<Cart> {
+  async function write(
+    change: GuestChange,
+    request: () => Promise<Cart>,
+  ): Promise<Cart> {
     for (let attempt = 0; ; attempt++) {
       try {
         const next = await request();
-        setCart(next);
+        setCart(next, change);
         return next;
       } catch (error) {
         if (!isStaleSession(error) || attempt >= STALE_RETRIES) throw error;
@@ -83,7 +86,7 @@ export function useCartMutations() {
   }
 
   const changeQuantity = (lineId: Id, quantity: number) =>
-    write(() =>
+    write({ lineId, quantity }, () =>
       limitedFetch<Cart>(`/api/cart/lines/${encodeURIComponent(lineId)}`, {
         method: "PATCH",
         body: { quantity },
@@ -125,7 +128,7 @@ export function useCartMutations() {
 
   function removeLine(lineId: Id) {
     return enqueue(() =>
-      write(() =>
+      write({ lineId, quantity: 0 }, () =>
         limitedFetch<Cart>(`/api/cart/lines/${encodeURIComponent(lineId)}`, {
           method: "DELETE",
         }),
@@ -133,9 +136,10 @@ export function useCartMutations() {
     );
   }
 
-  function addLine(line: CartLineRequest) {
+  /** `extraNames`: by id, for the message about one the cart does not take. */
+  function addLine(line: CartLineRequest, extraNames?: Record<Id, string>) {
     return enqueue(() =>
-      write(() => {
+      write({ added: line, extraNames }, () => {
         // keepalive: the write (and the session cookie of its answer)
         // also completes when the guest leaves the page right away; the
         // checkout looks again when it loads while the write still lands

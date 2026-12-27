@@ -85,6 +85,13 @@
       "title": "Ihr Warenkorb konnte nicht geladen werden.",
       "description": "Bitte versuchen Sie es noch einmal."
     },
+    "cartChanges": {
+      "title": "Ihr Warenkorb hat sich geändert",
+      "dish": "„{dish}“ ist leider nicht mehr verfügbar und nicht mehr im Warenkorb.",
+      "extra": "„{extra}“ ist leider nicht mehr verfügbar. „{dish}“ bleibt ohne dieses Extra im Warenkorb.",
+      "quantity": "„{dish}“: Die Menge ist jetzt {quantity}, anders ist das Gericht gerade nicht bestellbar.",
+      "read": "Verstanden"
+    },
     "quickView": {
       "loading": "Ihr Warenkorb wird geladen …",
       "empty": "Der Warenkorb ist noch leer.",
@@ -148,6 +155,10 @@
       "totalChanged": {
         "title": "Die Gesamtsumme hat sich geändert",
         "description": "Ihre Bestellung wurde noch nicht aufgegeben. Bitte prüfen Sie die neue Gesamtsumme und bestellen Sie dann erneut."
+      },
+      "cartChanged": {
+        "title": "Ihre Bestellung wurde noch nicht aufgegeben",
+        "description": "Bitte prüfen Sie Ihren Warenkorb und bestellen Sie dann erneut."
       },
       "paymentReplaced": {
         "title": "Die Zahlungsart hat sich geändert",

@@ -1,0 +1,258 @@
+import type {
+  CartAnswer,
+  CartLine,
+  CartMessage,
+  Id,
+} from "../../shared/domain";
+import type { CartLineRequest } from "../composables/useCartMutations";
+import { cartLineLabel } from "./dish";
+
+/**
+ * What the shop changed in the cart (#660): a dish or an extra sold out, a
+ * quantity it does not sell. A backend says so only once and to any request
+ * of the visitor, so the browser compares the cart it showed last with the
+ * one now answered. The guest's own change is taken into account when this
+ * tab made it; when another tab did, the answer follows another revision
+ * (`server/utils/cartRevision.ts`) and nothing is compared.
+ */
+type SeenLine = Readonly<{
+  id: Id;
+  label: string;
+  quantity: number;
+  extras: readonly Readonly<{ id: Id; name: string }>[];
+}>;
+
+/** The cart the guest saw last and what is still to be told about it. */
+export type SeenCart = Readonly<{
+  revision: string | null;
+  lines: readonly SeenLine[];
+  changes: readonly CartMessage[];
+}>;
+
+/** What the guest did for this answer; "none": a load, a voucher. */
+export type GuestChange =
+  | "none"
+  | Readonly<{ lineId: Id; quantity: number }>
+  | Readonly<{
+      added: CartLineRequest;
+      /** The extras' names, for one the cart does not take. */
+      extraNames?: Readonly<Record<Id, string>>;
+    }>;
+
+/** The codes these messages have, also when the backend itself says it. */
+export const isCartChange = ({ code }: CartMessage) =>
+  code === "dish_unavailable" || code === "quantity_adjusted";
+
+/** The same message about the same line, extra and quantity. */
+export const isSameChange = (a: CartMessage, b: CartMessage) =>
+  isSameSubject(a, b) && a.quantity === b.quantity;
+
+const isSameSubject = (a: CartMessage, b: CartMessage) =>
+  a.code === b.code &&
+  a.subjectId === b.subjectId &&
+  a.extraName === b.extraName;
+
+const seenLine = (line: CartLine): SeenLine => ({
+  id: line.id,
+  label: cartLineLabel(line),
+  quantity: line.quantity,
+  extras: line.extras.map(({ id, name }) => ({ id, name })),
+});
+
+const isSubset = (part: readonly Id[], whole: readonly Id[]) =>
+  part.every((id) => whole.includes(id));
+
+/** The line an added dish went into, maybe without a sold-out extra. */
+function lineOfAdded(
+  added: CartLineRequest,
+  next: readonly CartLine[],
+  seen: readonly SeenLine[],
+): CartLine | undefined {
+  const candidates = next.filter(
+    ({ configuration }) =>
+      // a variant may be ordered as the dish itself (the upsell)
+      (configuration.variantId ?? configuration.dishId) ===
+        (added.variantId ?? added.dishId) &&
+      configuration.removedIngredientIds.length ===
+        added.removedIngredientIds.length &&
+      isSubset(added.removedIngredientIds, configuration.removedIngredientIds),
+  );
+  const hasGrown = ({ id, quantity }: CartLine) =>
+    quantity > (seen.find((line) => line.id === id)?.quantity ?? 0);
+  // two lines may read alike: one of them has lost its extra
+  const same = candidates.filter(
+    ({ configuration: { extraIds } }) =>
+      extraIds.length === added.extraIds.length &&
+      isSubset(added.extraIds, extraIds),
+  );
+  return (
+    same.find(hasGrown) ??
+    same[0] ??
+    candidates.find(
+      (line) =>
+        isSubset(line.configuration.extraIds, added.extraIds) && hasGrown(line),
+    )
+  );
+}
+
+/** The lines as the guest's change alone would have left them. */
+function expectedLines(
+  seen: readonly SeenLine[],
+  change: GuestChange,
+  next: readonly CartLine[],
+): readonly SeenLine[] {
+  if (change === "none") return seen;
+  if ("lineId" in change) {
+    return seen
+      .map((line) =>
+        line.id === change.lineId
+          ? { ...line, quantity: change.quantity }
+          : line,
+      )
+      .filter((line) => line.quantity > 0);
+  }
+  const { added, extraNames } = change;
+  const target = lineOfAdded(added, next, seen);
+  if (!target) {
+    // whatever grew may be the dish just added
+    return seen.map((line) => ({
+      ...line,
+      quantity: Math.max(
+        line.quantity,
+        next.find(({ id }) => id === line.id)?.quantity ?? 0,
+      ),
+    }));
+  }
+  const before = seen.find((line) => line.id === target.id);
+  return [
+    ...seen.filter((line) => line !== before),
+    {
+      ...seenLine(target),
+      quantity: (before?.quantity ?? 0) + added.quantity,
+      extras: added.extraIds.map((id) => ({
+        id,
+        name: extraNames?.[id] ?? "",
+      })),
+    },
+  ];
+}
+
+const changeOf = (
+  code: "dish_unavailable" | "quantity_adjusted",
+  subjectId: Id,
+  about: Partial<CartMessage>,
+): CartMessage => ({
+  code,
+  severity: "warning",
+  text: "",
+  subjectId,
+  ...about,
+});
+
+function differences(
+  expected: readonly SeenLine[],
+  next: readonly CartLine[],
+): CartMessage[] {
+  return expected.flatMap((before) => {
+    const line = next.find(({ id }) => id === before.id);
+    if (!line) {
+      return [
+        changeOf("dish_unavailable", before.id, { subjectName: before.label }),
+      ];
+    }
+    const subjectName = cartLineLabel(line);
+    return [
+      ...before.extras
+        .filter(({ id, name }) => name && !line.extras.some((e) => e.id === id))
+        .map(({ name }) =>
+          changeOf("dish_unavailable", line.id, {
+            subjectName,
+            extraName: name,
+          }),
+        ),
+      ...(line.quantity === before.quantity
+        ? []
+        : [
+            changeOf("quantity_adjusted", line.id, {
+              subjectName,
+              quantity: line.quantity,
+            }),
+          ]),
+    ];
+  });
+}
+
+/** Whether a message told before is still true of the cart. */
+function stillApplies(
+  { code, subjectId, extraName, quantity }: CartMessage,
+  lines: readonly CartLine[],
+): boolean {
+  const line = lines.find(({ id }) => id === subjectId);
+  if (code === "quantity_adjusted") return line?.quantity === quantity;
+  if (extraName === undefined) return !line;
+  return !!line && !line.extras.some(({ name }) => name === extraName);
+}
+
+/**
+ * The cart just answered as the one seen, with what is to be told about it.
+ * `known`: the carts seen before, this tab's own first. Without `change`
+ * nobody knows what the guest did: nothing is compared.
+ */
+export function seeCart(
+  next: CartAnswer,
+  known: readonly (SeenCart | null)[],
+  change: GuestChange | undefined,
+  told: readonly CartMessage[],
+): SeenCart {
+  const { revision, follows, lines } = next;
+  const seen =
+    follows === null
+      ? []
+      : follows && known.find((cart) => cart?.revision === follows)?.lines;
+  const changes =
+    seen && change
+      ? differences(expectedLines(seen, change, lines), lines)
+      : [];
+  // emptied by an order, a logout or an ended session: nothing to tell
+  const kept = (seen && follows) || lines.length ? told : [];
+  return {
+    revision,
+    lines: lines.map(seenLine),
+    changes: [
+      ...kept.filter(
+        (message) =>
+          stillApplies(message, lines) &&
+          !changes.some((change) => isSameSubject(change, message)),
+      ),
+      ...changes,
+    ],
+  };
+}
+
+const SEEN_CART_KEY = "shopbite-cart-seen";
+
+/** The cart seen last in this browser: it outlives a reload, not an order. */
+export function storedSeenCart(): SeenCart | null {
+  try {
+    const seen = JSON.parse(
+      localStorage.getItem(SEEN_CART_KEY) ?? "null",
+    ) as SeenCart | null;
+    return seen && Array.isArray(seen.lines) && Array.isArray(seen.changes)
+      ? seen
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function storeSeenCart(seen: SeenCart): void {
+  try {
+    if (seen.lines.length || seen.changes.length) {
+      localStorage.setItem(SEEN_CART_KEY, JSON.stringify(seen));
+    } else {
+      localStorage.removeItem(SEEN_CART_KEY);
+    }
+  } catch {
+    // no storage (private mode, blocked, full): this tab still knows it
+  }
+}

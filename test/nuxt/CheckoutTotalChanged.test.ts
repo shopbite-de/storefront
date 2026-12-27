@@ -274,7 +274,12 @@ async function mountCheckout() {
     },
   });
   await flushPromises();
-  const button = () => wrapper.findAll("button").at(-1)!;
+  // the last one, but for the one that says the change was read (#660)
+  const button = () =>
+    wrapper
+      .findAll("button")
+      .filter((entry) => entry.text() !== "Verstanden")
+      .at(-1)!;
   const isReady = () =>
     until(() => {
       expect(button().text()).toBe("Zahlungspflichtig bestellen");
@@ -289,7 +294,7 @@ async function mountCheckout() {
     text: () => wrapper.text().replace(/\s+/g, " "),
     statuses: () =>
       wrapper.findAll('[role="status"]').map((node) => node.text()),
-    status: () => wrapper.get('[role="status"]'),
+    status: () => wrapper.get('p[role="status"]'),
     total: () => wrapper.get("dl").text().replace(/\s+/g, " "),
     radio: (id: string) => wrapper.get(`[role="radio"][value="${id}"]`),
     choose: (id: "delivery" | "pickup") =>
@@ -349,6 +354,8 @@ beforeEach(() => {
   payload.data["shipping-methods"] = SHIPPING_METHODS;
   useNuxtData("shipping-methods").data.value = payload.data["shipping-methods"];
   useCartData().setCart(PICKUP_CART);
+  localStorage.clear();
+  useState("cart-changes").value = [];
   useState("checkout-payment-replacement").value = null;
   useState("checkout-orderer").value = ORDERER;
   useState("checkout-order-message").value = null;
@@ -373,6 +380,33 @@ describe("the total when the order button is pressed", () => {
     await page.button().trigger("click");
     await until(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
     expect(page.text()).not.toContain(TOTAL_CHANGED);
+  });
+
+  it("does not order when a free extra sold out: same total, another cart (#660)", async () => {
+    const extra = { id: "dip", name: "Dip", unitPrice: eur(0) };
+    const [dish] = PICKUP_CART.lines;
+    const revision = { revision: "r1", follows: "r1" };
+    answers.cart = {
+      ...PICKUP_CART,
+      ...revision,
+      lines: [{ ...dish!, extras: [extra] }],
+    };
+    await useCartData().refresh();
+    const page = await mountCheckout();
+    answers.cart = { ...PICKUP_CART, ...revision };
+
+    await page.button().trigger("click");
+    await vi.waitFor(() =>
+      expect(page.text()).toContain("„Dip“ ist leider nicht mehr verfügbar"),
+    );
+    await page.isReady();
+    expect(page.text()).toContain("Ihre Bestellung wurde noch nicht");
+    // once, at the button: not in the cart above it as well
+    expect(page.text().match(/„Dip“ ist leider/g)).toHaveLength(1);
+    expect(mocks.placeOrder).not.toHaveBeenCalled();
+
+    await page.button().trigger("click");
+    await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
   });
 
   it("orders with one press at the same total", async () => {

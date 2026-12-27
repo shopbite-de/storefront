@@ -15,12 +15,15 @@ withDefaults(
     withDeleteButton?: boolean;
     withToCartButton?: boolean;
     withUpsell?: boolean;
+    /** Off where the page shows `CartChanges` in another place. */
+    withChanges?: boolean;
   }>(),
   {
     withQuantityInput: true,
     withDeleteButton: true,
     withToCartButton: false,
     withUpsell: false,
+    withChanges: true,
   },
 );
 
@@ -43,6 +46,7 @@ useRowFocus(useTemplateRef<HTMLElement>("list"), () => {
     tabindex="-1"
     class="flex h-full flex-col justify-between gap-5 font-body text-sb-ink focus:outline-none"
   >
+    <CartChanges v-if="withChanges" @leave="takeFocus" />
     <CartLoadFailed v-if="hasFailed" @leave="takeFocus" />
     <CartLoading v-else-if="isLoading" />
     <div v-else-if="isEmpty" class="flex flex-col items-start gap-3 py-2">

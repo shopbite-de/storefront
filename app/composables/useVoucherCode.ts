@@ -30,7 +30,7 @@ export function useVoucherCode() {
           }),
         ),
       );
-      setCart(cart);
+      setCart(cart, "none");
       const refused = cart.messages.find(
         (message) =>
           message.code === "voucher_invalid" && message.subjectId === code,
@@ -65,6 +65,7 @@ export function useVoucherCode() {
             ),
           ),
         ),
+        "none",
       );
     } catch (error) {
       console.error("[voucher][remove]", error);

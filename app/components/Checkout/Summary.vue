@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { shopLocale } from "#shopbite-locale";
-import type { CheckoutSelection } from "../../../shared/domain";
+import type { CartMessage, CheckoutSelection } from "../../../shared/domain";
 import QuickView from "~/components/Cart/QuickView.vue";
 import { useIntervalFn } from "@vueuse/core";
 
@@ -25,6 +25,8 @@ const {
   isUnsure: isCartUnsure,
   refresh: refreshCart,
 } = useCartData();
+const { changes: cartChanges, forget: forgetChanges } = useCartChanges();
+const changeText = useCartChangeText();
 const { orderer, refresh: refreshOrderer } = useCheckoutOrderer();
 // a login or an account registration in the checkout (ADR 0001, step 6)
 const { isLoggedIn } = useCustomer();
@@ -44,6 +46,14 @@ useRulesFollower();
 // The one-page checkout (#443): errors show in the form, next to the order
 // button.
 const { message: orderError } = useCheckoutOrderMessage();
+/**
+ * What the shop changed since the press is told under the order button, not
+ * in the cart: above, it would push the button away from the guest's finger
+ * (#660). Pressing again says that it was read.
+ */
+const tellsChanges = computed(
+  () => orderError.value?.title === t("order.summary.cartChanged.title"),
+);
 /** The newest one about a blocked method. */
 const blockedMessage = shallowRef<CheckoutOrderMessage | null>(null);
 
@@ -54,6 +64,23 @@ function reportError(message: CheckoutOrderMessage) {
 function reportBlocked(title: string, description: string) {
   reportError({ title, description });
   blockedMessage.value = orderError.value;
+}
+
+/** At the press; one that comes meanwhile waits for the answer to it. */
+const hadChanges = ref(false);
+const showsChangesInCart = computed(
+  () => !tellsChanges.value && (hadChanges.value || !isPlacingOrder.value),
+);
+function reportCartChanged(changes: readonly CartMessage[]) {
+  // with the last dish gone the page says so in the empty checkout
+  if (isEmpty.value) return;
+  reportError({
+    title: t("order.summary.cartChanged.title"),
+    description: [
+      ...changes.map(changeText),
+      t("order.summary.cartChanged.description"),
+    ].join(" "),
+  });
 }
 
 function reportChanged(
@@ -299,6 +326,14 @@ async function handleCreateOrder() {
   const shownMethods = followShown();
   const shownReplacement = paymentReplacement.value?.pick;
   const failedBefore = failedWrites();
+  if (tellsChanges.value) forgetChanges();
+  const shownChanges = cartChanges.value;
+  hadChanges.value = shownChanges.length > 0;
+  /** By the shop since the press, also when the total is still the same. */
+  const newChanges = () =>
+    cartChanges.value.filter(
+      (change) => !shownChanges.some((shown) => isSameChange(shown, change)),
+    );
   isPlacingOrder.value = true;
   orderError.value = null;
   try {
@@ -319,6 +354,10 @@ async function handleCreateOrder() {
         return;
       }
       if (!(await hasAvailableCheckoutMethods())) return;
+    }
+    if (newChanges().length) {
+      reportCartChanged(newChanges());
+      return;
     }
     // An empty cart was ordered elsewhere: the backend names that order.
     if (!isEmpty.value) {
@@ -385,6 +424,10 @@ async function handleCreateOrder() {
     if (code === "order_not_as_shown") {
       // shown before the message: a new total or method takes it back
       await Promise.allSettled([refreshSelection(), refreshCart()]);
+      if (newChanges().length) {
+        reportCartChanged(newChanges());
+        return;
+      }
       const { differs } = domainErrorDetails(error);
       reportChanged(
         Array.isArray(differs) && differs.every((field) => field === "total")
@@ -444,8 +487,8 @@ watch(
   { flush: "sync" },
 );
 
-// "total changed" and "payment replaced" are about the total and the methods
-// they were said for (sync: before the message that a change leads to)
+// "total changed", "cart changed" and "payment replaced" are about the total
+// and the methods they were said for (sync: before the message that a change leads to)
 watch(
   [
     () => total.value?.amountMinor,
@@ -456,6 +499,7 @@ watch(
     const title = orderError.value?.title;
     if (
       title === t("order.summary.totalChanged.title") ||
+      tellsChanges.value ||
       title === t("order.summary.paymentReplaced.title")
     ) {
       orderError.value = null;
@@ -628,10 +672,14 @@ const checkoutButtonLabel = computed<string>(() => {
       <h2 id="kasse-bestellung" class="font-display text-[28px] leading-none">
         {{ $t("order.shared.yourOrder") }}
       </h2>
-      <QuickView :with-upsell="true" @leave="emit('leave')" />
+      <QuickView
+        :with-upsell="true"
+        :with-changes="showsChangesInCart"
+        @leave="emit('leave')"
+      />
       <CheckoutVoucherInput />
       <CheckoutPaymentShown announce />
-      <CheckoutOrderMessage />
+      <CheckoutOrderMessage v-if="!tellsChanges" />
       <p
         v-if="showsChosenTime"
         id="kasse-gewaehlte-zeit"
@@ -679,6 +727,7 @@ const checkoutButtonLabel = computed<string>(() => {
           >
         </template>
       </i18n-t>
+      <CheckoutOrderMessage v-if="tellsChanges" />
     </section>
   </div>
 </template>

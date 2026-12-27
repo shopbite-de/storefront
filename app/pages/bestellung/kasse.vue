@@ -10,6 +10,7 @@ useSeoMeta({
 });
 
 const { isEmpty, isLoading: isCartLoading, hasFailed, refresh } = useCartData();
+const { changes } = useCartChanges();
 // Neither empty nor filled until the first load has answered or failed; the
 // server never knows the cart, so the browser starts the same way.
 const isMounted = ref(false);
@@ -20,6 +21,10 @@ prepareDeliveryTimeRoom();
 const { message } = useCheckoutOrderMessage();
 const heading = useTemplateRef<HTMLElement>("heading");
 const focusHeading = () => nextTick(() => heading.value?.focus());
+// the last dish sold out: the checkout goes, maybe with the focus in it
+watch(isEmpty, (empty) => {
+  if (empty && changes.value.length) focusHeading();
+});
 
 // A full navigation right after adding a dish can load this page while the
 // write is still landing (also before step 5): look again a few times.
@@ -61,6 +66,7 @@ onMounted(() => {
     <div v-else-if="isEmpty" class="flex flex-col gap-4">
       <!-- e.g. the order another tab placed a moment ago -->
       <CheckoutOrderMessage />
+      <CartChanges @leave="focusHeading" />
       <CartLoadFailed v-if="hasFailed" @leave="focusHeading" />
       <div
         v-else

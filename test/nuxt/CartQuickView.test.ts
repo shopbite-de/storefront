@@ -147,7 +147,7 @@ describe("CartQuickView", () => {
     useState("cart").value = null;
     useState("cart-unsure").value = false;
     const wrapper = await mountSuspended(CartQuickView);
-    const status = wrapper.get('[role="status"]').element;
+    const status = wrapper.get('p[role="status"]').element;
 
     // an answer that comes at once does not flash a message
     expect(wrapper.text()).toBe("");
@@ -155,8 +155,8 @@ describe("CartQuickView", () => {
     await vi.waitFor(() =>
       expect(status.textContent).toContain("Ihr Warenkorb wird geladen"),
     );
-    expect(wrapper.get('[role="status"]').element).toBe(status);
-    expect(wrapper.findAll('[role="status"]')).toHaveLength(1);
+    expect(wrapper.get('p[role="status"]').element).toBe(status);
+    expect(wrapper.findAll('p[role="status"]')).toHaveLength(1);
     // a busy region is not read out before it is done
     expect(status.closest('[aria-busy="true"]')).toBeNull();
     expect(wrapper.text()).not.toContain("Der Warenkorb ist noch leer.");
