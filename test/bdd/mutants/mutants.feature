@@ -921,7 +921,7 @@ Feature: Mutants of the behaviour scenarios
   @fail
   Scenario: M124 a failed search although nothing was found
     Given the restaurant is open
-    When I open the link to the search for "Sushi"
+    When I open the link to the search for "Currywurst"
     Then the page says that the search failed
 
   @fail
@@ -1085,5 +1085,5 @@ Feature: Mutants of the behaviour scenarios
   @fail
   Scenario: M145 no suggestions although nothing was found
     Given the restaurant is open
-    When I open the link to the search for "Sushi"
+    When I open the link to the search for "Currywurst"
     Then the page suggests nothing
