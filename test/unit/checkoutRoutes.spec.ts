@@ -373,6 +373,33 @@ describe("placing an order once", () => {
     expect(error?.data?.details).toEqual({ orderId: expect.any(String) });
   });
 
+  it("keeps the cart's revision when a guest saves their details, not after an order (#660)", async () => {
+    await setup();
+    const client = browser();
+    const revisionOf = async () =>
+      (
+        (await send(client, { method: "GET", path: "/api/cart" })).body as {
+          revision: string;
+        }
+      ).revision;
+    await send(client, {
+      method: "POST",
+      path: "/api/cart/lines",
+      body: { dishId: COLA, quantity: 1 },
+    });
+    const before = await revisionOf();
+    await send(client, {
+      method: "POST",
+      path: "/api/checkout/guest",
+      body: GUEST,
+    });
+    expect(await revisionOf()).toBe(before);
+    const placed = (await order(client)).body as Placed & { revision?: string };
+    expect(placed.order.number).toMatch(/\S/);
+    expect(placed.revision).toBeUndefined();
+    expect(await revisionOf()).not.toBe(before);
+  });
+
   it("refuses an order that is not the one shown, and takes it once shown", async () => {
     await setup();
     const client = await guestWithCola();

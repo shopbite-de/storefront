@@ -3,9 +3,11 @@ import {
   dishConfiguration,
   DomainError,
   type Cart,
+  type CartAnswer,
   type DishConfiguration,
 } from "../../shared/domain";
 import type { BackendSession, CartPort } from "../ports";
+import { cartRevisions } from "./cartRevision";
 import { receiveBody } from "./requestBody";
 
 /**
@@ -15,13 +17,13 @@ import { receiveBody } from "./requestBody";
  * own pages only (CSRF) and run one after the other per visitor; a write
  * that still carries the cookie from before a parallel request replaced
  * the session answers 409 `stale_session` (the browser retries with the
- * new cookie).
+ * new cookie). An answer names its revision (`cartRevision.ts`).
  */
 export async function answerCart(
   event: H3Event,
   access: "read" | "write",
   run: (cart: CartPort, session: BackendSession) => Promise<Cart>,
-): Promise<Cart> {
+): Promise<CartAnswer> {
   if (access === "write") assertSameOriginWrite(event);
   answerPrivately(event);
   const backend = useBackend(event);
@@ -30,7 +32,9 @@ export async function answerCart(
     const session = await backendSession(event, backend.name, {
       create: access === "write",
     });
-    if (access === "read") return run(backend.cart, session);
+    if (access === "read") {
+      return cartRevisions.read(session, () => run(backend.cart, session));
+    }
     const visitor = useVisitorSession(event);
     return visitor.exclusive(async () => {
       // the cookie is older than a state a parallel request sealed: acting
@@ -41,7 +45,7 @@ export async function answerCart(
           "The request carried an outdated session.",
         );
       }
-      return run(backend.cart, session);
+      return cartRevisions.write(session, () => run(backend.cart, session));
     });
   });
 }

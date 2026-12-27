@@ -105,8 +105,15 @@ export type CartMessage = Readonly<{
   text: string;
   /** Line, voucher code or method the message is about. */
   subjectId: Id | null;
-  /** The blocked method's name, which the lists of methods may lack. */
+  /**
+   * The blocked method's name, which the lists of methods may lack; the
+   * dish as its line names it, which the cart may no longer hold.
+   */
   subjectName?: string;
+  /** `dish_unavailable`: only this extra has left the dish. */
+  extraName?: string;
+  /** `quantity_adjusted`: what the line holds now. */
+  quantity?: number;
 }>;
 
 /**
@@ -135,6 +142,17 @@ export type Cart = Readonly<{
   paymentMethodId: Id | null;
   messages: readonly CartMessage[];
 }>;
+
+/**
+ * Which cart an answer of the BFF is about (#660). `follows`: the revision
+ * the guest's change, if any, was made to; null: there was no cart before.
+ */
+export type CartRevision = Readonly<{
+  revision: string | null;
+  follows: string | null;
+}>;
+/** The cart as the BFF's cart routes answer it. */
+export type CartAnswer = Cart & CartRevision;
 
 /** Our own order status; adapters map their backend states onto it. */
 export type OrderStatus = "open" | "in_progress" | "completed" | "cancelled";
