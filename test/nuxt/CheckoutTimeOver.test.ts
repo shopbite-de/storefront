@@ -214,7 +214,7 @@ describe("the chosen time above the order button (#653)", () => {
   it("says when no valid time is chosen", async () => {
     const page = await checkoutAt("12:00");
     await field(page).setValue("16:00");
-    expect(line(page).text()).toBe("Noch keine Zeit gewählt");
+    expect(line(page).text()).toBe("Noch keine gültige Zeit gewählt");
   });
 
   it("is there only on a day with several openings, with the feature on", async () => {
