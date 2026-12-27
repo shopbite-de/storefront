@@ -30,6 +30,7 @@ const {
   hasFailed,
   changeSorting,
   refresh,
+  loaded,
 } = useListingSearch(searchQuery);
 
 // Derived from the listing data instead of snapshotted at setup time, which
@@ -91,11 +92,22 @@ const quickView = useProductQuickView(() => [
   ...(fallbackDishes.value ?? []),
 ]);
 
-watch(showFallback, (visible) => {
-  if (visible && !fallbackDishes.value) {
-    refreshFallback();
-  }
+// A page loaded directly brings them along: loaded in the browser they would
+// be its largest paint, a second or more after the first (LCP).
+onServerPrefetch(async () => {
+  await loaded;
+  if (showFallback.value) await refreshFallback();
 });
+
+// Immediate: on a page loaded directly the answer is there from the start, and
+// the suggestions may be missing (the server could not load them).
+watch(
+  showFallback,
+  (visible) => {
+    if (visible && !fallbackDishes.value) refreshFallback();
+  },
+  { immediate: true },
+);
 
 watch(currentSorting, async (val) => {
   if (val === SORTING_PLACEHOLDER || val === currentSortingOrder.value) return;
@@ -218,8 +230,12 @@ function submitSearch() {
       />
     </div>
     <template v-else-if="searchQuery && isAnswered">
-      <template v-if="showFallback && fallbackDishes?.length">
-        <h2 class="font-display text-2xl">
+      <section
+        v-if="showFallback && fallbackDishes?.length"
+        aria-labelledby="search-suggestions"
+        class="flex flex-col gap-6"
+      >
+        <h2 id="search-suggestions" class="font-display text-2xl">
           {{ $t("menu.search.fallbackTitle") }}
         </h2>
         <div class="grid max-w-3xl grid-cols-1 gap-3">
@@ -232,7 +248,7 @@ function submitSearch() {
             @select="quickView.show"
           />
         </div>
-      </template>
+      </section>
       <SbButton v-else variant="secondary" to="/" class="self-start">{{
         $t("menu.search.toHome")
       }}</SbButton>

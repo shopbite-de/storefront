@@ -15,11 +15,7 @@ export function useListingSearch(query: Ref<string>) {
   let sorting:
     { term: string; order: string; answer?: MenuListing | null } | undefined;
 
-  const {
-    data: listing,
-    status,
-    refresh,
-  } = useLazyAsyncData(
+  const load = useLazyAsyncData(
     () => `search-${query.value}`,
     async (_nuxtApp, { signal }): Promise<MenuListing | null> => {
       const term = query.value;
@@ -38,6 +34,7 @@ export function useListingSearch(query: Ref<string>) {
       }
     },
   );
+  const { data: listing, status, refresh } = load;
 
   const dishes = computed(() => listing.value?.dishes ?? []);
   const sortings = computed(() => listing.value?.sortings ?? []);
@@ -68,5 +65,7 @@ export function useListingSearch(query: Ref<string>) {
     hasFailed,
     changeSorting,
     refresh,
+    /** For the server's rendering: settles once the first load has ended. */
+    loaded: load.then(() => undefined),
   };
 }
