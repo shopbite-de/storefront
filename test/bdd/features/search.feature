@@ -3,6 +3,11 @@ Feature: Searching the menu
   only said when nothing was found, and the restaurant's statistics hold
   each search once, with the number of dishes the guest saw.
 
+  The terms find the same dishes on both backends. Shopware also finds
+  words that are close to a term ("Sushi" finds "Schinken"), and nothing on
+  the menu is close to "Currywurst". The dishes with "Gorgonzola" differ in
+  price, so sorting them has one right answer.
+
   Background:
     Given the restaurant is open
 
@@ -33,29 +38,29 @@ Feature: Searching the menu
 
   Scenario: Nothing found
     When I open the menu
-    And I search for "Sushi"
-    Then the search says it found 0 dishes for "Sushi"
+    And I search for "Currywurst"
+    Then the search says it found 0 dishes for "Currywurst"
     And these searches were reported
-      | Sushi | 0 |
+      | Currywurst | 0 |
 
   Scenario: Another search on the results page
-    When I open the link to the search for "Sushi"
+    When I open the link to the search for "Currywurst"
     And I search for "Bolognese"
     Then the search says it found 3 dishes for "Bolognese"
     And these searches were reported
-      | Sushi     | 0 |
-      | Bolognese | 3 |
+      | Currywurst | 0 |
+      | Bolognese  | 3 |
 
   Scenario: Another search on the results page, the answer takes a while
     Given a search takes a while
     When I open the link to the search for "Bolognese"
-    And I search for "Sushi"
+    And I search for "Currywurst"
     Then the page says that it is searching
     When the search is answered
-    Then the search says it found 0 dishes for "Sushi"
+    Then the search says it found 0 dishes for "Currywurst"
     And these searches were reported
-      | Bolognese | 3 |
-      | Sushi     | 0 |
+      | Bolognese  | 3 |
+      | Currywurst | 0 |
 
   Scenario: Another search before the first one is answered
     Given a search takes a while
@@ -156,11 +161,11 @@ Feature: Searching the menu
     And these searches were reported
       | Bolognese | 3 |
     When the connection is back
-    And I search for "Salami"
-    Then the search says it found 1 dish for "Salami"
+    And I search for "Carbonara"
+    Then the search says it found 1 dish for "Carbonara"
     And these searches were reported
       | Bolognese | 3 |
-      | Salami    | 1 |
+      | Carbonara | 1 |
 
   # what the server sends, so the same as with JavaScript switched off
   Scenario Outline: A search sent before the scripts of <page> have loaded
@@ -176,7 +181,7 @@ Feature: Searching the menu
       | page                |
       | /Speisekarte/Pizza/ |
       | /suche              |
-      | /suche?q=Sushi      |
+      | /suche?q=Currywurst |
 
   Scenario Outline: The address <address> of an older version
     When I open the address "<address>"
@@ -194,21 +199,21 @@ Feature: Searching the menu
   @memory-only
   Scenario: Suggestions when nothing was found
     When I open the menu
-    And I search for "Sushi"
-    Then the search says it found 0 dishes for "Sushi"
+    And I search for "Currywurst"
+    Then the search says it found 0 dishes for "Currywurst"
     And the page suggests "Tiramisu"
 
   @memory-only
   Scenario: Suggestions after a link to a search that finds nothing
-    When I open the link to the search for "Sushi"
-    Then the search says it found 0 dishes for "Sushi"
+    When I open the link to the search for "Currywurst"
+    Then the search says it found 0 dishes for "Currywurst"
     And the page suggests "Tiramisu"
 
   # the server sends them too, or they would be painted late
   @memory-only
   Scenario: Suggestions before the scripts have loaded
-    When I search for "Sushi" on "/suche" before the scripts have loaded
-    Then the search says it found 0 dishes for "Sushi"
+    When I search for "Currywurst" on "/suche" before the scripts have loaded
+    Then the search says it found 0 dishes for "Currywurst"
     And the page suggests "Tiramisu"
     When the scripts have loaded
     Then the page suggests "Tiramisu"
@@ -216,19 +221,19 @@ Feature: Searching the menu
   @memory-only
   Scenario: Suggestions that never come hold nothing up
     Given the suggestions never come
-    When I open the link to the search for "Sushi" and get the page within 3 seconds
-    Then the search says it found 0 dishes for "Sushi"
+    When I open the link to the search for "Currywurst" and get the page within 3 seconds
+    Then the search says it found 0 dishes for "Currywurst"
     And the page suggests nothing
     When I search for "Bolognese"
     Then the search says it found 3 dishes for "Bolognese"
     And these searches were reported
-      | Sushi     | 0 |
-      | Bolognese | 3 |
+      | Currywurst | 0 |
+      | Bolognese  | 3 |
 
   @memory-only
   Scenario: Suggestions that come late follow
     Given the suggestions never come
-    When I open the link to the search for "Sushi" and get the page within 3 seconds
+    When I open the link to the search for "Currywurst" and get the page within 3 seconds
     Then the page suggests nothing
     When the suggestions come after all
     Then the page suggests "Tiramisu"
@@ -236,8 +241,8 @@ Feature: Searching the menu
   @memory-only
   Scenario: Suggestions that fail
     Given the suggestions fail
-    When I open the link to the search for "Sushi" and get the page within 3 seconds
-    Then the search says it found 0 dishes for "Sushi"
+    When I open the link to the search for "Currywurst" and get the page within 3 seconds
+    Then the search says it found 0 dishes for "Currywurst"
     And the page suggests nothing
     When I search for "Bolognese"
     Then the search says it found 3 dishes for "Bolognese"
@@ -246,8 +251,8 @@ Feature: Searching the menu
     When I open the link to the search for "Bolognese"
     And I search for "Margherita"
     Then the search says it found 1 dish for "Margherita"
-    When I follow a link in the shop to "/Speisekarte/Pizza/?search=Salami"
-    Then the search says it found 1 dish for "Salami"
+    When I follow a link in the shop to "/Speisekarte/Pizza/?search=Carbonara"
+    Then the search says it found 1 dish for "Carbonara"
     When I go back
     Then the search says it found 1 dish for "Margherita"
     And the search field says "Margherita"
@@ -272,10 +277,10 @@ Feature: Searching the menu
     And the page has not jumped
 
     Examples:
-      | before    | after      | dishes   |
-      | Bolognese | Margherita | 1 dish   |
-      | Bolognese | Sushi      | 0 dishes |
-      | Sushi     | Bolognese  | 3 dishes |
+      | before     | after      | dishes   |
+      | Bolognese  | Margherita | 1 dish   |
+      | Bolognese  | Currywurst | 0 dishes |
+      | Currywurst | Bolognese  | 3 dishes |
 
   Scenario: Back and forward between two searches
     When I open the link to the search for "Bolognese"
