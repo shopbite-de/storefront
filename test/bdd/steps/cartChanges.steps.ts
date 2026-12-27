@@ -2,17 +2,21 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { Given, Then, When } from "./fixtures";
 import {
   logIn,
+  cartWritten,
   openCart,
   orderCard,
+  SCREENS,
   waitForHydration,
 } from "../support/storefront";
 
-/** What the shop changed in the cart by itself (#660). */
+/** What the shop changed in the cart by itself (#660), as it is read out. */
 const changes = (scope: Locator) =>
   scope
     .getByRole("status")
     .filter({ hasText: "Ihr Warenkorb hat sich geändert" });
-/** In the checkout: at the cart, or under the order button after a press. */
+const readButtons = (scope: Locator) =>
+  scope.getByRole("button", { name: "Verstanden", exact: true });
+/** Read out once: with the cart, or under the order button after a press. */
 async function expectInCheckout(page: Page, text: string) {
   const main = page.getByRole("main");
   await expect(
@@ -116,7 +120,9 @@ When("I confirm that I have read it", async ({ page }) => {
 
 Then("my cart says nothing about a change", async ({ page }) => {
   await page.waitForLoadState("networkidle");
-  await expect(changes(await openCart(page))).toHaveCount(0);
+  const cart = await openCart(page);
+  await expect(changes(cart)).toHaveCount(0);
+  await expect(readButtons(cart)).toHaveCount(0);
 });
 
 Then(
@@ -153,6 +159,7 @@ Then("I am told that my cart has changed", async ({ page }) => {
 declare global {
   interface Window {
     shiftSincePress?: number;
+    shiftObserver?: PerformanceObserver;
   }
 }
 
@@ -163,13 +170,15 @@ async function pressSlowly(page: Page, button: Locator) {
   await page.waitForTimeout(600);
   await page.evaluate(() => {
     window.shiftSincePress = 0;
-    new PerformanceObserver((list) => {
+    window.shiftObserver?.disconnect();
+    window.shiftObserver = new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) {
         window.shiftSincePress! += (
           entry as PerformanceEntry & { value: number }
         ).value;
       }
-    }).observe({ type: "layout-shift" });
+    });
+    window.shiftObserver.observe({ type: "layout-shift" });
   });
   // slower than the half second in which a shift counts as the guest's own
   await page.route("**/api/cart**", async (route) => {
@@ -192,12 +201,68 @@ When("I place the order on a slow connection", async ({ page }) => {
 When(
   "I press for one more {string} on a slow connection",
   async ({ page }, name: string) => {
-    await pressSlowly(
-      page,
-      orderCard(page).getByRole("button", { name: `${name}, eine mehr` }),
-    );
+    await Promise.all([
+      cartWritten(page),
+      pressSlowly(
+        page,
+        orderCard(page).getByRole("button", { name: `${name}, eine mehr` }),
+      ),
+    ]);
   },
 );
+
+When("I open my cart on a phone", async ({ page }) => {
+  await page.setViewportSize(SCREENS.phone);
+  await openCart(page);
+  await page.waitForLoadState("networkidle");
+});
+
+When(
+  "I press for one more {string} in the open cart on a slow connection",
+  async ({ page }, name: string) => {
+    const cart = page.getByRole("dialog", { name: "Ihre Bestellung" });
+    await Promise.all([
+      cartWritten(page),
+      pressSlowly(
+        page,
+        cart.getByRole("button", { name: `${name}, eine mehr` }),
+      ),
+    ]);
+  },
+);
+
+/** Whether nothing lies over it, and it is on the screen as a whole. */
+const isInSight = (element: Locator) =>
+  element.evaluate((shown) => {
+    const { left, right, top, bottom } = shown.getBoundingClientRect();
+    return [top + 4, (top + bottom) / 2, bottom - 4].every((y) =>
+      [left + 8, (left + right) / 2, right - 8].every((x) =>
+        shown.contains(document.elementFromPoint(x, y)),
+      ),
+    );
+  });
+
+Then(
+  "I see at its place that {string} is no longer available",
+  async ({ page }, name: string) => {
+    const cart = page
+      .getByRole("dialog", { name: "Ihre Bestellung" })
+      .or(orderCard(page));
+    const text = cart
+      .getByRole("paragraph")
+      .filter({ hasText: new RegExp(`^\\s*${isGone(name)}\\.\\s*$`) });
+    await expect(text).toBeVisible({ timeout: 5_000 });
+    // no scrolling before
+    await expect.poll(() => isInSight(text)).toBe(true);
+    await expect.poll(() => isInSight(readButtons(cart))).toBe(true);
+  },
+);
+
+Then("I can confirm it there", async ({ page }) => {
+  const read = readButtons(page.locator("body"));
+  await read.click();
+  await expect(read).toHaveCount(0);
+});
 
 Given(
   "the extra {string} costs nothing",

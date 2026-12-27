@@ -131,6 +131,52 @@ Feature: The shop changes my cart
       | desktop | 1    | Spaghetti Bolognese | "Spaghetti Bolognese" is now 1         |
       | phone   | 1    | Spaghetti Bolognese | "Spaghetti Bolognese" is now 1         |
 
+  Scenario Outline: A dish sells out while I look at my cart on a phone
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Tiramisu"
+    And my cart also holds a "Spaghetti Napoli"
+    When I open my cart on a phone
+    And "<dish>" sells out
+    And I press for one more "Spaghetti Bolognese" in the open cart on a slow connection
+    Then I see at its place that "<dish>" is no longer available
+    And the page did not jump since the press
+    And I can confirm it there
+
+    Examples:
+      | dish                |
+      | Tiramisu            |
+      | Spaghetti Bolognese |
+
+  Scenario: The last dish sells out while I look at my cart on a phone
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I open my cart on a phone
+    And "Spaghetti Bolognese" sells out
+    And I press for one more "Spaghetti Bolognese" in the open cart on a slow connection
+    Then I see at its place that "Spaghetti Bolognese" is no longer available
+    And the page did not jump since the press
+    And I can confirm it there
+
+  Scenario Outline: The checkout does not jump when I go on after a change
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Tiramisu"
+    When I open the checkout on a <screen> with a slow connection
+    And I enter my details as a guest
+    And "Tiramisu" sells out
+    And I place the order
+    Then I am told that my cart has changed
+    When I press for one more "Spaghetti Bolognese" on a slow connection
+    Then I see at its place that "Tiramisu" is no longer available
+    And the page did not jump since the press
+    And I can confirm it there
+
+    Examples:
+      | screen  |
+      | desktop |
+      | phone   |
+
   Scenario Outline: The checkout does not jump when it tells of a change
     Given the restaurant is open
     And my cart holds a "Spaghetti Bolognese"
