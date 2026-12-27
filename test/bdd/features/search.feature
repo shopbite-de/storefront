@@ -162,6 +162,34 @@ Feature: Searching the menu
       | Bolognese | 3 |
       | Salami    | 1 |
 
+  # what the server sends, so the same as with JavaScript switched off
+  Scenario Outline: A search sent before the scripts of <page> have loaded
+    When I search for "Bolognese" on "<page>" before the scripts have loaded
+    Then the search says it found 3 dishes for "Bolognese"
+    When the scripts have loaded
+    Then the search says it found 3 dishes for "Bolognese"
+    And the search field says "Bolognese"
+    And these searches were reported
+      | Bolognese | 3 |
+
+    Examples:
+      | page                |
+      | /Speisekarte/Pizza/ |
+      | /suche              |
+      | /suche?q=Sushi      |
+
+  Scenario Outline: The address <address> of an older version
+    When I open the address "<address>"
+    Then the search says it found 3 dishes for "Bolognese"
+    And the search field says "Bolognese"
+    And these searches were reported
+      | Bolognese | 3 |
+
+    Examples:
+      | address                              |
+      | /suche?search=Bolognese              |
+      | /Speisekarte/Pizza/?search=Bolognese |
+
   Scenario: Back and forward between two searches
     When I open the link to the search for "Bolognese"
     And I search for "Margherita"
