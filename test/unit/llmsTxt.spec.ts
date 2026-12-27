@@ -258,6 +258,8 @@ describe("toLlmsMenu", () => {
         // like the page of "Pizza", which lists it under the sub-section
         shown("in both", ["pizza", "spezial"], ["pizza", "spezial"]),
         shown("in two", ["lunch", "pizza"], ["lunch", "pizza"]),
+        // "spezial" lists by a rule that does not match it, "pizza" by hand
+        shown("own one above", ["spezial"], ["today", "pizza"]),
         // "today" lists by a rule that does not match it
         shown("not shown", ["today"], []),
       ],
@@ -265,7 +267,7 @@ describe("toLlmsMenu", () => {
     );
     expect(outline(menu)).toEqual([
       "Heute: only by a rule",
-      "Pizza: in two, own and by a rule",
+      "Pizza: in two, own and by a rule, own one above",
       "Spezial: in both",
       "Mittag: ",
     ]);

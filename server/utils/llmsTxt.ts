@@ -74,17 +74,20 @@ export type LlmsTxtInput = {
   timeZone: string;
 };
 
-/** Sub-sections before their section, else in menu order. */
-const inOrder = (sections: readonly MenuSection[]): string[] =>
-  sections.flatMap((section) => [...inOrder(section.children), section.id]);
+/** A section and all below it, sub-sections first. */
+const withSubSections = (section: MenuSection): string[] => [
+  ...section.children.flatMap(withSubSections),
+  section.id,
+];
 
 /**
  * The menu part from the catalog: each section lists its dishes
  * alphabetically (numbers in natural order, "Pizza 9" before "Pizza 10"),
  * with their link, price and main ingredients. Every dish is listed once:
  * in the first section of its own that shows it, a sub-section before its
- * parent as on the parent's page, else in the first one that lists it by a
- * rule.
+ * parent as on the parent's page, else in one above its own (the own one
+ * lists by a rule that leaves it out), else in the first one that lists it
+ * by a rule.
  */
 export function toLlmsMenu(
   sections: readonly MenuSection[],
@@ -92,12 +95,25 @@ export function toLlmsMenu(
   siteUrl: string,
   language: string,
 ): LlmsMenuSection[] {
-  const order = inOrder(sections);
+  // each section with those it shows the dishes of
+  const order = sections.flatMap(function inOrder(section): [
+    string,
+    string[],
+  ][] {
+    return [
+      ...section.children.flatMap(inOrder),
+      [section.id, withSubSections(section)],
+    ];
+  });
   const bySection = new Map<string, MenuDish[]>();
   for (const dish of dishes) {
-    const shownIn = order.filter((id) => dish.shownInIds.includes(id));
-    const place =
-      shownIn.find((id) => dish.sectionIds.includes(id)) ?? shownIn[0];
+    const isOwn = (id: string) => dish.sectionIds.includes(id);
+    const shownIn = order.filter(([id]) => dish.shownInIds.includes(id));
+    const [place] =
+      shownIn.find(([id]) => isOwn(id)) ??
+      shownIn.find(([, ids]) => ids.some(isOwn)) ??
+      shownIn[0] ??
+      [];
     if (place) bySection.set(place, [...(bySection.get(place) ?? []), dish]);
   }
   const toSection = (section: MenuSection): LlmsMenuSection => ({
