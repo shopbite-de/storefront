@@ -1053,3 +1053,17 @@ Feature: Mutants of the behaviour scenarios
     And my cart holds a "Spaghetti Bolognese"
     When I go to the checkout
     Then I am told that the time has changed
+
+  # --- search.feature, the field, the title
+
+  @fail
+  Scenario: M141 the field of another search
+    Given the restaurant is open
+    When I open the link to the search for "Bolognese"
+    Then the search field says "Margherita"
+
+  @fail
+  Scenario: M142 the title of another page
+    Given the restaurant is open
+    When I open the link to the search for "Bolognese"
+    Then the title of the page is "Pizza"

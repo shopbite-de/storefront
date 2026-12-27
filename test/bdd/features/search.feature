@@ -162,6 +162,64 @@ Feature: Searching the menu
       | Bolognese | 3 |
       | Salami    | 1 |
 
+  Scenario: Back and forward between two searches
+    When I open the link to the search for "Bolognese"
+    And I search for "Margherita"
+    Then the search says it found 1 dish for "Margherita"
+    When I go back
+    Then the search says it found 3 dishes for "Bolognese"
+    And the search field says "Bolognese"
+    And the title of the page is "Suche"
+    When I go forward
+    Then the search says it found 1 dish for "Margherita"
+    And the search field says "Margherita"
+    And the title of the page is "Suche"
+
+  Scenario: Back and forward between the menu and the results
+    When I open the menu section "Pizza"
+    And I search for "Bolognese"
+    Then the search says it found 3 dishes for "Bolognese"
+    And the search field says "Bolognese"
+    When I go back
+    Then the title of the page is "Pizza"
+    When I go forward
+    Then the search says it found 3 dishes for "Bolognese"
+    And the search field says "Bolognese"
+    And the title of the page is "Suche"
+
+  Scenario: Back while a search is on its way
+    Given a search takes a while
+    When I open the link to the search for "Bolognese"
+    And I search for "Margherita"
+    Then the page says that it is searching
+    When I go back
+    Then the search field says "Bolognese"
+    When the search is answered
+    Then the search says it found 3 dishes for "Bolognese"
+    And the search field says "Bolognese"
+    And these searches were reported
+      | Bolognese | 3 |
+
+  Scenario: Back from a search that failed
+    When I open the link to the search for "Bolognese"
+    And the connection breaks
+    And I search for "Margherita"
+    Then the page says that the search failed
+    And the search field says "Margherita"
+    When the connection is back
+    And I go back
+    Then the search says it found 3 dishes for "Bolognese"
+    And the search field says "Bolognese"
+
+  Scenario: Back to the search page without a term
+    When I open the address "/suche"
+    And I search for "Bolognese"
+    Then the search says it found 3 dishes for "Bolognese"
+    When I go back
+    Then the search field says ""
+    And these searches were reported
+      | Bolognese | 3 |
+
   # the server cannot reach a Shopware that this scenario would have to stop
   @memory-only
   Scenario: A link to the results, the search fails
