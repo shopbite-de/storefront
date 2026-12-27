@@ -57,7 +57,7 @@ function reportBlocked(title: string, description: string) {
 }
 
 function reportChanged(
-  what: "totalChanged" | "changeNotSaved" | "paymentReplaced",
+  what: "totalChanged" | "changeNotSaved" | "paymentReplaced" | "timeChanged",
 ) {
   reportError({
     title: t(`order.summary.${what}.title`),
@@ -119,7 +119,7 @@ const shippingMethodName = computed(
 const clock = ref(new Date());
 const { wishedTimeFor, opensAgain, openings, describeTime, earliestLeft } =
   useDeliveryTime(clock);
-const { fulfillment } = useShippingLeadTime();
+const { shownFulfillment } = useShippingLeadTime();
 // a time in an opening that is over is asked for again (#653)
 const laterToday = useLaterToday();
 
@@ -128,24 +128,38 @@ const laterToday = useLaterToday();
  * the earliest one: the message names that and stays until the guest
  * chooses or orders.
  */
-function reportTimeOver() {
-  const chosen = selectedDeliveryTime.value;
+function reportTimeOver(chosen: string) {
   clock.value = new Date();
-  const time = earliestLeft.value;
   // the server refused what this device's clock allows: no time to name
-  const isStillOffered = !!chosen && !!describeTime(chosen);
+  const isStillOffered = !!describeTime(chosen);
   reportError({
     title: t("order.summary.timeOver.title"),
-    description: !time
-      ? t("order.summary.timeOver.noneLeft")
-      : isStillOffered
-        ? t("order.summary.timeOver.description")
-        : t("order.summary.timeOver.earliest", { time }),
+    description: isStillOffered
+      ? t("order.summary.timeOver.description")
+      : earliestWords(),
   });
 }
 
+const earliestWords = () =>
+  earliestLeft.value
+    ? t("order.summary.timeOver.earliest", { time: earliestLeft.value })
+    : t("order.summary.timeOver.noneLeft");
+
+const isTimeOverTold = () =>
+  orderError.value?.title === t("order.summary.timeOver.title");
+
+// the message stays while the clock goes on: the time it names goes with it
+watch(earliestLeft, () => {
+  if (isTimeOverTold()) {
+    orderError.value = { ...orderError.value!, description: earliestWords() };
+  }
+});
+
 function forgetTimeOver() {
-  if (orderError.value?.title === t("order.summary.timeOver.title")) {
+  if (
+    isTimeOverTold() ||
+    orderError.value?.title === t("order.summary.timeChanged.title")
+  ) {
     orderError.value = null;
   }
 }
@@ -164,7 +178,10 @@ const chosenTime = computed(() => {
   const time = selectedDeliveryTime.value;
   const opening = isValidTime.value ? describeTime(time) : null;
   return opening
-    ? t(`order.fulfillment.${fulfillment.value}.chosenTime`, { opening, time })
+    ? t(`order.fulfillment.${shownFulfillment.value}.chosenTime`, {
+        opening,
+        time,
+      })
     : t("order.summary.noTimeChosen");
 });
 
@@ -264,6 +281,8 @@ const showsOtherMethods = (agreed: CheckoutSelection) =>
 async function handleCreateOrder() {
   // before anything here loads the cart: what the guest agreed to pay
   const shownTotal = total.value;
+  const shownTime = selectedDeliveryTime.value;
+  const shownAs = shownFulfillment.value;
   const shownMethods = followShown();
   const shownReplacement = paymentReplacement.value?.pick;
   const failedBefore = failedWrites();
@@ -309,8 +328,20 @@ async function handleCreateOrder() {
     }
 
     clock.value = new Date();
-    const wishedTime = wishedTimeFor(selectedDeliveryTime.value);
-    if (!wishedTime && laterToday.value) return reportTimeOver();
+    const wishedTime = wishedTimeFor(
+      laterToday.value ? shownTime : selectedDeliveryTime.value,
+    );
+    if (laterToday.value) {
+      if (!wishedTime) return reportTimeOver(shownTime);
+      // the preselection moved on, or the method changed, since the press:
+      // the guest has not agreed to that yet (#653)
+      if (
+        selectedDeliveryTime.value !== shownTime ||
+        shownFulfillment.value !== shownAs
+      ) {
+        return reportChanged("timeChanged");
+      }
+    }
     if (!wishedTime) throw new Error("no wished time");
 
     const placed = await placeOrder({
@@ -354,7 +385,7 @@ async function handleCreateOrder() {
       return;
     }
     if (code === "outside_ordering_window" && laterToday.value) {
-      return reportTimeOver();
+      return reportTimeOver(shownTime);
     }
     const placedId = domainErrorDetails(error).orderId;
     if (code === "order_already_placed") forgetTime();

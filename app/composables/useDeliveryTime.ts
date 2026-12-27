@@ -102,7 +102,7 @@ export function useDeliveryTime(
     const minutes =
       opening && minutesInWindow(time, opening.earliest, opening.latest);
     if (!opening || minutes === null || minutes === undefined) return null;
-    return t(`order.deliveryTime.chosen.${partOfDayAt(minutes, opening.span)}`);
+    return t(`order.deliveryTime.chosen.${partOfDayAt(minutes)}`);
   }
 
   /** The first time the restaurant could have the order ready now. */

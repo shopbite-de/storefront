@@ -537,6 +537,38 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
       expect(input(wrapper).element.value).toBe("14:30");
     });
 
+    it("replaces a choice after midnight, when today opens once", async () => {
+      const interval = (opens: number, closes: number) => ({
+        opens: { minutes: opens },
+        closes: { minutes: closes },
+      });
+      // Thursday lunch, and dinner until 03:00; Friday only dinner
+      schedule.current = {
+        ...TWICE,
+        openingHours: {
+          intervals: [
+            { weekday: 4, interval: interval(690, 870) },
+            { weekday: 4, interval: interval(1050, 1440) },
+            { weekday: 5, interval: interval(0, 180) },
+            { weekday: 5, interval: interval(1050, 1380) },
+          ],
+        },
+      };
+      // chosen on Thursday evening (this DOM empties a time field whose
+      // range runs past midnight, a browser does not)
+      const opening = Date.UTC(2026, 10, 19) / 60_000 + 1050;
+      sessionStorage.setItem(
+        "shopbite-wished-time",
+        JSON.stringify({ opening, time: "00:45" }),
+      );
+      vi.setSystemTime(new Date("2026-11-20T00:05:20+01:00"));
+      const second = await mountSelect();
+      expect(input(second).element.value).toBe("00:45");
+      await input(second).setValue("02:00");
+      second.unmount();
+      expect(input(await mountSelect()).element.value).toBe("02:00");
+    });
+
     it("knows nothing of it on another day", async () => {
       await chooseEvening();
       vi.setSystemTime(new Date("2026-11-20T12:00:20+01:00"));

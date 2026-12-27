@@ -425,11 +425,14 @@ export function partOfDay({ opens, closes }: ServiceSpan): PartOfDay {
   return "evening";
 }
 
-/** The part of the day of a time in an opening: 00:30 is not "evening". */
-export function partOfDayAt(minutes: number, span: ServiceSpan): PartOfDay {
+/** The part of the day of a time, whatever its opening is called. */
+export function partOfDayAt(minutes: number): PartOfDay {
   const ofDay =
     ((minutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
-  return ofDay < NIGHT_ENDS ? "night" : partOfDay(span);
+  if (ofDay < NIGHT_ENDS) return "night";
+  if (ofDay < 11 * 60) return "morning";
+  if (ofDay < 15 * 60) return "noon";
+  return ofDay < 17 * 60 ? "afternoon" : "evening";
 }
 
 /**

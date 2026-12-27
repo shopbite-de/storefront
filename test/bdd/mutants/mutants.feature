@@ -1046,3 +1046,10 @@ Feature: Mutants of the behaviour scenarios
     And my cart holds a "Spaghetti Bolognese"
     When I go to the checkout
     Then I am told the earliest time, and it is the one shown
+
+  @fail
+  Scenario: M140 the time changed although nothing did
+    Given the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then I am told that the time has changed

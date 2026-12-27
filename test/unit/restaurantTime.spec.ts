@@ -462,11 +462,17 @@ describe("openingsToday (#653)", () => {
     expect(partOfDay({ opens: opens * 60, closes: closes * 60 })).toBe(part);
   });
 
-  it("calls a time after midnight one of the night", () => {
-    const late = { opens: 17.5 * 60, closes: 25.5 * 60 };
-    expect(partOfDayAt(19 * 60, late)).toBe("evening");
-    expect(partOfDayAt(24.5 * 60, late)).toBe("night");
-    expect(partOfDayAt(-30, { opens: -360, closes: 90 })).toBe("evening");
+  it.each([
+    [-0.5, "evening"],
+    [0.5, "night"],
+    [5, "morning"],
+    [11, "noon"],
+    [12.75, "noon"],
+    [15, "afternoon"],
+    [17, "evening"],
+    [24.5, "night"],
+  ])("calls the time %d one of the %s", (hours, part) => {
+    expect(partOfDayAt(hours * 60)).toBe(part);
   });
 });
 

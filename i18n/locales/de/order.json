@@ -192,7 +192,11 @@
         "earliest": "Ihre Bestellung wurde noch nicht aufgegeben. Frühestens möglich ist jetzt {time} Uhr. Bitte prüfen Sie die Zeit und bestellen Sie dann erneut.",
         "noneLeft": "Ihre Bestellung wurde noch nicht aufgegeben. Für heute nehmen wir keine Bestellungen mehr an."
       },
-      "noTimeChosen": "Noch keine gültige Zeit gewählt"
+      "noTimeChosen": "Noch keine gültige Zeit gewählt",
+      "timeChanged": {
+        "title": "Die Zeit hat sich geändert",
+        "description": "Ihre Bestellung wurde noch nicht aufgegeben. Bitte prüfen Sie, wann und wie Sie sie bekommen, und bestellen Sie dann erneut."
+      }
     },
     "confirmation": {
       "thanks": "Vielen Dank für Ihre Bestellung",

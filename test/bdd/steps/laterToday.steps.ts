@@ -219,3 +219,28 @@ Then(
     );
   },
 );
+
+When(
+  "I choose pickup and place the order before that is saved",
+  async ({ page }) => {
+    await expect(orderButton(page)).toBeEnabled();
+    let save = () => {};
+    const pressed = new Promise<void>((resolve) => (save = resolve));
+    await page.route("**/api/checkout/selection", async (route) => {
+      if (route.request().method() === "POST") await pressed;
+      await route.continue();
+    });
+    await page.getByRole("radio", { name: "Abholung", exact: true }).click();
+    await expect(page.locator("#kasse-gewaehlte-zeit")).toContainText(
+      "Abholung heute Mittag",
+    );
+    await orderButton(page).click();
+    save();
+  },
+);
+
+Then("I am told that the time has changed", async ({ page }) => {
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Die Zeit hat sich geändert" }),
+  ).toBeVisible();
+});
