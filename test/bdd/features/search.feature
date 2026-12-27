@@ -190,6 +190,29 @@ Feature: Searching the menu
       | /suche?search=Bolognese              |
       | /Speisekarte/Pizza/?search=Bolognese |
 
+  # the suggestions are a setting of the shop, which only this run has
+  @memory-only
+  Scenario: Suggestions when nothing was found
+    When I open the menu
+    And I search for "Sushi"
+    Then the search says it found 0 dishes for "Sushi"
+    And the page suggests "Tiramisu"
+
+  @memory-only
+  Scenario: Suggestions after a link to a search that finds nothing
+    When I open the link to the search for "Sushi"
+    Then the search says it found 0 dishes for "Sushi"
+    And the page suggests "Tiramisu"
+
+  # the server sends them too, or they would be painted late
+  @memory-only
+  Scenario: Suggestions before the scripts have loaded
+    When I search for "Sushi" on "/suche" before the scripts have loaded
+    Then the search says it found 0 dishes for "Sushi"
+    And the page suggests "Tiramisu"
+    When the scripts have loaded
+    Then the page suggests "Tiramisu"
+
   Scenario: Back and forward between two searches
     When I open the link to the search for "Bolognese"
     And I search for "Margherita"

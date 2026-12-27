@@ -12,6 +12,9 @@ const retry = (page: Page) =>
 
 const field = (page: Page) =>
   main(page).getByRole("search").getByRole("searchbox");
+/** What the page suggests when a search has found nothing. */
+const suggestions = (page: Page) =>
+  main(page).getByRole("region", { name: "Vielleicht schmeckt Ihnen das" });
 
 /** Searches held by "a search takes a while", per page. */
 const held = new WeakMap<Page, Awaited<ReturnType<typeof hold>>>();
@@ -121,7 +124,11 @@ Then(
   async ({ page }, count: number, term: string) => {
     const dishes = count === 1 ? "1 Gericht" : `${count} Gerichte`;
     await expect(status(page)).toHaveText(`${dishes} gefunden für „${term}“`);
-    await expect(main(page).getByRole("article")).toHaveCount(count);
+    await expect(async () => {
+      const suggested = await suggestions(page).getByRole("article").count();
+      const shown = await main(page).getByRole("article").count();
+      expect(shown - suggested).toBe(count);
+    }).toPass({ timeout: 5000 });
     await expect(retry(page)).toHaveCount(0);
   },
 );
@@ -132,6 +139,12 @@ Then("the search field says {string}", async ({ page }, term: string) => {
 
 Then("the title of the page is {string}", async ({ page }, title: string) => {
   await expect(page).toHaveTitle(new RegExp(`^${title}\\b`));
+});
+
+Then("the page suggests {string}", async ({ page }, dish: string) => {
+  await expect(
+    suggestions(page).getByRole("heading", { level: 3, name: dish }),
+  ).toBeVisible();
 });
 
 Then("the page says that the search failed", async ({ page }) => {

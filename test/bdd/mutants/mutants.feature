@@ -1054,7 +1054,7 @@ Feature: Mutants of the behaviour scenarios
     When I go to the checkout
     Then I am told that the time has changed
 
-  # --- search.feature, the field, the title
+  # --- search.feature, the field, the title, the suggestions
 
   @fail
   Scenario: M141 the field of another search
@@ -1067,3 +1067,9 @@ Feature: Mutants of the behaviour scenarios
     Given the restaurant is open
     When I open the link to the search for "Bolognese"
     Then the title of the page is "Pizza"
+
+  @fail
+  Scenario: M143 suggestions although dishes were found
+    Given the restaurant is open
+    When I open the link to the search for "Bolognese"
+    Then the page suggests "Tiramisu"
