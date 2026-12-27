@@ -213,6 +213,23 @@ Feature: Searching the menu
       | /suche              |
       | /suche?q=Currywurst |
 
+  # a phone this wide has room for the sorting and "Filter" in one row only
+  # with the narrower font of the system
+  Scenario Outline: On a <screen>'s screen a menu section stays in place while it gets ready
+    Given my screen is a <screen>'s
+    And the fonts take a while
+    When I type "Bolognese" into the search field of "/Speisekarte/Pizza/" before the scripts have loaded
+    And I watch whether the page jumps
+    And the fonts have loaded
+    And the scripts have loaded
+    Then the search field says "Bolognese"
+    And the page has not jumped
+
+    Examples:
+      | screen  |
+      | phone   |
+      | desktop |
+
   Scenario: The term of the address cleared before the scripts have loaded
     When I type "" into the search field of "/suche?q=Bolognese" before the scripts have loaded
     And the scripts have loaded
