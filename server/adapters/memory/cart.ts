@@ -100,6 +100,8 @@ export function createMemoryCart(
     selectionOf?: (token: string) => CheckoutSelection;
     /** What a shipping method costs (free without). */
     shippingCostsOf?: (methodId: Id) => Money | undefined;
+    /** What is left of a dish, a variant or an extra (enough without). */
+    stockOf?: (id: Id) => number | undefined;
     /** The text for a code it does not know, in the shop's language. */
     unknownVoucher?: (code: string) => string;
     /** The menu as it is now (the one given without). */
@@ -233,7 +235,7 @@ export function createMemoryCart(
     };
   }
 
-  /** A dish that has left the menu leaves the cart too. */
+  /** Whether the menu still has the dish as it lies in the cart. */
   const isOffered = (line: StoredLine): boolean => {
     try {
       return !!resolve(line.configuration);
@@ -242,11 +244,48 @@ export function createMemoryCart(
     }
   };
 
+  /**
+   * The cart follows the stock like Shopware's with the ShopBite plugin:
+   * a dish and its extras have one quantity, a sold-out extra leaves its
+   * dish, a dish that has left the menu leaves the cart. Said once, by the
+   * calculation that does it.
+   */
+  function followStock(stored: StoredCart | null): CartMessage[] {
+    if (!stored) return [];
+    const left = (id: Id) => options.stockOf?.(id) ?? Infinity;
+    const messages: CartMessage[] = [];
+    const say = (code: CartMessage["code"], subjectId: Id) =>
+      messages.push({ code, severity: "warning", text: code, subjectId });
+    stored.lines = stored.lines.filter((line) => {
+      const { dishId, variantId, extraIds } = line.configuration;
+      const ofDish = left(variantId ?? dishId);
+      if (ofDish <= 0 || !isOffered(line)) {
+        say("dish_unavailable", line.id);
+        return false;
+      }
+      const extras = extraIds.filter((id) => left(id) > 0);
+      if (extras.length < extraIds.length) {
+        line.configuration = dishConfiguration({
+          ...line.configuration,
+          extraIds: extras,
+        });
+        say("dish_unavailable", line.id);
+      }
+      const most = Math.min(ofDish, ...extras.map(left));
+      if (line.quantity > most) {
+        line.quantity = most;
+        say("quantity_adjusted", line.id);
+      }
+      return true;
+    });
+    return messages;
+  }
+
   function answer(
     stored: StoredCart | null,
-    messages: readonly CartMessage[] = [],
+    more: readonly CartMessage[] = [],
   ): Cart {
-    if (stored) stored.lines = stored.lines.filter(isOffered);
+    const messages = [...followStock(stored), ...more];
     const lines = (stored?.lines ?? []).map(toLine);
     const discounts = (stored?.vouchers ?? []).flatMap((code) => {
       const voucher = vouchers.find((entry) => entry.code === code);
@@ -279,7 +318,7 @@ export function createMemoryCart(
       taxes: [],
       shippingMethodId: selection?.shippingMethodId ?? null,
       paymentMethodId: selection?.paymentMethodId ?? null,
-      messages: [...messages],
+      messages,
     });
   }
 
@@ -342,25 +381,29 @@ export function createMemoryCart(
     };
   }
 
-  function add(stored: StoredCart, addition: CartAddition) {
+  /** Answers the id of the line the dish went into. */
+  function add(stored: StoredCart, addition: CartAddition): Id {
     const { configuration, quantity } = addition;
-    const existing = stored.lines.find((line) =>
-      isSameDishConfiguration(line.configuration, configuration),
-    );
-    if (existing) existing.quantity += quantity;
-    else {
-      stored.lines.push({
-        id: lineId(configuration),
-        configuration,
-        quantity,
-      });
+    const id = lineId(configuration);
+    // by its id too: a line that lost an extra gets it back
+    const existing =
+      stored.lines.find((line) => line.id === id) ??
+      stored.lines.find((line) =>
+        isSameDishConfiguration(line.configuration, configuration),
+      );
+    if (!existing) {
+      stored.lines.push({ id, configuration, quantity });
+      return id;
     }
+    existing.quantity += quantity;
+    existing.configuration = configuration;
+    return existing.id;
   }
 
-  async function addLines(
+  async function write(
     session: BackendSession,
     given: readonly CartAddition[],
-  ): Promise<Cart> {
+  ): Promise<{ cart: Cart; ids: readonly Id[] }> {
     const additions = given.map(({ configuration, quantity }) => {
       checkQuantity(quantity, 1);
       const addition = { configuration: canonical(configuration), quantity };
@@ -368,8 +411,8 @@ export function createMemoryCart(
       return addition;
     });
     const stored = (await cartOf(session, true))!;
-    for (const addition of additions) add(stored, addition);
-    return answer(stored);
+    const ids = additions.map((addition) => add(stored, addition));
+    return { cart: answer(stored), ids };
   }
 
   return {
@@ -414,9 +457,18 @@ export function createMemoryCart(
 
     getCart: async (session) => answer(await cartOf(session, false)),
 
-    addLine: (session, configuration, quantity) =>
-      addLines(session, [{ configuration, quantity }]),
-    addLines,
+    addLine: async (session, configuration, quantity) => {
+      const { cart, ids } = await write(session, [{ configuration, quantity }]);
+      if (!cart.lines.some((line) => line.id === ids[0])) {
+        // sold out since the menu was read
+        throw new DomainError("dish_unavailable", "The dish is sold out.", {
+          dishId: configuration.dishId,
+        });
+      }
+      return cart;
+    },
+    addLines: async (session, additions) =>
+      (await write(session, additions)).cart,
     checkReorder: async (lines) => lines.map(offer),
 
     changeQuantity: async (session, id, quantity) => {

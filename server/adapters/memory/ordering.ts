@@ -313,6 +313,10 @@ export function createMemoryOrdering(options: {
           "The restaurant does not take orders now.",
         );
       }
+      // changed by this very request: the guest has not seen it
+      if (cart.messages.length) {
+        throw new DomainError("dish_unavailable", "The cart has changed.");
+      }
       const order = toOrder(cart, orderer, selectionOf(token), command);
       orders.push({ owner: ownerOf(token)!, order });
       options.cart.clear(token);

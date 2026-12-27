@@ -69,6 +69,7 @@ export function createMemoryBackend(
     selectionOf: (token) => selection.of!(token),
     // read on every cart: a behaviour scenario changes it while it runs
     shippingCostsOf: (methodId) => seed.checkout.shippingCosts?.[methodId],
+    stockOf: seed.cart?.stockOf,
     unknownVoucher: seed.cart?.unknownVoucher,
     menuNow: seed.cart?.menuNow,
   });

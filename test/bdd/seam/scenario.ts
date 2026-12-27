@@ -55,6 +55,8 @@ export type RestaurantScenario = Readonly<{
   mainVariant?: Readonly<{ dish: string; option: string }>;
   /** A dish of the menu that is sold out, with all its variants. */
   soldOut?: string;
+  /** What is left of a dish (each variant) or an extra, by its name. */
+  stock?: Readonly<Record<string, number>>;
   /** What a delivery costs (a pickup is free); none: nothing. */
   deliveryCosts?: number;
   /** The backend does not finish saving a payment method while this is on. */
@@ -134,6 +136,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
     acceptsOrders,
     mainVariant,
     soldOut,
+    stock,
     deliveryCosts,
     holdsPaymentMethod,
     searchFails,
@@ -155,6 +158,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
   const parsed: {
     mainVariant?: { dish: string; option: string };
     soldOut?: string;
+    stock?: Record<string, number>;
     deliveryCosts?: number;
     holdsPaymentMethod?: boolean;
     searchFails?: boolean;
@@ -196,6 +200,13 @@ export function parseScenario(body: unknown): RestaurantScenario {
       throw new TypeError("soldOut is the name of a dish.");
     }
     parsed.soldOut = soldOut;
+  }
+  if (stock !== undefined) {
+    const left = Object(stock) as Record<string, unknown>;
+    if (!Object.values(left).every((count) => Number.isInteger(count))) {
+      throw new TypeError("stock is { name: number }.");
+    }
+    parsed.stock = left as Record<string, number>;
   }
   if (cashForPickupOnly !== undefined) {
     if (typeof cashForPickupOnly !== "boolean") {
@@ -380,6 +391,28 @@ function withoutDish(
         : dish,
     ),
   };
+}
+
+/** What is left by id: a dish and its variants, or an extra, by its name. */
+export function scenarioStock(
+  menu: MemorySeed["catalog"],
+  { stock = {} }: RestaurantScenario,
+): ReadonlyMap<string, number> {
+  return new Map(
+    Object.entries(stock).flatMap(([name, left]) => {
+      const ids = menu.dishes.flatMap((dish) => [
+        ...(dish.name === name
+          ? [dish.id, ...dish.variants.map(({ id }) => id)]
+          : []),
+        ...dish.extraGroups
+          .flatMap(({ extras }) => extras)
+          .filter((extra) => extra.name === name)
+          .map(({ id }) => id),
+      ]);
+      if (!ids.length) throw new TypeError(`The menu has no "${name}".`);
+      return ids.map((id) => [id, left] as const);
+    }),
+  );
 }
 
 /** Whether the shop's rules allow cash with this method and address. */
