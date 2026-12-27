@@ -195,6 +195,43 @@ Feature: Searching the menu
       | /suche              |
       | /suche?q=Currywurst |
 
+  Scenario Outline: Text typed before the scripts of <page> have loaded
+    When I type "Bolognese" into the search field of "<page>" before the scripts have loaded
+    And I watch whether the page jumps
+    And the scripts have loaded
+    Then the search field says "Bolognese"
+    And the page came to life as the server sent it
+    And the page has not jumped
+    When I send the search
+    Then the search says it found 3 dishes for "Bolognese"
+    And the search field says "Bolognese"
+
+    Examples:
+      | page                |
+      | /Speisekarte/Pizza/ |
+      | /suche              |
+      | /suche?q=Currywurst |
+
+  Scenario: The term of the address cleared before the scripts have loaded
+    When I type "" into the search field of "/suche?q=Bolognese" before the scripts have loaded
+    And the scripts have loaded
+    Then the search field says ""
+    And the search says it found 3 dishes for "Bolognese"
+
+  # the browser would put the text of before into the field of the page
+  Scenario Outline: Back to <page> after a search sent before the scripts have loaded
+    When I search for "Margherita" on "<page>" before the scripts have loaded
+    And the scripts have loaded
+    Then the search says it found 1 dish for "Margherita"
+    When I go back
+    And the scripts have loaded
+    Then the search field says "<term>"
+
+    Examples:
+      | page                | term      |
+      | /Speisekarte/Pizza/ |           |
+      | /suche?q=Bolognese  | Bolognese |
+
   Scenario Outline: The address <address> of an older version
     When I open the address "<address>"
     Then the search says it found 3 dishes for "Bolognese"
@@ -229,6 +266,14 @@ Feature: Searching the menu
     And the page suggests "Tiramisu"
     When the scripts have loaded
     Then the page suggests "Tiramisu"
+
+  @memory-only
+  Scenario: Suggestions for a text typed before the scripts have loaded
+    When I type "Currywurst" into the search field of "/Speisekarte/Pizza/" before the scripts have loaded
+    And the scripts have loaded
+    And I send the search
+    Then the search says it found 0 dishes for "Currywurst"
+    And the page suggests "Tiramisu"
 
   @memory-only
   Scenario: Suggestions that never come hold nothing up

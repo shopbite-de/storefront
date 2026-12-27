@@ -7,6 +7,7 @@ import {
   hydrated,
   SCREENS,
   waitForHydration,
+  watchHydration,
 } from "../support/storefront";
 
 const SEARCH = "**/api/search?*";
@@ -132,17 +133,35 @@ When("I open the address {string}", async ({ page }, path: string) => {
 /** Ends the wait for the scripts of "before the scripts have loaded". */
 const scripts = new WeakMap<Page, () => void>();
 
+/** Opens a page whose document is there, its modules are still loading. */
+async function openWithoutScripts(page: Page, path: string) {
+  const loaded = new Promise<void>((resolve) => scripts.set(page, resolve));
+  await page.route(/\.m?js(\?|$)/, async (route) => {
+    await loaded;
+    // the page that asked may be gone
+    await route.continue().catch(() => {});
+  });
+  await page.goto(path, { waitUntil: "commit" });
+}
+
+/** An empty text clears the field. */
+When(
+  "I type {string} into the search field of {string} before the scripts have loaded",
+  async ({ page }, text: string, path: string) => {
+    watchHydration(page);
+    await openWithoutScripts(page, path);
+    await field(page).fill(text);
+  },
+);
+
+When("I send the search", async ({ page }) => {
+  await field(page).press("Enter");
+});
+
 When(
   "I search for {string} on {string} before the scripts have loaded",
   async ({ page }, term: string, path: string) => {
-    const loaded = new Promise<void>((resolve) => scripts.set(page, resolve));
-    await page.route(/\.m?js(\?|$)/, async (route) => {
-      await loaded;
-      // the page that asked may be gone
-      await route.continue().catch(() => {});
-    });
-    // the document is there, its modules are still loading
-    await page.goto(path, { waitUntil: "commit" });
+    await openWithoutScripts(page, path);
     await field(page).fill(term);
     await Promise.all([
       page.waitForURL((url) => [...url.searchParams.values()].includes(term), {

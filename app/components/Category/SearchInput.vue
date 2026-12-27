@@ -4,8 +4,8 @@ const router = useRouter();
 // where the browser sends the form itself, until the scripts run
 const results = router.resolve({ name: "suche" }).href;
 
-const query = ref("");
 const id = useId();
+const query = useSearchText(id);
 
 function submit() {
   const term = query.value.trim();
@@ -27,6 +27,7 @@ function submit() {
       :id="id"
       v-model="query"
       name="q"
+      autocomplete="off"
       type="search"
       enterkeyhint="search"
       :placeholder="$t('menu.searchInput.placeholder')"
