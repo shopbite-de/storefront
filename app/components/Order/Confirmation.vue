@@ -106,7 +106,7 @@ onMounted(async () => {
           </i18n-t>
         </template>
       </OrderSteadyText>
-      <OrderSteadyText v-else class="text-lg">
+      <OrderSteadyText v-else-if="laterToday" class="text-lg">
         {{ $t(received) }}
         <i18n-t v-if="order?.number" keypath="order.confirmation.number">
           <template #number>
@@ -122,6 +122,14 @@ onMounted(async () => {
           </i18n-t>
         </template>
       </OrderSteadyText>
+      <p v-else class="text-lg">
+        {{ $t(RECEIVED) }}
+        <i18n-t v-if="order?.number" keypath="order.confirmation.number">
+          <template #number>
+            <strong class="tabular-nums">{{ order.number }}</strong>
+          </template>
+        </i18n-t>
+      </p>
     </header>
     <header v-else class="flex flex-col gap-1">
       <p class="text-sm font-bold tracking-wide text-sb-accent uppercase">
