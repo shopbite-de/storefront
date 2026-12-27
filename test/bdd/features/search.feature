@@ -213,6 +213,31 @@ Feature: Searching the menu
     When the scripts have loaded
     Then the page suggests "Tiramisu"
 
+  Scenario: From a menu section to the results, nothing jumps
+    Given a search takes a while
+    When I open the menu section "Pizza"
+    And my screen is a phone's
+    And I watch whether the page jumps
+    And I search for "Bolognese"
+    Then the page says that it is searching
+    When the search is answered
+    Then the search says it found 3 dishes for "Bolognese"
+    And the page has not jumped
+
+  Scenario Outline: From <before> to <after> on the results page, nothing jumps
+    When I open the link to the search for "<before>"
+    And my screen is a phone's
+    And I watch whether the page jumps
+    And I search for "<after>"
+    Then the search says it found <dishes> for "<after>"
+    And the page has not jumped
+
+    Examples:
+      | before    | after      | dishes   |
+      | Bolognese | Margherita | 1 dish   |
+      | Bolognese | Sushi      | 0 dishes |
+      | Sushi     | Bolognese  | 3 dishes |
+
   Scenario: Back and forward between two searches
     When I open the link to the search for "Bolognese"
     And I search for "Margherita"
