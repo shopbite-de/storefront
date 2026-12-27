@@ -117,18 +117,56 @@ const shippingMethodName = computed(
 
 // the wished time with its service date, as the order carries it
 const clock = ref(new Date());
-const { wishedTimeFor, opensAgain, openings } = useDeliveryTime(clock);
+const { wishedTimeFor, opensAgain, openings, describeTime, earliestLeft } =
+  useDeliveryTime(clock);
+const { fulfillment } = useShippingLeadTime();
 // a time in an opening that is over is asked for again (#653)
 const laterToday = useLaterToday();
 
-/** The time field, with the same clock, asks for the new time. */
+/**
+ * The time field, with the same clock, asks for the new time or moves on to
+ * the earliest one: the message names that and stays until the guest
+ * chooses or orders.
+ */
 function reportTimeOver() {
+  const chosen = selectedDeliveryTime.value;
   clock.value = new Date();
+  const time = earliestLeft.value;
+  // the server refused what this device's clock allows: no time to name
+  const isStillOffered = !!chosen && !!describeTime(chosen);
   reportError({
     title: t("order.summary.timeOver.title"),
-    description: t("order.summary.timeOver.description"),
+    description: !time
+      ? t("order.summary.timeOver.noneLeft")
+      : isStillOffered
+        ? t("order.summary.timeOver.description")
+        : t("order.summary.timeOver.earliest", { time }),
   });
 }
+
+function forgetTimeOver() {
+  if (orderError.value?.title === t("order.summary.timeOver.title")) {
+    orderError.value = null;
+  }
+}
+
+// on a day with several openings the guest reads right above the button for
+// which one the order is; its room is kept while the hours load
+const room = useDeliveryTimeRoom();
+const showsChosenTime = computed(
+  () =>
+    laterToday.value &&
+    (isLoadingOpeningHours.value
+      ? room.value?.opensAgain === true
+      : opensAgain.value && openings.value.length > 0),
+);
+const chosenTime = computed(() => {
+  const time = selectedDeliveryTime.value;
+  const opening = isValidTime.value ? describeTime(time) : null;
+  return opening
+    ? t(`order.fulfillment.${fulfillment.value}.chosenTime`, { opening, time })
+    : t("order.summary.noTimeChosen");
+});
 
 /**
  * The shipping or payment method may have become unavailable since the
@@ -280,6 +318,7 @@ async function handleCreateOrder() {
       shown: { total: shownTotal, ...shownMethods() },
     });
     trackOrder(placed.order);
+    forgetTime();
     forgetPaymentReplacement();
 
     // the order emptied the cart, also before a payment elsewhere
@@ -318,6 +357,7 @@ async function handleCreateOrder() {
       return reportTimeOver();
     }
     const placedId = domainErrorDetails(error).orderId;
+    if (code === "order_already_placed") forgetTime();
     reportError(
       code === "order_already_placed" && typeof placedId === "string"
         ? {
@@ -417,12 +457,6 @@ const isValidToProceed = computed(
 
 const isPlacingOrder = ref(false);
 const selectedDeliveryTime = ref("");
-// the guest has chosen a new time
-watch(selectedDeliveryTime, (time) => {
-  if (time && orderError.value?.title === t("order.summary.timeOver.title")) {
-    orderError.value = null;
-  }
-});
 // DeliveryTimeSelect reports `false` during its setup (no time selected before
 // the business hours load in the browser). Starting with `true` rendered the
 // order button differently on the server and at hydration (#339).
@@ -530,6 +564,7 @@ const checkoutButtonLabel = computed<string>(() => {
           v-model:valid="isValidTime"
           v-model="selectedDeliveryTime"
           :clock="clock"
+          @choose="forgetTimeOver"
         />
         <template v-else-if="section.id === 'angaben'">
           <UserDetail v-if="customerDataAvailable" :with-edit-button="true" />
@@ -552,11 +587,21 @@ const checkoutButtonLabel = computed<string>(() => {
       <CheckoutVoucherInput />
       <CheckoutPaymentShown announce />
       <CheckoutOrderMessage />
+      <p
+        v-if="showsChosenTime"
+        id="kasse-gewaehlte-zeit"
+        class="text-center font-semibold"
+      >
+        <span :class="{ invisible: isLoadingOpeningHours }">{{
+          chosenTime
+        }}</span>
+      </p>
       <SbButton
         block
         wrap
         size="lg"
         class="min-h-14"
+        :aria-describedby="showsChosenTime ? 'kasse-gewaehlte-zeit' : undefined"
         :disabled="!isValidToProceed"
         :loading="
           isPlacingOrder || (customerDataAvailable && isLoadingOpeningHours)

@@ -19,7 +19,8 @@
         "noneLeftToday": "Heute sind keine Lieferzeiten mehr verfügbar.",
         "noneAvailableNow": "Aktuell keine Lieferzeit verfügbar. Bitte später erneut versuchen.",
         "noTimeWithoutHours": "Ohne Öffnungszeiten können wir keine Lieferzeit anbieten.",
-        "afterOpening": "Wir haben gerade geschlossen. Sie bestellen jetzt, wir liefern nach der Öffnung zu Ihrer Wunschzeit."
+        "afterOpening": "Wir haben gerade geschlossen. Sie bestellen jetzt, wir liefern nach der Öffnung zu Ihrer Wunschzeit.",
+        "chosenTime": "Lieferung {opening}, {time} Uhr"
       },
       "pickup": {
         "wishedTime": "Wunschabholzeit",
@@ -29,7 +30,8 @@
         "noneLeftToday": "Heute sind keine Abholzeiten mehr verfügbar.",
         "noneAvailableNow": "Aktuell keine Abholzeit verfügbar. Bitte später erneut versuchen.",
         "noTimeWithoutHours": "Ohne Öffnungszeiten können wir keine Abholzeit anbieten.",
-        "afterOpening": "Wir haben gerade geschlossen. Sie bestellen jetzt und holen nach der Öffnung zu Ihrer Wunschzeit ab."
+        "afterOpening": "Wir haben gerade geschlossen. Sie bestellen jetzt und holen nach der Öffnung zu Ihrer Wunschzeit ab.",
+        "chosenTime": "Abholung {opening}, {time} Uhr"
       }
     },
     "deliveryTime": {
@@ -55,9 +57,17 @@
         "evening": "Heute Abend",
         "until": "bis {to} Uhr",
         "range": "{from} bis {to} Uhr",
-        "possible": "Möglich von {from} bis {to} Uhr"
+        "possible": "Möglich von {from} bis {to} Uhr",
+        "night": "Heute Nacht"
       },
-      "chooseAgain": "Die gewählte Zeit ist nicht mehr möglich. Bitte wählen Sie eine neue."
+      "chooseAgain": "Die gewählte Zeit ist nicht mehr möglich. Bitte wählen Sie eine neue.",
+      "chosen": {
+        "night": "heute Nacht",
+        "morning": "heute Vormittag",
+        "noon": "heute Mittag",
+        "afternoon": "heute Nachmittag",
+        "evening": "heute Abend"
+      }
     },
     "cartBar": {
       "title": "Warenkorb",
@@ -178,8 +188,11 @@
       },
       "timeOver": {
         "title": "Die gewählte Zeit ist nicht mehr möglich",
-        "description": "Ihre Bestellung wurde noch nicht aufgegeben. Bitte wählen Sie eine neue Zeit und bestellen Sie dann erneut."
-      }
+        "description": "Ihre Bestellung wurde noch nicht aufgegeben. Bitte wählen Sie eine neue Zeit und bestellen Sie dann erneut.",
+        "earliest": "Ihre Bestellung wurde noch nicht aufgegeben. Frühestens möglich ist jetzt {time} Uhr. Bitte prüfen Sie die Zeit und bestellen Sie dann erneut.",
+        "noneLeft": "Ihre Bestellung wurde noch nicht aufgegeben. Für heute nehmen wir keine Bestellungen mehr an."
+      },
+      "noTimeChosen": "Noch keine Zeit gewählt"
     },
     "confirmation": {
       "thanks": "Vielen Dank für Ihre Bestellung",

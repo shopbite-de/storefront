@@ -25,6 +25,7 @@ const { state, mocks } = vi.hoisted(() => ({
 mockNuxtImport("useShippingLeadTime", () => () => ({
   fulfillment: ref(state.fulfillment),
   leadTime: ref(30),
+  isMethodKnown: ref(true),
 }));
 
 mockNuxtImport("useOpeningHoursData", () => () => ({
@@ -61,6 +62,8 @@ mockNuxtImport("useDeliveryTime", () => () => ({
     state.isTimeOver ? null : { date: "2026-11-21", time },
   opensAgain: ref(true),
   openings: ref([{ key: 1 }]),
+  describeTime: () => "heute Abend",
+  earliestLeft: ref("17:30"),
 }));
 
 mockNuxtImport("useCartData", () => () => ({

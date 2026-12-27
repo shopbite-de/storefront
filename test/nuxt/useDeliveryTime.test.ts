@@ -12,6 +12,7 @@ const { lead, state } = vi.hoisted(() => ({
 }));
 
 mockNuxtImport("useShippingLeadTime", () => () => ({
+  isMethodKnown: ref(true),
   leadTime: lead.minutes,
   fulfillment: lead.fulfillment,
 }));
@@ -267,6 +268,22 @@ describe("useDeliveryTime with orders for later today (#653)", () => {
       expect(wishedTimeFor(time), time).toBeNull();
     }
     expect(wishedTimeFor("17:30")?.time).toBe("17:30");
+  });
+
+  it("has no wished time before a later opening starts", () => {
+    const { wishedTimeFor } = useDeliveryTime(at(18, "12:00"));
+    expect(wishedTimeFor("17:25")).toBeNull();
+    expect(wishedTimeFor("17:30")?.time).toBe("17:30");
+  });
+
+  it("names the opening of a time and the earliest one left", () => {
+    const { describeTime, earliestLeft } = useDeliveryTime(at(20, "12:02"));
+    expect(describeTime("13:00")).toBe("heute Mittag");
+    expect(describeTime("19:15")).toBe("heute Abend");
+    expect(describeTime("00:30")).toBe("heute Nacht");
+    expect(describeTime("16:00")).toBeNull();
+    expect(earliestLeft.value).toBe("12:35");
+    expect(useDeliveryTime(at(18, "22:50")).earliestLeft.value).toBeNull();
   });
 
   it("is for after the opening only while closed on a day with two", () => {

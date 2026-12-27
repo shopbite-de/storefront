@@ -172,3 +172,50 @@ Then("the choice pushed nothing down", async ({ page }) => {
   );
   expect(moved, "pixels the details moved by").toBeLessThanOrEqual(2);
 });
+
+When("I reload the checkout", async ({ page }) => {
+  await page.reload();
+  await waitForHydration(page);
+});
+
+When("I look at the menu and come back", async ({ page }) => {
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: "Speisekarte" })
+    .first()
+    .click();
+  await page.waitForURL(/\/Speisekarte\/$/);
+  await page.goBack();
+  await page.waitForURL(/\/bestellung\/kasse\/?$/);
+});
+
+Then(
+  "I read above the order button {string}",
+  async ({ page }, text: string) => {
+    await expect(page.locator("#kasse-gewaehlte-zeit")).toHaveText(text);
+  },
+);
+
+When(
+  "I come back after a quarter of an hour and place the order",
+  async ({ page }) => {
+    await waitForHydration(page);
+    await expect(orderButton(page)).toBeEnabled();
+    // only the page's clock: its timers have not run yet
+    await page.clock.install({ time: Date.now() + 15 * 60_000 });
+    await orderButton(page).click();
+  },
+);
+
+Then(
+  "I am told the earliest time, and it is the one shown",
+  async ({ page }) => {
+    const told = page
+      .getByRole("alert")
+      .filter({ hasText: "Frühestens möglich ist jetzt" });
+    await expect(told).toBeVisible();
+    await expect(told).toContainText(
+      `jetzt ${await timeField(page).inputValue()} Uhr`,
+    );
+  },
+);

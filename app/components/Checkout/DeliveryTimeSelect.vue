@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ref, watch, onMounted, onUnmounted, computed } from "vue";
+import { ref, shallowRef, watch, onMounted, onUnmounted, computed } from "vue";
+import type { RememberedTime } from "~/utils/rememberedTime";
+import type { TodayOpening } from "~/utils/restaurantTime";
 
 const props = defineProps<{
   modelValue?: string;
@@ -11,10 +13,12 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: "update:modelValue", value: string | null): void;
   (e: "update:valid", value: boolean): void;
+  /** The guest chose an opening or a time, not the preselection. */
+  (e: "choose"): void;
 }>();
 
 // Lead time and wording follow the selected shipping method (shopbite#6).
-const { fulfillment, leadTime } = useShippingLeadTime();
+const { fulfillment, leadTime, isMethodKnown } = useShippingLeadTime();
 const { t } = useI18n();
 const wording = (key: string, params: Record<string, number> = {}) =>
   t(`order.fulfillment.${fulfillment.value}.${key}`, params);
@@ -71,6 +75,7 @@ const {
   openings,
   openingOf,
   describeOpening,
+  opensAgain,
   isForAfterOpening,
 } = useDeliveryTime(now, chosenOpening);
 
@@ -125,26 +130,71 @@ function clearSelected(): void {
   emit("update:modelValue", null);
 }
 
-/** A lead time is known, so another one is another shipping method. */
-let isLeadTimeKnown = false;
+/** The shipping method was known, so a change is another method. */
+let wasMethodKnown = false;
+
+/** What the guest chose here before a reload or on the way back (#653). */
+const remembered = shallowRef<RememberedTime | null>(null);
+
+function keepChoice(): void {
+  if (chosenOpening.value === null || !selected.value) forgetTime();
+  else if (opensAgain.value) {
+    rememberTime({ opening: chosenOpening.value, time: selected.value });
+  }
+}
+
+const dayOf = (key: number) => Math.floor(key / MINUTES_PER_DAY);
+
+/**
+ * Takes up the remembered choice, if it is still possible. Returns whether
+ * the time is settled with it.
+ */
+function takeUpRemembered(next: TodayOpening): boolean {
+  if (!remembered.value) return false;
+  const { opening: key, time } = remembered.value;
+  const opening = openings.value.find((left) => left.key === key);
+  const isPossible = openingOf(time)?.key === key;
+  // the lead time that decides is not there yet
+  if (!isPossible && !isMethodKnown.value) return false;
+  remembered.value = null;
+  if (!isPossible) forgetTime();
+  if (opening) {
+    chosenOpening.value = key;
+    isOpeningPicked = true;
+    isPrefilled.value = !isPossible;
+    setSelected(isPossible ? time : (firstSlotTime.value ?? ""));
+    return false;
+  }
+  // over since then: asked for again, like on an open page. A choice of
+  // another day says nothing about this one.
+  if (dayOf(key) !== dayOf(next.key)) return false;
+  chosenOpening.value = key;
+  isOpeningPicked = true;
+  isAskingAgain.value = true;
+  formerTime = time;
+  clearSelected();
+  return true;
+}
 
 /**
  * Keeps the time in the opening it was chosen in: an order never moves to a
  * later opening by itself (#653). The time is taken back and asked for again
  * instead, unless the opening is possible again (the guest changed the
  * shipping method and back). Only a choice nobody has made yet follows the
- * lead time when that arrives.
+ * shipping method when that arrives (a method may have no lead time).
  */
 function followOpenings(): void {
-  const isMethodLoaded = !isLeadTimeKnown && leadTime.value !== null;
-  isLeadTimeKnown ||= leadTime.value !== null;
+  const isMethodLoaded = !wasMethodKnown && isMethodKnown.value;
+  wasMethodKnown ||= isMethodKnown.value;
   const [first] = openings.value;
   if (!first) return clearSelected();
+  if (takeUpRemembered(first)) return;
   const isLeft = openings.value.some(({ key }) => key === chosenOpening.value);
   if (isAskingAgain.value) {
     if (!isLeft) return;
     isAskingAgain.value = false;
     setSelected(formerTime);
+    if (isOpeningPicked) keepChoice();
   } else if (
     chosenOpening.value !== null &&
     !isLeft &&
@@ -152,6 +202,7 @@ function followOpenings(): void {
   ) {
     isAskingAgain.value = true;
     formerTime = selected.value;
+    forgetTime();
     return clearSelected();
   }
   if (!isOpeningPicked) chosenOpening.value = first.key;
@@ -168,7 +219,10 @@ function pickOpening(key: number): void {
   isOpeningPicked = true;
   chosenOpening.value = key;
   isPrefilled.value = true;
+  remembered.value = null;
   setSelected(firstSlotTime.value ?? "");
+  keepChoice();
+  emit("choose");
 }
 
 const openingOptions = computed(() =>
@@ -193,6 +247,7 @@ watch(
     minTime,
     maxTime,
     leadTime,
+    isMethodKnown,
     () => openings.value.map(({ key }) => key).join(),
   ],
   () => {
@@ -236,9 +291,26 @@ function handleTimeInput(event: Event): void {
     }
     isOpeningPicked = true;
   }
+  remembered.value = null;
   selected.value = value;
   emit("update:modelValue", value || null);
+  if (laterToday.value) keepChoice();
+  emit("choose");
 }
+
+// after hydration: the server does not know it
+onMounted(() => {
+  if (!laterToday.value) return;
+  remembered.value = rememberedTime();
+  if (remembered.value) followOpenings();
+});
+
+/** The opening the form will show once the hours are there. */
+const expectedOpening = computed(() => {
+  const all = room.value?.openings ?? [];
+  const key = String(remembered.value?.opening);
+  return all.find(({ value }) => value === key) ?? all[0];
+});
 
 // Presets: the base components and plain text instead of badges (#443).
 </script>
@@ -315,7 +387,10 @@ function handleTimeInput(event: Event): void {
       </p>
     </template>
     <!-- the room of the form above, so nothing below moves when it arrives -->
-    <div v-else-if="room" class="grid grid-cols-[minmax(0,1fr)]">
+    <div
+      v-else-if="room && expectedOpening"
+      class="grid grid-cols-[minmax(0,1fr)]"
+    >
       <p
         class="col-start-1 row-start-1 text-sm text-sb-ink-muted"
         aria-busy="true"
@@ -333,7 +408,7 @@ function handleTimeInput(event: Event): void {
         </p>
         <SbChoiceGroup
           v-if="room.openings.length > 1"
-          :model-value="room.openings[0]!.value"
+          :model-value="expectedOpening.value"
           variant="cards"
           :legend="$t('order.deliveryTime.opening.legend')"
           :options="[...room.openings]"
@@ -341,7 +416,7 @@ function handleTimeInput(event: Event): void {
         <SbField
           id="delivery-time-room"
           :label="wording('wishedTime')"
-          :hint="room.hint"
+          :hint="expectedOpening.hint"
         >
           <span class="block min-h-[50px]" />
         </SbField>

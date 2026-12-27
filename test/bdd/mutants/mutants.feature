@@ -1032,3 +1032,17 @@ Feature: Mutants of the behaviour scenarios
     When I open the checkout on a phone with a slow connection
     And a notice pushes the page down
     Then the choice pushed nothing down
+
+  @fail
+  Scenario: M138 another time above the order button
+    Given the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then I read above the order button "Lieferung heute Abend, 19:15 Uhr"
+
+  @fail
+  Scenario: M139 the earliest time told although nothing is wrong
+    Given the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then I am told the earliest time, and it is the one shown

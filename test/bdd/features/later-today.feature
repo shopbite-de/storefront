@@ -31,6 +31,58 @@ Feature: An order for a later opening today
     Then my order is "In der Küche"
     And I was told so once, and nothing moved
 
+  Scenario Outline: The evening stays chosen on the way back to the checkout
+    Given the restaurant serves lunch now and dinner later
+    When I go to the checkout
+    And I choose "Heute Abend" with the keyboard
+    And I wish to get my order at "19:15"
+    And I <leave>
+    Then my order is for "Heute Abend"
+    And I read above the order button "Lieferung heute Abend, 19:15 Uhr"
+    When I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    And the restaurant has my order for "19:15"
+    # the next order starts with now again
+    Given my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then my order is for "Heute Mittag"
+
+    Examples:
+      | leave                          |
+      | reload the checkout            |
+      | look at the menu and come back |
+
+  Scenario Outline: The evening chosen before arrives on a <screen>
+    Given the restaurant serves lunch now and dinner later
+    When I go to the checkout
+    And I choose "Heute Abend" with the keyboard
+    And I open the checkout on a <screen> with a slow connection
+    Then my order is for "Heute Abend"
+    And the page did not jump while it loaded
+    And the choice pushed nothing down
+
+    Examples:
+      | screen  |
+      | phone   |
+      | desktop |
+
+  Scenario Outline: A guest comes back to the checkout and orders at once
+    Given <hours>
+    When I go to the checkout
+    And I enter my details as a guest
+    And I come back after a quarter of an hour and place the order
+    Then I am told that the time is no longer possible
+    And I am told the earliest time, and it is the one shown
+    And no order is placed
+    When I place the order
+    Then my order is confirmed
+
+    Examples:
+      | hours                                         |
+      | the restaurant is open                        |
+      | the restaurant serves lunch now and dinner later |
+
   Scenario: A guest orders at noon for now
     Given the restaurant serves lunch now and dinner later
     When I go to the checkout

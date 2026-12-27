@@ -2,6 +2,8 @@ import { computed, type Ref } from "vue";
 import { shopLocale } from "#shopbite-locale";
 import type { ServiceSchedule } from "../../shared/domain";
 import type { TodayOpening, WishedTimeWindow } from "../utils/restaurantTime";
+import type { ShopConfigAnswer } from "../utils/shopConfigAnswer";
+import { SHOP_CONFIG_KEY } from "./useShopConfig";
 
 /** A weekday (1 = Monday … 7 = Sunday) written out in the shop's locale. */
 function longWeekday(weekday: number): string {
@@ -38,6 +40,7 @@ export function useDeliveryTime(
     t(`order.fulfillment.${fulfillment.value}.${key}`);
 
   const laterToday = useLaterToday();
+  const { data: config } = useNuxtData<ShopConfigAnswer>(SHOP_CONFIG_KEY);
   const openings = computed<readonly TodayOpening[]>(() =>
     laterToday.value && schedule.value
       ? openingsToday(now.value, schedule.value, leadTime.value)
@@ -60,10 +63,14 @@ export function useDeliveryTime(
       schedule.value !== null &&
       opensSeveralTimes(now.value, schedule.value),
   );
-  /** Closed now, and the order is for an opening of today still to come. */
+  /**
+   * Closed now, and the order is for an opening of today still to come. Not
+   * while ordering is paused: nobody can order now for later then.
+   */
   const isForAfterOpening = computed(
     () =>
       opensAgain.value &&
+      config.value?.acceptsOrders !== false &&
       openings.value.length > 0 &&
       isClosedAt(now.value, schedule.value!),
   );
@@ -83,16 +90,34 @@ export function useDeliveryTime(
 
   /** The opening left in which the server would take this time. */
   function openingOf(time: string): TodayOpening | undefined {
-    return openings.value.find(({ earliest, latest }) => {
-      const minutes = minutesInWindow(time, earliest, latest);
-      return (
-        minutes !== null &&
-        // the server's grace for a clock that moves on once a minute
-        minutes >= earliest - WISHED_TIME_STEP &&
-        minutes <= latest
-      );
+    return openings.value.find((opening) => {
+      const minutes = minutesInWindow(time, opening.earliest, opening.latest);
+      return minutes !== null && takesTime(opening, minutes);
     });
   }
+
+  /** "heute Abend", for a time in one of the openings left. */
+  function describeTime(time: string): string | null {
+    const opening = openingOf(time);
+    const minutes =
+      opening && minutesInWindow(time, opening.earliest, opening.latest);
+    if (!opening || minutes === null || minutes === undefined) return null;
+    return t(`order.deliveryTime.chosen.${partOfDayAt(minutes, opening.span)}`);
+  }
+
+  /** The first time the restaurant could have the order ready now. */
+  const earliestLeft = computed<string | null>(() => {
+    const [first] = openings.value;
+    const slot = first ? firstSlot(first.earliest, first.latest) : null;
+    return slot === null ? null : formatClock(slot);
+  });
+
+  /** The hint of an opening that is not the next one: the guest chose it. */
+  const describeRange = ({ earliest, span }: TodayOpening) =>
+    t("order.deliveryTime.opening.possible", {
+      from: formatClock(earliest),
+      to: formatClosing(span.closes),
+    });
 
   /** The open window with at least one slot on the grid. */
   const open = computed(() => {
@@ -136,13 +161,8 @@ export function useDeliveryTime(
     const { ready, span } = current;
     // today's part: a span carried over from last night starts at 00:00
     const range = `${formatClock(Math.max(span.opens, 0))} – ${formatClosing(span.closes)}`;
-    // a later opening than the next one: the guest chose it
-    if (current !== openings.value[0] && openings.value.length > 1) {
-      return t("order.deliveryTime.opening.possible", {
-        from: formatClock(current.earliest),
-        to: formatClosing(span.closes),
-      });
-    }
+    const later = openings.value.slice(1).find((other) => other === current);
+    if (later) return describeRange(later);
     if (ready <= span.opens)
       return t("order.deliveryTime.nextPeriod", { range });
     return t(
@@ -248,6 +268,9 @@ export function useDeliveryTime(
     openings,
     openingOf,
     describeOpening,
+    describeRange,
+    describeTime,
+    earliestLeft,
     opensAgain,
     isForAfterOpening,
   };

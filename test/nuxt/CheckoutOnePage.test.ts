@@ -63,6 +63,7 @@ mockNuxtImport("useShopConfig", () => () => ({
 mockNuxtImport("useShippingLeadTime", () => () => ({
   fulfillment: ref("delivery"),
   leadTime: ref(30),
+  isMethodKnown: ref(true),
 }));
 mockNuxtImport("useTrackEvent", () => () => ({ trackOrder: vi.fn() }));
 mockNuxtImport("useCheckoutMethodGuard", () => () => ({

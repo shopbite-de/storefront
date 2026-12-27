@@ -10,8 +10,11 @@ export type DeliveryTimeRoom = Readonly<{
     value: string;
     label: string;
     description: string;
+    /** The field's hint while this opening is chosen. */
+    hint: string;
   }>[];
-  hint: string;
+  /** Today has several openings: the time stands above the order button. */
+  opensAgain: boolean;
 }>;
 
 /**
@@ -21,7 +24,8 @@ export type DeliveryTimeRoom = Readonly<{
  * nothing from it. `null` while the feature is off, on a day without a
  * time, or without the hours.
  */
-export function useDeliveryTimeRoom() {
+export function useDeliveryTimeRoom(): Readonly<Ref<DeliveryTimeRoom | null>> {
+  if (!useLaterToday().value) return ref(null);
   return useState<DeliveryTimeRoom | null>("delivery-time-room", () => null);
 }
 
@@ -31,12 +35,18 @@ export function useDeliveryTimeRoom() {
  */
 export function prepareDeliveryTimeRoom(): void {
   if (import.meta.client) return;
-  const room = useDeliveryTimeRoom();
+  const nuxtApp = useNuxtApp();
   const laterToday = useLaterToday();
   const { timeZone } = useShopConfig();
   const schedule = shallowRef<ServiceSchedule | null>(null);
-  const { openings, describeOpening, isForAfterOpening, helperText } =
-    useDeliveryTime(ref(new Date()), undefined, schedule);
+  const {
+    openings,
+    describeOpening,
+    describeRange,
+    opensAgain,
+    isForAfterOpening,
+    helperText,
+  } = useDeliveryTime(ref(new Date()), undefined, schedule);
 
   onServerPrefetch(async () => {
     if (!laterToday.value) return;
@@ -50,13 +60,19 @@ export function prepareDeliveryTimeRoom(): void {
       return; // the browser asks again and says so
     }
     if (!openings.value.length) return;
-    room.value = {
+    const room: DeliveryTimeRoom = {
       isForAfterOpening: isForAfterOpening.value,
-      openings: openings.value.map((opening) => ({
+      openings: openings.value.map((opening, index) => ({
         value: String(opening.key),
         ...describeOpening(opening),
+        hint: index ? describeRange(opening) : helperText.value,
       })),
-      hint: helperText.value,
+      opensAgain: opensAgain.value,
     };
+    // only now: the state is in the page's payload, and with the feature off
+    // the page stays as it was
+    nuxtApp.runWithContext(() => {
+      useState("delivery-time-room").value = room;
+    });
   });
 }
