@@ -1,4 +1,10 @@
-import type { Dish, DishDetail, Money, Variant } from "../../shared/domain";
+import type {
+  Dish,
+  DishDetail,
+  MenuDish,
+  Money,
+  Variant,
+} from "../../shared/domain";
 
 /**
  * Dishes in domain terms for app tests (the BFF's answers). Literal
@@ -32,6 +38,12 @@ export function dish(fields: Partial<Dish> = {}): Dish {
     path: null,
     ...fields,
   };
+}
+
+/** A dish as `listMenuDishes` answers it, shown in its own sections. */
+export function menuDish(fields: Partial<MenuDish> = {}): MenuDish {
+  const base = dish(fields);
+  return { shownInIds: base.sectionIds, ...base };
 }
 
 export function variant(fields: Partial<Variant> = {}): Variant {

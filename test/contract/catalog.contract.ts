@@ -740,9 +740,27 @@ export const catalogContract = defineContract<"catalog", CatalogScenario>(
         "salami",
         "verde",
       ]);
-      expect(dishes.find((dish) => dish.id === "margherita")).toEqual(
-        MARGHERITA,
+      expect(dishes.find((dish) => dish.id === "margherita")).toEqual({
+        ...MARGHERITA,
+        shownInIds: ["pizza"],
+      });
+    });
+
+    it("names the sections of the menu that show a dish, also by a rule", async () => {
+      const catalog = await given(MENU_WITH_RULES);
+      const shownIn = Object.fromEntries(
+        (await catalog.listMenuDishes()).map((dish) => [
+          dish.id,
+          dish.shownInIds,
+        ]),
       );
+      expect(shownIn).toMatchObject({
+        margherita: ["pizza"],
+        bistecca: ["fleisch"],
+        // "nachtisch" lists it too, but is off the menu
+        tagesgericht: ["fleisch"],
+      });
+      expect(shownIn).not.toHaveProperty("extra-pizza-cheese");
     });
 
     it("answers a dish with variants for the sheet, its default variant selected", async () => {

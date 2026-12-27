@@ -3,6 +3,7 @@ import type {
   DishDetail,
   Id,
   ListingQuery,
+  MenuDish,
   MenuListing,
   MenuSection,
   Variant,
@@ -46,11 +47,13 @@ export interface CatalogPort {
    */
   searchDishes(text: string, query?: ListingQuery): Promise<CheckedListing>;
   /**
-   * Every dish on the menu (as for `searchDishes`), without variants, in no
-   * particular order. `llms.txt` groups them by their own sections, so it
-   * leaves out those that only a rule lists.
+   * Every dish on the menu, without variants, with the sections that show
+   * it, in no particular order (for `llms.txt`). On the menu is what has a
+   * section of its own or what a section of the menu lists by a rule. A
+   * section whose rule the backend cannot tell is left out of `shownInIds`,
+   * and so are the dishes that only it lists.
    */
-  listMenuDishes(): Promise<readonly Dish[]>;
+  listMenuDishes(): Promise<readonly MenuDish[]>;
   /**
    * A dish by id, with what the dish sheet needs. The id of a variant
    * answers its dish with that variant selected. Throws `not_found`.

@@ -16,6 +16,7 @@ import {
   type ListingFilter,
   type ListingQuery,
   type Media,
+  type MenuDish,
   type MenuListing,
   type MenuSection,
   type Money,
@@ -23,6 +24,7 @@ import {
   type VariantGroup,
 } from "../../../shared/domain";
 import type { CatalogPort, CheckedListing } from "../../ports";
+import { bypassOutageBreaker } from "../../utils/outageBreaker";
 import { menuRootReader } from "./menuRoot";
 import { menuGroupsReader, onMenuFilter } from "./onMenu";
 import { errorCodes, request } from "./request";
@@ -218,6 +220,9 @@ const CATEGORY_INCLUDES = { category: CATEGORY_FIELDS, ...MEDIA };
 
 /** Shopware's answer to a listing page after the last one. */
 const PAGE_OUT_OF_RANGE = "PRODUCT__LISTING_PAGE_OUT_OF_RANGE";
+const isPageOutOfRange = (error: unknown) =>
+  isDomainError(error, "not_found") &&
+  errorCodes(error.cause).includes(PAGE_OUT_OF_RANGE);
 
 export function translated<T extends object, K extends keyof T>(
   entity: Translated<T> | null | undefined,
@@ -635,19 +640,22 @@ export function createShopwareCatalog(
       },
     );
 
-  /** An old group can still be stored at a section that lists by hand. */
-  const dynamicSections = (categories: SwCategory[] | null | undefined) =>
+  /** The sections of a navigation, sub-sections after their parent. */
+  const sectionsOf = (
+    categories: SwCategory[] | null | undefined,
+  ): SwCategory[] =>
     (categories ?? [])
       .filter((category) => (category.type ?? "page") === "page")
-      .flatMap((category): Id[] => [
-        ...(category.productAssignmentType === "product_stream"
-          ? [category.id]
-          : []),
-        ...dynamicSections(category.children),
-      ]);
+      .flatMap((category) => [category, ...sectionsOf(category.children)]);
+
+  /** An old group can still be stored at a section that lists by hand. */
+  const isDynamic = (category: SwCategory) =>
+    category.productAssignmentType === "product_stream";
 
   const menuGroups = menuGroupsReader(async () => {
-    const sectionIds = dynamicSections(await navigation(await menuRoot()));
+    const sectionIds = sectionsOf(await navigation(await menuRoot()))
+      .filter(isDynamic)
+      .map(({ id }) => id);
     const groupIds = await Promise.all(
       sectionIds.map((id) =>
         post<{ streamId?: string | null }>(
@@ -692,6 +700,72 @@ export function createShopwareCatalog(
       DISH_HEADERS,
     ).then((result) => result.elements ?? []);
 
+  /** All pages of a list, up to the bound of a menu. */
+  async function allPages<T>(
+    load: (page: number) => Promise<readonly T[]>,
+  ): Promise<T[]> {
+    const all: T[] = [];
+    for (let page = 1; page <= MAX_MENU_PAGES; page++) {
+      const elements = await load(page);
+      all.push(...elements);
+      if (elements.length < PAGE_SIZE) break;
+    }
+    return all;
+  }
+
+  /**
+   * The menu's sections, and the dishes its dynamic ones list, as the
+   * guests see them: a variant counts as its dish. A section that cannot be
+   * read lists nothing; null when the navigation cannot be read.
+   */
+  async function readSections() {
+    try {
+      const sections = sectionsOf(await navigation(await menuRoot()));
+      const dynamic = await Promise.all(
+        sections.filter(isDynamic).map(async ({ id }) => {
+          const products = await allPages((page) =>
+            post<{ elements?: Pick<SwProduct, "id" | "parentId">[] }>(
+              `the dishes of ${id}`,
+              `/product-listing/${id}`,
+              {
+                limit: PAGE_SIZE,
+                ...(page > 1 && { p: page }),
+                includes: {
+                  product_listing: ["elements"],
+                  product: ["id", "parentId"],
+                },
+              },
+            ).then(
+              (result) => result.elements ?? [],
+              (error: unknown) => {
+                // exactly full pages: the one after the last is refused
+                if (page > 1 && isPageOutOfRange(error)) return [];
+                throw error;
+              },
+            ),
+          ).catch((error: unknown) => {
+            log("Shopware: left out a dynamic section that did not load.", {
+              sectionId: id,
+              error,
+            });
+            return [];
+          });
+          const dishIds = products.map(({ id, parentId }) => parentId ?? id);
+          return [id, new Set(dishIds)] as const;
+        }),
+      );
+      return {
+        byHand: new Set(
+          sections.filter((entry) => !isDynamic(entry)).map(({ id }) => id),
+        ),
+        dynamic,
+      };
+    } catch (error) {
+      log("Shopware: left out the menu's dynamic sections.", { error });
+      return null;
+    }
+  }
+
   /** A parent and its variants. */
   const family = (parentId: string) =>
     searchProducts(`the variants of ${parentId}`, {
@@ -728,13 +802,7 @@ export function createShopwareCatalog(
       ).catch((error: unknown) => {
         // Shopware refuses a page after the last one; the port answers it
         // empty
-        if (
-          page > 1 &&
-          isDomainError(error, "not_found") &&
-          errorCodes(error.cause).includes(PAGE_OUT_OF_RANGE)
-        ) {
-          return null;
-        }
+        if (page > 1 && isPageOutOfRange(error)) return null;
         throw error;
       }),
       currency(),
@@ -858,22 +926,61 @@ export function createShopwareCatalog(
       );
     },
     listMenuDishes: async () => {
-      const [code, groupIds] = await Promise.all([currency(), menuGroups()]);
-      const products: SwProduct[] = [];
-      for (let page = 1; page <= MAX_MENU_PAGES; page++) {
-        const elements = await searchProducts("the menu", {
-          // main products only
-          filter: [
-            { type: "equals", field: "parentId", value: null },
-            onMenuFilter(groupIds ?? []),
-          ],
-          limit: PAGE_SIZE,
-          page,
-        });
-        products.push(...elements);
-        if (elements.length < PAGE_SIZE) break;
-      }
-      return deepFreeze(products.map((product) => toDish(product, code)));
+      const [code, sections, ownProducts] = await Promise.all([
+        currency(),
+        // never worth the visitors' requests: outside the outage breaker
+        bypassOutageBreaker(readSections),
+        allPages((page) =>
+          searchProducts("the menu", {
+            // main products only
+            filter: [
+              { type: "equals", field: "parentId", value: null },
+              onMenuFilter([]),
+            ],
+            limit: PAGE_SIZE,
+            page,
+          }),
+        ),
+      ]);
+      const known = new Set(ownProducts.map(({ id }) => id));
+      const missing = [
+        ...new Set(sections?.dynamic.flatMap(([, dishIds]) => [...dishIds])),
+      ].filter((id) => !known.has(id));
+      const chunks = Array.from(
+        { length: Math.ceil(missing.length / PAGE_SIZE) },
+        (_, n) => missing.slice(n * PAGE_SIZE, (n + 1) * PAGE_SIZE),
+      );
+      const listedByRule = await bypassOutageBreaker(() =>
+        Promise.all(
+          chunks.map((ids) =>
+            searchProducts("the dishes of dynamic sections", {
+              filter: [
+                { type: "equalsAny", field: "id", value: ids.join("|") },
+              ],
+              limit: PAGE_SIZE,
+            }).catch((error: unknown) => {
+              log("Shopware: left out dishes of dynamic sections.", { error });
+              return [];
+            }),
+          ),
+        ),
+      );
+      return deepFreeze(
+        [...ownProducts, ...listedByRule.flat()].map((product): MenuDish => {
+          const dish = toDish(product, code);
+          return {
+            ...dish,
+            shownInIds: sections
+              ? [
+                  ...dish.sectionIds.filter((id) => sections.byHand.has(id)),
+                  ...sections.dynamic.flatMap(([id, dishIds]) =>
+                    dishIds.has(dish.id) ? [id] : [],
+                  ),
+                ]
+              : dish.sectionIds,
+          };
+        }),
+      );
     },
     getDish: (dishId) => getDish(dishId),
     findDishByNumber: async (number) => {

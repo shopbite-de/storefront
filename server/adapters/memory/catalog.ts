@@ -324,7 +324,14 @@ export function createMemoryCatalog(seed: MemoryCatalog): CatalogPort {
       );
     },
     listMenuDishes: async () =>
-      deepFreeze(menu.dishes.filter(isOnMenu).map(toDish)),
+      deepFreeze(
+        menu.dishes.filter(isOnMenu).map((dish) => ({
+          ...toDish(dish),
+          shownInIds: [
+            ...new Set([...dish.sectionIds, ...(dish.listedInIds ?? [])]),
+          ].filter((id) => menuIds.has(id)),
+        })),
+      ),
     getDish: async (dishId) => {
       const dish = dishOf(dishId);
       if (!dish) throw notFound("Dish", dishId);
