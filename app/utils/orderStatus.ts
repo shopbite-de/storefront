@@ -77,6 +77,48 @@ export function expectedTime(
   };
 }
 
+/** Minutes on the restaurant's clock until the order is due; negative after. */
+function minutesUntilDue(
+  order: Timed,
+  leadMinutes: number | null,
+  timeZone: string,
+  now: Date,
+): number {
+  const due = dueAt(order, leadMinutes ?? DEFAULT_LEAD_MINUTES, timeZone);
+  const here = restaurantNow(now, timeZone);
+  const days = (Date.parse(due.date) - Date.parse(here.date)) / 86_400_000;
+  return days * MINUTES_PER_DAY + due.minutes - here.minutes;
+}
+
+/**
+ * How long before its last possible moment (the wished time minus the
+ * method's lead time) a kitchen may start with an order. Within it the
+ * words are those of an order for now; also more than the few minutes a
+ * guest who wants to eat now chooses on top of the earliest time.
+ */
+const KITCHEN_MARGIN_MINUTES = 30;
+
+/**
+ * Minutes until the kitchen has to start with an order for later (#653);
+ * 0 for one for now, for an order without a wished time, and from then on.
+ * Until then an order "in progress" is only a printed receipt.
+ */
+export function minutesUntilKitchen(
+  order: Timed,
+  leadMinutes: number | null,
+  timeZone: string,
+  now: Date,
+): number {
+  if (!order.wishedTime) return 0;
+  const lead = leadMinutes ?? DEFAULT_LEAD_MINUTES;
+  return Math.max(
+    0,
+    minutesUntilDue(order, leadMinutes, timeZone, now) -
+      lead -
+      KITCHEN_MARGIN_MINUTES,
+  );
+}
+
 /** Whether no kitchen is still cooking this order. */
 export function isPastCooking(
   order: Timed,
@@ -84,9 +126,8 @@ export function isPastCooking(
   timeZone: string,
   now: Date,
 ): boolean {
-  const due = dueAt(order, leadMinutes ?? DEFAULT_LEAD_MINUTES, timeZone);
-  const here = restaurantNow(now, timeZone);
-  const days = (Date.parse(here.date) - Date.parse(due.date)) / 86_400_000;
-  const late = days * MINUTES_PER_DAY + here.minutes - due.minutes;
-  return late >= COOKING_ENDS_AFTER_MINUTES;
+  return (
+    -minutesUntilDue(order, leadMinutes, timeZone, now) >=
+    COOKING_ENDS_AFTER_MINUTES
+  );
 }

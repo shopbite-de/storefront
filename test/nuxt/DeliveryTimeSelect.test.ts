@@ -18,15 +18,18 @@ const { lead } = vi.hoisted(() => ({
 }));
 
 mockNuxtImport("useShippingLeadTime", () => () => {
-  lead.current = {
+  // the component and its time window follow the same method
+  lead.current ??= {
     fulfillment: ref(lead.fulfillment),
     leadTime: ref(lead.leadTime),
   };
   return lead.current;
 });
 
+const { hours } = vi.hoisted(() => ({ hours: { isLoaded: true } }));
+
 mockNuxtImport("useOpeningHoursData", () => () => ({
-  isLoaded: ref(true),
+  isLoaded: ref(hours.isLoaded),
   hasFailed: ref(false),
   retry: vi.fn(),
 }));
@@ -52,6 +55,7 @@ mockNuxtImport("useServiceSchedule", () => () => ({
 }));
 
 async function mountSelect() {
+  lead.current = null;
   return await mountSuspended(DeliveryTimeSelect);
 }
 
@@ -204,5 +208,352 @@ describe("DeliveryTimeSelect in a late-night opening", () => {
     expect(input.attributes("min")).toBe("00:20");
     expect(input.attributes("max")).toBe("01:30");
     expect(wrapper.emitted("update:valid")!.at(-1)).toEqual([true]);
+  });
+});
+
+/**
+ * Orders for a later opening of today (#653), in preview. Lunch 11:30 to
+ * 14:30, dinner 17:30 to 23:00; delivery takes 30 minutes, pickup 15.
+ *
+ * | now                 | method            | offered       | preselected      |
+ * | ------------------- | ----------------- | ------------- | ---------------- |
+ * | before lunch        | both              | lunch, dinner | lunch, 11:30     |
+ * | in lunch            | both              | lunch, dinner | lunch, now + lead |
+ * | 14:01 to 14:15      | delivery          | dinner        | dinner, 17:30    |
+ * | 14:01 to 14:15      | pickup            | lunch, dinner | lunch, now + lead |
+ * | between the two     | both              | dinner        | dinner, 17:30    |
+ * | in dinner           | both              | dinner        | now + lead       |
+ * | after dinner        | both              | none          | none             |
+ * | after midnight, in  | both              | last night's  | now + lead       |
+ * | last night's opening|                   |               |                  |
+ * | its opening is over | the same          | what is left  | none: asked      |
+ * | opening not         | changed           | what is left  | none: asked      |
+ * | possible with it    |                   |               |                  |
+ */
+describe("DeliveryTimeSelect with orders for later today (#653)", () => {
+  const TWICE = {
+    ...DAILY,
+    openingHours: {
+      intervals: [1, 2, 3, 4, 5, 6, 7].flatMap((weekday) => [
+        {
+          weekday,
+          interval: { opens: { minutes: 690 }, closes: { minutes: 870 } },
+        },
+        {
+          weekday,
+          interval: { opens: { minutes: 1050 }, closes: { minutes: 1380 } },
+        },
+      ]),
+    },
+  };
+  const SHOP_CONFIG = "shop-config";
+
+  beforeEach(() => {
+    schedule.current = TWICE;
+    lead.fulfillment = "delivery";
+    lead.leadTime = 30;
+    useNuxtApp().payload.data[SHOP_CONFIG] = { laterToday: true };
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    useNuxtApp().payload.data[SHOP_CONFIG] = undefined;
+  });
+
+  const setTime = (time: string) =>
+    vi.setSystemTime(new Date(`2026-11-19T${time}:20+01:00`));
+
+  type Select = Awaited<ReturnType<typeof mountSelect>>;
+  const at = async (time: string) => {
+    setTime(time);
+    return mountSelect();
+  };
+  /** The clock of the page moves on once a minute. */
+  const until = async (time: string) => {
+    setTime(time);
+    vi.advanceTimersByTime(60_000);
+    setTime(time);
+    await nextTick();
+    await nextTick();
+  };
+  const switchTo = async (
+    fulfillment: "delivery" | "pickup",
+    minutes: number | null,
+  ) => {
+    lead.current!.fulfillment.value = fulfillment;
+    lead.current!.leadTime.value = minutes;
+    await nextTick();
+    await nextTick();
+  };
+  const input = (wrapper: Select) =>
+    wrapper.get<HTMLInputElement>('input[type="time"]');
+  const radios = (wrapper: Select) => wrapper.findAll('[role="radio"]');
+  const offered = (wrapper: Select) =>
+    radios(wrapper).map((radio) => radio.text());
+  const chosen = (wrapper: Select) =>
+    radios(wrapper)
+      .filter((radio) => radio.attributes("aria-checked") === "true")
+      .map((radio) => radio.text());
+  const isValid = (wrapper: Select) =>
+    wrapper.emitted("update:valid")!.at(-1)![0];
+  const asks = (wrapper: Select) =>
+    wrapper.find('[role="alert"]').exists() &&
+    wrapper.get('[role="alert"]').text().includes("nicht mehr möglich");
+
+  const LUNCH = "Heute Mittagbis 14:30 Uhr";
+  const DINNER = "Heute Abend17:30 bis 23:00 Uhr";
+
+  it("offers both openings and preselects now", async () => {
+    const wrapper = await at("12:00");
+    expect(offered(wrapper)).toEqual([LUNCH, DINNER]);
+    expect(chosen(wrapper)).toEqual([LUNCH]);
+    expect(input(wrapper).element.value).toBe("12:30");
+    expect(isValid(wrapper)).toBe(true);
+    // named for a screen reader
+    const group = wrapper.get('[role="radiogroup"]');
+    expect(
+      wrapper.get(`[id="${group.attributes("aria-labelledby")}"]`).text(),
+    ).toBe("Zeitraum");
+    expect(wrapper.text()).not.toContain("gerade geschlossen");
+  });
+
+  it("gives the evening its own earliest and latest time", async () => {
+    const wrapper = await at("12:00");
+    await radios(wrapper)[1]!.trigger("click");
+    await nextTick();
+    expect(chosen(wrapper)).toEqual([DINNER]);
+    expect(input(wrapper).element.value).toBe("17:30");
+    expect(input(wrapper).attributes()).toMatchObject({
+      min: "17:30",
+      max: "23:00",
+    });
+    expect(wrapper.emitted("update:modelValue")!.at(-1)).toEqual(["17:30"]);
+    expect(isValid(wrapper)).toBe(true);
+    await input(wrapper).setValue("19:15");
+    expect(isValid(wrapper)).toBe(true);
+    await input(wrapper).setValue("23:30");
+    expect(isValid(wrapper)).toBe(false);
+  });
+
+  it("says before the first opening that the order is for later", async () => {
+    const wrapper = await at("09:00");
+    expect(offered(wrapper)).toEqual([
+      "Heute Mittag11:30 bis 14:30 Uhr",
+      DINNER,
+    ]);
+    expect(input(wrapper).element.value).toBe("11:30");
+    expect(wrapper.text()).toContain(
+      "Wir haben gerade geschlossen. Sie bestellen jetzt, wir liefern nach der Öffnung zu Ihrer Wunschzeit.",
+    );
+  });
+
+  it("has no choice with one opening left, and says it is closed", async () => {
+    lead.fulfillment = "pickup";
+    lead.leadTime = 15;
+    const wrapper = await at("15:00");
+    expect(radios(wrapper)).toHaveLength(0);
+    expect(input(wrapper).element.value).toBe("17:30");
+    expect(wrapper.text()).toContain("holen nach der Öffnung");
+  });
+
+  it("offers the evening alone in the last minutes of lunch", async () => {
+    const wrapper = await at("14:05");
+    expect(radios(wrapper)).toHaveLength(0);
+    expect(input(wrapper).element.value).toBe("17:30");
+    // the restaurant is open: for a pickup lunch is still possible
+    expect(wrapper.text()).not.toContain("gerade geschlossen");
+    await switchTo("pickup", 15);
+    expect(chosen(wrapper)).toEqual([LUNCH]);
+    expect(input(wrapper).element.value).toBe("14:20");
+  });
+
+  it("offers nothing after the last opening", async () => {
+    const wrapper = await at("22:40");
+    expect(radios(wrapper)).toHaveLength(0);
+    expect(input(wrapper).attributes("disabled")).toBeDefined();
+    expect(isValid(wrapper)).toBe(false);
+    expect(asks(wrapper)).toBe(false);
+  });
+
+  it("asks for a new time once the opening is over", async () => {
+    const wrapper = await at("13:50");
+    expect(input(wrapper).element.value).toBe("14:20");
+    await until("14:05");
+    expect(asks(wrapper)).toBe(true);
+    expect(input(wrapper).element.value).toBe("");
+    expect(wrapper.emitted("update:modelValue")!.at(-1)).toEqual([null]);
+    expect(isValid(wrapper)).toBe(false);
+    // and keeps asking
+    await until("14:20");
+    expect(asks(wrapper)).toBe(true);
+    await input(wrapper).setValue("18:00");
+    expect(asks(wrapper)).toBe(false);
+    expect(isValid(wrapper)).toBe(true);
+    await until("14:40");
+    expect(input(wrapper).element.value).toBe("18:00");
+  });
+
+  it("keeps the evening while lunch ends", async () => {
+    const wrapper = await at("13:50");
+    await radios(wrapper)[1]!.trigger("click");
+    await until("14:05");
+    expect(asks(wrapper)).toBe(false);
+    expect(input(wrapper).element.value).toBe("17:30");
+    expect(isValid(wrapper)).toBe(true);
+    // and follows the earliest time in it
+    await until("17:12");
+    expect(input(wrapper).element.value).toBe("17:45");
+  });
+
+  it("follows the earliest time while the guest chooses nothing", async () => {
+    const wrapper = await at("12:00");
+    await until("12:12");
+    expect(chosen(wrapper)).toEqual([LUNCH]);
+    expect(input(wrapper).element.value).toBe("12:45");
+  });
+
+  it("keeps the opening when the shipping method changes", async () => {
+    const wrapper = await at("12:00");
+    await radios(wrapper)[1]!.trigger("click");
+    await input(wrapper).setValue("19:15");
+    await switchTo("pickup", 15);
+    expect(chosen(wrapper)).toEqual([DINNER]);
+    expect(input(wrapper).element.value).toBe("19:15");
+  });
+
+  it("asks when the new method takes too long for the opening", async () => {
+    lead.fulfillment = "pickup";
+    lead.leadTime = 15;
+    const wrapper = await at("14:05");
+    await input(wrapper).setValue("14:30");
+    await switchTo("delivery", 30);
+    expect(asks(wrapper)).toBe(true);
+    expect(isValid(wrapper)).toBe(false);
+    // changed back: the time is possible again
+    await switchTo("pickup", 15);
+    expect(asks(wrapper)).toBe(false);
+    expect(chosen(wrapper)).toEqual([LUNCH]);
+    expect(input(wrapper).element.value).toBe("14:30");
+  });
+
+  it("does not ask when the lead time arrives after the page", async () => {
+    lead.leadTime = null;
+    const wrapper = await at("13:58");
+    expect(input(wrapper).element.value).toBe("14:30");
+    await switchTo("delivery", 45);
+    expect(asks(wrapper)).toBe(false);
+    expect(input(wrapper).element.value).toBe("17:30");
+  });
+
+  it("takes the checkout's clock at once", async () => {
+    setTime("13:50");
+    lead.current = null;
+    const wrapper = await mountSuspended(DeliveryTimeSelect, {
+      props: { clock: new Date() },
+    });
+    setTime("14:05");
+    await wrapper.setProps({ clock: new Date() });
+    await nextTick();
+    expect(asks(wrapper)).toBe(true);
+  });
+
+  it("asks nothing about another opening after midnight", async () => {
+    schedule.current = {
+      ...TWICE,
+      openingHours: {
+        intervals: [
+          {
+            weekday: 4,
+            interval: { opens: { minutes: 1020 }, closes: { minutes: 1440 } },
+          },
+          {
+            weekday: 5,
+            interval: { opens: { minutes: 0 }, closes: { minutes: 90 } },
+          },
+          {
+            weekday: 5,
+            interval: { opens: { minutes: 1050 }, closes: { minutes: 1380 } },
+          },
+        ],
+      },
+    };
+    const wrapper = await at("23:40");
+    await input(wrapper).setValue("01:00");
+    vi.setSystemTime(new Date("2026-11-20T00:10:00+01:00"));
+    vi.advanceTimersByTime(60_000);
+    await nextTick();
+    await nextTick();
+    expect(radios(wrapper)).toHaveLength(0);
+    expect(asks(wrapper)).toBe(false);
+    expect(input(wrapper).element.value).toBe("01:00");
+  });
+
+  it("changes nothing with one opening a day", async () => {
+    schedule.current = DAILY;
+    for (const time of ["09:00", "12:00", "21:29", "22:30"]) {
+      const on = await at(time);
+      useNuxtApp().payload.data[SHOP_CONFIG] = undefined;
+      const off = await at(time);
+      const html = (wrapper: Select) =>
+        wrapper.html().replaceAll(/v-[\d-]+/g, "");
+      expect(html(on), time).toBe(html(off));
+      expect(on.emitted(), time).toEqual(off.emitted());
+      useNuxtApp().payload.data[SHOP_CONFIG] = { laterToday: true };
+    }
+  });
+
+  it("is the checkout of before while it is off", async () => {
+    useNuxtApp().payload.data[SHOP_CONFIG] = {};
+    const wrapper = await at("13:50");
+    expect(radios(wrapper)).toHaveLength(0);
+    await until("14:05");
+    expect(asks(wrapper)).toBe(false);
+    expect(input(wrapper).element.value).toBe("17:30");
+    expect(wrapper.text()).not.toContain("geschlossen");
+  });
+});
+
+// The server knows from its caches what will be here (useDeliveryTimeRoom):
+// the form below must not move when the live hours arrive.
+describe("DeliveryTimeSelect while the hours load (#653)", () => {
+  const ROOM = {
+    isForAfterOpening: false,
+    openings: [
+      { value: "660", label: "Heute Mittag", description: "bis 14:30 Uhr" },
+      { value: "1050", label: "Heute Abend", description: "17:30 bis 23:00" },
+    ],
+    hint: "Hinweis",
+  };
+
+  beforeEach(() => {
+    hours.isLoaded = false;
+    schedule.current = null;
+  });
+
+  afterEach(() => {
+    hours.isLoaded = true;
+    useState("delivery-time-room").value = null;
+  });
+
+  it("keeps the room of the form free, unseen and out of reach", async () => {
+    useState("delivery-time-room").value = ROOM;
+    const wrapper = await mountSelect();
+
+    expect(wrapper.get("[aria-busy=true]").text()).toContain("Öffnungszeiten");
+    const room = wrapper.get("[data-testid=delivery-time-room]");
+    expect(room.text()).toContain("Heute Abend");
+    expect(room.classes()).toContain("invisible");
+    expect(room.attributes()).toMatchObject({ "aria-hidden": "true" });
+    expect(room.attributes()).toHaveProperty("inert");
+    expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+  });
+
+  it("is the line of before without it", async () => {
+    const wrapper = await mountSelect();
+
+    expect(wrapper.get("[aria-busy=true]").text()).toContain("Öffnungszeiten");
+    expect(wrapper.find("[data-testid=delivery-time-room]").exists()).toBe(
+      false,
+    );
   });
 });

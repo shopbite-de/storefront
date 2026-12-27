@@ -1,0 +1,174 @@
+import { expect, type Page } from "@playwright/test";
+import { Given, Then, When } from "./fixtures";
+import { waitForHydration } from "../support/storefront";
+
+/** Orders for a later opening of the same day (#653). */
+
+const HOUR_MS = 3_600_000;
+
+const when = (page: Page) => page.getByRole("region", { name: /Wann\?/ });
+const openings = (page: Page) =>
+  when(page).getByRole("radiogroup", { name: "Zeitraum" });
+const timeField = (page: Page) =>
+  when(page).getByRole("textbox", { name: /^Wunsch(liefer|abhol)zeit$/ });
+const orderButton = (page: Page) =>
+  page.getByRole("button", { name: "Zahlungspflichtig bestellen" });
+
+Given(
+  "the restaurant serves lunch now and dinner later",
+  async ({ backend }) => {
+    await backend.change({ hours: "lunch-and-dinner" });
+  },
+);
+
+Given("the restaurant is closed until dinner", async ({ backend }) => {
+  await backend.change({ hours: "before-dinner" });
+});
+
+Then(
+  "the checkout offers {string} and {string}",
+  async ({ page }, first: string, second: string) => {
+    const offered = openings(page).getByRole("radio");
+    await expect(offered).toHaveText([new RegExp(first), new RegExp(second)]);
+  },
+);
+
+Then("the checkout offers no other opening", async ({ page }) => {
+  await expect(timeField(page)).toBeEnabled();
+  await expect(openings(page)).toHaveCount(0);
+});
+
+Then("my order is for {string}", async ({ page }, opening: string) => {
+  await expect(
+    openings(page).getByRole("radio", { name: opening }),
+  ).toBeChecked();
+});
+
+When(
+  "I choose {string} with the keyboard",
+  async ({ page }, opening: string) => {
+    await openings(page).getByRole("radio", { checked: true }).focus();
+    await page.keyboard.press("ArrowDown");
+    const radio = openings(page).getByRole("radio", { name: opening });
+    await expect(radio).toBeFocused();
+    await expect(radio).toBeChecked();
+    // the evening's own window
+    await expect(timeField(page)).toHaveValue("17:30");
+  },
+);
+
+When("I wish to get my order at {string}", async ({ page }, time: string) => {
+  await timeField(page).fill(time);
+});
+
+Then(
+  "the restaurant has my order for {string}",
+  async ({ page }, time: string) => {
+    const id = new URL(page.url()).pathname.split("/").at(-2);
+    const order = await (await page.request.get(`/api/orders/${id}`)).json();
+    const [hours, minutes] = time.split(":").map(Number);
+    expect(order.wishedTime.time.minutes).toBe(hours! * 60 + minutes!);
+    // today, on the restaurant's calendar
+    const { timeZone } = await (
+      await page.request.get("/api/shop/config")
+    ).json();
+    expect(order.wishedTime.date).toBe(
+      new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date()),
+    );
+  },
+);
+
+Then("the page says that it is prepared in time", async ({ page }) => {
+  await expect(
+    page.getByRole("main").getByText("rechtzeitig zu Ihrer Wunschzeit").first(),
+  ).toBeVisible();
+  await expect(page.getByText("bereiten sie jetzt vor")).toHaveCount(0);
+});
+
+// 12:xx plus 6:20: after 18:15, the kitchen's start for 19:15 (30 minutes of
+// delivery, 30 for the kitchen)
+When("it is time to cook my order", async ({ page }) => {
+  await page.evaluate(() => {
+    const { seen } = window as unknown as { seen: { told: number } };
+    seen.told = 0;
+  });
+  await page.clock.fastForward(6 * HOUR_MS + 20 * 60_000);
+});
+
+Then("I am told that I order now for after the opening", async ({ page }) => {
+  await expect(when(page)).toContainText(
+    "Wir haben gerade geschlossen. Sie bestellen jetzt, wir liefern nach der Öffnung zu Ihrer Wunschzeit.",
+  );
+});
+
+/** Only the page's clock: 12:xx plus 2:30 is after 14:00. */
+async function endLunch(page: Page) {
+  await page.clock.install({ time: Date.now() + 2.5 * HOUR_MS });
+}
+
+When("I leave the checkout open until lunch is over", async ({ page }) => {
+  await endLunch(page);
+});
+
+Then("I am asked for a new time", async ({ page }) => {
+  await expect(
+    when(page).getByRole("alert").filter({ hasText: "wählen Sie eine neue" }),
+    // the checkout looks at the clock every 10 s
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(timeField(page)).toHaveValue("");
+  await expect(
+    page.getByRole("button", { name: "Bitte eine Zeit wählen" }),
+  ).toBeDisabled();
+  await expect(orderButton(page)).toHaveCount(0);
+});
+
+When("lunch is over when I place the order", async ({ page }) => {
+  await waitForHydration(page);
+  await expect(orderButton(page)).toBeEnabled();
+  await endLunch(page);
+  await orderButton(page).click();
+});
+
+Then("I am told that the time is no longer possible", async ({ page }) => {
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: "Ihre Bestellung wurde noch nicht aufgegeben." })
+      .filter({ hasText: "Zeit ist nicht mehr möglich" }),
+  ).toBeVisible();
+});
+
+// stricter than the page's own limit: the choice arrives with the opening
+// hours, and the section below must already be where it stays
+Then("the choice pushed nothing down", async ({ page }) => {
+  const moved = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const below =
+          document.querySelector("#kasse-angaben")?.closest("section") ?? null;
+        let most = below ? 0 : Infinity;
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            const { sources } = entry as PerformanceEntry & {
+              sources: {
+                node: Node | null;
+                previousRect: DOMRect;
+                currentRect: DOMRect;
+              }[];
+            };
+            for (const { node, previousRect, currentRect } of sources) {
+              if (!node || (!below?.contains(node) && !node.contains(below)))
+                continue;
+              // an empty rectangle: pushed out of the screen
+              const by = currentRect.height
+                ? Math.abs(currentRect.top - previousRect.top)
+                : Infinity;
+              most = Math.max(most, by);
+            }
+          }
+        }).observe({ type: "layout-shift", buffered: true });
+        setTimeout(() => resolve(most), 200);
+      }),
+  );
+  expect(moved, "pixels the details moved by").toBeLessThanOrEqual(2);
+});

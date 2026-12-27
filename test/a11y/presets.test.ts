@@ -110,6 +110,28 @@ test("cart and checkout", async ({ page }) => {
   await expectNoSeriousViolations(page, "checkout");
 });
 
+// orders for a later opening of the day (#653); the page's clock is wound on
+for (const [name, hoursLater, words] of [
+  ["closed until dinner", 3.5, /Wir haben gerade geschlossen/],
+  ["lunch is over", 0, /wählen Sie eine neue/],
+] as const) {
+  test(`checkout, ${name}`, async ({ page }) => {
+    await addDish(page);
+    const inHours = (hours: number) => Date.now() + hours * 3_600_000;
+    if (hoursLater) await page.clock.install({ time: inHours(hoursLater) });
+    await gotoHydrated(page, "/bestellung/kasse");
+    const when = page.getByRole("region", { name: /Wann\?/ });
+    if (!hoursLater) {
+      const openings = when.getByRole("radiogroup", { name: "Zeitraum" });
+      await expect(openings.getByRole("radio")).toHaveCount(2);
+      await page.clock.install({ time: inHours(2.5) });
+    }
+    await expect(when).toContainText(words, { timeout: 15_000 });
+    await expect(when.getByRole("textbox")).toBeEnabled();
+    await expectNoSeriousViolations(page, `checkout-${name}`);
+  });
+}
+
 /** Registers an account of this test's own, which opens the overview. */
 async function becomeCustomer(page: Page) {
   await register(page, {

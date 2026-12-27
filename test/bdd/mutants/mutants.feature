@@ -942,3 +942,93 @@ Feature: Mutants of the behaviour scenarios
     Given the restaurant is open
     When I open the link to the search for "Bolognese"
     Then the results are sorted by "Preis aufsteigend"
+
+  # --- an order for a later opening today
+
+  @fail
+  Scenario: M128 two openings although the restaurant opens once
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then the checkout offers "Heute Mittag" and "Heute Abend"
+
+  @fail
+  Scenario: M129 no choice although dinner follows lunch
+    Given the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then the checkout offers no other opening
+
+  @fail
+  Scenario: M130 the evening chosen for a guest who wants to eat now
+    Given the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then my order is for "Heute Abend"
+
+  @fail
+  Scenario: M131 the evening for an order for now
+    Given the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    And the restaurant has my order for "19:15"
+
+  @fail
+  Scenario: M132 in time for later although the kitchen starts now
+    Given the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    When I keep the confirmation page open
+    Then the page says that it is prepared in time
+
+  @fail
+  Scenario: M133 closed although lunch runs
+    Given the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then I am told that I order now for after the opening
+
+  @fail
+  Scenario: M134 a new time asked for although lunch runs
+    Given the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    Then I am asked for a new time
+
+  @fail
+  Scenario: M135 the time over although it is possible
+    Given the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then I am told that the time is no longer possible
+
+  @fail
+  Scenario: M136 in the kitchen hours before it has to start
+    Given the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose "Heute Abend" with the keyboard
+    And I wish to get my order at "19:15"
+    And I place the order
+    Then my order is confirmed
+    When I keep the confirmation page open
+    And the restaurant takes my order into the kitchen
+    And half a minute passes
+    Then my order is "In der Küche"
+
+  @fail
+  Scenario: M137 the details pushed down
+    Given the restaurant serves lunch now and dinner later
+    When I open the checkout on a phone with a slow connection
+    And a notice pushes the page down
+    Then the choice pushed nothing down

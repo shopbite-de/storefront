@@ -18,7 +18,8 @@
         "leadTimeHint": "Lieferzeit ca. {minutes} Minuten, zu Stoßzeiten kann es etwas länger dauern.",
         "noneLeftToday": "Heute sind keine Lieferzeiten mehr verfügbar.",
         "noneAvailableNow": "Aktuell keine Lieferzeit verfügbar. Bitte später erneut versuchen.",
-        "noTimeWithoutHours": "Ohne Öffnungszeiten können wir keine Lieferzeit anbieten."
+        "noTimeWithoutHours": "Ohne Öffnungszeiten können wir keine Lieferzeit anbieten.",
+        "afterOpening": "Wir haben gerade geschlossen. Sie bestellen jetzt, wir liefern nach der Öffnung zu Ihrer Wunschzeit."
       },
       "pickup": {
         "wishedTime": "Wunschabholzeit",
@@ -27,7 +28,8 @@
         "leadTimeHint": "Abholbereit in ca. {minutes} Minuten, zu Stoßzeiten kann es etwas länger dauern.",
         "noneLeftToday": "Heute sind keine Abholzeiten mehr verfügbar.",
         "noneAvailableNow": "Aktuell keine Abholzeit verfügbar. Bitte später erneut versuchen.",
-        "noTimeWithoutHours": "Ohne Öffnungszeiten können wir keine Abholzeit anbieten."
+        "noTimeWithoutHours": "Ohne Öffnungszeiten können wir keine Abholzeit anbieten.",
+        "afterOpening": "Wir haben gerade geschlossen. Sie bestellen jetzt und holen nach der Öffnung zu Ihrer Wunschzeit ab."
       }
     },
     "deliveryTime": {
@@ -44,7 +46,18 @@
       "notOnGrid": "Bitte eine Zeit in 5-Minuten-Schritten auswählen.",
       "retry": "Erneut versuchen",
       "holidayNotice": "Wir haben Betriebsferien und nehmen gerade keine Bestellungen an.",
-      "hoursLoading": "Öffnungszeiten werden geladen …"
+      "hoursLoading": "Öffnungszeiten werden geladen …",
+      "opening": {
+        "legend": "Zeitraum",
+        "morning": "Heute Vormittag",
+        "noon": "Heute Mittag",
+        "afternoon": "Heute Nachmittag",
+        "evening": "Heute Abend",
+        "until": "bis {to} Uhr",
+        "range": "{from} bis {to} Uhr",
+        "possible": "Möglich von {from} bis {to} Uhr"
+      },
+      "chooseAgain": "Die gewählte Zeit ist nicht mehr möglich. Bitte wählen Sie eine neue."
     },
     "cartBar": {
       "title": "Warenkorb",
@@ -155,12 +168,17 @@
         "notAccepting": "Es werden aktuell keine weiteren Bestellungen mehr aufgenommen",
         "shippingBlocked": "{method} ist hier nicht möglich",
         "noPaymentMethod": "Aktuell ist keine Zahlart verfügbar",
-        "placeOrder": "Zahlungspflichtig bestellen"
+        "placeOrder": "Zahlungspflichtig bestellen",
+        "chooseTime": "Bitte eine Zeit wählen"
       },
       "legal": {
         "text": "Mit der Bestellung akzeptieren Sie unsere {terms} und die {privacy}.",
         "terms": "AGB",
         "privacy": "Datenschutzerklärung"
+      },
+      "timeOver": {
+        "title": "Die gewählte Zeit ist nicht mehr möglich",
+        "description": "Ihre Bestellung wurde noch nicht aufgegeben. Bitte wählen Sie eine neue Zeit und bestellen Sie dann erneut."
       }
     },
     "confirmation": {
@@ -176,7 +194,9 @@
       "callUs": "Rufen Sie uns gleich an, dann können wir Ihre Bestellung noch ändern.",
       "callUsAfter": "Rufen Sie uns an, wir helfen Ihnen gern weiter.",
       "call": "Anrufen:",
-      "toHome": "Zur Startseite"
+      "toHome": "Zur Startseite",
+      "receivedOnly": "Wir haben sie erhalten.",
+      "receivedLater": "Wir haben sie erhalten und bereiten sie rechtzeitig zu Ihrer Wunschzeit zu."
     },
     "detail": {
       "status": "Status",

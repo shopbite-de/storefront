@@ -27,7 +27,9 @@ import { SHIPPING_METHODS_KEY } from "./useShippingMethods";
  * `status` is null, and nothing is listened to or asked, until the page has
  * read the order. `expected` is when the guest can expect the order, on the
  * restaurant's clock (`timeZone`); `isOver` once an approximate time no
- * longer means anything.
+ * longer means anything. `isForLater`: the kitchen need not start yet with
+ * an order wished for hours ahead (#653); it ends by the clock, without an
+ * answer.
  */
 export function useOrderStatus(
   orderId: Id,
@@ -49,6 +51,19 @@ export function useOrderStatus(
   );
   /** As of the last look at the clock: when a request is planned or due, and on return. */
   const isPast = ref(false);
+  const laterToday = useLaterToday();
+  const lookedAt = shallowRef(new Date());
+  const minutesToKitchen = computed(() =>
+    laterToday.value && order.value
+      ? minutesUntilKitchen(
+          order.value,
+          leadMinutes.value,
+          timeZone.value,
+          lookedAt.value,
+        )
+      : 0,
+  );
+  const isForLater = computed(() => minutesToKitchen.value > 0);
   const expected = computed(() => {
     const time = expectedAt.value;
     if (!time) return null;
@@ -81,6 +96,7 @@ export function useOrderStatus(
   // early or late, and the read on return makes up for that; the server's
   // time would need the headers of `useOrder`'s answer as well.
   function lookAtClock() {
+    lookedAt.value = new Date();
     isPast.value =
       !!order.value &&
       isPastCooking(order.value, leadMinutes.value, timeZone.value, new Date());
@@ -177,7 +193,18 @@ export function useOrderStatus(
     { flush: "sync" },
   );
 
+  // the kitchen starts while the page is open: also when nothing is asked any
+  // more; a phone that slept through it looks at the clock on return
+  let kitchenTimer: ReturnType<typeof setTimeout> | undefined;
+  watch([minutesToKitchen, lookedAt], ([minutes, at]) => {
+    clearTimeout(kitchenTimer);
+    if (!minutes) return;
+    const passed = at.getTime() % 60_000;
+    kitchenTimer = setTimeout(lookAtClock, minutes * 60_000 - passed);
+  });
+
   onScopeDispose(() => {
+    clearTimeout(kitchenTimer);
     isOver = true;
     if (import.meta.server) return;
     giveUp();
@@ -186,5 +213,5 @@ export function useOrderStatus(
     window.removeEventListener("pagehide", giveUp);
   });
 
-  return { status, expected };
+  return { status, expected, isForLater };
 }

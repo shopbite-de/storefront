@@ -104,7 +104,10 @@ watch(isLoggedIn, () => {
   });
 });
 
-useIntervalFn(refresh, 10000);
+useIntervalFn(() => {
+  refresh();
+  if (laterToday.value) clock.value = new Date();
+}, 10000);
 
 const shippingMethodName = computed(
   () =>
@@ -114,7 +117,18 @@ const shippingMethodName = computed(
 
 // the wished time with its service date, as the order carries it
 const clock = ref(new Date());
-const { wishedTimeFor } = useDeliveryTime(clock);
+const { wishedTimeFor, opensAgain, openings } = useDeliveryTime(clock);
+// a time in an opening that is over is asked for again (#653)
+const laterToday = useLaterToday();
+
+/** The time field, with the same clock, asks for the new time. */
+function reportTimeOver() {
+  clock.value = new Date();
+  reportError({
+    title: t("order.summary.timeOver.title"),
+    description: t("order.summary.timeOver.description"),
+  });
+}
 
 /**
  * The shipping or payment method may have become unavailable since the
@@ -258,6 +272,7 @@ async function handleCreateOrder() {
 
     clock.value = new Date();
     const wishedTime = wishedTimeFor(selectedDeliveryTime.value);
+    if (!wishedTime && laterToday.value) return reportTimeOver();
     if (!wishedTime) throw new Error("no wished time");
 
     const placed = await placeOrder({
@@ -298,6 +313,9 @@ async function handleCreateOrder() {
           : "changeNotSaved",
       );
       return;
+    }
+    if (code === "outside_ordering_window" && laterToday.value) {
+      return reportTimeOver();
     }
     const placedId = domainErrorDetails(error).orderId;
     reportError(
@@ -399,6 +417,12 @@ const isValidToProceed = computed(
 
 const isPlacingOrder = ref(false);
 const selectedDeliveryTime = ref("");
+// the guest has chosen a new time
+watch(selectedDeliveryTime, (time) => {
+  if (time && orderError.value?.title === t("order.summary.timeOver.title")) {
+    orderError.value = null;
+  }
+});
 // DeliveryTimeSelect reports `false` during its setup (no time selected before
 // the business hours load in the browser). Starting with `true` rendered the
 // order button differently on the server and at hydration (#339).
@@ -425,6 +449,15 @@ const checkoutButtonLabel = computed<string>(() => {
 
   if (hasOpeningHoursFailed.value) {
     return t("order.shared.hoursFailed");
+  }
+
+  if (
+    laterToday.value &&
+    !isValidTime.value &&
+    opensAgain.value &&
+    openings.value.length
+  ) {
+    return t("order.summary.button.chooseTime");
   }
 
   if (!isValidTime.value) {
@@ -496,6 +529,7 @@ const checkoutButtonLabel = computed<string>(() => {
           v-else-if="section.id === 'zeit'"
           v-model:valid="isValidTime"
           v-model="selectedDeliveryTime"
+          :clock="clock"
         />
         <template v-else-if="section.id === 'angaben'">
           <UserDetail v-if="customerDataAvailable" :with-edit-button="true" />

@@ -200,7 +200,11 @@ export function changeScenario(
   const scenario = { ...running.scenario, ...change };
   Object.assign(
     running.shop,
-    scenarioShop(demoSeed().shop, scenario, running.shop.config.timeZone),
+    scenarioShop(
+      demoSeed(shopLocale).shop,
+      scenario,
+      running.shop.config.timeZone,
+    ),
   );
   Object.assign(
     running.checkout,

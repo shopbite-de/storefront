@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { mountSuspended, mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { defineComponent, h, onMounted, ref } from "vue";
 import Summary from "~/components/Checkout/Summary.vue";
@@ -17,6 +17,8 @@ const { state, mocks } = vi.hoisted(() => ({
     shippingBlocked: false,
     customer: true,
     fulfillment: "delivery" as "delivery" | "pickup",
+    /** Orders for later today (#653): the times left are over at the press. */
+    isTimeOver: false,
   },
 }));
 
@@ -55,7 +57,10 @@ mockNuxtImport("usePlaceOrder", () => () => ({
 }));
 
 mockNuxtImport("useDeliveryTime", () => () => ({
-  wishedTimeFor: (time: string) => ({ date: "2026-11-21", time }),
+  wishedTimeFor: (time: string) =>
+    state.isTimeOver ? null : { date: "2026-11-21", time },
+  opensAgain: ref(true),
+  openings: ref([{ key: 1 }]),
 }));
 
 mockNuxtImport("useCartData", () => () => ({
@@ -371,6 +376,62 @@ describe("Checkout Summary order button", () => {
     expect(mocks.navigateTo).not.toHaveBeenCalled();
     expect(button.element.closest(".grid")!.textContent).toContain(
       "Ihre Bestellung konnte nicht aufgegeben werden",
+    );
+  });
+});
+
+describe("Checkout Summary with orders for later today (#653)", () => {
+  beforeEach(() => {
+    state.isLoading = false;
+    state.hasFailed = false;
+    state.validTime = true;
+    state.shippingBlocked = false;
+    state.customer = true;
+    state.isTimeOver = false;
+    useNuxtApp().payload.data["shop-config"] = { laterToday: true };
+    mocks.placeOrder.mockReset();
+    mocks.navigateTo.mockReset();
+    mocks.checkAcceptsOrders.mockReset();
+    mocks.checkAcceptsOrders.mockResolvedValue(true);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    useNuxtApp().payload.data["shop-config"] = undefined;
+    state.isTimeOver = false;
+    vi.restoreAllMocks();
+  });
+
+  const press = async () => {
+    const button = await mountSummary();
+    await button.trigger("click");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return button.element.closest(".grid")!.textContent!;
+  };
+
+  it("asks for a new time when the chosen one is over at the press", async () => {
+    state.isTimeOver = true;
+    expect(await press()).toContain("Die gewählte Zeit ist nicht mehr möglich");
+    expect(mocks.placeOrder).not.toHaveBeenCalled();
+  });
+
+  it("asks for a new time when the server refuses it", async () => {
+    mocks.placeOrder.mockRejectedValue(
+      Object.assign(new Error("422"), {
+        statusCode: 422,
+        data: { data: { code: "outside_ordering_window" } },
+      }),
+    );
+    const text = await press();
+    expect(text).toContain("Bitte wählen Sie eine neue Zeit");
+    expect(text).not.toContain("Bestellung fehlgeschlagen");
+  });
+
+  it("asks for a time on the button, not says it is closed", async () => {
+    state.validTime = false;
+    expect((await mountSummary()).text()).toBe("Bitte eine Zeit wählen");
+    useNuxtApp().payload.data["shop-config"] = {};
+    expect((await mountSummary()).text()).toBe(
+      "Wir haben aktuell leider geschlossen",
     );
   });
 });

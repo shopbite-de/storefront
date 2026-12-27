@@ -311,3 +311,44 @@ test("the order button's text stays inside the button on phones", async ({
   await expect(button).toBeVisible();
   await expectLabelInside(page, button);
 });
+
+test("a guest chooses between lunch and dinner", async ({ page, request }) => {
+  // it is 12:xx (test/bdd/seam)
+  const hours = await request.patch("/api/_test/scenario", {
+    data: {
+      openingHours: [
+        { from: "10:00", to: "14:30" },
+        { from: "17:30", to: "22:00" },
+      ],
+    },
+  });
+  expect(hours.ok()).toBe(true);
+  await gotoHydrated(page, "/Menu/");
+  await dishCard(page, "Spaghetti Bolognese").getByRole("link").click();
+  await Promise.all([
+    cartWritten(page),
+    page
+      .getByRole("dialog", { name: /Spaghetti Bolognese$/ })
+      .getByRole("button", { name: /^Add to basket/ })
+      .click(),
+  ]);
+  await gotoHydrated(page, "/order/checkout");
+  const when = page.getByRole("region", { name: /When\?/ });
+  const periods = when.getByRole("radiogroup", { name: "Period" });
+  await expect(
+    periods.getByRole("radio", { name: "Lunchtime today until 14:30" }),
+  ).toBeChecked();
+  await periods
+    .getByRole("radio", { name: "This evening 17:30 to 22:00" })
+    .click();
+  await expect(when.getByRole("textbox")).toHaveValue("17:30");
+  await expectEnglish(page);
+
+  // after lunch, on the page's clock
+  await page.clock.install({ time: Date.now() + 3.5 * 3_600_000 });
+  await expect(when).toContainText(
+    "We are closed at the moment. You order now and we deliver after we open, at the time you choose.",
+    { timeout: 15_000 },
+  );
+  await expectEnglish(page);
+});

@@ -5,7 +5,7 @@ import {
 } from "../../server/utils/previewFeature";
 
 // a name of its own, so the rule is tested while no feature is in preview
-const example = "example" as PreviewFeature;
+const example = "example" as string as PreviewFeature;
 
 const config = (on?: boolean, demoBanner?: boolean) => ({
   shopBite: { feature: { [example]: on } },

@@ -151,6 +151,8 @@ export default defineConfig<ConfigOptions>({
       NUXT_PUBLIC_SHOP_BITE_FEATURE_CONTACT_FORM: "true",
       // a demo has the features in preview on: these tests are of any shop
       NUXT_PUBLIC_SHOP_BITE_FEATURE_DEMO_BANNER: "false",
+      // in preview, off by default: orders for a later opening today (#653)
+      NUXT_SHOP_BITE_FEATURE_LATER_TODAY: "true",
       // what is reported to Matomo waits in the page's queue (`_paq`); the
       // address leads nowhere, so no script takes it from there
       NUXT_PUBLIC_SCRIPTS_MATOMO_ANALYTICS_MATOMO_URL: "http://matomo.invalid",
