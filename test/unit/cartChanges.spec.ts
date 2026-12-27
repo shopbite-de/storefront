@@ -1,0 +1,252 @@
+import { describe, expect, it } from "vitest";
+import {
+  seeCart,
+  type GuestChange,
+  type SeenCart,
+} from "../../app/utils/cartChanges";
+import type { CartAnswer, CartLine } from "../../shared/domain";
+import { cart, cartLine } from "../support/cart";
+import { eur } from "../support/dishes";
+
+/** What the guest is told of the cart (#660); the table is in the PR. */
+const SALAMI = { id: "salami", name: "Extra Salami", unitPrice: eur(100) };
+
+const line = (
+  id: string,
+  quantity: number,
+  extras: CartLine["extras"] = [],
+  dishId = id,
+): CartLine =>
+  cartLine({
+    id,
+    name: id,
+    quantity,
+    extras,
+    configuration: {
+      dishId,
+      variantId: null,
+      extraIds: extras.map((extra) => extra.id),
+      removedIngredientIds: [],
+    },
+  });
+
+const answer = (
+  lines: CartLine[],
+  revision: string | null = "1",
+  follows: string | null = revision,
+): CartAnswer => ({ ...cart({ lines }), revision, follows });
+
+const seen = (lines: CartLine[], revision = "1"): SeenCart =>
+  seeCart(answer(lines, revision), [], "none", []);
+
+const told = (
+  before: SeenCart | null,
+  next: CartAnswer,
+  change?: GuestChange,
+) =>
+  seeCart(next, [before], change, before?.changes ?? []).changes.map(
+    ({ code, subjectName, extraName, quantity }) =>
+      [code, subjectName, extraName ?? quantity].filter(
+        (part) => part !== undefined,
+      ),
+  );
+
+const add = (
+  dishId: string,
+  quantity: number,
+  extraIds: string[] = [],
+): GuestChange => ({
+  added: {
+    dishId,
+    variantId: null,
+    extraIds,
+    removedIngredientIds: [],
+    quantity,
+  },
+  extraNames: { salami: "Extra Salami" },
+});
+
+describe("a change of the shop", () => {
+  const before = seen([line("Pizza", 5, [SALAMI]), line("Cola", 2)]);
+
+  it("names the dish that sold out", () => {
+    expect(told(before, answer([line("Cola", 2)]), "none")).toEqual([
+      ["dish_unavailable", "Pizza +Extra Salami"],
+    ]);
+  });
+
+  it("names the extra that sold out together with its dish", () => {
+    expect(
+      told(before, answer([line("Pizza", 5), line("Cola", 2)]), "none"),
+    ).toEqual([["dish_unavailable", "Pizza", "Extra Salami"]]);
+  });
+
+  it("names the new quantity, lowered or raised", () => {
+    expect(
+      told(
+        before,
+        answer([line("Pizza", 3, [SALAMI]), line("Cola", 6)]),
+        "none",
+      ),
+    ).toEqual([
+      ["quantity_adjusted", "Pizza +Extra Salami", 3],
+      ["quantity_adjusted", "Cola", 6],
+    ]);
+  });
+
+  it("is told of the last dish too", () => {
+    expect(told(seen([line("Cola", 2)]), answer([]), "none")).toEqual([
+      ["dish_unavailable", "Cola"],
+    ]);
+  });
+
+  it("is told next to the guest's own change", () => {
+    expect(
+      told(before, answer([line("Cola", 3)], "2", "1"), {
+        lineId: "Cola",
+        quantity: 3,
+      }),
+    ).toEqual([["dish_unavailable", "Pizza +Extra Salami"]]);
+  });
+
+  it("is told when the shop does not take the quantity the guest wants", () => {
+    const cola = seen([line("Cola", 2)]);
+    expect(
+      told(cola, answer([line("Cola", 3)], "2", "1"), {
+        lineId: "Cola",
+        quantity: 5,
+      }),
+    ).toEqual([["quantity_adjusted", "Cola", 3]]);
+    expect(
+      told(cola, answer([line("Cola", 3)], "2", "1"), add("Cola", 4)),
+    ).toEqual([["quantity_adjusted", "Cola", 3]]);
+  });
+
+  it("is told of the very first dish, before there was a cart", () => {
+    expect(
+      told(null, answer([line("Cola", 3)], "1", null), add("Cola", 5)),
+    ).toEqual([["quantity_adjusted", "Cola", 3]]);
+  });
+
+  it("is told of an extra that sold out before the dish was added", () => {
+    expect(
+      told(
+        null,
+        answer([line("x", 1, [], "Pizza")], "1", null),
+        add("Pizza", 1, ["salami"]),
+      ),
+    ).toEqual([["dish_unavailable", "x", "Extra Salami"]]);
+  });
+});
+
+describe("a guest's own change", () => {
+  const before = seen([line("Pizza", 1), line("Cola", 2)]);
+
+  it("is not told", () => {
+    const quiet: [CartLine[], GuestChange][] = [
+      [[line("Pizza", 4), line("Cola", 2)], { lineId: "Pizza", quantity: 4 }],
+      [[line("Cola", 2)], { lineId: "Pizza", quantity: 0 }],
+      [[line("Pizza", 3), line("Cola", 2)], add("Pizza", 2)],
+      [[line("Pizza", 1), line("Cola", 2), line("Tee", 1)], add("Tee", 1)],
+      [[line("Pizza", 1), line("Cola", 2)], "none"],
+    ];
+    for (const [lines, change] of quiet) {
+      expect(told(before, answer(lines, "2", "1"), change)).toEqual([]);
+    }
+  });
+
+  it("is not told when another tab made it: the answer follows another cart", () => {
+    expect(told(before, answer([line("Pizza", 9)], "3"), "none")).toEqual([]);
+  });
+
+  it("is not told when nobody says what the guest did (an older copy)", () => {
+    expect(told(before, answer([line("Pizza", 9)], "2", "1"))).toEqual([]);
+  });
+
+  it("is not told when the answer names no revision (an older server)", () => {
+    const old = cart({ lines: [line("Pizza", 9)] }) as CartAnswer;
+    expect(told(seen([], undefined), old, "none")).toEqual([]);
+  });
+
+  it("is told right with a second line that reads like the added dish", () => {
+    // "x" has lost its extra: now it is configured like the plain dish
+    const two = seen([line("x", 1, [], "Pizza")]);
+    expect(
+      told(
+        two,
+        answer([line("x", 1, [], "Pizza"), line("Pizza", 1)], "2", "1"),
+        add("Pizza", 1),
+      ),
+    ).toEqual([]);
+  });
+
+  it("is not told when the added dish cannot be found among the lines", () => {
+    expect(
+      told(
+        before,
+        answer([line("Pizza", 2), line("Cola", 2)], "2", "1"),
+        add("unknown", 1),
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("a message told before", () => {
+  const lowered = seeCart(
+    answer([line("Pizza", 3)]),
+    [seen([line("Pizza", 5), line("Cola", 1)])],
+    "none",
+    [],
+  );
+  const again = (
+    lines: CartLine[],
+    change: GuestChange = "none",
+    revision = "1",
+  ) => told(lowered, answer(lines, revision), change).map(([code]) => code);
+
+  it("stays, once, while it is true", () => {
+    expect(again([line("Pizza", 3)])).toEqual([
+      "quantity_adjusted",
+      "dish_unavailable",
+    ]);
+  });
+
+  it("goes when the guest changes the quantity", () => {
+    const next = answer([line("Pizza", 2)], "2", "1");
+    expect(told(lowered, next, { lineId: "Pizza", quantity: 2 })).toEqual([
+      ["dish_unavailable", "Cola"],
+    ]);
+  });
+
+  it("gives way to a newer one about the same dish", () => {
+    expect(told(lowered, answer([line("Pizza", 1)]), "none")).toEqual([
+      ["dish_unavailable", "Cola"],
+      ["quantity_adjusted", "Pizza", 1],
+    ]);
+  });
+
+  it("goes when the dish is back or its line is gone", () => {
+    const back = answer([line("Cola", 1)], "3");
+    expect(told(lowered, back, "none")).toEqual([]);
+  });
+
+  it("stays when another tab changed something else", () => {
+    expect(again([line("Pizza", 3), line("Tee", 1)], "none", "7")).toEqual([
+      "quantity_adjusted",
+      "dish_unavailable",
+    ]);
+  });
+
+  it("goes with the cart: an order, a logout, an ended session", () => {
+    expect(again([], "none", "9")).toEqual([]);
+    // no session at all: the answer has no revision either
+    const unread = seeCart(
+      answer([]),
+      [seen([line("Tiramisu", 1)])],
+      "none",
+      [],
+    );
+    expect(unread.changes).toHaveLength(1);
+    expect(told(unread, answer([], null), "none")).toEqual([]);
+  });
+});

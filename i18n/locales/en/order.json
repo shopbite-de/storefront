@@ -85,6 +85,13 @@
       "title": "Your basket could not be loaded.",
       "description": "Please try again."
     },
+    "cartChanges": {
+      "title": "Your basket has changed",
+      "dish": "“{dish}” is no longer available and has left your basket.",
+      "extra": "“{extra}” is no longer available. “{dish}” stays in your basket without it.",
+      "quantity": "“{dish}”: the quantity is now {quantity}, we cannot take another one right now.",
+      "read": "Got it"
+    },
     "quickView": {
       "loading": "Loading your basket …",
       "empty": "Your basket is still empty.",
@@ -148,6 +155,10 @@
       "totalChanged": {
         "title": "The total has changed",
         "description": "Your order has not been placed yet. Please check the new total and then order again."
+      },
+      "cartChanged": {
+        "title": "Your order has not been placed yet",
+        "description": "Please check your basket and then order again."
       },
       "paymentReplaced": {
         "title": "The payment method has changed",

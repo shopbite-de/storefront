@@ -10,7 +10,9 @@ let newestFailed = 0;
  * shared app-wide. Loaded in the browser (app.vue on mount, after a login,
  * the checkout before an order); the server renders without it, so nothing
  * of it is in the page payload. Writes go through `useCartMutations`. A
- * load that answers after a newer load or write is dropped.
+ * load that answers after a newer load or write is dropped. What the shop
+ * changed in the cart joins its `messages` and stays there until the guest
+ * has read it or it no longer applies (`useCartChanges`, #660).
  */
 export function useCartData() {
   const cart = useState<Cart | null>("cart", () => null);
@@ -19,7 +21,12 @@ export function useCartData() {
 
   const lines = computed(() => cart.value?.lines ?? []);
   const discounts = computed(() => cart.value?.discounts ?? []);
-  const messages = computed(() => cart.value?.messages ?? []);
+  const { changes, see } = useCartChanges();
+  const messages = computed(() => [
+    // the backend says a change only once, maybe to another request
+    ...(cart.value?.messages.filter((message) => !isCartChange(message)) ?? []),
+    ...changes.value,
+  ]);
   /** Dishes in the cart, every line by its quantity. */
   const count = computed(() =>
     lines.value.reduce((sum, line) => sum + line.quantity, 0),
@@ -57,15 +64,20 @@ export function useCartData() {
       throw error;
     }
     if (!counts() && cart.value) return cart.value;
+    see(next, "none");
     cart.value = next;
     // one asked for before the failed one does not have what that was for
     if (load > newestFailed) isUnsure.value = false;
     return next;
   }
 
-  /** The cart a write answered: newer than every load still running. */
-  function setCart(next: Cart) {
+  /**
+   * The cart a write answered: newer than every load still running. Without
+   * `change` nothing in it is told as the shop's change.
+   */
+  function setCart(next: Cart, change?: GuestChange) {
     order.outdate();
+    see(next, change);
     cart.value = next;
     isUnsure.value = false;
   }

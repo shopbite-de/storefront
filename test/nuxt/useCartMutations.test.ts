@@ -163,7 +163,10 @@ describe("useCartMutations", () => {
     const { addLine } = useCartMutations();
     await addLine(PLAIN);
 
-    expect(mockSetCart).toHaveBeenCalledWith(returned);
+    expect(mockSetCart).toHaveBeenCalledWith(returned, {
+      added: PLAIN,
+      extraNames: undefined,
+    });
   });
 
   it("re-syncs the cart after a failed write", async () => {

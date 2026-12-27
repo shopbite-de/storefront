@@ -97,13 +97,16 @@ describe("useAddToCart", () => {
     await addToCart();
 
     expect(isLoading.value).toBe(false);
-    expect(mockAddLine).toHaveBeenCalledWith({
-      dishId: "product-123",
-      variantId: null,
-      extraIds: [],
-      removedIngredientIds: [],
-      quantity: 1,
-    });
+    expect(mockAddLine).toHaveBeenCalledWith(
+      {
+        dishId: "product-123",
+        variantId: null,
+        extraIds: [],
+        removedIngredientIds: [],
+        quantity: 1,
+      },
+      {},
+    );
     expect(mockTriggerCartItemAdded).toHaveBeenCalledWith(mockProduct, 1);
     expect(mockTrackEvent).toHaveBeenCalledWith(mockProduct, 1);
   });
@@ -121,6 +124,7 @@ describe("useAddToCart", () => {
         variantId: "v21-gross",
         quantity: 2,
       }),
+      {},
     );
   });
 

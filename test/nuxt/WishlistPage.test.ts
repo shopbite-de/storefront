@@ -112,13 +112,16 @@ describe("wishlist page (#467)", () => {
     await flushPromises();
 
     expect(addLine).toHaveBeenCalledTimes(1);
-    expect(addLine).toHaveBeenCalledWith({
-      dishId: "p1",
-      variantId: null,
-      extraIds: ["x1"],
-      removedIngredientIds: ["i-pilze"],
-      quantity: 1,
-    });
+    expect(addLine).toHaveBeenCalledWith(
+      {
+        dishId: "p1",
+        variantId: null,
+        extraIds: ["x1"],
+        removedIngredientIds: ["i-pilze"],
+        quantity: 1,
+      },
+      { x1: expect.any(String) },
+    );
   });
 
   it("shows a saved variant by its number and price, a saved parent as a choice", async () => {
@@ -167,6 +170,7 @@ describe("wishlist page (#467)", () => {
         dishId: pizzaWithSizes().id,
         variantId: "v21-gross",
       }),
+      expect.any(Object),
     );
   });
 
