@@ -27,6 +27,9 @@ import type { MemorySeed } from "../../../server/adapters/memory";
 
 export type ScenarioHours = Readonly<{ from: string; to: string }>;
 
+const SECTION_DISHES = ["never", "error", "usual"] as const;
+export type SectionDishes = (typeof SECTION_DISHES)[number];
+
 export type RestaurantScenario = Readonly<{
   /**
    * Every day the same hours (restaurant time), several openings as a list;
@@ -45,6 +48,11 @@ export type RestaurantScenario = Readonly<{
   holdsPaymentMethod?: boolean;
   /** The backend answers no search while this is on. */
   searchFails?: boolean;
+  /**
+   * How the backend answers the dishes of a section: not while this is
+   * "never", with an error, or as usual.
+   */
+  sectionDishes?: SectionDishes;
   /** Cash is ruled out for a delivery: not offered, the cart blocks it. */
   cashForPickupOnly?: boolean;
   /** A delivery goes to this postal code only: elsewhere the cart blocks it. */
@@ -99,6 +107,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
     deliveryCosts,
     holdsPaymentMethod,
     searchFails,
+    sectionDishes,
     cashForPickupOnly,
     deliversTo,
     cashIn,
@@ -118,6 +127,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
     deliveryCosts?: number;
     holdsPaymentMethod?: boolean;
     searchFails?: boolean;
+    sectionDishes?: SectionDishes;
     cashForPickupOnly?: boolean;
     deliversTo?: string;
     cashIn?: string;
@@ -165,6 +175,12 @@ export function parseScenario(body: unknown): RestaurantScenario {
       throw new TypeError("searchFails is a boolean.");
     }
     parsed.searchFails = searchFails;
+  }
+  if (sectionDishes !== undefined) {
+    if (!SECTION_DISHES.includes(sectionDishes as SectionDishes)) {
+      throw new TypeError(`sectionDishes is ${SECTION_DISHES.join(" or ")}.`);
+    }
+    parsed.sectionDishes = sectionDishes as SectionDishes;
   }
   if (holdsPaymentMethod !== undefined) {
     if (typeof holdsPaymentMethod !== "boolean") {

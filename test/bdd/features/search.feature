@@ -213,6 +213,35 @@ Feature: Searching the menu
     When the scripts have loaded
     Then the page suggests "Tiramisu"
 
+  @memory-only
+  Scenario: Suggestions that never come hold nothing up
+    Given the suggestions never come
+    When I open the link to the search for "Sushi" and get the page within 3 seconds
+    Then the search says it found 0 dishes for "Sushi"
+    And the page suggests nothing
+    When I search for "Bolognese"
+    Then the search says it found 3 dishes for "Bolognese"
+    And these searches were reported
+      | Sushi     | 0 |
+      | Bolognese | 3 |
+
+  @memory-only
+  Scenario: Suggestions that come late follow
+    Given the suggestions never come
+    When I open the link to the search for "Sushi" and get the page within 3 seconds
+    Then the page suggests nothing
+    When the suggestions come after all
+    Then the page suggests "Tiramisu"
+
+  @memory-only
+  Scenario: Suggestions that fail
+    Given the suggestions fail
+    When I open the link to the search for "Sushi" and get the page within 3 seconds
+    Then the search says it found 0 dishes for "Sushi"
+    And the page suggests nothing
+    When I search for "Bolognese"
+    Then the search says it found 3 dishes for "Bolognese"
+
   Scenario: From a menu section to the results, nothing jumps
     Given a search takes a while
     When I open the menu section "Pizza"

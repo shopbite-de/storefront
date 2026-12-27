@@ -1081,3 +1081,9 @@ Feature: Mutants of the behaviour scenarios
     And I watch whether the page jumps
     And I open my wishlist from the results
     Then the page has not jumped
+
+  @fail
+  Scenario: M145 no suggestions although nothing was found
+    Given the restaurant is open
+    When I open the link to the search for "Sushi"
+    Then the page suggests nothing

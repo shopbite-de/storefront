@@ -15,6 +15,9 @@ import type { APIRequestContext } from "@playwright/test";
 
 export type BackendName = "memory" | "shopware";
 
+/** How the memory backend answers the dishes of a section. */
+export type SectionDishes = "never" | "error" | "usual";
+
 export type RestaurantScenario = Readonly<{
   /**
    * `open`: open now and for hours to come (default); `closed-for-today`:
@@ -81,6 +84,11 @@ export interface Backend {
   heldPaymentMethods(): Promise<number>;
   /** During a scenario: whether every search fails (memory only). */
   failSearch(fails: boolean): Promise<void>;
+  /**
+   * During a scenario: how the dishes of a section are answered, which the
+   * suggestions of the search are (memory only).
+   */
+  answerSectionDishes(answer: SectionDishes): Promise<void>;
   /** During a scenario: the guest can choose between two payment methods. */
   offerTwoPayments(): Promise<void>;
   /** During a scenario: a delivery cannot be paid in cash (memory only). */
@@ -134,6 +142,7 @@ function memoryBackend(request: APIRequestContext): Backend {
       deliveryCosts?: number;
       holdsPaymentMethod?: boolean;
       searchFails?: boolean;
+      sectionDishes?: SectionDishes;
       cashForPickupOnly?: boolean;
       deliversTo?: string;
       cashIn?: string;
@@ -154,6 +163,9 @@ function memoryBackend(request: APIRequestContext): Backend {
         }),
         ...(scenario.searchFails !== undefined && {
           searchFails: scenario.searchFails,
+        }),
+        ...(scenario.sectionDishes && {
+          sectionDishes: scenario.sectionDishes,
         }),
         ...(scenario.holdsPaymentMethod !== undefined && {
           holdsPaymentMethod: scenario.holdsPaymentMethod,
@@ -197,6 +209,7 @@ function memoryBackend(request: APIRequestContext): Backend {
     namesMainVariant: async () => true,
     setDeliveryCosts: (deliveryCosts) => send("PATCH", { deliveryCosts }),
     failSearch: (searchFails) => send("PATCH", { searchFails }),
+    answerSectionDishes: (sectionDishes) => send("PATCH", { sectionDishes }),
     holdPaymentMethod: (holdsPaymentMethod) =>
       send("PATCH", { holdsPaymentMethod }),
     async heldPaymentMethods() {
@@ -509,6 +522,9 @@ function shopwareBackend(request: APIRequestContext): Backend {
     setDeliveryCosts: putDeliveryCosts,
     async failSearch() {
       throw new Error("A Shopware's search cannot fail (@memory-only).");
+    },
+    async answerSectionDishes() {
+      throw new Error("A Shopware's sections always answer (@memory-only).");
     },
     async holdPaymentMethod() {
       throw new Error("A Shopware cannot be held (@memory-only).");

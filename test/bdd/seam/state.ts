@@ -85,14 +85,28 @@ function liveShop(shop: Shop): ShopPort {
   };
 }
 
-/** The memory catalog, whose search fails while the scenario says so. */
-const withSearch = (catalog: Backend["catalog"]): Backend["catalog"] => ({
+/**
+ * The memory catalog, whose search fails and whose sections have no answer
+ * while the scenario says so.
+ */
+const scenarioAnswers = (catalog: Backend["catalog"]): Backend["catalog"] => ({
   ...catalog,
   searchDishes: async (...args) => {
     if (running?.scenario.searchFails) {
       throw new DomainError("backend_unavailable", "The search fails.");
     }
     return catalog.searchDishes(...args);
+  },
+  listDishes: async (...args) => {
+    const asked = running;
+    while (running === asked && asked?.scenario.sectionDishes === "never") {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    // another scenario has begun: its cache must not get this answer
+    if (running !== asked || asked?.scenario.sectionDishes === "error") {
+      throw new DomainError("backend_unavailable", "The section fails.");
+    }
+    return catalog.listDishes(...args);
   },
 });
 
@@ -173,7 +187,7 @@ export function startScenario(
   };
   Object.assign(backend, {
     ...memory,
-    catalog: withSearch(memory.catalog),
+    catalog: scenarioAnswers(memory.catalog),
     cart,
     checkout,
     orders,
@@ -218,7 +232,9 @@ export function changeScenario(
     const demo = demoSeed(shopLocale);
     const catalog = scenarioCatalog(demo.catalog, scenario);
     Object.assign(backend, {
-      catalog: withSearch(createMemoryBackend({ ...demo, catalog }).catalog),
+      catalog: scenarioAnswers(
+        createMemoryBackend({ ...demo, catalog }).catalog,
+      ),
     });
   }
   running.scenario = scenario;
