@@ -92,7 +92,9 @@ export type MenuDish = Dish &
     /**
      * Ids of the menu's sections that show the dish directly, its own ones
      * (`sectionIds`) and those that list it by a rule. A section that lists
-     * by a rule shows no other dish, whatever it is a section of.
+     * by a rule shows no other dish, whatever it is a section of: such a
+     * dish is on the page of the nearest section above that lists by hand,
+     * and without one on no page (then this is empty).
      */
     shownInIds: readonly Id[];
   }>;

@@ -224,6 +224,23 @@ const isPageOutOfRange = (error: unknown) =>
   isDomainError(error, "not_found") &&
   errorCodes(error.cause).includes(PAGE_OUT_OF_RANGE);
 
+/** Dynamic sections of the menu read at the same time. */
+const SECTIONS_AT_ONCE = 4;
+
+/** Like `Promise.all`, with `SECTIONS_AT_ONCE` under way at most. */
+async function inTurns<T, R>(
+  items: readonly T[],
+  run: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = [];
+  const queue = items.entries();
+  const worker = async () => {
+    for (const [index, item] of queue) results[index] = await run(item);
+  };
+  await Promise.all(Array.from({ length: SECTIONS_AT_ONCE }, worker));
+  return results;
+}
+
 export function translated<T extends object, K extends keyof T>(
   entity: Translated<T> | null | undefined,
   key: K,
@@ -640,13 +657,35 @@ export function createShopwareCatalog(
       },
     );
 
+  /** Not links and folders, nor what is below them. */
+  const pagesOf = (categories: SwCategory[] | null | undefined) =>
+    (categories ?? []).filter(({ type }) => (type ?? "page") === "page");
+
+  /**
+   * For each section the nearest one, itself or above it, that lists by
+   * hand: its page shows the dishes of the section, for Shopware counts
+   * those of all sub-sections as its own (`categoriesRo`).
+   */
+  const byHandSections = (
+    categories: SwCategory[] | null | undefined,
+    above?: Id,
+  ): [Id, Id | undefined][] =>
+    pagesOf(categories).flatMap((category) => {
+      const byHand = isDynamic(category) ? above : category.id;
+      return [
+        [category.id, byHand],
+        ...byHandSections(category.children, byHand),
+      ];
+    });
+
   /** The sections of a navigation, sub-sections after their parent. */
   const sectionsOf = (
     categories: SwCategory[] | null | undefined,
   ): SwCategory[] =>
-    (categories ?? [])
-      .filter((category) => (category.type ?? "page") === "page")
-      .flatMap((category) => [category, ...sectionsOf(category.children)]);
+    pagesOf(categories).flatMap((category) => [
+      category,
+      ...sectionsOf(category.children),
+    ]);
 
   /** An old group can still be stored at a section that lists by hand. */
   const isDynamic = (category: SwCategory) =>
@@ -720,9 +759,10 @@ export function createShopwareCatalog(
    */
   async function readSections() {
     try {
-      const sections = sectionsOf(await navigation(await menuRoot()));
-      const dynamic = await Promise.all(
-        sections.filter(isDynamic).map(async ({ id }) => {
+      const menu = await navigation(await menuRoot());
+      const dynamic = await inTurns(
+        sectionsOf(menu).filter(isDynamic),
+        async ({ id }) => {
           const products = await allPages((page) =>
             post<{ elements?: Pick<SwProduct, "id" | "parentId">[] }>(
               `the dishes of ${id}`,
@@ -752,13 +792,11 @@ export function createShopwareCatalog(
           });
           const dishIds = products.map(({ id, parentId }) => parentId ?? id);
           return [id, new Set(dishIds)] as const;
-        }),
+        },
       );
       return {
-        byHand: new Set(
-          sections.filter((entry) => !isDynamic(entry)).map(({ id }) => id),
-        ),
-        dynamic,
+        byHand: new Map(byHandSections(menu)),
+        dynamic: new Map(dynamic),
       };
     } catch (error) {
       log("Shopware: left out the menu's dynamic sections.", { error });
@@ -944,7 +982,9 @@ export function createShopwareCatalog(
       ]);
       const known = new Set(ownProducts.map(({ id }) => id));
       const missing = [
-        ...new Set(sections?.dynamic.flatMap(([, dishIds]) => [...dishIds])),
+        ...new Set(
+          [...(sections?.dynamic.values() ?? [])].flatMap((ids) => [...ids]),
+        ),
       ].filter((id) => !known.has(id));
       const chunks = Array.from(
         { length: Math.ceil(missing.length / PAGE_SIZE) },
@@ -968,16 +1008,17 @@ export function createShopwareCatalog(
       return deepFreeze(
         [...ownProducts, ...listedByRule.flat()].map((product): MenuDish => {
           const dish = toDish(product, code);
+          if (!sections) return { ...dish, shownInIds: dish.sectionIds };
+          const { byHand, dynamic } = sections;
+          const lists = (id: Id) => dynamic.get(id)?.has(dish.id) ?? false;
+          const own = dish.sectionIds
+            .filter((id) => !lists(id))
+            .flatMap((id) => byHand.get(id) ?? []);
           return {
             ...dish,
-            shownInIds: sections
-              ? [
-                  ...dish.sectionIds.filter((id) => sections.byHand.has(id)),
-                  ...sections.dynamic.flatMap(([id, dishIds]) =>
-                    dishIds.has(dish.id) ? [id] : [],
-                  ),
-                ]
-              : dish.sectionIds,
+            shownInIds: [
+              ...new Set([...own, ...[...dynamic.keys()].filter(lists)]),
+            ],
           };
         }),
       );
