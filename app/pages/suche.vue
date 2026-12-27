@@ -158,7 +158,7 @@ function submitSearch() {
         <SbInput
           :id="id"
           v-model="searchInput"
-          name="search"
+          name="q"
           type="search"
           enterkeyhint="search"
           :aria-describedby="describedBy"

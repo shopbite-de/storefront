@@ -1,6 +1,8 @@
 <script setup lang="ts">
 /** Search from the menu page; results open on /suche. */
 const router = useRouter();
+// where the browser sends the form itself, until the scripts run
+const results = router.resolve({ name: "suche" }).href;
 
 const query = ref("");
 const id = useId();
@@ -16,6 +18,7 @@ function submit() {
   <form
     role="search"
     method="get"
+    :action="results"
     class="flex gap-2 font-body"
     @submit.prevent="submit"
   >
@@ -23,7 +26,7 @@ function submit() {
     <SbInput
       :id="id"
       v-model="query"
-      name="search"
+      name="q"
       type="search"
       enterkeyhint="search"
       :placeholder="$t('menu.searchInput.placeholder')"

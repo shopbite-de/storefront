@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import type { DataTable } from "playwright-bdd";
 import { Given, Then, When } from "./fixtures";
-import { gotoHydrated, hold } from "../support/storefront";
+import { gotoHydrated, hold, waitForHydration } from "../support/storefront";
 
 const SEARCH = "**/api/search?*";
 
@@ -71,6 +71,35 @@ When("I go forward", async ({ page }) => {
 
 When("I open the address {string}", async ({ page }, path: string) => {
   await gotoHydrated(page, path);
+});
+
+/** Ends the wait for the scripts of "before the scripts have loaded". */
+const scripts = new WeakMap<Page, () => void>();
+
+When(
+  "I search for {string} on {string} before the scripts have loaded",
+  async ({ page }, term: string, path: string) => {
+    const loaded = new Promise<void>((resolve) => scripts.set(page, resolve));
+    await page.route(/\.m?js(\?|$)/, async (route) => {
+      await loaded;
+      // the page that asked may be gone
+      await route.continue().catch(() => {});
+    });
+    // the document is there, its modules are still loading
+    await page.goto(path, { waitUntil: "commit" });
+    await field(page).fill(term);
+    await Promise.all([
+      page.waitForURL((url) => [...url.searchParams.values()].includes(term), {
+        waitUntil: "commit",
+      }),
+      field(page).press("Enter"),
+    ]);
+  },
+);
+
+When("the scripts have loaded", async ({ page }) => {
+  scripts.get(page)!();
+  await waitForHydration(page);
 });
 
 When("I try the search again with the keyboard", async ({ page }) => {
