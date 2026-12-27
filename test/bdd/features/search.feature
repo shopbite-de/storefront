@@ -213,10 +213,11 @@ Feature: Searching the menu
       | /suche              |
       | /suche?q=Currywurst |
 
-  # a phone this wide has room for the sorting and "Filter" in one row only
-  # with the narrower font of the system
-  Scenario Outline: On a <screen>'s screen a menu section stays in place while it gets ready
-    Given my screen is a <screen>'s
+  # the sorting and "Filter": at 390 px one row had room for them only in the
+  # narrower font of the system; at 1024 px, with three columns, the one of the
+  # dishes is as narrow as a phone, and a single row would cut the sorting off
+  Scenario Outline: On a screen <width> px wide a menu section stays in place while it gets ready
+    Given my screen is <width> px wide
     And the fonts take a while
     When I type "Bolognese" into the search field of "/Speisekarte/Pizza/" before the scripts have loaded
     And I watch whether the page jumps
@@ -224,11 +225,13 @@ Feature: Searching the menu
     And the scripts have loaded
     Then the search field says "Bolognese"
     And the page has not jumped
+    And the sorting has room for its names
 
     Examples:
-      | screen  |
-      | phone   |
-      | desktop |
+      | width |
+      | 390   |
+      | 1024  |
+      | 1350  |
 
   Scenario: The term of the address cleared before the scripts have loaded
     When I type "" into the search field of "/suche?q=Bolognese" before the scripts have loaded

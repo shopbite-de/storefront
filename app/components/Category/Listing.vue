@@ -142,70 +142,73 @@ async function openFilterDrawer() {
       />
       <MenuOrderMode class="mb-4 lg:hidden" />
       <CategorySearchInput class="mb-4" />
-      <!-- Two rows below 24.75rem, where the web font needs them, else one:
-           the screen's width decides, not the text's. The system's font is
-           narrower, so a phone got the second row, and the dishes jumped,
-           once the web font had loaded (#670). With filters chosen the button
-           is wider and may take the second row: the sorting stays readable. -->
-      <div
-        class="mb-4 flex flex-wrap items-center justify-between gap-3"
-        :class="{
-          'min-[24.75rem]:flex-nowrap': !selectedPropertyFilters.length,
-        }"
-      >
-        <SbSelect
-          v-model="currentSorting"
-          :label="$t('menu.shared.sorting')"
-          :placeholder="$t('menu.shared.sortingPlaceholder')"
-          :options="presetSortingOptions"
-          class="max-w-72 min-w-0 basis-full"
-        />
-        <template v-if="moreThanOneFilterAndOption">
-          <!-- The right column holds the cart, so the filters live in a
+      <!-- One row where the column has room for the longest sorting beside
+           "Filter" in the widest preset (374 px), else two: the room decides,
+           not the text's width. The system's font is narrower, so the button
+           took the second row, and the dishes jumped, once the web font had
+           loaded (#670). With filters chosen the button is wider and may
+           wrap: the sorting stays readable. -->
+      <div class="@container mb-4">
+        <div
+          class="flex flex-col items-start gap-3 @min-[23.5rem]:flex-row @min-[23.5rem]:items-center @min-[23.5rem]:justify-between"
+          :class="{ 'flex-wrap': selectedPropertyFilters.length }"
+        >
+          <SbSelect
+            v-model="currentSorting"
+            :label="$t('menu.shared.sorting')"
+            :placeholder="$t('menu.shared.sortingPlaceholder')"
+            :options="presetSortingOptions"
+            class="w-full max-w-72 min-w-0"
+          />
+          <template v-if="moreThanOneFilterAndOption">
+            <!-- The right column holds the cart, so the filters live in a
                sheet on every screen size. -->
-          <SbButton
-            :variant="selectedPropertyFilters.length ? 'primary' : 'secondary'"
-            aria-haspopup="dialog"
-            class="shrink-0"
-            @click="openFilterDrawer"
-          >
-            {{ $t("menu.listing.filter") }}
-            <span v-if="selectedPropertyFilters.length" class="tabular-nums"
-              >({{ selectedPropertyFilters.length }}
-              <span class="sr-only">{{
-                $t("menu.listing.filterActive")
-              }}</span>)</span
+            <SbButton
+              :variant="
+                selectedPropertyFilters.length ? 'primary' : 'secondary'
+              "
+              aria-haspopup="dialog"
+              class="shrink-0"
+              @click="openFilterDrawer"
             >
-          </SbButton>
-          <SbSheet
-            v-if="filterDrawerMounted"
-            v-model:open="filterDrawerOpen"
-            :title="$t('menu.listing.filter')"
-          >
-            <div class="flex flex-col gap-4">
-              <CategoryFilterGroup
-                v-for="filter in propertyFilters"
-                :key="filter.id"
-                v-model="selectedPropertyFilters"
-                :filter="filter"
-              />
-            </div>
-            <template #footer>
-              <div class="flex gap-3">
-                <SbButton variant="secondary" block @click="resetFilters">{{
-                  $t("menu.listing.resetFilters")
-                }}</SbButton>
-                <SbButton block @click="filterDrawerOpen = false">{{
-                  $t(
-                    "menu.listing.showDishes",
-                    { count: dishes.length },
-                    dishes.length,
-                  )
-                }}</SbButton>
+              {{ $t("menu.listing.filter") }}
+              <span v-if="selectedPropertyFilters.length" class="tabular-nums"
+                >({{ selectedPropertyFilters.length }}
+                <span class="sr-only">{{
+                  $t("menu.listing.filterActive")
+                }}</span>)</span
+              >
+            </SbButton>
+            <SbSheet
+              v-if="filterDrawerMounted"
+              v-model:open="filterDrawerOpen"
+              :title="$t('menu.listing.filter')"
+            >
+              <div class="flex flex-col gap-4">
+                <CategoryFilterGroup
+                  v-for="filter in propertyFilters"
+                  :key="filter.id"
+                  v-model="selectedPropertyFilters"
+                  :filter="filter"
+                />
               </div>
-            </template>
-          </SbSheet>
-        </template>
+              <template #footer>
+                <div class="flex gap-3">
+                  <SbButton variant="secondary" block @click="resetFilters">{{
+                    $t("menu.listing.resetFilters")
+                  }}</SbButton>
+                  <SbButton block @click="filterDrawerOpen = false">{{
+                    $t(
+                      "menu.listing.showDishes",
+                      { count: dishes.length },
+                      dishes.length,
+                    )
+                  }}</SbButton>
+                </div>
+              </template>
+            </SbSheet>
+          </template>
+        </div>
       </div>
 
       <div
