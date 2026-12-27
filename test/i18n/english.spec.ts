@@ -313,6 +313,33 @@ test("the order button's text stays inside the button on phones", async ({
   await expectLabelInside(page, button);
 });
 
+test("a guest reads that a dish sold out", async ({ page, request }) => {
+  await gotoHydrated(page, "/Menu/");
+  await dishCard(page, "Spaghetti Bolognese").getByRole("link").click();
+  await Promise.all([
+    cartWritten(page),
+    page
+      .getByRole("dialog", { name: /Spaghetti Bolognese$/ })
+      .getByRole("button", { name: /^Add to basket/ })
+      .click(),
+  ]);
+  const soldOut = await request.patch("/api/_test/scenario", {
+    data: { stock: { "Spaghetti Bolognese": 0 } },
+  });
+  expect(soldOut.ok()).toBe(true);
+  await gotoHydrated(page, "/order/checkout");
+  const told = page
+    .getByRole("main")
+    .getByRole("status")
+    .filter({ hasText: "Your basket has changed" });
+  await expect(told).toContainText(
+    "“Spaghetti Bolognese” is no longer available",
+  );
+  await expectEnglish(page);
+  await page.getByRole("button", { name: "Got it", exact: true }).click();
+  await expect(told).toHaveCount(0);
+});
+
 test("a guest chooses between lunch and dinner", async ({ page, request }) => {
   // it is 12:xx (test/bdd/seam)
   const hours = await request.patch("/api/_test/scenario", {

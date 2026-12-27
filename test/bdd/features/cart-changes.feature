@@ -1,0 +1,118 @@
+Feature: The shop changes my cart
+  A dish or an extra sells out, or less of it is left than the cart holds.
+  The backend says so only once, to whichever request comes first; the
+  guest is told all the same, and never about a change of their own.
+
+  Scenario: Less is left than the cart holds
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I add one more "Spaghetti Bolognese" in my cart
+    And only 1 "Spaghetti Bolognese" is left
+    And another request of mine reaches the backend first
+    And I load the page again
+    Then my cart says that "Spaghetti Bolognese" is now 1
+    And my cart holds 1 "Spaghetti Bolognese"
+    When I load the page again
+    Then my cart says that "Spaghetti Bolognese" is now 1
+    When I confirm that I have read it
+    Then my cart says nothing about a change
+    When I load the page again
+    Then my cart says nothing about a change
+
+  Scenario: A dish next to another one sells out
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Tiramisu"
+    When "Tiramisu" sells out
+    And I add one more "Spaghetti Bolognese" in my cart
+    Then my cart says that "Tiramisu" is no longer available
+    And my cart holds 2 "Spaghetti Bolognese"
+
+  Scenario: The guest asks for more than there is
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When only 1 "Spaghetti Bolognese" is left
+    And I add one more "Spaghetti Bolognese" in my cart
+    Then my cart says that "Spaghetti Bolognese" is now 1
+
+  # needs a ShopBite plugin that lets a sold-out extra leave its dish
+  @memory-only
+  Scenario: An extra sells out
+    Given the restaurant is open
+    And my cart holds a "Pizza Margherita" with "Extra Salami"
+    When "Extra Salami" sells out
+    And I go to the checkout
+    Then the checkout says that "Extra Salami" is no longer available for "Pizza Margherita"
+
+  Scenario: The last dish sells out before the checkout is reloaded
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And "Spaghetti Bolognese" sells out
+    And another request of mine reaches the backend first
+    And I load the page again
+    Then the checkout says that "Spaghetti Bolognese" is no longer available
+    And there is no order button
+
+  Scenario: My own changes are not reported, whatever tab they come from
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I add one more "Spaghetti Bolognese" in my cart
+    Then my cart says nothing about a change
+    When another tab adds one more "Spaghetti Bolognese"
+    And I load the page again
+    Then my cart says nothing about a change
+    When another tab removes everything
+    And I load the page again
+    Then my cart says nothing about a change
+
+  Scenario Outline: The stock drops before the order is placed
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I add one more "Spaghetti Bolognese" in my cart
+    And I go to the checkout
+    And I enter my details as a guest
+    And only 1 "Spaghetti Bolognese" is left<when>
+    And I place the order
+    Then I am told that my cart has changed
+    And the checkout says that "Spaghetti Bolognese" is now 1
+    And no order is placed
+    When I place the order
+    Then my order is confirmed
+    And my cart says nothing about a change
+
+    Examples:
+      | when                              |
+      |                                   |
+      | , once my order is on its way     |
+
+  Scenario Outline: The checkout does not jump when it tells of a change
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Tiramisu"
+    When "Tiramisu" sells out
+    And I open the checkout on a <screen> with a slow connection
+    Then the checkout says that "Tiramisu" is no longer available
+    And the page did not jump while it loaded
+    And its largest content was there at once
+
+    Examples:
+      | screen  |
+      | desktop |
+      | phone   |
+
+  Scenario Outline: The checkout does not jump when the change comes with the order
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Tiramisu"
+    When I open the checkout on a <screen> with a slow connection
+    And I enter my details as a guest
+    And "Tiramisu" sells out
+    And I place the order on a slow connection
+    Then I am told that my cart has changed
+    And the page did not jump since the press
+
+    Examples:
+      | screen  |
+      | desktop |
+      | phone   |

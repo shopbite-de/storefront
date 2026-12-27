@@ -1244,3 +1244,77 @@ Feature: Mutants of the behaviour scenarios
     And I place the order
     Then my order is confirmed
     And the page tells me my wished pickup time
+
+  # --- cart-changes.feature
+
+  @fail
+  Scenario: M170 the dish that is still there
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Tiramisu"
+    When "Tiramisu" sells out
+    And I load the page again
+    Then my cart says that "Spaghetti Bolognese" is no longer available
+
+  @fail
+  Scenario: M147 another quantity than is left
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I add one more "Spaghetti Bolognese" in my cart
+    And only 1 "Spaghetti Bolognese" is left
+    And I load the page again
+    Then my cart says that "Spaghetti Bolognese" is now 2
+
+  @fail
+  Scenario: M148 silence although a dish has gone
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When "Spaghetti Bolognese" sells out
+    And I load the page again
+    Then my cart says nothing about a change
+
+  @fail
+  Scenario: M149 a dish gone from the checkout although none has
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then the checkout says that "Spaghetti Bolognese" is no longer available
+
+  @fail
+  Scenario: M150 the extra of another dish
+    Given the restaurant is open
+    And my cart holds a "Pizza Margherita" with "Extra Salami"
+    When "Extra Salami" sells out
+    And I go to the checkout
+    Then the checkout says that "Extra Salami" is no longer available for "Pizza Salami"
+
+  @fail
+  Scenario: M151 a lower quantity in the checkout although nothing changed
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then the checkout says that "Spaghetti Bolognese" is now 1
+
+  @fail
+  Scenario: M152 the order held back although the guest had seen the change
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Tiramisu"
+    When "Tiramisu" sells out
+    And I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then I am told that my cart has changed
+
+  @fail
+  Scenario: M153 a jump after the press
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Tiramisu"
+    When I open the checkout on a phone with a slow connection
+    And I enter my details as a guest
+    And "Tiramisu" sells out
+    And I place the order on a slow connection
+    Then I am told that my cart has changed
+    When a notice pushes the order button down
+    Then the page did not jump since the press

@@ -1,0 +1,195 @@
+import { expect, type Locator, type Page } from "@playwright/test";
+import { Then, When } from "./fixtures";
+import { openCart, orderCard, waitForHydration } from "../support/storefront";
+
+/** What the shop changed in the cart by itself (#660). */
+const changes = (scope: Locator) =>
+  scope
+    .getByRole("status")
+    .filter({ hasText: "Ihr Warenkorb hat sich geändert" });
+/** In the checkout: at the cart, or under the order button after a press. */
+async function expectInCheckout(page: Page, text: string) {
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("status").or(main.getByRole("alert")).filter({
+      hasText: text,
+    }),
+  ).toHaveCount(1);
+}
+
+const isGone = (name: string) => `„${name}“ ist leider nicht mehr verfügbar`;
+const isNow = (name: string, quantity: number) =>
+  `„${name}“: Die Menge ist jetzt ${quantity}`;
+
+When("{string} sells out", async ({ backend }, name: string) => {
+  await backend.setStock(name, 0);
+});
+
+When(
+  "only {int} {string} is left",
+  async ({ backend }, left: number, name: string) => {
+    await backend.setStock(name, left);
+  },
+);
+
+When(
+  "only {int} {string} is left, once my order is on its way",
+  async ({ page, backend }, left: number, name: string) => {
+    await page.route(
+      "**/api/checkout/orders",
+      async (route) => {
+        await backend.setStock(name, left);
+        await route.continue();
+      },
+      { times: 1 },
+    );
+  },
+);
+
+/** Like a tab whose page asks for something else than the cart. */
+When("another request of mine reaches the backend first", async ({ page }) => {
+  await Promise.all([
+    page.request.get("/api/checkout/selection"),
+    page.request.get("/api/checkout/orderer"),
+  ]);
+});
+
+When("I load the page again", async ({ page }) => {
+  await page.reload();
+  await waitForHydration(page);
+});
+
+type Lines = { lines: { id: string; name: string; quantity: number }[] };
+
+When("another tab adds one more {string}", async ({ page }, name: string) => {
+  const cart: Lines = await (await page.request.get("/api/cart")).json();
+  const line = cart.lines.find((entry) => entry.name === name)!;
+  const changed = await page.request.patch(`/api/cart/lines/${line.id}`, {
+    headers: { origin: new URL(page.url()).origin },
+    data: { quantity: line.quantity + 1 },
+  });
+  expect(changed.ok()).toBe(true);
+});
+
+When("another tab removes everything", async ({ page }) => {
+  const cart: Lines = await (await page.request.get("/api/cart")).json();
+  for (const { id } of cart.lines) {
+    const removed = await page.request.delete(`/api/cart/lines/${id}`, {
+      headers: { origin: new URL(page.url()).origin },
+    });
+    expect(removed.ok()).toBe(true);
+  }
+});
+
+Then(
+  "my cart says that {string} is no longer available",
+  async ({ page }, name: string) => {
+    await expect(changes(await openCart(page))).toContainText(isGone(name));
+  },
+);
+
+Then(
+  "my cart says that {string} is now {int}",
+  async ({ page }, name: string, quantity: number) => {
+    const told = changes(await openCart(page));
+    await expect(told).toContainText(isNow(name, quantity));
+    // once
+    await expect(told.getByText(isNow(name, quantity))).toHaveCount(1);
+  },
+);
+
+When("I confirm that I have read it", async ({ page }) => {
+  const cart = await openCart(page);
+  await cart.getByRole("button", { name: "Verstanden" }).press("Enter");
+  // the focus is still in the cart, not at the top of the page
+  await expect
+    .poll(() =>
+      cart.evaluate((sheet) => sheet.contains(document.activeElement)),
+    )
+    .toBe(true);
+});
+
+Then("my cart says nothing about a change", async ({ page }) => {
+  await page.waitForLoadState("networkidle");
+  await expect(changes(await openCart(page))).toHaveCount(0);
+});
+
+Then(
+  "the checkout says that {string} is no longer available",
+  async ({ page }, name: string) => {
+    await expectInCheckout(page, isGone(name));
+  },
+);
+
+Then(
+  "the checkout says that {string} is no longer available for {string}",
+  async ({ page }, extra: string, dish: string) => {
+    await expectInCheckout(page, isGone(extra));
+    await expectInCheckout(page, `„${dish}“ bleibt`);
+  },
+);
+
+Then(
+  "the checkout says that {string} is now {int}",
+  async ({ page }, name: string, quantity: number) => {
+    await expectInCheckout(page, isNow(name, quantity));
+  },
+);
+
+Then("I am told that my cart has changed", async ({ page }) => {
+  await expect(
+    orderCard(page)
+      .getByRole("alert")
+      .filter({ hasText: "Ihre Bestellung wurde noch nicht aufgegeben" })
+      .filter({ hasText: "Bitte prüfen Sie Ihren Warenkorb" }),
+  ).toBeVisible({ timeout: 15_000 });
+});
+
+declare global {
+  interface Window {
+    shiftSincePress?: number;
+  }
+}
+
+When("I place the order on a slow connection", async ({ page }) => {
+  const button = orderCard(page).getByRole("button", {
+    name: "Zahlungspflichtig bestellen",
+    exact: true,
+  });
+  await button.scrollIntoViewIfNeeded();
+  await expect(button).toBeEnabled();
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    window.shiftSincePress = 0;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        window.shiftSincePress! += (
+          entry as PerformanceEntry & { value: number }
+        ).value;
+      }
+    }).observe({ type: "layout-shift" });
+  });
+  // slower than the half second in which a shift counts as the guest's own
+  await page.route("**/api/cart", async (route) => {
+    await page.waitForTimeout(900);
+    await route.continue();
+  });
+  await button.click();
+});
+
+/** At the button: above the screen the browser would scroll along. */
+When("a notice pushes the order button down", async ({ page }) => {
+  await orderCard(page)
+    .getByRole("button", { name: "Zahlungspflichtig bestellen", exact: true })
+    .evaluate((button) => {
+      const notice = document.createElement("div");
+      notice.style.height = "300px";
+      button.before(notice);
+    });
+});
+
+Then("the page did not jump since the press", async ({ page }) => {
+  await page.waitForTimeout(500);
+  const shift = await page.evaluate(() => window.shiftSincePress);
+  expect(shift, "layout shift").toBeLessThanOrEqual(0.1);
+});
