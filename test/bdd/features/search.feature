@@ -103,6 +103,22 @@ Feature: Searching the menu
     And I sort the dishes by "Preis aufsteigend"
     Then the search says it found 3 dishes for "Bolognese"
     And the first dish is "Gnocchi Bolognese"
+    And the results are sorted by "Beste Ergebnisse"
+    And these searches were reported
+      | Bolognese | 3 |
+    When the connection is back
+    And I sort the dishes by "Preis aufsteigend"
+    Then the first dish is "Spaghetti Bolognese"
+    And the results are sorted by "Preis aufsteigend"
+
+  Scenario: Sorting while another search is on its way, which fails
+    Given a search takes a while
+    When I open the link to the search for "Bolognese"
+    And I search for "Margherita"
+    Then the page says that it is searching
+    When the connection breaks
+    And I sort the dishes by "Preis aufsteigend"
+    Then the page says that the search failed
     And these searches were reported
       | Bolognese | 3 |
 
@@ -119,6 +135,18 @@ Feature: Searching the menu
     And the search result has the focus
     And these searches were reported
       | Bolognese | 3 |
+
+  Scenario: The same search again after it failed
+    When I open the link to the search for "Bolognese"
+    And the connection breaks
+    And I search for "Margherita"
+    Then the page says that the search failed
+    When the connection is back
+    And I search for "Margherita"
+    Then the search says it found 1 dish for "Margherita"
+    And these searches were reported
+      | Bolognese  | 3 |
+      | Margherita | 1 |
 
   Scenario: Another search on the results page fails
     When I open the link to the search for "Bolognese"

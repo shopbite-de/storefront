@@ -46,23 +46,20 @@ watch(searchQuery, () => {
 
 useSearchTracking(searchQuery, dishes, isAnswered);
 
-// The failed search again. Its box stays until the answer is there, and
-// takes the focus of its button along when it goes: on to the result.
+// The failed search again. Its box stays until the answer is there.
 const isRetrying = ref(false);
-const attempts = ref(0);
-const failedBox = useTemplateRef<HTMLElement>("failedBox");
 const resultStatus = useTemplateRef<HTMLElement>("resultStatus");
 
 async function retry() {
   const term = searchQuery.value;
   isRetrying.value = true;
   await refresh();
-  if (term !== searchQuery.value) return;
-  const hadFocus = failedBox.value?.contains(document.activeElement);
-  attempts.value++;
-  isRetrying.value = false;
+  if (term === searchQuery.value) isRetrying.value = false;
+}
+
+async function focusResult() {
   await nextTick();
-  if (hadFocus) resultStatus.value?.focus();
+  resultStatus.value?.focus();
 }
 
 // Fallback: fetch a curated category listing when search returns no results.
@@ -103,6 +100,10 @@ watch(showFallback, (visible) => {
 watch(currentSorting, async (val) => {
   if (val === SORTING_PLACEHOLDER || val === currentSortingOrder.value) return;
   await changeSorting(val);
+  // it failed: the select says how the list is sorted, and can be used again
+  if (!isLoading.value && val !== currentSortingOrder.value) {
+    currentSorting.value = SORTING_PLACEHOLDER;
+  }
 });
 
 const searchInput = ref(searchQuery.value);
@@ -121,6 +122,8 @@ const resultLabel = computed(() =>
 function submitSearch() {
   const term = searchInput.value.trim();
   if (!term) return;
+  // the address stays the same, so nothing else would load it again
+  if (term === searchQuery.value && hasFailed.value) return retry();
   router.push({ name: "suche", query: { q: term } });
 }
 </script>
@@ -164,20 +167,15 @@ function submitSearch() {
     </form>
 
     <!-- a failed search has found neither nothing nor something -->
-    <div
+    <SbLoadFailed
       v-if="searchQuery && (hasFailed || isRetrying)"
-      ref="failedBox"
-      class="flex max-w-2xl flex-col items-start gap-3 rounded-sb-control border-[1.5px] border-sb-danger p-4 text-sm"
-    >
-      <!-- a new element after each attempt, so a screen reader reads it again -->
-      <p :key="attempts" role="alert">
-        <strong class="block">{{ $t("common.error.failedTitle") }}</strong>
-        {{ $t("common.error.failedText") }}
-      </p>
-      <SbButton variant="secondary" :loading="isRetrying" @click="retry">{{
-        $t("order.deliveryTime.retry")
-      }}</SbButton>
-    </div>
+      class="max-w-2xl"
+      :title="$t('common.error.failedTitle')"
+      :text="$t('common.error.failedText')"
+      :loading="isRetrying"
+      @retry="retry"
+      @leave="focusResult"
+    />
     <div
       v-else-if="searchQuery"
       class="flex max-w-2xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
