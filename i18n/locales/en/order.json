@@ -89,7 +89,7 @@
       "title": "Your basket has changed",
       "dish": "“{dish}” is no longer available and has left your basket.",
       "extra": "“{extra}” is no longer available. “{dish}” stays in your basket without it.",
-      "quantity": "“{dish}”: the quantity is now {quantity}, we cannot take another one right now.",
+      "quantity": "“{dish}”: the quantity is now {quantity}, the dish cannot be ordered in another quantity right now.",
       "read": "Got it"
     },
     "quickView": {
