@@ -23,6 +23,7 @@ import {
   scenarioCheckout,
   scenarioPaymentMethods,
   scenarioShop,
+  scenarioStock,
   type RestaurantScenario,
 } from "./scenario";
 
@@ -63,6 +64,7 @@ const withStatus = (order: Order): Order => ({
 });
 
 let running: Running | undefined;
+let stock: ReadonlyMap<string, number> = new Map();
 
 /** Ends the wait of the payment methods held (`holdsPaymentMethod`). */
 let release = () => {};
@@ -129,6 +131,7 @@ export function startScenario(
   const seedCheckout = {
     ...scenarioCheckout(demo.checkout, scenario, shop.config.currency),
   };
+  stock = scenarioStock(demo.catalog, scenario);
   holdPaymentMethod(false);
   outbox.length = 0;
   placedOrders.length = 0;
@@ -146,6 +149,7 @@ export function startScenario(
         vouchers: [],
         ...demo.cart,
         menuNow: () => running?.catalog ?? catalog,
+        stockOf: (id) => stock.get(id),
       },
     },
     { mail: (mail) => outbox.push(mail), pagePaths: shopLocale.pagePaths },
@@ -155,6 +159,16 @@ export function startScenario(
     (await memory.checkout.getOrderer(session))?.deliveryAddress.postalCode;
   const checkout: Backend["checkout"] = {
     ...memory.checkout,
+    // Shopware calculates the visitor's cart for each of its requests, and
+    // the first one uses up what there is to say about it
+    getSelection: async (session) => {
+      if (session) await memory.cart.getCart(session);
+      return memory.checkout.getSelection(session);
+    },
+    getOrderer: async (session) => {
+      await memory.cart.getCart(session);
+      return memory.checkout.getOrderer(session);
+    },
     listPaymentMethods: async (session) => {
       const { shippingMethodId } = await memory.checkout.getSelection(session);
       return scenarioPaymentMethods(
@@ -207,7 +221,7 @@ export function startScenario(
 
 /**
  * Changes the running scenario's restaurant (hours, switch, delivery costs,
- * a dish's main variant, a sold-out dish, the menu) and keeps its visitors, carts and accounts, e.g. a
+ * a dish's main variant, a sold-out dish, the menu, the stock) and keeps its visitors, carts and accounts, e.g. a
  * pause while a guest checks out. The restaurant's time zone stays, so its
  * clock does not jump.
  */
@@ -250,6 +264,8 @@ export function changeScenario(
       ),
     });
   }
+  if (change.stock)
+    stock = scenarioStock(demoSeed(shopLocale).catalog, scenario);
   running.scenario = scenario;
   return running;
 }

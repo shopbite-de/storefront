@@ -68,6 +68,8 @@ export interface Backend {
   setMainVariant(dish: string, option: string): Promise<void>;
   /** During a scenario: a dish is sold out (memory only). */
   sellOut(dish: string): Promise<void>;
+  /** During a scenario: what is left of a dish or an extra (0: sold out). */
+  setStock(name: string, left: number): Promise<void>;
   /**
    * Whether the storefront can tell a dish without a main variant; a
    * Shopware whose ShopBite plugin does not say so starts it with any.
@@ -148,6 +150,7 @@ function memoryBackend(request: APIRequestContext): Backend {
     scenario: RestaurantScenario & {
       mainVariant?: { dish: string; option: string };
       soldOut?: string;
+      stock?: Record<string, number>;
       deliveryCosts?: number;
       holdsPaymentMethod?: boolean;
       searchFails?: boolean;
@@ -172,6 +175,7 @@ function memoryBackend(request: APIRequestContext): Backend {
         }),
         ...(scenario.mainVariant && { mainVariant: scenario.mainVariant }),
         ...(scenario.soldOut && { soldOut: scenario.soldOut }),
+        ...(scenario.stock && { stock: scenario.stock }),
         ...(scenario.deliveryCosts !== undefined && {
           deliveryCosts: scenario.deliveryCosts,
         }),
@@ -221,6 +225,7 @@ function memoryBackend(request: APIRequestContext): Backend {
     setMainVariant: (dish, option) =>
       send("PATCH", { mainVariant: { dish, option } }),
     sellOut: (soldOut) => send("PATCH", { soldOut }),
+    setStock: (name, left) => send("PATCH", { stock: { [name]: left } }),
     namesMainVariant: async () => true,
     setDeliveryCosts: (deliveryCosts) => send("PATCH", { deliveryCosts }),
     failSearch: (searchFails) => send("PATCH", { searchFails }),
@@ -502,6 +507,9 @@ function shopwareBackend(request: APIRequestContext): Backend {
     });
   }
 
+  /** Products whose stock a scenario changed, as they were. */
+  const stocks = new Map<string, { stock: number; isCloseout: boolean }>();
+
   /** A payment method added; the quickstart takes only cash. */
   let addedPayment: string | undefined;
 
@@ -528,6 +536,29 @@ function shopwareBackend(request: APIRequestContext): Backend {
     },
     async sellOut() {
       throw new Error("The quickstart sells nothing out (@memory-only).");
+    },
+    async setStock(name, left) {
+      const found = await admin("POST", "/search/product", {
+        filter: [
+          {
+            type: "multi",
+            operator: "or",
+            queries: [
+              { type: "equals", field: "name", value: name },
+              { type: "equals", field: "parent.name", value: name },
+            ],
+          },
+        ],
+        includes: { product: ["id", "stock", "isCloseout"] },
+      });
+      if (!found.data.length) throw new Error(`The menu has no "${name}".`);
+      for (const { id, stock, isCloseout } of found.data) {
+        if (!stocks.has(id)) stocks.set(id, { stock, isCloseout });
+        await admin("PATCH", `/product/${id}`, {
+          stock: left,
+          isCloseout: true,
+        });
+      }
     },
     async namesMainVariant() {
       const found = await admin("POST", "/search/product", {
@@ -630,6 +661,10 @@ function shopwareBackend(request: APIRequestContext): Backend {
       }
       for (const [id, before] of changedProducts) await putProduct(id, before);
       changedProducts.clear();
+      for (const [id, before] of stocks) {
+        await admin("PATCH", `/product/${id}`, before);
+      }
+      stocks.clear();
       await removeDeliveryArea();
       if (hasContact) await putContact(null);
       if (hasDeliveryCosts) await putDeliveryCosts(0);

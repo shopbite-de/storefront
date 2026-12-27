@@ -48,6 +48,8 @@ export type MemorySeed = Readonly<{
     unknownVoucher?: (code: string) => string;
     /** The menu as it is now, when it changes while the shop runs. */
     menuNow?: () => MemoryCatalog;
+    /** What is left of a dish, a variant or an extra (enough without). */
+    stockOf?: (id: Id) => number | undefined;
   }>;
   /**
    * Accounts: double opt-in for new ones (off without); the countries an
