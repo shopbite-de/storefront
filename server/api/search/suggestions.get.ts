@@ -21,7 +21,8 @@ export default defineEventHandler(async (): Promise<readonly Dish[]> => {
         retry: 0,
       }),
     );
-    return dishes;
+    // a section may list by a rule (a product group) that extras match too
+    return dishes.filter((dish) => dish.sectionIds.length > 0);
   } catch (error) {
     // the listing's route has logged it
     throw createError({

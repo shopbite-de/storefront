@@ -32,7 +32,10 @@ export interface CatalogPort {
    * sorting the listing does not offer.
    */
   listDishes(sectionId: Id, query?: ListingQuery): Promise<MenuListing>;
-  /** Dishes matching a text ("Suche"); an empty text finds nothing. */
+  /**
+   * Dishes matching a text ("Suche"); an empty text finds nothing. Products
+   * without a section (extras) are not on the menu and never found.
+   */
   searchDishes(text: string, query?: ListingQuery): Promise<MenuListing>;
   /**
    * Every dish on the menu, without variants, for `llms.txt`. In no

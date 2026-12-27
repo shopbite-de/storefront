@@ -173,6 +173,9 @@ function toDetail(dish: MemoryDish, asked?: MemoryVariant): DishDetail {
   };
 }
 
+/** Products without a section are not on the menu, e.g. extras. */
+const isInSection = (dish: MemoryDish) => dish.sectionIds.length > 0;
+
 /** A word-for-word match of the text in name or menu number. */
 function matches(dish: MemoryDish, text: string): boolean {
   const words = text.toLocaleLowerCase("de").split(/\s+/).filter(Boolean);
@@ -302,16 +305,14 @@ export function createMemoryCatalog(seed: MemoryCatalog): CatalogPort {
     searchDishes: async (text, query = {}) => {
       if (!text.trim()) return emptyListing();
       return listing(
-        menu.dishes.filter((dish) => matches(dish, text)),
+        menu.dishes.filter((dish) => isInSection(dish) && matches(dish, text)),
         query,
         menu.searchSortings,
         menu.defaultSearchSorting,
       );
     },
     listMenuDishes: async () =>
-      deepFreeze(
-        menu.dishes.filter((dish) => dish.sectionIds.length > 0).map(toDish),
-      ),
+      deepFreeze(menu.dishes.filter(isInSection).map(toDish)),
     getDish: async (dishId) => {
       const dish = dishOf(dishId);
       if (!dish) throw notFound("Dish", dishId);

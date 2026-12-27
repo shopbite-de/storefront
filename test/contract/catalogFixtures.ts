@@ -273,7 +273,12 @@ function fieldOf(product: Product, field: string): unknown {
 
 function matches(product: Product, filter: Filter): boolean {
   switch (filter.type) {
+    case "not":
+      return !(filter.queries ?? []).some((query) => matches(product, query));
     case "equals": {
+      if (filter.field === "categoriesRo.id" && filter.value === null) {
+        return !product.categoryIds?.length;
+      }
       const value = fieldOf(product, filter.field!);
       return Array.isArray(value)
         ? value.includes(filter.value)
@@ -476,11 +481,16 @@ export const shopwareCatalog: AdapterFixture<CatalogScenario> = {
       }
       if (path === "/search") {
         const words = String(body.search).toLowerCase().split(/\s+/);
+        const filters = (body.filter as Filter[] | undefined) ?? [];
         return listing(
-          listed.filter((product) =>
-            words.every((word) =>
-              String(product.translated.name).toLowerCase().includes(word),
-            ),
+          // every product visible in the shop, the extras too
+          all.filter(
+            (product) =>
+              product.parentId === null &&
+              filters.every((filter) => matches(product, filter)) &&
+              words.every((word) =>
+                String(product.translated.name).toLowerCase().includes(word),
+              ),
           ),
           body,
           scenario.searchSortings,
