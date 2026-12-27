@@ -558,12 +558,16 @@ describe("the total when the order button is pressed", () => {
     const changes = (async () => {
       while (changing) await selectPaymentMethod("cash");
     })();
-    await page.button().trigger("click");
-    await until(() =>
-      expect(page.text()).toContain("konnten nicht geprüft werden"),
-    );
-    changing = false;
-    await changes;
+    try {
+      await page.button().trigger("click");
+      await until(() =>
+        expect(page.text()).toContain("konnten nicht geprüft werden"),
+      );
+    } finally {
+      // else they go on in the next tests
+      changing = false;
+      await changes;
+    }
     expect(mocks.placeOrder).not.toHaveBeenCalled();
     await page.isReady();
   });
