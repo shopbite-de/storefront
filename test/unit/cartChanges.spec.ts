@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  cartRows,
   seeCart,
   type GuestChange,
   type SeenCart,
@@ -68,6 +69,47 @@ const add = (
     quantity,
   },
   extraNames: { salami: "Extra Salami" },
+});
+
+describe("the place of a dish that is gone", () => {
+  const rows = (lines: string[], { changes }: SeenCart) =>
+    cartRows(
+      lines.map((id) => ({ id })),
+      changes,
+    ).map(({ id, gone }) => (gone ? `(${id})` : id));
+  const see = (before: SeenCart, ids: string[], change: GuestChange = "none") =>
+    seeCart(
+      answer(ids.map((id) => line(id, 1))),
+      before,
+      change,
+      before.changes,
+    );
+  const before = seen(["A", "B", "C", "D"].map((id) => line(id, 1)));
+
+  it("is where the dish was", () => {
+    expect(rows(["A", "C", "D"], see(before, ["A", "C", "D"]))).toEqual([
+      ...["A", "(B)", "C", "D"],
+    ]);
+    expect(rows(["B", "D"], see(before, ["B", "D"]))).toEqual([
+      ...["(A)", "B", "(C)", "D"],
+    ]);
+    expect(rows([], see(before, []))).toEqual(["(A)", "(B)", "(C)", "(D)"]);
+  });
+
+  it("stays when another one goes, by the shop or by the guest", () => {
+    const first = see(before, ["A", "B", "D"]);
+    const second = see(first, ["B", "D"]);
+    expect(rows(["B", "D"], second)).toEqual(["(A)", "B", "(C)", "D"]);
+    const third = see(second, ["D"], { lineId: "B", quantity: 0 });
+    expect(rows(["D"], third)).toEqual(["(A)", "(C)", "D"]);
+  });
+
+  it("is the end when it is not known", () => {
+    const changes = see(before, ["A", "C", "D"]).changes.map(
+      ({ at: _, ...change }) => change,
+    );
+    expect(rows(["A"], { ...before, changes })).toEqual(["A", "(B)"]);
+  });
 });
 
 describe("a change of the shop", () => {

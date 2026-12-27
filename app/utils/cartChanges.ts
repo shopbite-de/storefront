@@ -22,11 +22,14 @@ type SeenLine = Readonly<{
   extras: readonly Readonly<{ id: Id; name: string }>[];
 }>;
 
+/** `at`: for a dish that is gone, its place among the rows of the cart. */
+export type CartChange = CartMessage & Readonly<{ at?: number }>;
+
 /** The cart the guest saw last and what is still to be told about it. */
 export type SeenCart = Readonly<{
   revision: string | null;
   lines: readonly SeenLine[];
-  changes: readonly CartMessage[];
+  changes: readonly CartChange[];
   /** Until then nothing is compared: several processes answer (ms). */
   mixedUntil?: number;
 }>;
@@ -53,6 +56,45 @@ const isSameSubject = (a: CartMessage, b: CartMessage) =>
   a.code === b.code &&
   a.subjectId === b.subjectId &&
   a.extraName === b.extraName;
+
+/** The dish itself is gone, not only an extra of it. */
+export const isGoneDish = ({ code, extraName }: CartMessage) =>
+  code === "dish_unavailable" && extraName === undefined;
+
+/** The cart's lines, with what is told of a gone dish in that dish's place. */
+export function cartRows<Line extends Readonly<{ id: Id }>>(
+  lines: readonly Line[],
+  changes: readonly CartChange[],
+): Readonly<{ id: Id; line?: Line; gone?: CartChange }>[] {
+  const rows: ReturnType<typeof cartRows<Line>> = lines.map((line) => ({
+    id: line.id,
+    line,
+  }));
+  const placeOf = ({ at = Infinity }: CartChange) => at;
+  for (const gone of changes
+    .filter(isGoneDish)
+    .sort((a, b) => placeOf(a) - placeOf(b))) {
+    rows.splice(placeOf(gone), 0, { id: gone.subjectId!, gone });
+  }
+  return rows;
+}
+
+/** Gives every gone dish the place it had in the rows shown before. */
+function placed(
+  changes: readonly CartChange[],
+  before: readonly Readonly<{ id: Id }>[],
+  lines: readonly CartLine[],
+): CartChange[] {
+  const stay = before.filter(
+    ({ id }) =>
+      lines.some((line) => line.id === id) ||
+      changes.some((change) => isGoneDish(change) && change.subjectId === id),
+  );
+  return changes.map((change) => {
+    const at = stay.findIndex(({ id }) => id === change.subjectId);
+    return isGoneDish(change) && at >= 0 ? { ...change, at } : change;
+  });
+}
 
 const seenLine = (line: CartLine): SeenLine => ({
   id: line.id,
@@ -205,7 +247,7 @@ export function seeCart(
   next: CartAnswer,
   known: SeenCart | null,
   change: GuestChange | undefined,
-  told: readonly CartMessage[],
+  told: readonly CartChange[],
   now = Date.now(),
 ): SeenCart {
   const { revision, follows, lines } = next;
@@ -229,14 +271,18 @@ export function seeCart(
   return {
     revision,
     lines: lines.map(seenLine),
-    changes: [
-      ...kept.filter(
-        (message) =>
-          stillApplies(message, lines) &&
-          !changes.some((change) => isSameSubject(change, message)),
-      ),
-      ...changes,
-    ],
+    changes: placed(
+      [
+        ...kept.filter(
+          (message) =>
+            stillApplies(message, lines) &&
+            !changes.some((change) => isSameSubject(change, message)),
+        ),
+        ...changes,
+      ],
+      cartRows(known?.lines ?? [], told),
+      lines,
+    ),
     ...(mixedUntil > now && { mixedUntil }),
   };
 }

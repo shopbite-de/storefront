@@ -25,7 +25,7 @@ const {
   isUnsure: isCartUnsure,
   refresh: refreshCart,
 } = useCartData();
-const { changes: cartChanges, forget: forgetChanges } = useCartChanges();
+const { changes: cartChanges } = useCartChanges();
 const changeText = useCartChangeText();
 const { orderer, refresh: refreshOrderer } = useCheckoutOrderer();
 // a login or an account registration in the checkout (ADR 0001, step 6)
@@ -47,9 +47,8 @@ useRulesFollower();
 // button.
 const { message: orderError } = useCheckoutOrderMessage();
 /**
- * What the shop changed since the press is told under the order button, not
- * in the cart: above, it would push the button away from the guest's finger
- * (#660). Pressing again says that it was read.
+ * What the shop changed since the press is told under the order button as
+ * well (#660): above, it would push the button away from the guest's finger.
  */
 const tellsChanges = computed(
   () => orderError.value?.title === t("order.summary.cartChanged.title"),
@@ -66,18 +65,16 @@ function reportBlocked(title: string, description: string) {
   blockedMessage.value = orderError.value;
 }
 
-/** At the press; one that comes meanwhile waits for the answer to it. */
-const hadChanges = ref(false);
-const showsChangesInCart = computed(
-  () => !tellsChanges.value && (hadChanges.value || !isPlacingOrder.value),
-);
+/** Read out with that message: the cart does not say it once more. */
+const changesTold = shallowRef<readonly CartMessage[]>([]);
 function reportCartChanged(changes: readonly CartMessage[]) {
   // with the last dish gone the page says so in the empty checkout
   if (isEmpty.value) return;
+  changesTold.value = [...changesTold.value, ...changes];
   reportError({
     title: t("order.summary.cartChanged.title"),
     description: [
-      ...changes.map(changeText),
+      ...changes.map((change) => changeText(change)),
       t("order.summary.cartChanged.description"),
     ].join(" "),
   });
@@ -327,9 +324,7 @@ async function handleCreateOrder() {
   const shownMethods = followShown();
   const shownReplacement = paymentReplacement.value?.pick;
   const failedBefore = failedWrites();
-  if (tellsChanges.value) forgetChanges();
   const shownChanges = cartChanges.value;
-  hadChanges.value = shownChanges.length > 0;
   /** By the shop since the press, also when the total is still the same. */
   const newChanges = () =>
     cartChanges.value.filter(
@@ -686,9 +681,10 @@ const checkoutButtonLabel = computed<string>(() => {
       <h2 id="kasse-bestellung" class="font-display text-[28px] leading-none">
         {{ $t("order.shared.yourOrder") }}
       </h2>
+      <CartChanges :waits="isPlacingOrder" :except="changesTold" />
       <QuickView
         :with-upsell="true"
-        :with-changes="showsChangesInCart"
+        :with-changes="false"
         @leave="emit('leave')"
       />
       <CheckoutVoucherInput />

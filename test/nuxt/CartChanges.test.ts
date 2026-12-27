@@ -72,11 +72,46 @@ describe("a dish whose stock drops", () => {
     const wrapper = await mountCart();
     const region = wrapper.get('[role="status"]');
     expect(region.text()).toBe("");
+    // a region is read out only when its text comes a moment after it
+    await new Promise((resolve) => setTimeout(resolve, 350));
 
     backend.lines = [pizza(3)];
     await useCartData().refresh();
     await vi.waitFor(() =>
       expect(region.text()).toContain(`${PIZZA}: Die Menge ist jetzt 3`),
+    );
+    // seen at the dish, below its stepper
+    const row = wrapper.get(".cart-item");
+    expect(row.text()).toContain("Die Menge ist jetzt 3");
+    expect(row.text()).toContain("Verstanden");
+    wrapper.unmount();
+  });
+
+  it("leaves its place to the message, each with a button of its own", async () => {
+    backend.lines = ["a", "b", "c", "d"].map((id) => pizza(1, id));
+    // a dish the guest has just seen, not one the shop brought
+    localStorage.clear();
+    await useCartData().refresh();
+    const wrapper = await mountCart();
+    const rows = () =>
+      wrapper
+        .findAll("h3, [aria-describedby]")
+        .map((element) => (element.element.tagName === "H3" ? "dish" : "gone"));
+    backend.lines = ["a", "c"].map((id) => pizza(1, id));
+    await useCartData().refresh();
+    await vi.waitFor(() =>
+      expect(rows()).toEqual(["dish", "gone", "dish", "gone"]),
+    );
+
+    const [first] = wrapper
+      .findAll("button")
+      .filter((button) => button.text() === "Verstanden");
+    first!.element.focus();
+    await first!.trigger("click");
+    await vi.waitFor(() => expect(rows()).toEqual(["dish", "dish", "gone"]));
+    // to the row that follows, not to the top of the page
+    expect(document.activeElement?.closest(".cart-item")).toBe(
+      wrapper.findAll(".cart-item")[1]!.element,
     );
     wrapper.unmount();
   });
@@ -119,9 +154,11 @@ describe("a dish whose stock drops", () => {
     );
     read.element.focus();
     await read.trigger("click");
-    await vi.waitFor(() =>
-      expect(document.activeElement).toBe(wrapper.element),
+    // the stepper of the same dish, not what takes the dish away
+    expect(document.activeElement?.getAttribute("aria-label")).toBe(
+      "Pizza Margherita, eine mehr",
     );
+    await nextTick();
     expect(wrapper.text()).not.toContain("Die Menge ist jetzt");
     await useCartData().refresh();
     expect(useCartChanges().changes.value).toEqual([]);
