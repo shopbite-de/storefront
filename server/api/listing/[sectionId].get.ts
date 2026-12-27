@@ -1,16 +1,17 @@
 import { versionedKey } from "../../utils/cacheKeys";
-import { askCatalog } from "../../utils/catalogData";
+import { askListing } from "../../utils/catalogData";
 
 /**
  * One page of the dishes of a menu section (MenuListing): `order` (a key
- * of `listingSortings`), `filters` (option ids, `|`-separated), `p`.
+ * of `listingSortings`), `filters` (option ids, `|`-separated), `p`,
+ * `onMenu=1` (only what is on the menu, for the suggestions of the search).
  * Validated before they become the key (400 otherwise).
  */
 export default defineCachedEventHandler(
   async (event) => {
     const sectionId = idParam(getRouterParam(event, "sectionId"), "sectionId");
     const params = listingParams(getQuery(event) as Record<string, unknown>);
-    return askCatalog(event, (catalog) =>
+    return askListing(event, (catalog) =>
       catalog.listDishes(sectionId, toListingQuery(params)),
     );
   },
@@ -22,11 +23,17 @@ export default defineCachedEventHandler(
         getRouterParam(event, "sectionId"),
         "sectionId",
       );
-      const { order, filters, p } = listingParams(
+      const { order, filters, p, onMenu } = listingParams(
         getQuery(event) as Record<string, unknown>,
       );
       return versionedKey(
-        [sectionId, order ?? "", filters ?? "", p ?? 1].join("|"),
+        [
+          sectionId,
+          order ?? "",
+          filters ?? "",
+          p ?? 1,
+          ...(onMenu ? ["onmenu"] : []),
+        ].join("|"),
       );
     },
   },

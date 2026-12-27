@@ -33,6 +33,7 @@ export interface ListingParams {
   order?: string;
   filters?: string;
   p?: number;
+  onMenu?: boolean;
 }
 
 function invalid(name: string): never {
@@ -106,6 +107,7 @@ export function listingParams(query: Record<string, unknown>): ListingParams {
     order: order(query),
     filters: idList(query, "filters", MAX_FILTER_IDS),
     p: page(query),
+    ...(query.onMenu === "1" && { onMenu: true }),
   };
 }
 
@@ -137,10 +139,12 @@ export function toListingQuery(params: {
   order?: string;
   filters?: string;
   p?: number;
+  onMenu?: boolean;
 }): ListingQuery {
   return {
     ...(params.order && { sorting: params.order }),
     ...(params.filters && { filterOptionIds: params.filters.split("|") }),
     ...(params.p && { page: params.p }),
+    ...(params.onMenu && { onMenu: true }),
   };
 }

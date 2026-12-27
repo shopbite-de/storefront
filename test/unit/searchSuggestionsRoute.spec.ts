@@ -6,7 +6,7 @@ import { stubNitro } from "./nitroStubs";
  * an answer leave the outage breaker closed.
  */
 const SECTION = "f0baf5b689c0511e949d43168822ecba";
-const TIRAMISU = { name: "Tiramisu", sectionIds: [SECTION] };
+const TIRAMISU = { name: "Tiramisu", sectionIds: [] };
 const timeout = () =>
   Object.assign(new Error("<no response> aborted due to timeout"), {
     cause: Object.assign(new Error("timeout"), { name: "TimeoutError" }),
@@ -34,21 +34,15 @@ async function route(
 }
 
 describe("/api/search/suggestions", () => {
-  it("answers the dishes of the section, asked for once", async () => {
+  it("answers the dishes of the section, those on the menu, asked for once", async () => {
     const fetch = vi.fn(async () => ({ dishes: [TIRAMISU] }));
     const suggest = await route(fetch);
 
     expect(await suggest()).toEqual([TIRAMISU]);
     expect(fetch).toHaveBeenCalledExactlyOnceWith(`/api/listing/${SECTION}`, {
+      query: { onMenu: 1 },
       retry: 0,
     });
-  });
-
-  it("leaves out products without a section, which a product group may list", async () => {
-    const extra = { name: "Extra Salami", sectionIds: [] };
-    const suggest = await route(async () => ({ dishes: [extra, TIRAMISU] }));
-
-    expect(await suggest()).toEqual([TIRAMISU]);
   });
 
   it("answers none without the setting", async () => {

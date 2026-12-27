@@ -1,5 +1,6 @@
 import type { H3Event } from "h3";
-import type { CatalogPort } from "../ports";
+import type { MenuListing } from "../../shared/domain";
+import type { CatalogPort, CheckedListing } from "../ports";
 import { answerDomain } from "./domainHttp";
 
 /**
@@ -16,6 +17,16 @@ export function askCatalog<T>(
   ask: (catalog: CatalogPort) => Promise<T>,
 ): Promise<T> {
   return answerDomain(() => ask(useBackend(event).catalog));
+}
+
+/** Like `askCatalog`; a provisional listing is answered but not cached. */
+export async function askListing(
+  event: H3Event,
+  ask: (catalog: CatalogPort) => Promise<CheckedListing>,
+): Promise<MenuListing> {
+  const { isProvisional, ...listing } = await askCatalog(event, ask);
+  if (isProvisional) setResponseHeader(event, "cache-control", "no-store");
+  return listing;
 }
 
 /** How many top sellers the home page shows. */

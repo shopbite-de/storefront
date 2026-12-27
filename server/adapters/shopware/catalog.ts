@@ -22,8 +22,9 @@ import {
   type Variant,
   type VariantGroup,
 } from "../../../shared/domain";
-import type { CatalogPort } from "../../ports";
+import type { CatalogPort, CheckedListing } from "../../ports";
 import { menuRootReader } from "./menuRoot";
+import { menuGroupsReader, onMenuFilter } from "./onMenu";
 import { errorCodes, request } from "./request";
 import { text, type AdapterLog } from "./shop";
 import type { StoreApi } from "./storeApi";
@@ -92,6 +93,8 @@ type SwCategory = Translated<{
   customFields?: CustomFields | null;
 }> & {
   type?: string;
+  /** `product_stream`: the section lists what its product group matches. */
+  productAssignmentType?: string;
   active?: boolean;
   seoUrl?: string | null;
   media?: SwMedia | null;
@@ -206,6 +209,7 @@ const CATEGORY_FIELDS = [
   "customFields",
   "active",
   "type",
+  "productAssignmentType",
   "seoUrl",
   "media",
   "children",
@@ -579,17 +583,6 @@ export const currencyOf =
  */
 const VARIANT_ORDER = [{ field: "id", order: "ASC" }];
 
-/**
- * Products with a section only, like the menu: extras have none. It is the
- * field a section's listing filters by, so a variant counts with the
- * section of its dish.
- */
-const IN_A_SECTION = {
-  type: "not",
-  operator: "and",
-  queries: [{ type: "equals", field: "categoriesRo.id", value: null }],
-};
-
 const EXTRAS_CRITERIA = {
   includes: {
     cross_selling_element: ["crossSelling", "products"],
@@ -642,6 +635,42 @@ export function createShopwareCatalog(
       },
     );
 
+  /** An old group can still be stored at a section that lists by hand. */
+  const dynamicSections = (categories: SwCategory[] | null | undefined) =>
+    (categories ?? [])
+      .filter((category) => (category.type ?? "page") === "page")
+      .flatMap((category): Id[] => [
+        ...(category.productAssignmentType === "product_stream"
+          ? [category.id]
+          : []),
+        ...dynamicSections(category.children),
+      ]);
+
+  const menuGroups = menuGroupsReader(async () => {
+    const sectionIds = dynamicSections(await navigation(await menuRoot()));
+    const groupIds = await Promise.all(
+      sectionIds.map((id) =>
+        post<{ streamId?: string | null }>(
+          `the product group of ${id}`,
+          `/product-listing/${id}`,
+          {
+            limit: 1,
+            includes: { product_listing: ["streamId"], product: ["id"] },
+          },
+        ).then((result) => result.streamId),
+      ),
+    );
+    return [...new Set(groupIds.filter((id) => typeof id === "string"))];
+  }, log);
+
+  /** `isProvisional`: the menu's groups are unknown, so nothing is left out. */
+  async function menuOnly() {
+    const groupIds = await menuGroups();
+    return groupIds
+      ? { body: { filter: [onMenuFilter(groupIds)] } }
+      : { body: {}, isProvisional: true as const };
+  }
+
   const searchProducts = (what: string, criteria: Record<string, unknown>) =>
     post<{ elements?: SwProduct[] }>(
       what,
@@ -672,13 +701,16 @@ export function createShopwareCatalog(
     path: string,
     body: Record<string, unknown>,
     query: ListingQuery,
-  ): Promise<MenuListing> {
+  ): Promise<CheckedListing> {
+    const { body: menuFilter, isProvisional } = query.onMenu
+      ? await menuOnly()
+      : { body: {}, isProvisional: undefined };
     const page = query.page ?? 1;
     const [result, code] = await Promise.all([
       post<SwListing>(
         what,
         path,
-        { ...listingCriteria(query), ...body },
+        { ...listingCriteria(query), ...body, ...menuFilter },
         { "sw-include-seo-urls": "true" },
       ).catch((error: unknown) => {
         // Shopware refuses a page after the last one; the port answers it
@@ -703,7 +735,10 @@ export function createShopwareCatalog(
       });
     }
     checkSorting(result, query);
-    return deepFreeze(toListing(result, code));
+    return deepFreeze({
+      ...toListing(result, code),
+      ...(isProvisional && { isProvisional }),
+    });
   }
 
   /**
@@ -805,28 +840,27 @@ export function createShopwareCatalog(
       return listing(
         "the search",
         "/search",
-        { search, filter: [IN_A_SECTION] },
-        query,
+        { search },
+        { ...query, onMenu: true },
       );
     },
     listMenuDishes: async () => {
-      const code = await currency();
+      const [code, groupIds] = await Promise.all([currency(), menuGroups()]);
       const products: SwProduct[] = [];
       for (let page = 1; page <= MAX_MENU_PAGES; page++) {
         const elements = await searchProducts("the menu", {
-          // main products only; extras have no section
-          filter: [{ type: "equals", field: "parentId", value: null }],
+          // main products only
+          filter: [
+            { type: "equals", field: "parentId", value: null },
+            onMenuFilter(groupIds ?? []),
+          ],
           limit: PAGE_SIZE,
           page,
         });
         products.push(...elements);
         if (elements.length < PAGE_SIZE) break;
       }
-      return deepFreeze(
-        products
-          .filter((product) => (product.categoryIds ?? []).length > 0)
-          .map((product) => toDish(product, code)),
-      );
+      return deepFreeze(products.map((product) => toDish(product, code)));
     },
     getDish: (dishId) => getDish(dishId),
     findDishByNumber: async (number) => {

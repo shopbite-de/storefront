@@ -23,6 +23,8 @@ export type ScenarioDish = Readonly<{
   price: number;
   listPrice?: number;
   sectionIds: readonly Id[];
+  /** Sections that list it by a rule, without being its own. */
+  listedInIds?: readonly Id[];
   ingredients: readonly Ingredient[];
   diets: Dish["diets"];
   kitchen?: string;
@@ -424,6 +426,25 @@ const EXTRA_PIZZA_CHEESE: ScenarioDish = {
   available: true,
 };
 
+/**
+ * Two sections that list by a rule: one on the menu, and one off it (say, for
+ * a promotion) whose rule an extra matches too.
+ */
+const MENU_WITH_RULES: CatalogScenario = {
+  ...MENU,
+  dishes: [
+    ...MENU.dishes,
+    {
+      ...EXTRA_PIZZA_CHEESE,
+      id: "tagesgericht",
+      number: "500",
+      name: "Pizza des Tages",
+      listedInIds: ["fleisch", "nachtisch"],
+    },
+    { ...EXTRA_PIZZA_CHEESE, listedInIds: ["nachtisch"] },
+  ],
+};
+
 /** Pizza Margherita as its menu card shows it. */
 const MARGHERITA: Dish = {
   id: "margherita",
@@ -636,6 +657,41 @@ export const catalogContract = defineContract<"catalog", CatalogScenario>(
       ]);
     });
 
+    it("finds a dish that only a rule of a menu section lists", async () => {
+      const catalog = await given(MENU_WITH_RULES);
+      expect(ids((await catalog.listDishes("fleisch")).dishes)).toContain(
+        "tagesgericht",
+      );
+      const result = await catalog.searchDishes("pizza");
+      expect(ids(result.dishes).sort()).toEqual([
+        "margherita",
+        "salami",
+        "tagesgericht",
+      ]);
+      expect(result.total).toBe(3);
+      expect(ids(await catalog.listMenuDishes())).toContain("tagesgericht");
+    });
+
+    it("lists of a section only what is on the menu, when asked to", async () => {
+      const catalog = await given(MENU_WITH_RULES);
+      const all = await catalog.listDishes("nachtisch");
+      expect(ids(all.dishes).sort()).toEqual([
+        "extra-pizza-cheese",
+        "tagesgericht",
+      ]);
+      const suggested = await catalog.listDishes("nachtisch", { onMenu: true });
+      expect(ids(suggested.dishes)).toEqual(["tagesgericht"]);
+      expect(suggested.total).toBe(1);
+    });
+
+    // the backend finds the sizes, which have no section themselves
+    it("finds a dish with sizes by the section of the dish", async () => {
+      const catalog = await given(MENU);
+      const { dishes, total } = await catalog.searchDishes("margherita");
+      expect(dishes).toEqual([MARGHERITA]);
+      expect(total).toBe(1);
+    });
+
     it("finds extras that have a section of their own", async () => {
       const catalog = await given(
         menuWith({ ...EXTRA_PIZZA_CHEESE, sectionIds: ["salate"] }),
@@ -656,7 +712,10 @@ export const catalogContract = defineContract<"catalog", CatalogScenario>(
       const catalog = await given({
         ...MENU,
         dishes: [
-          ...copies({ ...salad, name: "Extra Salat", sectionIds: [] }, 3),
+          ...copies(
+            { ...salad, id: "extra", name: "Extra Salat", sectionIds: [] },
+            3,
+          ),
           ...copies({ ...salad, name: "Großer Salat" }, 101),
         ],
       });

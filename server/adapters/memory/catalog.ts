@@ -43,6 +43,8 @@ export type MemoryDish = Readonly<{
   price: Money;
   listPrice: Money | null;
   sectionIds: readonly Id[];
+  /** Sections that list it by a rule, without being its own. */
+  listedInIds?: readonly Id[];
   ingredients: readonly Ingredient[];
   diets: readonly Diet[];
   kitchen: string | null;
@@ -173,9 +175,6 @@ function toDetail(dish: MemoryDish, asked?: MemoryVariant): DishDetail {
   };
 }
 
-/** Products without a section are not on the menu, e.g. extras. */
-const isInSection = (dish: MemoryDish) => dish.sectionIds.length > 0;
-
 /** A word-for-word match of the text in name or menu number. */
 function matches(dish: MemoryDish, text: string): boolean {
   const words = text.toLocaleLowerCase("de").split(/\s+/).filter(Boolean);
@@ -215,6 +214,13 @@ export function createMemoryCatalog(seed: MemoryCatalog): CatalogPort {
     ...walk(menu.offMenuSections),
   ];
   const findSection = (id: Id) => sections.find((section) => section.id === id);
+  const menuIds = new Set(
+    walk(root ? [root] : menu.sections).map((section) => section.id),
+  );
+  /** A section of its own, or a rule of one on the menu; extras: neither. */
+  const isOnMenu = (dish: MemoryDish) =>
+    dish.sectionIds.length > 0 ||
+    (dish.listedInIds ?? []).some((id) => menuIds.has(id));
   const dishOf = (id: Id) =>
     menu.dishes.find(
       (dish) => dish.id === id || dish.variants.some((v) => v.id === id),
@@ -296,7 +302,13 @@ export function createMemoryCatalog(seed: MemoryCatalog): CatalogPort {
       if (!section) throw notFound("Section", sectionId);
       const ids = new Set(walk([section]).map((entry) => entry.id));
       return listing(
-        menu.dishes.filter((dish) => dish.sectionIds.some((id) => ids.has(id))),
+        menu.dishes.filter(
+          (dish) =>
+            [...dish.sectionIds, ...(dish.listedInIds ?? [])].some((id) =>
+              ids.has(id),
+            ) &&
+            (!query.onMenu || isOnMenu(dish)),
+        ),
         query,
         menu.sortings,
         menu.defaultSorting,
@@ -305,14 +317,14 @@ export function createMemoryCatalog(seed: MemoryCatalog): CatalogPort {
     searchDishes: async (text, query = {}) => {
       if (!text.trim()) return emptyListing();
       return listing(
-        menu.dishes.filter((dish) => isInSection(dish) && matches(dish, text)),
+        menu.dishes.filter((dish) => isOnMenu(dish) && matches(dish, text)),
         query,
         menu.searchSortings,
         menu.defaultSearchSorting,
       );
     },
     listMenuDishes: async () =>
-      deepFreeze(menu.dishes.filter(isInSection).map(toDish)),
+      deepFreeze(menu.dishes.filter(isOnMenu).map(toDish)),
     getDish: async (dishId) => {
       const dish = dishOf(dishId);
       if (!dish) throw notFound("Dish", dishId);

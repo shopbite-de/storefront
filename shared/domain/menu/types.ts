@@ -164,6 +164,8 @@ export type ListingQuery = Readonly<{
    * that has a selected option.
    */
   filterOptionIds?: readonly Id[];
+  /** Only what is on the menu (`CatalogPort`), whatever the section lists. */
+  onMenu?: boolean;
 }>;
 
 /** One page of dishes of a section or a search. */

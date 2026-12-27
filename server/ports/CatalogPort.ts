@@ -9,6 +9,12 @@ import type {
 } from "../../shared/domain";
 
 /**
+ * A listing asked for with `onMenu`. `isProvisional`: the backend could not
+ * tell what is on the menu, so nothing was left out; not worth keeping.
+ */
+export type CheckedListing = MenuListing & Readonly<{ isProvisional?: true }>;
+
+/**
  * Menu: the sections and dishes the restaurant offers. Shop-wide, no
  * visitor session (prices are the guest prices of the shop), so the BFF
  * caches the answers across visitors.
@@ -31,14 +37,16 @@ export interface CatalogPort {
    * Throws `not_found` for an unknown section and `invalid_value` for a
    * sorting the listing does not offer.
    */
-  listDishes(sectionId: Id, query?: ListingQuery): Promise<MenuListing>;
+  listDishes(sectionId: Id, query?: ListingQuery): Promise<CheckedListing>;
   /**
-   * Dishes matching a text ("Suche"); an empty text finds nothing. Products
-   * without a section (extras) are not on the menu and never found.
+   * Dishes on the menu matching a text ("Suche"); an empty text finds
+   * nothing. On the menu is what has a section of its own (any, also one
+   * off the menu) or what a section of the menu lists by a rule (Shopware:
+   * a dynamic product group). Extras are neither.
    */
-  searchDishes(text: string, query?: ListingQuery): Promise<MenuListing>;
+  searchDishes(text: string, query?: ListingQuery): Promise<CheckedListing>;
   /**
-   * Every dish on the menu, without variants, for `llms.txt`. In no
+   * Every dish on the menu (as for `searchDishes`), without variants, for `llms.txt`. In no
    * particular order.
    */
   listMenuDishes(): Promise<readonly Dish[]>;
