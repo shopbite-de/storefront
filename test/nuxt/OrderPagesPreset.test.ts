@@ -227,6 +227,16 @@ describe("the order's state on both pages", () => {
     return wrapper;
   }
 
+  it("has the plain sentence while orders for later are off (#653)", async () => {
+    const sentence = (page: Awaited<ReturnType<typeof pageOf>>) =>
+      page.get("header").findAll(".text-lg").at(-1)!;
+    const off = sentence(await pageOf("success", {}));
+    expect(off.element.tagName).toBe("P");
+    expect(off.classes()).toEqual(["text-lg"]);
+    expect(off.find("span").exists()).toBe(false);
+    expect(off.text()).toContain("bereiten sie jetzt vor");
+  });
+
   it("holds the room of a loading order", async () => {
     mocks.fetch.mockReturnValue(new Promise(() => {}));
     const wrapper = await mountSuspended(ConfirmationPreset, {
