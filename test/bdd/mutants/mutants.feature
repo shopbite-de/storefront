@@ -1087,3 +1087,10 @@ Feature: Mutants of the behaviour scenarios
     Given the restaurant is open
     When I open the link to the search for "Currywurst"
     Then the page suggests nothing
+
+  @fail
+  Scenario: M146 room for the sorting on a screen too narrow for it
+    Given the restaurant is open
+    When I open the menu section "Pizza"
+    And my screen is 200 px wide
+    Then the sorting has room for its names

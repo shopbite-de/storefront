@@ -177,12 +177,13 @@ When("the scripts have loaded", async ({ page }) => {
   await waitForHydration(page);
 });
 
-When(
-  /^my screen is a (phone|desktop)'s$/,
-  async ({ page }, screen: keyof typeof SCREENS) => {
-    await page.setViewportSize(SCREENS[screen]);
-  },
-);
+When("my screen is a phone's", async ({ page }) => {
+  await page.setViewportSize(SCREENS.phone);
+});
+
+When("my screen is {int} px wide", async ({ page }, width: number) => {
+  await page.setViewportSize({ width, height: SCREENS.phone.height });
+});
 
 /** Fonts held by "the fonts take a while", per page. */
 const fonts = new WeakMap<Page, Awaited<ReturnType<typeof hold>>>();
@@ -275,6 +276,21 @@ Then("the page has not jumped", async ({ page }) => {
     return (window as unknown as Watched).shifted!;
   });
   expect(shifted).toBeLessThanOrEqual(0.1);
+});
+
+/** Whether the longest name fits: a native select cuts it without a sign. */
+Then("the sorting has room for its names", async ({ page }) => {
+  const missing = await main(page)
+    .getByRole("combobox", { name: "Sortierung" })
+    .evaluate((select: HTMLSelectElement) => {
+      const free = select.cloneNode(true) as HTMLSelectElement;
+      free.style.cssText = "position: absolute; width: auto";
+      select.after(free);
+      const missing = free.offsetWidth - select.offsetWidth;
+      free.remove();
+      return missing;
+    });
+  expect(missing).toBeLessThanOrEqual(0);
 });
 
 Then("the page says that the search failed", async ({ page }) => {
