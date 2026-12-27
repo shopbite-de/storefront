@@ -28,8 +28,11 @@ import type { MemorySeed } from "../../../server/adapters/memory";
 export type ScenarioHours = Readonly<{ from: string; to: string }>;
 
 export type RestaurantScenario = Readonly<{
-  /** Every day the same hours (restaurant time); `null`: closed all week. */
-  openingHours?: ScenarioHours | null;
+  /**
+   * Every day the same hours (restaurant time), several openings as a list;
+   * `null`: closed all week.
+   */
+  openingHours?: ScenarioHours | readonly ScenarioHours[] | null;
   /** The restaurant's checkout switch (false: ordering paused). */
   acceptsOrders?: boolean;
   /** The variant (by the name of its option) a dish's sheet starts with. */
@@ -67,6 +70,19 @@ export function middayTimeZone(now: Date): TimeZone {
       ? "Etc/GMT"
       : `Etc/GMT${offset > 0 ? "-" : "+"}${Math.abs(offset)}`;
   return timeZone(name);
+}
+
+function parseHours(value: unknown): ScenarioHours {
+  const { from, to } = Object(value) as Record<string, unknown>;
+  if (
+    typeof from !== "string" ||
+    typeof to !== "string" ||
+    !HH_MM.test(from) ||
+    !HH_MM.test(to)
+  ) {
+    throw new TypeError("openingHours is { from: HH:MM, to: HH:MM }.");
+  }
+  return { from, to };
 }
 
 /** Checks a request body; throws a message for the 400 answer. */
@@ -170,16 +186,10 @@ export function parseScenario(body: unknown): RestaurantScenario {
     parsed.mainVariant = { dish, option };
   }
   if (openingHours !== undefined && openingHours !== null) {
-    const { from, to } = openingHours as Record<string, unknown>;
-    if (
-      typeof from !== "string" ||
-      typeof to !== "string" ||
-      !HH_MM.test(from) ||
-      !HH_MM.test(to)
-    ) {
-      throw new TypeError("openingHours is { from: HH:MM, to: HH:MM }.");
-    }
-    return { openingHours: { from, to }, acceptsOrders, ...parsed };
+    const hours = Array.isArray(openingHours)
+      ? openingHours.map(parseHours)
+      : parseHours(openingHours);
+    return { openingHours: hours, acceptsOrders, ...parsed };
   }
   return { openingHours, acceptsOrders, ...parsed };
 }
@@ -213,16 +223,16 @@ const toMoney = (amount: number, currency: CurrencyCode) =>
 
 /** The restaurant's hours: every day the same, or closed all week. */
 export function scenarioHours(
-  hours: ScenarioHours | null | undefined,
+  hours: RestaurantScenario["openingHours"],
 ): OpeningHours {
-  const used = hours === undefined ? OPEN_HOURS : hours;
+  const used = hours === undefined ? OPEN_HOURS : (hours ?? []);
   return {
-    intervals: used
-      ? WEEK.map((weekday) => ({
-          weekday,
-          interval: openingInterval(used.from, used.to),
-        }))
-      : [],
+    intervals: WEEK.flatMap((weekday) =>
+      [used].flat().map(({ from, to }: ScenarioHours) => ({
+        weekday,
+        interval: openingInterval(from, to),
+      })),
+    ),
   };
 }
 

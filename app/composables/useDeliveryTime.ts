@@ -1,6 +1,7 @@
 import { computed, type Ref } from "vue";
 import { shopLocale } from "#shopbite-locale";
-import type { WishedTimeWindow } from "../utils/restaurantTime";
+import type { ServiceSchedule } from "../../shared/domain";
+import type { TodayOpening, WishedTimeWindow } from "../utils/restaurantTime";
 
 /** A weekday (1 = Monday … 7 = Sunday) written out in the shop's locale. */
 function longWeekday(weekday: number): string {
@@ -19,19 +20,79 @@ function longWeekday(weekday: number): string {
  * late-night span included), as the ShopBite plugin accepts an order;
  * times are `HH:MM` on the 5-minute grid, and a window running past
  * midnight ends at e.g. 01:30 (the time input's min > max).
+ *
+ * With orders for later today (`useLaterToday`, #653) `openings` are all
+ * openings of today that are left, and the window is the one `chosen` names
+ * (`TodayOpening.key`), else the first. `given` replaces the schedule the
+ * page has loaded (`useDeliveryTimeRoom`).
  */
-export function useDeliveryTime(now: Ref<Date>) {
+export function useDeliveryTime(
+  now: Ref<Date>,
+  chosen?: Readonly<Ref<number | null>>,
+  given?: Readonly<Ref<ServiceSchedule | null>>,
+) {
   const { leadTime, fulfillment } = useShippingLeadTime();
-  const { schedule } = useServiceSchedule();
+  const schedule = given ?? useServiceSchedule().schedule;
   const { t } = useI18n();
   const wording = (key: string) =>
     t(`order.fulfillment.${fulfillment.value}.${key}`);
 
-  const choice = computed<WishedTimeWindow | null>(() =>
-    schedule.value
-      ? wishedTimeWindow(now.value, schedule.value, leadTime.value)
-      : null,
+  const laterToday = useLaterToday();
+  const openings = computed<readonly TodayOpening[]>(() =>
+    laterToday.value && schedule.value
+      ? openingsToday(now.value, schedule.value, leadTime.value)
+      : [],
   );
+
+  const choice = computed<WishedTimeWindow | null>(
+    () =>
+      openings.value.find(({ key }) => key === chosen?.value) ??
+      openings.value[0] ??
+      (schedule.value
+        ? wishedTimeWindow(now.value, schedule.value, leadTime.value)
+        : null),
+  );
+
+  /** Today has several openings: only then the checkout says more (#653). */
+  const opensAgain = computed(
+    () =>
+      laterToday.value &&
+      schedule.value !== null &&
+      opensSeveralTimes(now.value, schedule.value),
+  );
+  /** Closed now, and the order is for an opening of today still to come. */
+  const isForAfterOpening = computed(
+    () =>
+      opensAgain.value &&
+      openings.value.length > 0 &&
+      isClosedAt(now.value, schedule.value!),
+  );
+
+  /** "Heute Mittag" and "bis 14:30 Uhr", for the choice between openings. */
+  function describeOpening({ ready, span }: TodayOpening) {
+    const from = formatClock(span.opens);
+    const to = formatClosing(span.closes);
+    return {
+      label: t(`order.deliveryTime.opening.${partOfDay(span)}`),
+      description:
+        ready > span.opens
+          ? t("order.deliveryTime.opening.until", { to })
+          : t("order.deliveryTime.opening.range", { from, to }),
+    };
+  }
+
+  /** The opening left in which the server would take this time. */
+  function openingOf(time: string): TodayOpening | undefined {
+    return openings.value.find(({ earliest, latest }) => {
+      const minutes = minutesInWindow(time, earliest, latest);
+      return (
+        minutes !== null &&
+        // the server's grace for a clock that moves on once a minute
+        minutes >= earliest - WISHED_TIME_STEP &&
+        minutes <= latest
+      );
+    });
+  }
 
   /** The open window with at least one slot on the grid. */
   const open = computed(() => {
@@ -75,6 +136,13 @@ export function useDeliveryTime(now: Ref<Date>) {
     const { ready, span } = current;
     // today's part: a span carried over from last night starts at 00:00
     const range = `${formatClock(Math.max(span.opens, 0))} – ${formatClosing(span.closes)}`;
+    // a later opening than the next one: the guest chose it
+    if (current !== openings.value[0] && openings.value.length > 1) {
+      return t("order.deliveryTime.opening.possible", {
+        from: formatClock(current.earliest),
+        to: formatClosing(span.closes),
+      });
+    }
     if (ready <= span.opens)
       return t("order.deliveryTime.nextPeriod", { range });
     return t(
@@ -149,10 +217,15 @@ export function useDeliveryTime(now: Ref<Date>) {
   /**
    * A chosen time as the order's wished time: its service date (tomorrow
    * for a time past midnight in a window running into the night) and
-   * `HH:MM`; `null` outside `HH:MM` or without an open window.
+   * `HH:MM`; `null` outside `HH:MM` or without an open window. With orders
+   * for later today also `null` for a time in none of the openings left:
+   * the checkout asks for a new one then.
    */
   function wishedTimeFor(time: string): { date: string; time: string } | null {
-    const minutes = minutesOf(time);
+    const opening = laterToday.value ? openingOf(time) : open.value;
+    const minutes = opening
+      ? minutesInWindow(time, opening.earliest, opening.latest)
+      : null;
     if (minutes === null || !schedule.value) return null;
     const today = restaurantNow(now.value, schedule.value.timeZone).date;
     return {
@@ -172,5 +245,10 @@ export function useDeliveryTime(now: Ref<Date>) {
     slotFor,
     validate,
     wishedTimeFor,
+    openings,
+    openingOf,
+    describeOpening,
+    opensAgain,
+    isForAfterOpening,
   };
 }

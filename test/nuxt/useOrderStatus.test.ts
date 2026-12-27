@@ -564,3 +564,99 @@ describe("leaving the page", () => {
     expect(fetched).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * An order for later today (#653), delivery takes 30 minutes. `isForLater`
+ * until the wished time minus the lead time minus 30 minutes for the
+ * kitchen; the words of the page (`Order/Status.vue`, `Confirmation.vue`):
+ *
+ * | state       | none or soon       | hours away                  | passed       |
+ * | ----------- | ------------------ | --------------------------- | ------------ |
+ * | open        | Erhalten, prepared | Erhalten, prepared in time  | as soon      |
+ * |             | now                | for the wished time         |              |
+ * | in_progress | In der Küche       | Erhalten, the same          | In der Küche |
+ * | completed   | Fertig             | Fertig                      | Fertig       |
+ * | cancelled   | Storniert          | Storniert                   | Storniert    |
+ */
+describe("an order for later today", () => {
+  const evening = (status: OrderStatus) =>
+    // 21:00, so the kitchen starts at 20:00: in two hours
+    orderOf(status, {
+      wishedTime: { date: "2026-11-21", time: { minutes: 21 * 60 } },
+    } as Partial<Order>);
+  const HOUR = 3_600_000;
+
+  beforeEach(() => {
+    useNuxtApp().payload.data["shop-config"] = { laterToday: true };
+    fetched.mockImplementation(async () => evening("in_progress"));
+  });
+  afterEach(() => {
+    useNuxtApp().payload.data["shop-config"] = undefined;
+  });
+
+  it("ends by the clock, with the state it had", async () => {
+    const { status, isForLater } = await followed(evening("in_progress"));
+    expect(isForLater.value).toBe(true);
+    await pass(2 * HOUR - 1_000);
+    expect(isForLater.value).toBe(true);
+    await pass(1_000);
+    expect(isForLater.value).toBe(false);
+    expect(status.value).toBe("in_progress");
+  });
+
+  it("ends also when the state can no longer be read", async () => {
+    fetched.mockRejectedValue(failure(404, "not_found"));
+    const { isForLater } = await followed(evening("in_progress"));
+    await pass(2 * HOUR - 1_000);
+    expect(isForLater.value).toBe(true);
+    await pass(1_000);
+    expect(isForLater.value).toBe(false);
+  });
+
+  it("ends when the guest comes back after it", async () => {
+    const { isForLater } = await followed(evening("in_progress"));
+    show("hidden");
+    // the phone slept: no timer ran
+    vi.setSystemTime(new Date(NOW.getTime() + 2 * HOUR));
+    expect(isForLater.value).toBe(true);
+    show("visible");
+    expect(isForLater.value).toBe(false);
+  });
+
+  it("starts later for a method with a shorter lead time", async () => {
+    useNuxtApp().payload.data[SHIPPING_METHODS_KEY] = [
+      { id: "delivery", fulfillment: "pickup", leadTime: { minutes: 15 } },
+    ];
+    const { isForLater } = await followed(evening("open"));
+    await pass(2 * HOUR);
+    expect(isForLater.value).toBe(true);
+    await pass(HOUR / 4);
+    expect(isForLater.value).toBe(false);
+  });
+
+  it.each([
+    ["wished for soon", orderOf("in_progress")],
+    ["without a wished time", orderOf("in_progress", { wishedTime: null })],
+    [
+      "wished for a time that has passed",
+      orderOf("in_progress", {
+        wishedTime: { date: "2026-11-21", time: { minutes: 17 * 60 } },
+      } as Partial<Order>),
+    ],
+  ])("is none: %s", async (_, first) => {
+    const { isForLater } = await followed(first);
+    expect(isForLater.value).toBe(false);
+  });
+
+  it("is none while the feature is off", async () => {
+    useNuxtApp().payload.data["shop-config"] = {};
+    const { isForLater } = await followed(evening("in_progress"));
+    expect(isForLater.value).toBe(false);
+  });
+
+  it("leaves no timer behind", async () => {
+    const { unmount } = await followed(evening("open"));
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

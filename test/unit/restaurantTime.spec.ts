@@ -3,7 +3,11 @@ import {
   firstSlot,
   formatClock,
   formatClosing,
+  isClosedAt,
   minutesInWindow,
+  openingsToday,
+  opensSeveralTimes,
+  partOfDay,
   restaurantNow,
   servicePeriodsOn,
   serviceSpans,
@@ -293,6 +297,163 @@ describe("wishedTimeWindow", () => {
     expect(wishedTimeWindow(berlin(18, "23:30"), SCHEDULE, 30).kind).toBe(
       "none_left",
     );
+  });
+});
+
+describe("openingsToday (#653)", () => {
+  const at = (instant: Date, lead: number | null = 30, schedule = SCHEDULE) =>
+    openingsToday(instant, schedule, lead).map(({ earliest, latest }) => [
+      earliest,
+      latest,
+    ]);
+  const LUNCH = [690, 870];
+  const DINNER = [1050, 1380];
+
+  it.each([
+    ["before the first opening", "09:00", [LUNCH, DINNER]],
+    ["in the first", "12:00", [[750, 870], DINNER]],
+    ["at its last possible minute", "14:00", [[870, 870], DINNER]],
+    ["in its last minutes", "14:01", [DINNER]],
+    ["between the two", "15:00", [DINNER]],
+    ["in the last", "18:00", [[1110, 1380]]],
+    ["in the last minutes of the last", "22:31", []],
+    ["after the last", "23:30", []],
+  ])("%s", (_, time, windows) => {
+    expect(at(berlin(18, time))).toEqual(windows);
+  });
+
+  it("depends on the lead time of the shipping method", () => {
+    expect(at(berlin(18, "14:10"), 15)).toEqual([[865, 870], DINNER]);
+    expect(at(berlin(18, "14:10"), 30)).toEqual([DINNER]);
+    expect(at(berlin(18, "14:10"), null)).toEqual([DINNER]);
+  });
+
+  it("offers first what an order for now is offered", () => {
+    for (const time of ["09:00", "12:00", "14:00", "14:01", "15:00", "18:00"]) {
+      const instant = berlin(18, time);
+      expect(openingsToday(instant, SCHEDULE, 30)[0]).toMatchObject(
+        wishedTimeWindow(instant, SCHEDULE, 30),
+      );
+    }
+  });
+
+  it("goes on to the next opening when the grid has no time left", () => {
+    const schedule = {
+      ...SCHEDULE,
+      openingHours: hours([
+        [3, "11:30", "14:33"],
+        [3, "17:30", "23:00"],
+      ]),
+    };
+    expect(at(berlin(18, "14:01"), 30, schedule)).toEqual([DINNER]);
+  });
+
+  it("offers nothing on a holiday or a closing day", () => {
+    const holidays = [
+      holiday({ id: "h", firstDay: "2026-11-18", lastDay: "2026-11-18" }),
+    ];
+    expect(at(berlin(18, "12:00"), 30, { ...SCHEDULE, holidays })).toEqual([]);
+    expect(at(berlin(23, "12:00"))).toEqual([]);
+  });
+
+  it("runs into the night, but not into the next day's openings", () => {
+    // Friday: lunch, then 17:00 to 01:30
+    expect(at(berlin(20, "12:00"))).toEqual([
+      [750, 870],
+      [1020, 1530],
+    ]);
+    // Saturday's dinner is another evening while Friday's service runs
+    expect(at(berlin(21, "00:30"))).toEqual([[60, 90]]);
+    expect(at(berlin(21, "01:01"))).toEqual([[1020, 1380]]);
+  });
+
+  it("names an opening the same before and after midnight", () => {
+    const [before] = openingsToday(berlin(20, "23:40"), SCHEDULE, 30);
+    const [after] = openingsToday(berlin(21, "00:10"), SCHEDULE, 30);
+    const [tomorrow] = openingsToday(berlin(21, "12:00"), SCHEDULE, 30);
+    expect(after!.key).toBe(before!.key);
+    expect(tomorrow!.key).not.toBe(before!.key);
+  });
+
+  // the comment of the order has a time and no date
+  it("ends an opening before a time that reads as one of last night", () => {
+    const schedule = {
+      ...SCHEDULE,
+      openingHours: hours([
+        [3, "11:30", "14:30"],
+        [3, "17:00", "24:00"],
+        [4, "00:00", "01:30"],
+      ]),
+    };
+    const dinnerUntil = (time: string) =>
+      openingsToday(berlin(18, time), schedule, 30)[1];
+    // 01:00 of the night to come would be read as in half an hour
+    expect(dinnerUntil("00:30")).toMatchObject({
+      latest: 1435,
+      span: { opens: 1020, closes: 1435 },
+    });
+    expect(dinnerUntil("01:12")?.latest).toBe(1440 + 35);
+    expect(dinnerUntil("02:05")?.latest).toBe(1530);
+  });
+
+  it("ends an opening up to 24:00 at the last slot of the day", () => {
+    expect(at(berlin(22, "10:00"))).toEqual([[720, 1435]]);
+    expect(at(berlin(22, "23:40"))).toEqual([]);
+  });
+
+  it("goes by the wall clock on the days it changes", () => {
+    const daily = {
+      ...SCHEDULE,
+      openingHours: hours([
+        [7, "11:30", "14:30"],
+        [7, "17:30", "23:00"],
+      ]),
+    };
+    // forward on 28 March 2027, back on 31 October 2027
+    expect(at(new Date("2027-03-28T12:00:00+02:00"), 30, daily)).toEqual([
+      [750, 870],
+      DINNER,
+    ]);
+    expect(at(new Date("2027-10-31T12:00:00+01:00"), 30, daily)).toEqual([
+      [750, 870],
+      DINNER,
+    ]);
+    // the hours before and after the change: 01:59 is followed by 03:00
+    expect(at(new Date("2027-03-28T01:59:00+01:00"), 30, daily)).toEqual([
+      LUNCH,
+      DINNER,
+    ]);
+    expect(at(new Date("2027-03-28T03:00:00+02:00"), 30, daily)).toEqual([
+      LUNCH,
+      DINNER,
+    ]);
+    for (const offset of ["+02:00", "+01:00"]) {
+      expect(
+        at(new Date(`2027-10-31T02:30:00${offset}`), 30, daily),
+        `02:30${offset}`,
+      ).toEqual([LUNCH, DINNER]);
+    }
+  });
+
+  it("knows a day with several openings and whether one runs", () => {
+    expect(opensSeveralTimes(berlin(18, "12:00"), SCHEDULE)).toBe(true);
+    // Saturday has the rest of Friday night and one opening of its own
+    expect(opensSeveralTimes(berlin(21, "00:30"), SCHEDULE)).toBe(false);
+    expect(isClosedAt(berlin(18, "11:29"), SCHEDULE)).toBe(true);
+    expect(isClosedAt(berlin(18, "14:30"), SCHEDULE)).toBe(false);
+    expect(isClosedAt(berlin(18, "14:31"), SCHEDULE)).toBe(true);
+    expect(isClosedAt(berlin(21, "00:30"), SCHEDULE)).toBe(false);
+  });
+
+  it.each([
+    [7, 11, "morning"],
+    [11.5, 14.5, "noon"],
+    [10, 14.5, "noon"],
+    [14, 17, "afternoon"],
+    [17.5, 23, "evening"],
+    [17, 25.5, "evening"],
+  ])("calls %d to %d the %s", (opens, closes, part) => {
+    expect(partOfDay({ opens: opens * 60, closes: closes * 60 })).toBe(part);
   });
 });
 

@@ -15,6 +15,11 @@ const props = defineProps<{
    * its room.
    */
   expected: { time: string; isApproximate: boolean; isOver: boolean } | null;
+  /**
+   * The kitchen need not start yet: the receipt is printed, but nobody cooks
+   * (#653). The words are those of an order that was received.
+   */
+  isForLater?: boolean;
 }>();
 
 const STATES = {
@@ -40,7 +45,12 @@ const STATES = {
   },
 } as const satisfies Record<OrderStatus, object>;
 
-const current = computed(() => STATES[props.status]);
+const current = computed(
+  () =>
+    STATES[
+      props.isForLater && props.status === "in_progress" ? "open" : props.status
+    ],
+);
 
 const EXPECTED = {
   delivery: {

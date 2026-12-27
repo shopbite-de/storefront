@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { mountSuspended, mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { computed, ref, type Ref } from "vue";
@@ -18,10 +18,13 @@ const loaded = ref<Order | null>(null);
 /** The state the page follows (`useOrderStatus`), null until the order is read. */
 const status = ref<OrderStatus | null>(null);
 const isOver = ref(false);
+/** The kitchen need not start yet (#653). */
+const isForLater = ref(false);
 mockNuxtImport(
   "useOrderStatus",
   () => (_: string, order: Ref<Order | null>, timeZone: Ref<string>) => ({
     status,
+    isForLater,
     expected: computed(
       () =>
         order.value && {
@@ -109,6 +112,7 @@ describe("order pages with a preset (#445)", () => {
     vi.clearAllMocks();
     loaded.value = null;
     status.value = null;
+    isForLater.value = false;
     Object.assign(useRuntimeConfig().public.site, {
       telephone: "0123 456789",
     });
@@ -317,6 +321,61 @@ describe("the order's state on both pages", () => {
     expect(cancelled).toContain("Ihre Bestellnummer ist 10042");
     const done = visibleText(await pageOf("success", { status: "completed" }));
     expect(done).not.toMatch(/bereiten sie jetzt vor|noch ändern|geliefert/);
+  });
+
+  // the receipt is printed at once, the kitchen starts hours later (#653)
+  describe("of an order for later today", () => {
+    beforeEach(() => {
+      useNuxtApp().payload.data["shop-config"] = { laterToday: true };
+      isForLater.value = true;
+    });
+    afterEach(() => {
+      useNuxtApp().payload.data["shop-config"] = undefined;
+      isForLater.value = false;
+    });
+
+    const LATER = "bereiten sie rechtzeitig zu Ihrer Wunschzeit zu.";
+
+    it.each(["open", "in_progress"] as const)(
+      "%s: was received, with its time",
+      async (state) => {
+        const text = visibleText(await pageOf("success", { status: state }));
+        expect(text).toContain("Erhalten");
+        expect(text).toContain("Wunschlieferzeit: 19:15 Uhr");
+        expect(text).toContain(LATER);
+        expect(text).not.toMatch(/In der Küche|bereiten sie jetzt vor/);
+      },
+    );
+
+    it.each([
+      ["completed", "Fertig"],
+      ["cancelled", "Storniert"],
+    ] as const)("%s: says so", async (state, title) => {
+      const text = visibleText(await pageOf("success", { status: state }));
+      expect(text).toContain(title);
+      expect(text).not.toMatch(/Erhalten|bereiten sie/);
+    });
+
+    it("is in the kitchen once that has to start, in the same room", async () => {
+      const wrapper = await pageOf("success", { status: "in_progress" });
+      const region = wrapper.find('[role="status"]').element;
+      isForLater.value = false;
+      await flushPromises();
+      expect(region.textContent).toContain("In der Küche");
+      expect(visibleText(wrapper)).toContain("bereiten sie jetzt vor");
+      const kept = wrapper.findAll("header .invisible").map((el) => el.text());
+      expect(kept.join(" ")).toContain(LATER);
+    });
+
+    it("does not say when it is prepared before the order is there", async () => {
+      isForLater.value = false;
+      mocks.fetch.mockReturnValue(new Promise(() => {}));
+      const wrapper = await mountSuspended(ConfirmationPreset, {
+        props: { orderId: "order-1", kind: "success" },
+      });
+      expect(visibleText(wrapper)).toContain("Wir haben sie erhalten.");
+      expect(visibleText(wrapper)).not.toContain("bereiten");
+    });
   });
 
   it("keeps the room of an approximate time that is over", async () => {

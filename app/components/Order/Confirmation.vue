@@ -22,7 +22,31 @@ const contact = useShopContact();
 // the restaurant's clock, on the server and in the browser
 const { timeZone } = useShopConfig();
 
-const { status, expected } = useOrderStatus(props.orderId, order, timeZone);
+const { status, expected, isForLater } = useOrderStatus(
+  props.orderId,
+  order,
+  timeZone,
+);
+// for an order hours ahead the kitchen does not start now (#653); before the
+// order has loaded, the page does not know
+const laterToday = useLaterToday();
+const RECEIVED = "order.confirmation.received";
+const RECEIVED_LATER = "order.confirmation.receivedLater";
+const received = computed(() => {
+  if (isForLater.value) return RECEIVED_LATER;
+  return laterToday.value && !order.value
+    ? "order.confirmation.receivedOnly"
+    : RECEIVED;
+});
+/** The longest of the sentences the page may come to show: it keeps its room. */
+const longestReceived = ref(RECEIVED);
+watch(
+  isForLater,
+  (isLater) => {
+    if (isLater) longestReceived.value = RECEIVED_LATER;
+  },
+  { immediate: true, flush: "sync" },
+);
 // what the page promises before that is over then
 const CALL = "order.confirmation.callUs";
 const CALL_AFTER = "order.confirmation.callUsAfter";
@@ -74,7 +98,7 @@ onMounted(async () => {
           </template>
         </i18n-t>
         <template #reserve>
-          {{ $t("order.confirmation.received") }}
+          {{ $t(longestReceived) }}
           <i18n-t keypath="order.confirmation.number">
             <template #number>
               <strong class="tabular-nums">{{ order.number }}</strong>
@@ -82,14 +106,22 @@ onMounted(async () => {
           </i18n-t>
         </template>
       </OrderSteadyText>
-      <p v-else class="text-lg">
-        {{ $t("order.confirmation.received") }}
+      <OrderSteadyText v-else class="text-lg">
+        {{ $t(received) }}
         <i18n-t v-if="order?.number" keypath="order.confirmation.number">
           <template #number>
             <strong class="tabular-nums">{{ order.number }}</strong>
           </template>
         </i18n-t>
-      </p>
+        <template v-if="longestReceived !== received && order" #reserve>
+          {{ $t(longestReceived) }}
+          <i18n-t keypath="order.confirmation.number">
+            <template #number>
+              <strong class="tabular-nums">{{ order.number }}</strong>
+            </template>
+          </i18n-t>
+        </template>
+      </OrderSteadyText>
     </header>
     <header v-else class="flex flex-col gap-1">
       <p class="text-sm font-bold tracking-wide text-sb-accent uppercase">
@@ -125,6 +157,7 @@ onMounted(async () => {
         :status="status"
         :fulfillment="order.fulfillment"
         :expected="expected"
+        :is-for-later="isForLater"
       />
       <section
         aria-labelledby="bestellung-details"

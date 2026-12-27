@@ -298,6 +298,110 @@ export function wishedTimeWindow(
   return { kind: "open", ready, span, earliest, latest };
 }
 
+/** An opening of today with the times a guest can wish for in it. */
+export type TodayOpening = Extract<WishedTimeWindow, { kind: "open" }> &
+  Readonly<{
+    /**
+     * Names the opening for as long as it lasts: the minutes of its start on
+     * the restaurant's calendar, the same before and after midnight.
+     */
+    key: number;
+  }>;
+
+/**
+ * How far before the order a time in its comment is still read as today's
+ * (`readComment` of the Shopware adapter: more than 30 minutes before is
+ * tomorrow's), rounded up to the grid.
+ */
+const READ_AS_TODAY_MINUTES = 35;
+
+/** The start of an opening on the restaurant's calendar (`TodayOpening.key`). */
+const openingKey = (date: CalendarDate, span: ServiceSpan) =>
+  utcDay(date).getTime() / 60_000 + span.opens;
+
+/**
+ * Every opening of today in which an order can still be ready, first the
+ * one `wishedTimeWindow` offers (#653). Empty when none is left, on a
+ * closing day and on a holiday; `wishedTimeWindow` says which.
+ *
+ * - An opening without a slot on the grid is left out.
+ * - After midnight the opening of last night is the only one while an order
+ *   can be ready in it: its day is yesterday, and so are its later openings.
+ * - An opening that runs past midnight ends before a time the order's
+ *   comment could not tell from one of last night (it has no date).
+ */
+export function openingsToday(
+  instant: Date,
+  schedule: ServiceSchedule,
+  leadMinutes: number | null,
+): readonly TodayOpening[] {
+  const now = restaurantNow(instant, schedule.timeZone);
+  const ready = now.minutes + (leadMinutes ?? DEFAULT_LEAD_MINUTES);
+  const lastReadable = now.minutes + MINUTES_PER_DAY - READ_AS_TODAY_MINUTES;
+  const openings = servicePeriodsOn(schedule, now.date)
+    .map((span): TodayOpening => {
+      const isReadable =
+        span.closes < MINUTES_PER_DAY ||
+        (span.closes > MINUTES_PER_DAY && span.closes <= lastReadable);
+      const latest = isReadable
+        ? span.closes
+        : Math.max(
+            // 00:00 would read as this morning
+            MINUTES_PER_DAY - WISHED_TIME_STEP,
+            span.closes > MINUTES_PER_DAY
+              ? lastReadable - (lastReadable % WISHED_TIME_STEP)
+              : 0,
+          );
+      return {
+        kind: "open",
+        key: openingKey(now.date, span),
+        ready,
+        // the closing time the guest reads, unless the comment ends it before
+        span:
+          span.closes > MINUTES_PER_DAY && !isReadable
+            ? { ...span, closes: latest }
+            : span,
+        earliest: Math.max(ready, span.opens),
+        latest,
+      };
+    })
+    .filter(({ earliest, latest }) => firstSlot(earliest, latest) !== null);
+  const lastNight = openings.find(({ span }) => span.opens < 0);
+  return lastNight ? [lastNight] : openings;
+}
+
+/** Whether the restaurant is closed now, as `storeStatusAt` says it. */
+export function isClosedAt(instant: Date, schedule: ServiceSchedule): boolean {
+  const now = restaurantNow(instant, schedule.timeZone);
+  return !servicePeriodsOn(schedule, now.date).some(
+    ({ opens, closes }) => opens <= now.minutes && now.minutes <= closes,
+  );
+}
+
+/** Whether today has several openings of its own (not last night's). */
+export function opensSeveralTimes(
+  instant: Date,
+  schedule: ServiceSchedule,
+): boolean {
+  const { date } = restaurantNow(instant, schedule.timeZone);
+  const own = servicePeriodsOn(schedule, date).filter(
+    ({ opens }) => opens >= 0,
+  );
+  return own.length > 1;
+}
+
+/** The part of the day an opening is in, by its middle. */
+export function partOfDay({
+  opens,
+  closes,
+}: ServiceSpan): "morning" | "noon" | "afternoon" | "evening" {
+  const middle = (opens + closes) / 2;
+  if (middle < 11 * 60) return "morning";
+  if (middle < 15 * 60) return "noon";
+  if (middle < 17.5 * 60) return "afternoon";
+  return "evening";
+}
+
 /**
  * The first slot on the 5-minute grid within [earliest, latest]: rounded
  * up, else the last slot before `latest`; `null` if the window has none.

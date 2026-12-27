@@ -4,11 +4,14 @@
  * demo shop (`public.shopBite.feature.demoBanner`), where they are tried.
  * An accepted feature leaves this list; `never` while it is empty.
  *
+ * - `laterToday`: the checkout offers every later opening of the same day,
+ *   and an order for later is not "in the kitchen" yet (#653)
+ *
  * The switches are private runtime config: the server decides and tells
  * the app with the data, so a page with the feature off is the same as
  * before the feature.
  */
-export type PreviewFeature = never;
+export type PreviewFeature = "laterToday";
 
 type PreviewConfig = Readonly<{
   shopBite?: { feature?: Partial<Record<PreviewFeature, boolean>> };

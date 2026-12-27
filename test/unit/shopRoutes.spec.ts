@@ -229,7 +229,12 @@ describe("contact data in /api/shop/config", () => {
           shopBite: { cacheTtl: CACHE_TTL, feature: { demoBanner } },
         },
       }));
-      const config = await expected();
+      const config = Object.assign(
+        {},
+        await expected(),
+        // a feature in preview, of which a demo shop has every one
+        demoBanner ? { laterToday: true } : {},
+      );
       expect(await handler({})).toStrictEqual(config);
       expect(await handler({ query: { fresh: "1" } })).toStrictEqual(config);
     },
@@ -275,5 +280,38 @@ describe("/api/contact/form", () => {
     cached.store.clear();
     await handler({});
     expect(spy).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("GET /api/shop/config with orders for later today (#653)", () => {
+  const PATH = "../../server/api/shop/config.get";
+  const withSwitches = (laterToday?: boolean, demoBanner?: boolean) => () => ({
+    shopBite: { feature: { laterToday } },
+    public: { shopBite: { cacheTtl: CACHE_TTL, feature: { demoBanner } } },
+  });
+
+  async function answers(config: () => unknown) {
+    const { backend } = backendWith("shop", "getConfig");
+    stubNitro({ useBackend: () => backend, useRuntimeConfig: config });
+    const handler = (await import(PATH)).default as Handler;
+    return [
+      await handler({ query: {} }),
+      await handler({ query: { fresh: "1" } }),
+    ];
+  }
+
+  it.each([
+    ["switched on", withSwitches(true)],
+    ["a demo shop", withSwitches(false, true)],
+  ])("says so, cached and fresh: %s", async (_, config) => {
+    for (const answer of await answers(config)) {
+      expect(answer).toMatchObject({ laterToday: true, acceptsOrders: true });
+    }
+  });
+
+  it("answers as before while it is off", async () => {
+    for (const answer of await answers(withSwitches(false, false))) {
+      expect(answer).not.toHaveProperty("laterToday");
+    }
   });
 });

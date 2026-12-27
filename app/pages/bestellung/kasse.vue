@@ -14,6 +14,9 @@ const { isEmpty, isLoading: isCartLoading, hasFailed, refresh } = useCartData();
 // server never knows the cart, so the browser starts the same way.
 const isMounted = ref(false);
 const isLoading = computed(() => !isMounted.value || isCartLoading.value);
+// the time choice arrives without pushing the form down (#653)
+prepareDeliveryTimeRoom();
+
 const { message } = useCheckoutOrderMessage();
 const heading = useTemplateRef<HTMLElement>("heading");
 const focusHeading = () => nextTick(() => heading.value?.focus());

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { ref } from "vue";
 import { useDeliveryTime } from "~/composables/useDeliveryTime";
@@ -211,5 +211,72 @@ describe("useDeliveryTime", () => {
     const { helperText, isHoliday } = useDeliveryTime(at(18, "12:00"));
     expect(helperText.value).toBe("Lade Informationen...");
     expect(isHoliday.value).toBeUndefined();
+  });
+});
+
+describe("useDeliveryTime with orders for later today (#653)", () => {
+  beforeEach(() => {
+    lead.minutes.value = 30;
+    lead.fulfillment.value = "delivery";
+    state.schedule = SCHEDULE;
+    useNuxtApp().payload.data["shop-config"] = { laterToday: true };
+  });
+  afterEach(() => {
+    useNuxtApp().payload.data["shop-config"] = undefined;
+  });
+
+  it("keeps to the window of the chosen opening", () => {
+    const chosen = ref<number | null>(null);
+    const time = useDeliveryTime(at(18, "12:00"), chosen);
+    expect([time.minTime.value, time.maxTime.value]).toEqual([
+      "12:30",
+      "14:30",
+    ]);
+    chosen.value = time.openings.value[1]!.key;
+    expect([time.minTime.value, time.maxTime.value]).toEqual([
+      "17:30",
+      "23:00",
+    ]);
+    expect(time.helperText.value).toBe("Möglich von 17:30 bis 23:00 Uhr");
+    expect(time.validate("19:15")).toBeNull();
+    expect(time.validate("13:00")).toContain("Frühestens ab 17:30");
+  });
+
+  it("finds the opening of a time by itself, with its date", () => {
+    const { wishedTimeFor } = useDeliveryTime(at(20, "12:00"));
+    expect(wishedTimeFor("13:00")).toEqual({
+      date: "2026-11-20",
+      time: "13:00",
+    });
+    expect(wishedTimeFor("19:15")).toEqual({
+      date: "2026-11-20",
+      time: "19:15",
+    });
+    // Friday night runs until 01:30 of Saturday
+    expect(wishedTimeFor("01:00")).toEqual({
+      date: "2026-11-21",
+      time: "01:00",
+    });
+    // the page's clock may be a minute behind
+    expect(wishedTimeFor("12:25")?.time).toBe("12:25");
+  });
+
+  it("has no wished time outside the openings that are left", () => {
+    const { wishedTimeFor } = useDeliveryTime(at(18, "14:05"));
+    for (const time of ["14:30", "16:00", "23:05", "", "abc"]) {
+      expect(wishedTimeFor(time), time).toBeNull();
+    }
+    expect(wishedTimeFor("17:30")?.time).toBe("17:30");
+  });
+
+  it("is for after the opening only while closed on a day with two", () => {
+    const isLater = (day: number, time: string) =>
+      useDeliveryTime(at(day, time)).isForAfterOpening.value;
+    expect(isLater(18, "09:00")).toBe(true);
+    expect(isLater(18, "12:00")).toBe(false);
+    expect(isLater(18, "15:00")).toBe(true);
+    expect(isLater(18, "23:30")).toBe(false);
+    // Saturday opens once
+    expect(isLater(21, "15:00")).toBe(false);
   });
 });

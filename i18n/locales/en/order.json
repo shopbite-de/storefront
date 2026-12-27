@@ -18,7 +18,8 @@
         "leadTimeHint": "Delivery takes about {minutes} minutes, a little longer at busy times.",
         "noneLeftToday": "No more delivery times are available today.",
         "noneAvailableNow": "No delivery time available at the moment. Please try again later.",
-        "noTimeWithoutHours": "Without opening hours we cannot offer a delivery time."
+        "noTimeWithoutHours": "Without opening hours we cannot offer a delivery time.",
+        "afterOpening": "We are closed at the moment. You order now and we deliver after we open, at the time you choose."
       },
       "pickup": {
         "wishedTime": "Requested pickup time",
@@ -27,7 +28,8 @@
         "leadTimeHint": "Ready for pickup in about {minutes} minutes, a little longer at busy times.",
         "noneLeftToday": "No more pickup times are available today.",
         "noneAvailableNow": "No pickup time available at the moment. Please try again later.",
-        "noTimeWithoutHours": "Without opening hours we cannot offer a pickup time."
+        "noTimeWithoutHours": "Without opening hours we cannot offer a pickup time.",
+        "afterOpening": "We are closed at the moment. You order now and pick up after we open, at the time you choose."
       }
     },
     "deliveryTime": {
@@ -44,7 +46,18 @@
       "notOnGrid": "Please choose a time in 5-minute steps.",
       "retry": "Try again",
       "holidayNotice": "We are closed for holidays and are not taking orders at the moment.",
-      "hoursLoading": "Loading opening hours …"
+      "hoursLoading": "Loading opening hours …",
+      "opening": {
+        "legend": "Period",
+        "morning": "This morning",
+        "noon": "Lunchtime today",
+        "afternoon": "This afternoon",
+        "evening": "This evening",
+        "until": "until {to}",
+        "range": "{from} to {to}",
+        "possible": "Possible from {from} to {to}"
+      },
+      "chooseAgain": "The time you chose is no longer possible. Please choose a new one."
     },
     "cartBar": {
       "title": "Basket",
@@ -155,12 +168,17 @@
         "notAccepting": "We are not taking any more orders at the moment",
         "shippingBlocked": "{method} is not available here",
         "noPaymentMethod": "No payment method is available at the moment",
-        "placeOrder": "Order with obligation to pay"
+        "placeOrder": "Order with obligation to pay",
+        "chooseTime": "Please choose a time"
       },
       "legal": {
         "text": "By placing your order you accept our {terms} and the {privacy}.",
         "terms": "terms and conditions",
         "privacy": "privacy policy"
+      },
+      "timeOver": {
+        "title": "The time you chose is no longer possible",
+        "description": "Your order has not been placed yet. Please choose a new time and then order again."
       }
     },
     "confirmation": {
@@ -176,7 +194,9 @@
       "callUs": "Call us straight away and we can still change your order.",
       "callUsAfter": "Call us and we will be happy to help.",
       "call": "Call:",
-      "toHome": "Back to the home page"
+      "toHome": "Back to the home page",
+      "receivedOnly": "We have received it.",
+      "receivedLater": "We have received it and will prepare it in time for the time you requested."
     },
     "detail": {
       "status": "Status",

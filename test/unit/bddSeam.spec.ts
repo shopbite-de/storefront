@@ -42,6 +42,27 @@ describe("behaviour test seam: the scenario's restaurant", () => {
     expect(shop.holidays).toEqual([]);
   });
 
+  it("opens several times a day when asked", () => {
+    const hours = [
+      { from: "10:00", to: "14:30" },
+      { from: "17:30", to: "22:00" },
+    ];
+    expect(parseScenario({ openingHours: hours }).openingHours).toEqual(hours);
+    expect(() =>
+      parseScenario({ openingHours: [hours[0], { from: "17:30" }] }),
+    ).toThrow(/openingHours/);
+    const { intervals } = scenarioShop(
+      demoSeed().shop,
+      { openingHours: hours },
+      "Etc/GMT",
+    ).openingHours;
+    expect(intervals).toHaveLength(14);
+    expect(intervals[1]).toMatchObject({
+      weekday: 1,
+      interval: { opens: { minutes: 1050 }, closes: { minutes: 1320 } },
+    });
+  });
+
   it("closes all week or pauses ordering when asked", () => {
     const shop = scenarioShop(
       demoSeed().shop,

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { expectedTime, isPastCooking } from "../../app/utils/orderStatus";
+import {
+  expectedTime,
+  isPastCooking,
+  minutesUntilKitchen,
+} from "../../app/utils/orderStatus";
 import type { Order } from "../../shared/domain";
 
 const ZONE = "Europe/Berlin";
@@ -64,5 +68,51 @@ describe("an order no kitchen is cooking any more", () => {
     ],
   ])("%s", (_, placed, now, isOver) => {
     expect(isPastCooking(placed, 30, ZONE, new Date(now))).toBe(isOver);
+  });
+});
+
+describe("the minutes until the kitchen has to start (#653)", () => {
+  // wished for 19:15 in Berlin
+  const evening = order("2026-11-21T11:00:00Z", {
+    date: "2026-11-21",
+    minutes: 1155,
+  });
+  it.each([
+    ["hours ahead", evening, 30, "2026-11-21T11:00:00Z", 375],
+    ["a minute before", evening, 30, "2026-11-21T17:14:00Z", 1],
+    [
+      "30 minutes before its last moment",
+      evening,
+      30,
+      "2026-11-21T17:15:00Z",
+      0,
+    ],
+    ["later for a pickup", evening, 15, "2026-11-21T17:15:00Z", 15],
+    [
+      "without a lead time as with 30 minutes",
+      evening,
+      null,
+      "2026-11-21T17:14:00Z",
+      1,
+    ],
+    ["once it is due", evening, 30, "2026-11-21T19:00:00Z", 0],
+    [
+      "without a wished time",
+      order("2026-11-21T11:00:00Z"),
+      30,
+      "2026-11-21T11:00:00Z",
+      0,
+    ],
+    [
+      "for a time after midnight",
+      order("2026-11-21T19:00:00Z", { date: "2026-11-22", minutes: 30 }),
+      30,
+      "2026-11-21T20:30:00Z",
+      120,
+    ],
+  ])("%s", (_, placed, lead, now, minutes) => {
+    expect(minutesUntilKitchen(placed, lead, ZONE, new Date(now))).toBe(
+      minutes,
+    );
   });
 });

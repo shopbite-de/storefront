@@ -12,6 +12,7 @@ import {
   type WishedTime,
 } from "../../shared/domain";
 import {
+  openingsToday,
   restaurantNow,
   shiftDate,
   WISHED_TIME_STEP,
@@ -29,6 +30,8 @@ export type PlacementGates = Readonly<{
   /** Time zone, opening hours and holidays of the ordering window. */
   schedule: () => Promise<ServiceSchedule>;
   shippingMethods: () => Promise<readonly ShippingMethod[]>;
+  /** Whether a later opening of today can be chosen (#653, in preview). */
+  laterToday?: boolean;
 }>;
 
 const outside = () =>
@@ -42,15 +45,22 @@ const outside = () =>
  * (`wishedTimeWindow`: today's spans, from now plus the lead time to the
  * span's end, never on a holiday), on the grid. One grid step of grace
  * before the earliest time: the browser's clock moves on once a minute.
+ * With `laterToday` it may lie in any opening of today that is left
+ * (`openingsToday`, #653).
  */
 export function checkWishedTime(
   wished: WishedTime,
   now: Date,
   schedule: ServiceSchedule,
   leadMinutes: number | null,
+  laterToday = false,
 ): void {
   const window = wishedTimeWindow(now, schedule, leadMinutes);
-  if (window.kind !== "open") throw outside();
+  const windows = laterToday
+    ? openingsToday(now, schedule, leadMinutes)
+    : window.kind === "open"
+      ? [window]
+      : [];
   const today = restaurantNow(now, schedule.timeZone).date;
   const offset =
     wished.date === today
@@ -60,9 +70,11 @@ export function checkWishedTime(
         : null;
   if (offset === null) throw outside();
   const minutes = offset + wished.time.minutes;
-  if (minutes < window.earliest - WISHED_TIME_STEP || minutes > window.latest) {
-    throw outside();
-  }
+  const isOffered = windows.some(
+    ({ earliest, latest }) =>
+      minutes >= earliest - WISHED_TIME_STEP && minutes <= latest,
+  );
+  if (!isOffered) throw outside();
 }
 
 /**
@@ -320,7 +332,13 @@ export function createOrderPlacement(
       gates.shippingMethods(),
     ]);
     const lead = shippingLeadTime(methods, cart.shippingMethodId);
-    checkWishedTime(input.wishedTime, now(), schedule, lead.minutes);
+    checkWishedTime(
+      input.wishedTime,
+      now(),
+      schedule,
+      lead.minutes,
+      gates.laterToday,
+    );
 
     const at = Date.now();
     let order: Order;

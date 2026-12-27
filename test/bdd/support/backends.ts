@@ -18,9 +18,11 @@ export type BackendName = "memory" | "shopware";
 export type RestaurantScenario = Readonly<{
   /**
    * `open`: open now and for hours to come (default); `closed-for-today`:
-   * today's opening hours are over (it opens again tomorrow).
+   * today's opening hours are over (it opens again tomorrow). Memory only:
+   * `lunch-and-dinner`: lunch runs and dinner follows; `before-dinner`: the
+   * same day after lunch.
    */
-  hours?: "open" | "closed-for-today";
+  hours?: "open" | "closed-for-today" | "lunch-and-dinner" | "before-dinner";
   /** The checkout switch (false: ordering paused). Default: true. */
   acceptsOrders?: boolean;
 }>;
@@ -38,6 +40,14 @@ export type RestaurantContact = Readonly<{
 const MEMORY_HOURS = {
   open: { from: "10:00", to: "22:00" },
   "closed-for-today": { from: "06:00", to: "11:00" },
+  "lunch-and-dinner": [
+    { from: "10:00", to: "14:30" },
+    { from: "17:30", to: "22:00" },
+  ],
+  "before-dinner": [
+    { from: "10:00", to: "11:30" },
+    { from: "17:30", to: "22:00" },
+  ],
 };
 
 /** A mail the backend sent, as far as the scenarios read it. */
@@ -237,6 +247,14 @@ const SHOPWARE_HOURS = {
   "closed-for-today": { from: "00:00", to: "00:01" },
 };
 
+/** Berlin's clock reads any time: a day of two openings has none left at night. */
+function shopwareHours(hours: NonNullable<RestaurantScenario["hours"]>) {
+  if (hours in SHOPWARE_HOURS) {
+    return SHOPWARE_HOURS[hours as keyof typeof SHOPWARE_HOURS];
+  }
+  throw new Error(`No hours "${hours}" on the quickstart (@memory-only).`);
+}
+
 function shopwareBackend(request: APIRequestContext): Backend {
   const shopware = process.env.BDD_SHOPWARE_URL ?? "http://localhost:8000";
   const mailpit = process.env.BDD_MAILPIT_URL ?? "http://localhost:8025";
@@ -312,7 +330,7 @@ function shopwareBackend(request: APIRequestContext): Backend {
   }
 
   async function setRestaurant(scenario: RestaurantScenario) {
-    if (scenario.hours) await setHours(SHOPWARE_HOURS[scenario.hours]);
+    if (scenario.hours) await setHours(shopwareHours(scenario.hours));
     if (scenario.acceptsOrders !== undefined) {
       await admin("POST", "/_action/system-config/batch", {
         [await channel()]: { [ORDERING_OPEN]: scenario.acceptsOrders },
