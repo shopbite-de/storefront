@@ -936,3 +936,9 @@ Feature: Mutants of the behaviour scenarios
     When I open the link to the search for "Bolognese"
     Then these searches were reported
       | Bolognese | 0 |
+
+  @fail
+  Scenario: M127 a sorting nobody has chosen
+    Given the restaurant is open
+    When I open the link to the search for "Bolognese"
+    Then the results are sorted by "Preis aufsteigend"

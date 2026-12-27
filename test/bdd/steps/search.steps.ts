@@ -95,6 +95,17 @@ Then("the page says that the search failed", async ({ page }) => {
   await expect(main(page).getByRole("article")).toHaveCount(0);
 });
 
+Then(
+  "the results are sorted by {string}",
+  async ({ page }, sorting: string) => {
+    await expect(
+      main(page)
+        .getByRole("combobox", { name: "Sortierung" })
+        .locator("option:checked"),
+    ).toHaveText(sorting);
+  },
+);
+
 Then("the search result has the focus", async ({ page }) => {
   await expect(status(page)).toBeFocused();
 });

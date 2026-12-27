@@ -10,8 +10,10 @@ import type { MenuListing } from "../../shared/domain";
  * `hasFailed`.
  */
 export function useListingSearch(query: Ref<string>) {
-  // the guest's sorting, for the term it was chosen for
-  let sorting: { term: string; order: string } | undefined;
+  // the guest's sorting, for the term it was chosen for, and that term's
+  // answer, if there was one: `listing` may still hold the term before
+  let sorting:
+    { term: string; order: string; answer?: MenuListing | null } | undefined;
 
   const {
     data: listing,
@@ -31,7 +33,7 @@ export function useListingSearch(query: Ref<string>) {
         });
       } catch (error) {
         // a failed sorting keeps the dishes the guest sees
-        if (order && listing.value) return listing.value;
+        if (sorting?.term === term && sorting.answer) return sorting.answer;
         throw error;
       }
     },
@@ -47,7 +49,13 @@ export function useListingSearch(query: Ref<string>) {
   const isLoading = computed(() => !isAnswered.value && !hasFailed.value);
 
   async function changeSorting(order: string) {
-    sorting = { term: query.value, order };
+    const term = query.value;
+    const before = sorting?.term === term ? sorting.answer : undefined;
+    sorting = {
+      term,
+      order,
+      answer: isAnswered.value ? listing.value : before,
+    };
     await refresh();
   }
 
