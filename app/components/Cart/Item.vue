@@ -46,6 +46,24 @@ const label = computed(() => (props.line ? cartLineLabel(props.line) : ""));
 // Presets: stepper that turns into a remove button at 1 (#443).
 const options = computed(() => props.line?.variant ?? []);
 
+// What the shop changed in this line (#660); `Cart/Changes.vue` reads it out.
+const { changes, forget } = useCartChanges();
+const textOf = useCartChangeText();
+const news = computed(() =>
+  changes.value.filter(({ subjectId }) => subjectId === props.line?.id),
+);
+const newsId = useId();
+const root = useTemplateRef<HTMLElement>("root");
+
+function read() {
+  if (!props.line) return;
+  // the button goes: the focus stays in the line, not on "remove"
+  root.value
+    ?.querySelector<HTMLElement>("[role='group'] button:last-of-type")
+    ?.focus();
+  forget(props.line.id);
+}
+
 const handleRemoveItem = () => {
   if (!props.line) return;
   removeLine(props.line.id);
@@ -53,7 +71,7 @@ const handleRemoveItem = () => {
 </script>
 
 <template>
-  <div class="cart-item font-body text-sb-ink">
+  <div ref="root" class="cart-item font-body text-sb-ink">
     <div
       v-if="line"
       class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 border-b border-sb-line py-4"
@@ -72,24 +90,45 @@ const handleRemoveItem = () => {
       >
         {{ option.group }}: {{ option.option }}
       </p>
-      <SbStepper
-        v-if="withQuantityInput"
-        v-model="quantity"
-        class="col-span-full justify-self-start"
-        :item-name="label || $t('order.cartItem.fallbackName')"
-        :max="100"
-        :removable="withDeleteButton"
-        @remove="handleRemoveItem"
-      />
-      <SbIconButton
-        v-else-if="withDeleteButton"
-        class="col-span-full justify-self-start"
-        :label="$t('order.cartItem.remove', { name: label })"
-        :loading="isMutating"
-        @click="handleRemoveItem"
+      <div
+        v-if="withQuantityInput || withDeleteButton || news.length"
+        class="col-span-full flex items-center justify-between gap-3"
       >
-        <SbIcon name="trash" />
-      </SbIconButton>
+        <SbStepper
+          v-if="withQuantityInput"
+          v-model="quantity"
+          :item-name="label || $t('order.cartItem.fallbackName')"
+          :max="100"
+          :removable="withDeleteButton"
+          @remove="handleRemoveItem"
+        />
+        <SbIconButton
+          v-else-if="withDeleteButton"
+          :label="$t('order.cartItem.remove', { name: label })"
+          :loading="isMutating"
+          @click="handleRemoveItem"
+        >
+          <SbIcon name="trash" />
+        </SbIconButton>
+        <!-- next to the stepper and below it: neither moves away -->
+        <SbButton
+          v-if="news.length"
+          class="-my-0.5"
+          variant="secondary"
+          :aria-describedby="newsId"
+          @click="read"
+          >{{ $t("order.cartChanges.read") }}</SbButton
+        >
+      </div>
+      <div
+        v-if="news.length"
+        :id="newsId"
+        class="col-span-full -mb-3 rounded-sb-control bg-sb-primary-tint px-3 py-1 text-sm leading-snug"
+      >
+        <p v-for="change in news" :key="`${change.code}-${change.extraName}`">
+          {{ textOf(change, true) }}
+        </p>
+      </div>
     </div>
     <p v-else class="py-4 text-center text-sb-ink-muted">
       {{ $t("order.cartItem.empty") }}

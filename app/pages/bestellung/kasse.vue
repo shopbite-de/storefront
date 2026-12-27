@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { shopLocale } from "#shopbite-locale";
+import type { CartMessage } from "../../../shared/domain";
 
 // One-page checkout (#443): delivery or pickup, time, customer data,
 // payment and the order on one page.
@@ -10,7 +11,7 @@ useSeoMeta({
 });
 
 const { isEmpty, isLoading: isCartLoading, hasFailed, refresh } = useCartData();
-const { changes } = useCartChanges();
+const { changes, forget } = useCartChanges();
 // Neither empty nor filled until the first load has answered or failed; the
 // server never knows the cart, so the browser starts the same way.
 const isMounted = ref(false);
@@ -20,11 +21,20 @@ prepareDeliveryTimeRoom();
 
 const { message } = useCheckoutOrderMessage();
 const heading = useTemplateRef<HTMLElement>("heading");
+const emptied = useTemplateRef<HTMLElement>("emptied");
 const focusHeading = () => nextTick(() => heading.value?.focus());
 // the last dish sold out: the checkout goes, maybe with the focus in it
 watch(isEmpty, (empty) => {
   if (empty && changes.value.length) focusHeading();
 });
+
+function read({ subjectId }: CartMessage) {
+  forget(subjectId!);
+  // the next message, else the way to the menu
+  nextTick(() =>
+    emptied.value?.querySelector<HTMLElement>("button, a")?.focus(),
+  );
+}
 
 // A full navigation right after adding a dish can load this page while the
 // write is still landing (also before step 5): look again a few times.
@@ -63,10 +73,18 @@ onMounted(() => {
     >
       {{ $t("order.checkoutPage.loading") }}
     </div>
-    <div v-else-if="isEmpty" class="flex flex-col gap-4">
+    <div v-else-if="isEmpty" ref="emptied" class="flex flex-col gap-4">
       <!-- e.g. the order another tab placed a moment ago -->
       <CheckoutOrderMessage />
-      <CartChanges @leave="focusHeading" />
+      <CartChanges />
+      <div v-if="changes.length">
+        <CartGoneDish
+          v-for="change in changes"
+          :key="`${change.subjectId}`"
+          :change="change"
+          @read="read(change)"
+        />
+      </div>
       <CartLoadFailed v-if="hasFailed" @leave="focusHeading" />
       <div
         v-else

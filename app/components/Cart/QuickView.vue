@@ -15,7 +15,7 @@ withDefaults(
     withDeleteButton?: boolean;
     withToCartButton?: boolean;
     withUpsell?: boolean;
-    /** Off where the page shows `CartChanges` in another place. */
+    /** Off where the page has a `CartChanges` of its own. */
     withChanges?: boolean;
   }>(),
   {
@@ -34,10 +34,41 @@ const emit = defineEmits(["go-to-cart", "leave"]);
 
 const root = useTemplateRef<HTMLElement>("root");
 const takeFocus = () => nextTick(() => root.value?.focus());
-useRowFocus(useTemplateRef<HTMLElement>("list"), () => {
+const list = useTemplateRef<HTMLElement>("list");
+const { expectRemoval } = useRowFocus(list, () => {
   takeFocus();
   emit("leave");
 });
+
+// What is told of a gone dish takes its place (#660), and at least its
+// room; an emptied cart keeps its height until that is read.
+const { changes, forget } = useCartChanges();
+const rows = computed(() => cartRows(lines.value, changes.value));
+const isEmptied = computed(() => isEmpty.value && rows.value.length > 0);
+const roomOf = new Map<string, number>();
+let room = 0;
+watch(rows, (next, before) => {
+  // the page still shows the rows from before
+  before.forEach(({ id, line }, index) => {
+    if (!line || !next.some((row) => row.id === id && row.gone)) return;
+    const row = list.value?.children[index] as HTMLElement | undefined;
+    if (row) roomOf.set(id, row.offsetHeight);
+  });
+  if (isEmptied.value && before.some(({ line }) => line)) {
+    room = root.value?.offsetHeight ?? 0;
+  }
+});
+
+function read(id: string, index: number) {
+  expectRemoval(isEmptied.value ? null : index);
+  forget(id);
+  // the next message, else the way to the menu
+  if (isEmpty.value) {
+    nextTick(() =>
+      root.value?.querySelector<HTMLElement>("button, a")?.focus(),
+    );
+  }
+}
 </script>
 
 <template>
@@ -45,8 +76,25 @@ useRowFocus(useTemplateRef<HTMLElement>("list"), () => {
     ref="root"
     tabindex="-1"
     class="flex h-full flex-col justify-between gap-5 font-body text-sb-ink focus:outline-none"
+    :style="isEmptied && room ? { minHeight: `${room}px` } : undefined"
   >
-    <CartChanges v-if="withChanges" @leave="takeFocus" />
+    <CartChanges v-if="withChanges" />
+    <div v-if="rows.length" ref="list" class="flex flex-col">
+      <template v-for="({ id, line, gone }, index) in rows" :key="id">
+        <CartGoneDish
+          v-if="gone"
+          :change="gone"
+          :style="{ minHeight: `${roomOf.get(id) ?? 0}px` }"
+          @read="read(id, index)"
+        />
+        <CartItem
+          v-else
+          :line="line"
+          :with-quantity-input="withQuantityInput"
+          :with-delete-button="withDeleteButton"
+        />
+      </template>
+    </div>
     <CartLoadFailed v-if="hasFailed" @leave="takeFocus" />
     <CartLoading v-else-if="isLoading" />
     <div v-else-if="isEmpty" class="flex flex-col items-start gap-3 py-2">
@@ -54,15 +102,6 @@ useRowFocus(useTemplateRef<HTMLElement>("list"), () => {
       <SbButton variant="secondary" to="/" @click="emit('go-to-cart')">{{
         $t("order.shared.toMenu")
       }}</SbButton>
-    </div>
-    <div v-else ref="list" class="flex flex-col">
-      <CartItem
-        v-for="line in lines"
-        :key="line.id"
-        :line="line"
-        :with-quantity-input="withQuantityInput"
-        :with-delete-button="withDeleteButton"
-      />
     </div>
     <div v-if="!isEmpty" class="flex flex-col gap-3">
       <LazyCartUpsell v-if="withUpsell" />

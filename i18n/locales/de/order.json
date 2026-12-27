@@ -90,6 +90,9 @@
       "dish": "„{dish}“ ist leider nicht mehr verfügbar und nicht mehr im Warenkorb.",
       "extra": "„{extra}“ ist leider nicht mehr verfügbar. „{dish}“ bleibt ohne dieses Extra im Warenkorb.",
       "quantity": "„{dish}“: Die Menge ist jetzt {quantity}, anders ist das Gericht gerade nicht bestellbar.",
+      "dishHere": "„{dish}“ ist leider nicht mehr verfügbar.",
+      "extraHere": "„{extra}“ ist leider nicht mehr verfügbar.",
+      "quantityHere": "Die Menge ist jetzt {quantity}, anders ist das Gericht gerade nicht bestellbar.",
       "read": "Verstanden"
     },
     "quickView": {

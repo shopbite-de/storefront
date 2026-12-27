@@ -290,6 +290,7 @@ async function mountCheckout() {
   // the checks of the mounted page are done
   await atRest();
   return {
+    wrapper,
     button,
     isReady,
     text: () => wrapper.text().replace(/\s+/g, " "),
@@ -402,12 +403,22 @@ describe("the total when the order button is pressed", () => {
     );
     await page.isReady();
     expect(page.text()).toContain("Ihre Bestellung wurde noch nicht");
-    // once, at the button: not in the cart above it as well
-    expect(page.text().match(/„Dip“ ist leider/g)).toHaveLength(1);
+    // read out once, at the button, and seen at the dish as well
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    expect(page.wrapper.get(".cart-item").text()).toContain("„Dip“");
+    const regions = page.wrapper.findAll('[role="status"], [role="alert"]');
+    expect(
+      regions.filter((region) => region.text().includes("„Dip“")),
+    ).toHaveLength(1);
     expect(mocks.placeOrder).not.toHaveBeenCalled();
 
     await page.button().trigger("click");
     await vi.waitFor(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    expect(
+      page.wrapper
+        .findAll('[role="status"]')
+        .some((region) => region.text().includes("„Dip“")),
+    ).toBe(false);
   });
 
   it("orders with one press at the same total", async () => {
