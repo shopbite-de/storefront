@@ -325,6 +325,39 @@ describe("cart line routes", () => {
   });
 });
 
+describe("the revision of an answer (#660)", () => {
+  type Revision = { revision: string | null; follows: string | null };
+  const read = async (client: ReturnType<typeof browser>) =>
+    (await send(client, { method: "GET", path: "/api/cart" })).body as Revision;
+
+  it("tells a guest's change, of any tab, from a cart only read again", async () => {
+    await setup();
+    const client = browser();
+    expect((await read(client)).follows).toBeNull();
+    const added = (await addCola(client)).body as Revision;
+    expect(added.follows).toBeNull();
+    const seen = await read(client);
+    expect(seen.follows).toBe(added.revision);
+
+    // another tab of the same browser
+    const other = (await addCola(client)).body as Revision;
+    expect(other.follows).toBe(seen.revision);
+    expect((await read(client)).follows).not.toBe(seen.revision);
+  });
+
+  it("carries nothing of the session", async () => {
+    await setup();
+    const client = browser();
+    const added = await addCola(client);
+    const { revision } = added.body as Revision;
+    expect(revision).toMatch(/^[0-9a-f-]{36}$/);
+    // and the cookie does not grow with it
+    const [cookie] = added.event.setCookies;
+    await addCola(client);
+    expect(client.cookies.get(cookie!.name)).toBe(cookie!.value);
+  });
+});
+
 describe("voucher routes", () => {
   it("apply a voucher, report an unknown one and remove it", async () => {
     await setup();

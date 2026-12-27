@@ -1,5 +1,6 @@
 import { DomainError } from "../../../shared/domain";
 import type { Backend, BackendSession } from "../../ports";
+import { cartRevisions } from "../../utils/cartRevision";
 import {
   createOrderPlacement,
   type PlacementGates,
@@ -50,7 +51,10 @@ export default defineEventHandler(async (event) => {
   return answerVisitor(
     event,
     "write",
-    (backend, session) => placement.place(argsOf(backend, session)),
+    (backend, session) =>
+      cartRevisions.change(session, () =>
+        placement.place(argsOf(backend, session)),
+      ),
     {
       // an attempt placed already answers even with an outdated cookie
       // (the double click's second request)
