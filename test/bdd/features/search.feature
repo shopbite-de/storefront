@@ -43,6 +43,18 @@ Feature: Searching the menu
     And these searches were reported
       | Currywurst | 0 |
 
+  # the quickstart's extras are products without a menu section
+  Scenario: Extras are found with their dish, not on their own
+    When I open the link to the search for "Extra"
+    Then the search says it found 0 dishes for "Extra"
+    When I search for "Salami"
+    Then the search says it found 1 dish for "Salami"
+    And these searches were reported
+      | Extra  | 0 |
+      | Salami | 1 |
+    When I add a "Pizza Salami" with "Extra Salami" to the cart
+    Then my cart holds 1 "Pizza Salami +Extra Salami"
+
   Scenario: Another search on the results page
     When I open the link to the search for "Currywurst"
     And I search for "Bolognese"

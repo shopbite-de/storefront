@@ -410,6 +410,20 @@ const menuWith = (dish: ScenarioDish): CatalogScenario => ({
   dishes: [...MENU.dishes.filter((other) => other.id !== dish.id), dish],
 });
 
+/** An extra the backend keeps as a product of its own, in no section. */
+const EXTRA_PIZZA_CHEESE: ScenarioDish = {
+  id: "extra-pizza-cheese",
+  number: "900",
+  name: "Extra Pizzakäse",
+  description: null,
+  price: 1,
+  sectionIds: [],
+  ingredients: [],
+  diets: ["vegetarian"],
+  foodLabels: NO_LABELS,
+  available: true,
+};
+
 /** Pizza Margherita as its menu card shows it. */
 const MARGHERITA: Dish = {
   id: "margherita",
@@ -607,6 +621,53 @@ export const catalogContract = defineContract<"catalog", CatalogScenario>(
       const catalog = await given(MENU);
       expect((await catalog.searchDishes("  ")).dishes).toEqual([]);
       expect((await catalog.searchDishes("xyzxyz")).dishes).toEqual([]);
+    });
+
+    it("finds no product without a section, like the menu", async () => {
+      const catalog = await given(menuWith(EXTRA_PIZZA_CHEESE));
+      const result = await catalog.searchDishes("pizza");
+      expect(ids(result.dishes).sort()).toEqual(["margherita", "salami"]);
+      expect(result.total).toBe(2);
+      const extras = await catalog.searchDishes("extra");
+      expect(extras).toMatchObject({ dishes: [], total: 0, filters: [] });
+      // still there for the dish it belongs to
+      expect((await catalog.getDish("margherita")).extraGroups).toEqual([
+        EXTRAS,
+      ]);
+    });
+
+    it("finds extras that have a section of their own", async () => {
+      const catalog = await given(
+        menuWith({ ...EXTRA_PIZZA_CHEESE, sectionIds: ["salate"] }),
+      );
+      const { dishes, total } = await catalog.searchDishes("pizzakäse");
+      expect(ids(dishes)).toEqual(["extra-pizza-cheese"]);
+      expect(total).toBe(1);
+    });
+
+    it("pages the dishes found without gaps for the products left out", async () => {
+      const copies = (dish: ScenarioDish, count: number): ScenarioDish[] =>
+        Array.from({ length: count }, (_, index) => ({
+          ...dish,
+          id: `${dish.id}-${index}`,
+          number: `${dish.number}-${index}`,
+        }));
+      const salad = MENU.dishes.find((dish) => dish.id === "verde")!;
+      const catalog = await given({
+        ...MENU,
+        dishes: [
+          ...copies({ ...salad, name: "Extra Salat", sectionIds: [] }, 3),
+          ...copies({ ...salad, name: "Großer Salat" }, 101),
+        ],
+      });
+      const sorting = "name-asc";
+      const first = await catalog.searchDishes("salat", { sorting });
+      expect([first.dishes.length, first.total]).toEqual([100, 101]);
+      const second = await catalog.searchDishes("salat", { sorting, page: 2 });
+      expect([names(second.dishes), second.total]).toEqual([
+        ["Großer Salat"],
+        101,
+      ]);
     });
 
     it("lists every dish on the menu once, without variants and extras", async () => {

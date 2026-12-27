@@ -579,6 +579,17 @@ export const currencyOf =
  */
 const VARIANT_ORDER = [{ field: "id", order: "ASC" }];
 
+/**
+ * Products with a section only, like the menu: extras have none. It is the
+ * field a section's listing filters by, so a variant counts with the
+ * section of its dish.
+ */
+const IN_A_SECTION = {
+  type: "not",
+  operator: "and",
+  queries: [{ type: "equals", field: "categoriesRo.id", value: null }],
+};
+
 const EXTRAS_CRITERIA = {
   includes: {
     cross_selling_element: ["crossSelling", "products"],
@@ -791,7 +802,12 @@ export function createShopwareCatalog(
     searchDishes: async (searchText, query = {}) => {
       const search = searchText.trim();
       if (!search) return EMPTY_LISTING;
-      return listing("the search", "/search", { search }, query);
+      return listing(
+        "the search",
+        "/search",
+        { search, filter: [IN_A_SECTION] },
+        query,
+      );
     },
     listMenuDishes: async () => {
       const code = await currency();
