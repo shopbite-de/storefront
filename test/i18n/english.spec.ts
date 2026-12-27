@@ -342,6 +342,9 @@ test("a guest chooses between lunch and dinner", async ({ page, request }) => {
     .getByRole("radio", { name: "This evening 17:30 to 22:00" })
     .click();
   await expect(when.getByRole("textbox")).toHaveValue("17:30");
+  await expect(
+    page.getByText("Delivery this evening, 17:30", { exact: true }),
+  ).toBeVisible();
   await expectEnglish(page);
 
   // after lunch, on the page's clock

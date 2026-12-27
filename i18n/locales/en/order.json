@@ -19,7 +19,8 @@
         "noneLeftToday": "No more delivery times are available today.",
         "noneAvailableNow": "No delivery time available at the moment. Please try again later.",
         "noTimeWithoutHours": "Without opening hours we cannot offer a delivery time.",
-        "afterOpening": "We are closed at the moment. You order now and we deliver after we open, at the time you choose."
+        "afterOpening": "We are closed at the moment. You order now and we deliver after we open, at the time you choose.",
+        "chosenTime": "Delivery {opening}, {time}"
       },
       "pickup": {
         "wishedTime": "Requested pickup time",
@@ -29,7 +30,8 @@
         "noneLeftToday": "No more pickup times are available today.",
         "noneAvailableNow": "No pickup time available at the moment. Please try again later.",
         "noTimeWithoutHours": "Without opening hours we cannot offer a pickup time.",
-        "afterOpening": "We are closed at the moment. You order now and pick up after we open, at the time you choose."
+        "afterOpening": "We are closed at the moment. You order now and pick up after we open, at the time you choose.",
+        "chosenTime": "Pickup {opening}, {time}"
       }
     },
     "deliveryTime": {
@@ -55,9 +57,17 @@
         "evening": "This evening",
         "until": "until {to}",
         "range": "{from} to {to}",
-        "possible": "Possible from {from} to {to}"
+        "possible": "Possible from {from} to {to}",
+        "night": "Tonight"
       },
-      "chooseAgain": "The time you chose is no longer possible. Please choose a new one."
+      "chooseAgain": "The time you chose is no longer possible. Please choose a new one.",
+      "chosen": {
+        "night": "tonight",
+        "morning": "this morning",
+        "noon": "today at lunchtime",
+        "afternoon": "this afternoon",
+        "evening": "this evening"
+      }
     },
     "cartBar": {
       "title": "Basket",
@@ -178,8 +188,11 @@
       },
       "timeOver": {
         "title": "The time you chose is no longer possible",
-        "description": "Your order has not been placed yet. Please choose a new time and then order again."
-      }
+        "description": "Your order has not been placed yet. Please choose a new time and then order again.",
+        "earliest": "Your order has not been placed yet. The earliest possible time is now {time}. Please check the time and then order again.",
+        "noneLeft": "Your order has not been placed yet. We are not taking any more orders for today."
+      },
+      "noTimeChosen": "No time chosen yet"
     },
     "confirmation": {
       "thanks": "Thank you for your order",

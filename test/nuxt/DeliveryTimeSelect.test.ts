@@ -9,10 +9,12 @@ const { lead } = vi.hoisted(() => ({
   lead: {
     fulfillment: "delivery" as "delivery" | "pickup",
     leadTime: 45 as number | null,
+    isMethodKnown: true,
     // the refs of the mounted component, to switch the method
     current: null as null | {
       fulfillment: Ref<"delivery" | "pickup">;
       leadTime: Ref<number | null>;
+      isMethodKnown: Ref<boolean>;
     },
   },
 }));
@@ -22,6 +24,7 @@ mockNuxtImport("useShippingLeadTime", () => () => {
   lead.current ??= {
     fulfillment: ref(lead.fulfillment),
     leadTime: ref(lead.leadTime),
+    isMethodKnown: ref(lead.isMethodKnown),
   };
   return lead.current;
 });
@@ -61,6 +64,8 @@ async function mountSelect() {
 
 beforeEach(() => {
   schedule.current = DAILY;
+  lead.isMethodKnown = true;
+  sessionStorage.clear();
 });
 
 describe("DeliveryTimeSelect wording per fulfillment", () => {
@@ -282,6 +287,7 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
   ) => {
     lead.current!.fulfillment.value = fulfillment;
     lead.current!.leadTime.value = minutes;
+    lead.current!.isMethodKnown.value = true;
     await nextTick();
     await nextTick();
   };
@@ -438,11 +444,121 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
 
   it("does not ask when the lead time arrives after the page", async () => {
     lead.leadTime = null;
+    lead.isMethodKnown = false;
     const wrapper = await at("13:58");
     expect(input(wrapper).element.value).toBe("14:30");
     await switchTo("delivery", 45);
     expect(asks(wrapper)).toBe(false);
     expect(input(wrapper).element.value).toBe("17:30");
+  });
+
+  it("asks when the method before had no lead time", async () => {
+    lead.fulfillment = "pickup";
+    lead.leadTime = null;
+    const wrapper = await at("13:58");
+    expect(input(wrapper).element.value).toBe("14:30");
+    await switchTo("delivery", 45);
+    expect(asks(wrapper)).toBe(true);
+    expect(input(wrapper).element.value).toBe("");
+  });
+
+  it("does not speak of ordering now while ordering is paused", async () => {
+    useNuxtApp().payload.data[SHOP_CONFIG] = {
+      laterToday: true,
+      acceptsOrders: false,
+    };
+    expect((await at("15:00")).text()).not.toContain("Sie bestellen jetzt");
+  });
+
+  describe("on the way back to the checkout", () => {
+    /** Chooses the evening at 19:15 and leaves. */
+    const chooseEvening = async () => {
+      const wrapper = await at("12:00");
+      await radios(wrapper)[1]!.trigger("click");
+      await input(wrapper).setValue("19:15");
+      wrapper.unmount();
+    };
+
+    it("still has the evening and the time", async () => {
+      await chooseEvening();
+      const wrapper = await at("12:20");
+      expect(chosen(wrapper)).toEqual([DINNER]);
+      expect(input(wrapper).element.value).toBe("19:15");
+      expect(wrapper.emitted("update:modelValue")!.at(-1)).toEqual(["19:15"]);
+      expect(isValid(wrapper)).toBe(true);
+    });
+
+    it("keeps an opening chosen without another time", async () => {
+      const first = await at("12:00");
+      await radios(first)[1]!.trigger("click");
+      first.unmount();
+      expect(chosen(await at("12:20"))).toEqual([DINNER]);
+    });
+
+    it("preselects now for a guest who chose nothing", async () => {
+      (await at("12:00")).unmount();
+      const wrapper = await at("12:20");
+      expect(chosen(wrapper)).toEqual([LUNCH]);
+      expect(input(wrapper).element.value).toBe("12:50");
+    });
+
+    it("moves on in the same opening when the time has passed", async () => {
+      const first = await at("12:00");
+      await input(first).setValue("12:45");
+      first.unmount();
+      const wrapper = await at("12:40");
+      expect(chosen(wrapper)).toEqual([LUNCH]);
+      expect(input(wrapper).element.value).toBe("13:10");
+      expect(sessionStorage).toHaveLength(0);
+    });
+
+    it("asks when the opening is over, and forgets it", async () => {
+      const first = await at("12:00");
+      await input(first).setValue("14:00");
+      first.unmount();
+      const wrapper = await at("14:10");
+      expect(asks(wrapper)).toBe(true);
+      expect(input(wrapper).element.value).toBe("");
+      expect(sessionStorage).toHaveLength(0);
+    });
+
+    it("waits for the lead time before it gives up a time", async () => {
+      lead.fulfillment = "pickup";
+      lead.leadTime = 15;
+      const first = await at("14:05");
+      await input(first).setValue("14:30");
+      first.unmount();
+      lead.leadTime = null;
+      lead.isMethodKnown = false;
+      const wrapper = await at("14:06");
+      expect(input(wrapper).element.value).toBe("17:30");
+      await switchTo("pickup", 15);
+      expect(asks(wrapper)).toBe(false);
+      expect(input(wrapper).element.value).toBe("14:30");
+    });
+
+    it("knows nothing of it on another day", async () => {
+      await chooseEvening();
+      vi.setSystemTime(new Date("2026-11-20T12:00:20+01:00"));
+      const wrapper = await mountSelect();
+      expect(chosen(wrapper)).toEqual([LUNCH]);
+      expect(asks(wrapper)).toBe(false);
+    });
+
+    it.each(["{", "7", '{"opening":"x","time":"19:15"}', '{"opening":1}'])(
+      "ignores %s in the tab's storage",
+      async (value) => {
+        sessionStorage.setItem("shopbite-wished-time", value);
+        expect(chosen(await at("12:00"))).toEqual([LUNCH]);
+      },
+    );
+
+    it("keeps nothing while the feature is off", async () => {
+      useNuxtApp().payload.data[SHOP_CONFIG] = {};
+      const wrapper = await at("12:00");
+      await input(wrapper).setValue("13:00");
+      expect(sessionStorage).toHaveLength(0);
+    });
   });
 
   it("takes the checkout's clock at once", async () => {
@@ -519,20 +635,52 @@ describe("DeliveryTimeSelect while the hours load (#653)", () => {
   const ROOM = {
     isForAfterOpening: false,
     openings: [
-      { value: "660", label: "Heute Mittag", description: "bis 14:30 Uhr" },
-      { value: "1050", label: "Heute Abend", description: "17:30 bis 23:00" },
+      {
+        value: "660",
+        label: "Heute Mittag",
+        description: "bis 14:30 Uhr",
+        hint: "Hinweis am Mittag",
+      },
+      {
+        value: "1050",
+        label: "Heute Abend",
+        description: "17:30 bis 23:00",
+        hint: "Hinweis am Abend",
+      },
     ],
-    hint: "Hinweis",
+    opensAgain: true,
   };
 
   beforeEach(() => {
     hours.isLoaded = false;
+    useNuxtApp().payload.data["shop-config"] = { laterToday: true };
     schedule.current = null;
   });
 
   afterEach(() => {
     hours.isLoaded = true;
     useState("delivery-time-room").value = null;
+    useNuxtApp().payload.data["shop-config"] = undefined;
+  });
+
+  it("keeps the room of the opening chosen before", async () => {
+    useState("delivery-time-room").value = ROOM;
+    const text = async () =>
+      (await mountSelect()).get("[data-testid=delivery-time-room]").text();
+    expect(await text()).toContain("Hinweis am Mittag");
+    sessionStorage.setItem(
+      "shopbite-wished-time",
+      '{"opening":1050,"time":"19:15"}',
+    );
+    expect(await text()).toContain("Hinweis am Abend");
+  });
+
+  it("adds no state to the page while the feature is off", async () => {
+    useNuxtApp().payload.data["shop-config"] = {};
+    const { state } = useNuxtApp().payload;
+    delete state["$sdelivery-time-room"];
+    await mountSelect();
+    expect(Object.keys(state)).not.toContain("$sdelivery-time-room");
   });
 
   it("keeps the room of the form free, unseen and out of reach", async () => {

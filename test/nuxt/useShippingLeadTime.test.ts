@@ -63,4 +63,14 @@ describe("useShippingLeadTime", () => {
     expect(fulfillment.value).toBe("delivery");
     expect(leadTime.value).toBeNull();
   });
+
+  it("knows a method without a lead time, but not before they are loaded", () => {
+    const { leadTime, isMethodKnown } = useShippingLeadTime();
+    expect(isMethodKnown.value).toBe(false);
+    configData.value = [
+      { id: DELIVERY, fulfillment: "delivery", leadTime: null },
+    ];
+    expect(leadTime.value).toBeNull();
+    expect(isMethodKnown.value).toBe(true);
+  });
 });

@@ -6,7 +6,7 @@
  */
 export function useShippingLeadTime() {
   const { selection } = useCheckoutMethods();
-  const { leadTimeFor } = useShippingMethods();
+  const { shippingMethods, leadTimeFor } = useShippingMethods();
 
   const current = computed(() =>
     leadTimeFor(selection.value?.shippingMethodId),
@@ -15,5 +15,9 @@ export function useShippingLeadTime() {
   return {
     fulfillment: computed(() => current.value.fulfillment),
     leadTime: computed(() => current.value.minutes),
+    /** Whether the method is known: its lead time may still be `null`. */
+    isMethodKnown: computed(() =>
+      Boolean(shippingMethods.value && selection.value?.shippingMethodId),
+    ),
   };
 }
