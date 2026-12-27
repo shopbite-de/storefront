@@ -96,7 +96,7 @@ One dish configuration in the cart with its quantity; a dish with extras and rem
 _Avoid_: line item, container, position
 
 **Cart message**:
-What the shop backend says about the cart ("nicht mehr verfügbar"); an error message blocks the order.
+What the shop backend says about the cart ("nicht mehr verfügbar"); an error message blocks the order. A sold-out dish or extra and a lowered quantity are told by the storefront itself, from the cart the guest last saw, until the guest has read it.
 _Avoid_: error, notice
 
 **Discount**:
