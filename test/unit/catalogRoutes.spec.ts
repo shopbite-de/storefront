@@ -264,6 +264,21 @@ describe("a listing of what is on the menu", () => {
     );
   });
 
+  it("is asked of the port with `onMenu=1` only", async () => {
+    const backend = await memory();
+    const listDishes = vi.fn(backend.catalog.listDishes);
+    const { handler } = await route(
+      "../../server/api/listing/[sectionId].get",
+      { ...backend, catalog: { ...backend.catalog, listDishes } },
+    );
+    await handler({ params: { sectionId: PIZZA }, query: { onMenu: "1" } });
+    await handler({ params: { sectionId: PIZZA }, query: {} });
+    expect(listDishes.mock.calls).toEqual([
+      [PIZZA, { onMenu: true }],
+      [PIZZA, {}],
+    ]);
+  });
+
   it("is not cached while the backend cannot tell what is on it", async () => {
     const backend = await memory();
     for (const isProvisional of [true, undefined] as const) {

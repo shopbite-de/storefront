@@ -122,6 +122,25 @@ describe("the product groups of the menu", () => {
     },
   );
 
+  it.each([400, 404])(
+    "are those of the other sections when Shopware refuses one with %i",
+    async (statusCode) => {
+      const { search, state, log } = shop([
+        section("broken", DYNAMIC),
+        section("today", DYNAMIC),
+      ]);
+      const usual = state.group;
+      state.group = async (id) => {
+        if (id !== "broken") return usual(id);
+        throw Object.assign(new Error("refused"), { statusCode });
+      };
+      const { filter, isProvisional } = await search();
+      expect(filter).toContain('"value":"group-today"');
+      expect(isProvisional).toBeUndefined();
+      expect(log).not.toHaveBeenCalled();
+    },
+  );
+
   it("stay the last known ones when a later request fails", async () => {
     const { search, state } = shop([section("today", DYNAMIC)]);
     const before = await search();

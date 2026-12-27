@@ -46,8 +46,9 @@ export interface CatalogPort {
    */
   searchDishes(text: string, query?: ListingQuery): Promise<CheckedListing>;
   /**
-   * Every dish on the menu (as for `searchDishes`), without variants, for `llms.txt`. In no
-   * particular order.
+   * Every dish on the menu (as for `searchDishes`), without variants, in no
+   * particular order. `llms.txt` groups them by their own sections, so it
+   * leaves out those that only a rule lists.
    */
   listMenuDishes(): Promise<readonly Dish[]>;
   /**
