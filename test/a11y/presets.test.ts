@@ -111,6 +111,37 @@ test("cart and checkout", async ({ page }) => {
   await expectNoSeriousViolations(page, "checkout");
 });
 
+test("cart and checkout, a dish sold out", async ({ page }) => {
+  await addDish(page);
+  // the restaurant is shared, so nothing sells out here: as if it had (#660)
+  await expect(async () => {
+    await page.evaluate(() => {
+      const key = "shopbite-cart-seen";
+      const seen = JSON.parse(localStorage.getItem(key)!);
+      seen.changes = [
+        {
+          code: "dish_unavailable",
+          severity: "warning",
+          text: "",
+          subjectId: "gone",
+          subjectName: "Tiramisu",
+        },
+      ];
+      localStorage.setItem(key, JSON.stringify(seen));
+    });
+  }).toPass();
+  await page.reload();
+  await waitForHydration(page);
+  const told = "„Tiramisu“ ist leider nicht mehr verfügbar";
+  const cart = await openCart(page);
+  await expect(cart.getByRole("status").first()).toContainText(told);
+  await expectNoSeriousViolations(page, "cart-changed");
+
+  await gotoHydrated(page, "/bestellung/kasse");
+  await expect(page.getByRole("main").getByText(told)).toBeVisible();
+  await expectNoSeriousViolations(page, "checkout-changed");
+});
+
 // orders for a later opening of the day (#653); the page's clock is wound on
 for (const [name, hoursLater, words] of [
   ["closed until dinner", 3.5, /Wir haben gerade geschlossen/],
