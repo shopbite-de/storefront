@@ -70,6 +70,8 @@ export interface Backend {
   sellOut(dish: string): Promise<void>;
   /** During a scenario: what is left of a dish or an extra (0: sold out). */
   setStock(name: string, left: number): Promise<void>;
+  /** Before a visitor comes: an extra costs nothing. */
+  makeFree(extra: string): Promise<void>;
   /**
    * Whether the storefront can tell a dish without a main variant; a
    * Shopware whose ShopBite plugin does not say so starts it with any.
@@ -151,6 +153,7 @@ function memoryBackend(request: APIRequestContext): Backend {
       mainVariant?: { dish: string; option: string };
       soldOut?: string;
       stock?: Record<string, number>;
+      freeExtra?: string;
       deliveryCosts?: number;
       holdsPaymentMethod?: boolean;
       searchFails?: boolean;
@@ -176,6 +179,7 @@ function memoryBackend(request: APIRequestContext): Backend {
         ...(scenario.mainVariant && { mainVariant: scenario.mainVariant }),
         ...(scenario.soldOut && { soldOut: scenario.soldOut }),
         ...(scenario.stock && { stock: scenario.stock }),
+        ...(scenario.freeExtra && { freeExtra: scenario.freeExtra }),
         ...(scenario.deliveryCosts !== undefined && {
           deliveryCosts: scenario.deliveryCosts,
         }),
@@ -226,6 +230,7 @@ function memoryBackend(request: APIRequestContext): Backend {
       send("PATCH", { mainVariant: { dish, option } }),
     sellOut: (soldOut) => send("PATCH", { soldOut }),
     setStock: (name, left) => send("PATCH", { stock: { [name]: left } }),
+    makeFree: (freeExtra) => send("POST", { freeExtra }),
     namesMainVariant: async () => true,
     setDeliveryCosts: (deliveryCosts) => send("PATCH", { deliveryCosts }),
     failSearch: (searchFails) => send("PATCH", { searchFails }),
@@ -509,6 +514,8 @@ function shopwareBackend(request: APIRequestContext): Backend {
 
   /** Products whose stock a scenario changed, as they were. */
   const stocks = new Map<string, { stock: number; isCloseout: boolean }>();
+  /** Prices of extras a scenario made free, as they were. */
+  const prices = new Map<string, unknown>();
 
   /** A payment method added; the quickstart takes only cash. */
   let addedPayment: string | undefined;
@@ -557,6 +564,19 @@ function shopwareBackend(request: APIRequestContext): Backend {
         await admin("PATCH", `/product/${id}`, {
           stock: left,
           isCloseout: true,
+        });
+      }
+    },
+    async makeFree(extra) {
+      const found = await admin("POST", "/search/product", {
+        filter: [{ type: "equals", field: "name", value: extra }],
+        includes: { product: ["id", "price"] },
+      });
+      if (!found.data.length) throw new Error(`The menu has no "${extra}".`);
+      for (const { id, price } of found.data) {
+        if (!prices.has(id)) prices.set(id, price);
+        await admin("PATCH", `/product/${id}`, {
+          price: price.map((entry: object) => ({ ...entry, gross: 0, net: 0 })),
         });
       }
     },
@@ -665,6 +685,10 @@ function shopwareBackend(request: APIRequestContext): Backend {
         await admin("PATCH", `/product/${id}`, before);
       }
       stocks.clear();
+      for (const [id, price] of prices) {
+        await admin("PATCH", `/product/${id}`, { price });
+      }
+      prices.clear();
       await removeDeliveryArea();
       if (hasContact) await putContact(null);
       if (hasDeliveryCosts) await putDeliveryCosts(0);

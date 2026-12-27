@@ -1,6 +1,11 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { Then, When } from "./fixtures";
-import { openCart, orderCard, waitForHydration } from "../support/storefront";
+import { Given, Then, When } from "./fixtures";
+import {
+  logIn,
+  openCart,
+  orderCard,
+  waitForHydration,
+} from "../support/storefront";
 
 /** What the shop changed in the cart by itself (#660). */
 const changes = (scope: Locator) =>
@@ -151,11 +156,8 @@ declare global {
   }
 }
 
-When("I place the order on a slow connection", async ({ page }) => {
-  const button = orderCard(page).getByRole("button", {
-    name: "Zahlungspflichtig bestellen",
-    exact: true,
-  });
+/** Presses, with every answer about the cart late, and measures from there. */
+async function pressSlowly(page: Page, button: Locator) {
   await button.scrollIntoViewIfNeeded();
   await expect(button).toBeEnabled();
   await page.waitForTimeout(600);
@@ -170,12 +172,58 @@ When("I place the order on a slow connection", async ({ page }) => {
     }).observe({ type: "layout-shift" });
   });
   // slower than the half second in which a shift counts as the guest's own
-  await page.route("**/api/cart", async (route) => {
+  await page.route("**/api/cart**", async (route) => {
     await page.waitForTimeout(900);
     await route.continue();
   });
   await button.click();
+}
+
+When("I place the order on a slow connection", async ({ page }) => {
+  await pressSlowly(
+    page,
+    orderCard(page).getByRole("button", {
+      name: "Zahlungspflichtig bestellen",
+      exact: true,
+    }),
+  );
 });
+
+When(
+  "I press for one more {string} on a slow connection",
+  async ({ page }, name: string) => {
+    await pressSlowly(
+      page,
+      orderCard(page).getByRole("button", { name: `${name}, eine mehr` }),
+    );
+  },
+);
+
+Given(
+  "the extra {string} costs nothing",
+  async ({ backend }, extra: string) => {
+    await backend.makeFree(extra);
+  },
+);
+
+When(
+  "I add a {string} on another device and log in there",
+  async ({ page, browser, baseURL, world }, name: string) => {
+    const cart: Lines = await (await page.request.get("/api/cart")).json();
+    const dishId = cart.lines.find((line) => line.name === name)!.id;
+    const context = await browser.newContext({ baseURL });
+    try {
+      const added = await context.request.post("/api/cart/lines", {
+        headers: { origin: new URL(page.url()).origin },
+        data: { dishId, quantity: 1 },
+      });
+      expect(added.ok()).toBe(true);
+      await logIn(await context.newPage(), world.email, world.password);
+    } finally {
+      await context.close();
+    }
+  },
+);
 
 /** At the button: above the screen the browser would scroll along. */
 When("a notice pushes the order button down", async ({ page }) => {

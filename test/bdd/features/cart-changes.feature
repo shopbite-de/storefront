@@ -35,7 +35,7 @@ Feature: The shop changes my cart
     And I add one more "Spaghetti Bolognese" in my cart
     Then my cart says that "Spaghetti Bolognese" is now 1
 
-  # needs a ShopBite plugin that lets a sold-out extra leave its dish
+  # needs the ShopBite plugin 1.16.3, which takes a sold-out extra off its dish
   @memory-only
   Scenario: An extra sells out
     Given the restaurant is open
@@ -85,6 +85,51 @@ Feature: The shop changes my cart
       | when                              |
       |                                   |
       | , once my order is on its way     |
+
+  # needs the ShopBite plugin 1.16.3, which takes a sold-out extra off its dish
+  @memory-only
+  Scenario: A free extra sells out while the order is on its way
+    Given the restaurant is open
+    And the extra "Extra Salami" costs nothing
+    And my cart holds a "Pizza Margherita" with "Extra Salami"
+    When I go to the checkout
+    And I enter my details as a guest
+    And only 0 "Extra Salami" is left, once my order is on its way
+    And I place the order
+    Then I am told that my cart has changed
+    And the checkout says that "Extra Salami" is no longer available for "Pizza Margherita"
+    And no order is placed
+    When I place the order
+    Then my order is confirmed
+
+  # the demo restaurant's customers have a cart per device
+  @shopware-only
+  Scenario: A login on another device adds to my cart
+    Given the restaurant is open
+    And I am a logged-in customer
+    And my cart holds a "Tiramisu"
+    When I go to the checkout
+    And I add a "Tiramisu" on another device and log in there
+    And I load the page again
+    Then my cart holds 2 "Tiramisu"
+    And my cart says nothing about a change
+
+  Scenario Outline: The checkout does not jump when a change comes with my own
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Tiramisu"
+    When I open the checkout on a <screen> with a slow connection
+    And only <left> "<dish>" is left
+    And I press for one more "Spaghetti Bolognese" on a slow connection
+    Then the checkout says that <news>
+    And the page did not jump since the press
+
+    Examples:
+      | screen  | left | dish                | news                                   |
+      | desktop | 0    | Tiramisu            | "Tiramisu" is no longer available      |
+      | phone   | 0    | Tiramisu            | "Tiramisu" is no longer available      |
+      | desktop | 1    | Spaghetti Bolognese | "Spaghetti Bolognese" is now 1         |
+      | phone   | 1    | Spaghetti Bolognese | "Spaghetti Bolognese" is now 1         |
 
   Scenario Outline: The checkout does not jump when it tells of a change
     Given the restaurant is open

@@ -57,6 +57,8 @@ export type RestaurantScenario = Readonly<{
   soldOut?: string;
   /** What is left of a dish (each variant) or an extra, by its name. */
   stock?: Readonly<Record<string, number>>;
+  /** An extra that costs nothing, by its name (only as a start). */
+  freeExtra?: string;
   /** What a delivery costs (a pickup is free); none: nothing. */
   deliveryCosts?: number;
   /** The backend does not finish saving a payment method while this is on. */
@@ -137,6 +139,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
     mainVariant,
     soldOut,
     stock,
+    freeExtra,
     deliveryCosts,
     holdsPaymentMethod,
     searchFails,
@@ -159,6 +162,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
     mainVariant?: { dish: string; option: string };
     soldOut?: string;
     stock?: Record<string, number>;
+    freeExtra?: string;
     deliveryCosts?: number;
     holdsPaymentMethod?: boolean;
     searchFails?: boolean;
@@ -200,6 +204,12 @@ export function parseScenario(body: unknown): RestaurantScenario {
       throw new TypeError("soldOut is the name of a dish.");
     }
     parsed.soldOut = soldOut;
+  }
+  if (freeExtra !== undefined) {
+    if (typeof freeExtra !== "string") {
+      throw new TypeError("freeExtra is the name of an extra.");
+    }
+    parsed.freeExtra = freeExtra;
   }
   if (stock !== undefined) {
     const left = Object(stock) as Record<string, unknown>;
@@ -299,11 +309,12 @@ export function scenarioHours(
 /** The menu with the scenario's main variant and sold-out dish. */
 export function scenarioCatalog(
   menu: MemorySeed["catalog"],
-  { mainVariant, soldOut, menu: changes = [] }: RestaurantScenario,
+  { mainVariant, soldOut, freeExtra, menu: changes = [] }: RestaurantScenario,
 ): MemorySeed["catalog"] {
+  const offered = soldOut === undefined ? menu : withoutDish(menu, soldOut);
   const base = changes.reduce(
     withChange,
-    soldOut === undefined ? menu : withoutDish(menu, soldOut),
+    freeExtra ? withFreeExtra(offered, freeExtra) : offered,
   );
   if (!mainVariant) return base;
   const dish = base.dishes.find((entry) => entry.name === mainVariant.dish);
@@ -368,6 +379,24 @@ function withChange(
   if (!found) throw new TypeError(`The menu has no "${option ?? name}".`);
   return { ...menu, dishes };
 }
+
+const withFreeExtra = (
+  menu: MemorySeed["catalog"],
+  name: string,
+): MemorySeed["catalog"] => ({
+  ...menu,
+  dishes: menu.dishes.map((dish) => ({
+    ...dish,
+    extraGroups: dish.extraGroups.map((group) => ({
+      ...group,
+      extras: group.extras.map((extra) =>
+        extra.name === name
+          ? { ...extra, price: { ...extra.price, amountMinor: 0 } }
+          : extra,
+      ),
+    })),
+  })),
+});
 
 function withoutDish(
   menu: MemorySeed["catalog"],
