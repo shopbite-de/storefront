@@ -241,12 +241,16 @@ Then("my cart holds {int} dishes", async ({ page }, count: number) => {
       (await cartOf(page)).lines.reduce((sum, line) => sum + line.quantity, 0),
     )
     .toBe(count);
-  // the open sheet hides the header from the guest
+  // the header says so too, unless the sheet hides it from the guest: it
+  // may still be about to open
   const sheet = page.getByRole("dialog", { name: "Ihre Bestellung" });
-  if (await sheet.isVisible()) return;
-  await expect(cartButton(page)).toHaveAccessibleName(
-    `Warenkorb, ${count} Artikel`,
-  );
+  await expect(async () => {
+    if (await sheet.isVisible()) return;
+    await expect(cartButton(page)).toHaveAccessibleName(
+      `Warenkorb, ${count} Artikel`,
+      { timeout: 500 },
+    );
+  }).toPass({ timeout: 10_000 });
 });
 
 When("I close the cart with the keyboard", async ({ page }) => {

@@ -95,7 +95,17 @@ Feature: Order again
     Then I am told to press again and that nothing comes twice
     And my cart holds 0 dishes
     When I order it again
-    Then my cart holds 7 dishes
+    Then the cart says "7 Gerichte aus Bestellung"
+    And my cart holds 7 dishes
+
+  Scenario: Something is taken out of the cart before the second press
+    Given my cart also holds a "Tiramisu"
+    When I order it again but the answer is lost
+    Then I am told to press again and that nothing comes twice
+    When I remove "Tiramisu" from my cart
+    And I order it again after a reload
+    Then the cart says "7 Gerichte aus Bestellung"
+    And my cart holds 7 dishes
 
   Scenario: The session has ended meanwhile
     When I order it again but my session has ended
