@@ -332,6 +332,43 @@ describe("order again", () => {
     const { cart } = await shop.again(press(backend, session));
     expect(quantities(cart)).toEqual(ALL);
   });
+
+  it("leaves no timer behind once the menu has answered", async () => {
+    vi.useFakeTimers();
+    try {
+      const { backend, session } = await shopWithOrder();
+      await createOrderAgain().again(press(backend, session));
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("tells of each line of the order when two are the same dish", async () => {
+    const { backend, session, order } = await shopWithOrder();
+    const [cola] = order.lines;
+    order.lines = [cola!, { ...cola!, id: "line-2", quantity: 3 }];
+    const { cart, lines } = await createOrderAgain().again(
+      press(backend, session),
+    );
+    expect(quantities(cart)).toEqual([["Cola 0,33 l", 5]]);
+    expect(lines.map(({ added, problem }) => [added, problem])).toEqual([
+      [2, null],
+      [3, null],
+    ]);
+  });
+
+  it("names no new price for a dish it did not add", async () => {
+    const { memory, backend, session, change } = await shopWithOrder();
+    change(COLA, { price: 3.5, maxQuantity: 2 });
+    await memory.cart.addLine(session, configured.cola, 2);
+    const { lines } = await createOrderAgain().again(press(backend, session));
+    expect(lines[0]).toMatchObject({
+      added: 0,
+      problem: "quantity_limited",
+      price: null,
+    });
+  });
 });
 
 describe("order again, once for one press", () => {
@@ -411,6 +448,10 @@ describe("order again, once for one press", () => {
       vi.advanceTimersByTime(1000);
       await shop.again(press(backend, session));
       expect(calls).toHaveLength(1);
+      // counted from the last press, not from the first
+      vi.advanceTimersByTime(1000);
+      await shop.again(press(backend, session));
+      expect(calls).toHaveLength(1);
       vi.advanceTimersByTime(1001);
       await shop.again(press(backend, session));
       expect(calls).toHaveLength(2);
@@ -435,6 +476,70 @@ describe("order again, once for one press", () => {
     // the first is forgotten: a press of its own
     await shop.again(press(backend, session, "attempt-0000"));
     expect(calls).toHaveLength(7);
+  });
+
+  it("forgets the attempt used longest ago first", async () => {
+    const { backend, session, calls } = await shopWithOrder();
+    const shop = createOrderAgain({ attemptsPerVisitor: 2 });
+    for (const id of ["0001", "0002", "0001", "0003", "0001"]) {
+      await shop.again(press(backend, session, `attempt-${id}`));
+    }
+    expect(calls).toHaveLength(3);
+  });
+
+  it("is another press for another order with the same id", async () => {
+    const { backend, session, order, calls } = await shopWithOrder();
+    const shop = createOrderAgain();
+    await shop.again(press(backend, session));
+    backend.orders.getOrder = async (_, id) => ({ ...order, id });
+    await shop.again({ ...press(backend, session), orderId: "order-2" });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("does not ask who is there when the order cannot be read", async () => {
+    const { backend, session } = await shopWithOrder();
+    backend.orders.getOrder = async () => {
+      throw unanswered();
+    };
+    // nobody is logged in here: an outage is no reason to log in again
+    await expect(
+      createOrderAgain().again(press(backend, session)),
+    ).rejects.toMatchObject({ code: "backend_unavailable" });
+  });
+
+  it("is settled after a write the backend refused", async () => {
+    const { backend, session } = await shopWithOrder();
+    const shop = createOrderAgain();
+    const { addLines } = backend.cart;
+    backend.cart.addLines = async () => {
+      throw new DomainError("invalid_value", "No.");
+    };
+    await expect(shop.again(press(backend, session))).rejects.toMatchObject({
+      code: "invalid_value",
+    });
+    backend.cart.addLines = addLines;
+    const { cart, isUnsettled } = await shop.again(press(backend, session));
+    expect(quantities(cart)).toEqual(ALL);
+    // nothing of it is still on its way
+    expect(isUnsettled).toBe(false);
+  });
+
+  it("forgets the visitor who was here longest ago first", async () => {
+    const { backend, calls } = await shopWithOrder();
+    const shop = createOrderAgain({ maxVisitors: 2 });
+    const visits = new Map(
+      ["one", "two", "three"].map((visitorKey) => [
+        visitorKey,
+        { ...press(backend, testSession()), visitorKey },
+      ]),
+    );
+    for (const visitorKey of ["one", "two", "one", "three", "one"]) {
+      await shop.again(visits.get(visitorKey)!);
+    }
+    expect(calls).toHaveLength(3);
+    // a press of its own again
+    await shop.again(visits.get("two")!);
+    expect(calls).toHaveLength(4);
   });
 
   it("finds a write that landed without an answer", async () => {
