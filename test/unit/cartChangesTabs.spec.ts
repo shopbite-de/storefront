@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   seeCart,
   type GuestChange,
@@ -21,7 +21,9 @@ import { eur } from "../support/dishes";
  * into the cart again (#674), answers in any order, late or lost (#660):
  * a guest's own change must never be told as the shop's. With one server
  * process that holds always; with several the revisions of the others are
- * unknown, so a rest is counted and bounded here.
+ * unknown, so a rest is counted and bounded here. The time is a virtual one:
+ * with real timers the order of the answers, and so the count, was another in
+ * each run.
  */
 type Line = { dish: string; extras: string[]; quantity: number };
 const EXTRAS: Record<string, string> = { sal: "Salami", oli: "Oliven" };
@@ -273,9 +275,12 @@ async function shop(
 }
 
 async function shopOften(options: Parameters<typeof shop>[1]) {
-  const runs = await Promise.all(
+  let isDone = false;
+  const all = Promise.all(
     Array.from({ length: RUNS }, (_, seed) => shop(seed + 1, options)),
-  );
+  ).finally(() => (isDone = true));
+  while (!isDone) await vi.advanceTimersByTimeAsync(10);
+  const runs = await all;
   const result = {
     told: runs.flatMap((run) => run.told).length,
     wrong: runs.flatMap((run) => run.wrong).length,
@@ -286,6 +291,13 @@ async function shopOften(options: Parameters<typeof shop>[1]) {
 }
 
 describe("a guest's own changes in two tabs are never told as the shop's", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it.each([
     ["one after the other", { processes: 1, inTurn: true }],
     ["at the same time", { processes: 1 }],
