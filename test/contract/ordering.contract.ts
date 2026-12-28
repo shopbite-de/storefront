@@ -122,7 +122,7 @@ export const STOREFRONT_URL = "https://shop.example.com";
 /** 18:40 on the day the scenario's orders are placed. */
 export const WISHED = wishedTime("2026-11-21", "18:40");
 
-const command = (
+export const command = (
   overrides: Partial<PlaceOrderCommand> = {},
 ): PlaceOrderCommand => ({
   wishedTime: WISHED,

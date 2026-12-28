@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Backend } from "../../server/ports";
 import { demoSeed, type MemoryMail } from "../../server/adapters/memory";
+import type { Order } from "../../shared/domain";
 import { CACHE_TTL, stubNitro } from "./nitroStubs";
 
 /**
@@ -70,6 +71,9 @@ const ROUTES: Record<string, string> = {
   "POST /api/account/email": "../../server/api/account/email.post",
   "POST /api/account/password": "../../server/api/account/password.post",
   "GET /api/account/orders": "../../server/api/account/orders.get",
+  "POST /api/account/orders/[orderId]/again":
+    "../../server/api/account/orders/[orderId]/again.post",
+  "GET /api/orders/[orderId]": "../../server/api/orders/[orderId].get",
   "GET /api/account/addresses": "../../server/api/account/addresses/index.get",
   "POST /api/account/addresses":
     "../../server/api/account/addresses/index.post",
@@ -82,6 +86,7 @@ const ROUTES: Record<string, string> = {
 };
 
 let backend: Backend;
+let orderAgain = false;
 let mails: MemoryMail[];
 
 async function setup(
@@ -113,6 +118,7 @@ async function setup(
         shopBite: { cacheTtl: CACHE_TTL, menuCategoryId: "" },
         shopware: { endpoint: "http://shopware/store-api", accessToken: "k" },
       },
+      shopBite: { feature: { orderAgain } },
       visitorSession: {
         maxAgeDays: 30,
         password: "route-test-session-password-0123456789",
@@ -221,6 +227,7 @@ const login = (
 
 beforeEach(() => {
   vi.resetModules();
+  orderAgain = false;
 });
 
 afterEach(() => {
@@ -633,5 +640,143 @@ describe("the account behind the BFF", () => {
     expect(answer.event.status).toBe(204);
     expect(await customerOf(client)).toBeNull();
     expect((await login(browser())).error?.statusCode).toBe(401);
+  });
+});
+
+describe("an earlier order again (#674)", () => {
+  const ORDERS = [
+    { id: "order-1", number: "10042", lines: [] },
+    { id: "order-2", number: "10043", lines: [] },
+  ] as unknown as Order[];
+
+  /** A customer with one order of a cola; `getOrder` knows only theirs. */
+  async function customerWithOrder() {
+    await setup((memory) => ({
+      ...memory,
+      orders: {
+        listOrders: async () => ({
+          orders: ORDERS.slice(0, 1),
+          total: 1,
+          page: 1,
+          limit: 10,
+        }),
+        getOrder: async (session, orderId) => {
+          const customer = await memory.customer.getCustomer(session);
+          const { DomainError, dishConfiguration } =
+            await import("../../shared/domain");
+          if (orderId !== "order-1" || !customer) {
+            throw new DomainError("not_found", "No such order.");
+          }
+          const price = { amountMinor: 1, currency: "EUR" } as const;
+          return {
+            ...ORDERS[0]!,
+            lines: [
+              {
+                id: "line-1",
+                configuration: dishConfiguration({ dishId: COLA }),
+                dishNumber: "1",
+                name: "Cola",
+                variant: [],
+                extras: [],
+                removedIngredients: [],
+                quantity: 2,
+                unitPrice: price,
+                totalPrice: price,
+              },
+            ],
+          };
+        },
+      },
+    }));
+    return registered();
+  }
+
+  const again = (client: Client, overrides: Partial<Request> = {}) =>
+    send(client, {
+      method: "POST",
+      path: "/api/account/orders/[orderId]/again",
+      params: { orderId: "order-1" },
+      body: { attemptId: "attempt-0001" },
+      ...overrides,
+    });
+
+  it("is refused and not mentioned while the feature is off", async () => {
+    const client = await customerWithOrder();
+    const answer = await again(client);
+    expect(answer.error).toMatchObject({
+      statusCode: 404,
+      data: { code: "not_found" },
+    });
+    const list = await send(client, {
+      method: "GET",
+      path: "/api/account/orders",
+    });
+    expect(list.body).toEqual({
+      orders: ORDERS.slice(0, 1),
+      total: 1,
+      page: 1,
+      limit: 10,
+    });
+    const order = await send(client, {
+      method: "GET",
+      path: "/api/orders/[orderId]",
+      params: { orderId: "order-1" },
+    });
+    expect(order.body).not.toHaveProperty("orderAgain");
+    const cart = await send(client, { method: "GET", path: "/api/cart" });
+    expect(cart.body).toMatchObject({ lines: [] });
+  });
+
+  it("is said to be possible, and fills the cart once for one attempt", async () => {
+    orderAgain = true;
+    const client = await customerWithOrder();
+    const list = await send(client, {
+      method: "GET",
+      path: "/api/account/orders",
+    });
+    expect(list.body).toMatchObject({ orderAgain: true });
+    const order = await send(client, {
+      method: "GET",
+      path: "/api/orders/[orderId]",
+      params: { orderId: "order-1" },
+    });
+    expect(order.body).toMatchObject({ orderAgain: true });
+
+    // two presses at the same time
+    const [first, second] = await Promise.all([again(client), again(client)]);
+    for (const answer of [first, second]) {
+      expect(answer.body).toMatchObject({
+        orderNumber: "10042",
+        lines: [{ name: "Cola", added: 2, problem: null }],
+        cart: { lines: [{ quantity: 2 }] },
+      });
+      expect(answer.event.responseHeaders["cache-control"]).toBe(
+        "private, no-store",
+      );
+    }
+  });
+
+  it("refuses another order, a visitor without an account and bad requests", async () => {
+    orderAgain = true;
+    const client = await customerWithOrder();
+    expect(
+      (await again(client, { params: { orderId: "order-2" } })).error,
+    ).toMatchObject({ statusCode: 404, data: { code: "not_found" } });
+    expect((await again(browser())).error).toMatchObject({
+      statusCode: 401,
+      data: { code: "unauthenticated" },
+    });
+    for (const body of [undefined, {}, { attemptId: "x" }, { attemptId: 1 }]) {
+      expect((await again(client, { body })).error).toMatchObject({
+        statusCode: 400,
+      });
+    }
+    expect(
+      (await again(client, { params: { orderId: "../order-1" } })).error,
+    ).toMatchObject({ statusCode: 400 });
+    expect(
+      (await again(client, { headers: { origin: "https://evil.example" } }))
+        .error,
+    ).toMatchObject({ statusCode: 403 });
   });
 });

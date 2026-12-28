@@ -45,6 +45,12 @@ export const PAYMENT_LIMIT_MS = 90_000;
  * the checks before.
  */
 export const ORDER_LIMIT_MS = 330_000;
+/**
+ * An earlier order again (#674): the server works on it for about 70 s
+ * when every request takes its 10 s (`test/unit/orderAgain.spec.ts`
+ * measures it), and longer with a locked cart or a dish to take back.
+ */
+export const ORDER_AGAIN_LIMIT_MS = 120_000;
 /** The start of a session: no backend is asked. */
 export const SESSION_LIMIT_MS = 10_000;
 /**
@@ -81,6 +87,11 @@ export async function answeredWithin<T>(
     clearTimeout(timer);
   }
 }
+
+/** Names one press of a button, so the server knows it when it is repeated. */
+export const newAttemptId = (): string =>
+  globalThis.crypto?.randomUUID?.() ??
+  `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
 let unanswered = 0;
 
