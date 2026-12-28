@@ -46,12 +46,28 @@ useRulesFollower();
 // The one-page checkout (#443): errors show in the form, next to the order
 // button.
 const { message: orderError } = useCheckoutOrderMessage();
-/**
- * What the shop changed since the press is told under the order button as
- * well (#660): above, it would push the button away from the guest's finger.
- */
 const tellsChanges = computed(
   () => orderError.value?.title === t("order.summary.cartChanged.title"),
+);
+const answer = useTemplateRef<HTMLElement>("answer");
+/**
+ * Below the edge of the screen the guest would only see that nothing
+ * happened. More than once: a card higher than the screen sticks to its top
+ * and moves only when the column next to it ends.
+ */
+function showAnswer() {
+  for (let scrolls = 0; scrolls < 20; scrolls++) {
+    const before = window.scrollY;
+    answer.value?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    if (window.scrollY === before) return;
+  }
+}
+// by its title: the time that a message names goes on with the clock, and the
+// guest may be elsewhere on the page by then
+watch(
+  () => orderError.value?.title,
+  (title) => title && showAnswer(),
+  { flush: "post" },
 );
 /** The newest one about a blocked method. */
 const blockedMessage = shallowRef<CheckoutOrderMessage | null>(null);
@@ -675,7 +691,7 @@ const checkoutButtonLabel = computed<string>(() => {
       </section>
     </div>
     <section
-      class="flex h-max flex-col gap-4 rounded-sb-card border border-sb-line bg-sb-surface p-6 lg:sticky lg:top-24"
+      class="relative flex h-max flex-col gap-4 rounded-sb-card border border-sb-line bg-sb-surface p-6 lg:sticky lg:top-24"
       aria-labelledby="kasse-bestellung"
     >
       <h2 id="kasse-bestellung" class="font-display text-[28px] leading-none">
@@ -689,7 +705,6 @@ const checkoutButtonLabel = computed<string>(() => {
       />
       <CheckoutVoucherInput />
       <CheckoutPaymentShown announce />
-      <CheckoutOrderMessage v-if="!tellsChanges" />
       <p
         v-if="showsChosenTime"
         id="kasse-gewaehlte-zeit"
@@ -737,7 +752,22 @@ const checkoutButtonLabel = computed<string>(() => {
           >
         </template>
       </i18n-t>
-      <CheckoutOrderMessage v-if="tellsChanges" />
+      <!-- lies over the top of the footer instead of pushing it down: the
+           page does not move, however late the answer comes (#660) -->
+      <div
+        ref="answer"
+        class="checkout-answer absolute inset-x-0 top-full z-10 mt-2 scroll-my-24 rounded-sb-control bg-sb-surface"
+      >
+        <CheckoutOrderMessage />
+      </div>
     </section>
   </div>
 </template>
+
+<style>
+/* A guest who goes on to the footer's links with the keyboard sees them. */
+main:has(.checkout-answer) ~ footer:focus-within {
+  position: relative;
+  z-index: 20;
+}
+</style>

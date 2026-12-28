@@ -455,6 +455,28 @@ describe("the press on a checkout from the background (#653)", () => {
     });
   });
 
+  it("does not scroll again when only the time in its message goes on", async () => {
+    state.schedule = TWICE;
+    const page = await checkoutAt("12:00");
+    during(() => {
+      setTime("12:45");
+      vi.advanceTimersByTime(10_000);
+    });
+    const scroll = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(() => {});
+    await press(page);
+    expect(page.text()).toContain("Frühestens möglich ist jetzt 13:15 Uhr");
+    expect(scroll).toHaveBeenCalled();
+    scroll.mockClear();
+    setTime("13:00");
+    vi.advanceTimersByTime(10_000);
+    await flushPromises();
+    expect(page.text()).toContain("Frühestens möglich ist jetzt 13:30 Uhr");
+    expect(scroll).not.toHaveBeenCalled();
+    scroll.mockRestore();
+  });
+
   it("does not ask for a time when none is left", async () => {
     state.schedule = TWICE;
     const page = await checkoutAt("22:20");

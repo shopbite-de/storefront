@@ -1357,3 +1357,25 @@ Feature: Mutants of the behaviour scenarios
     And I load the page again
     And I read the first message of my cart with the keyboard
     Then the name of "Spaghetti Napoli" has the focus
+
+  @fail
+  Scenario: M174 the answer to the order off the screen
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Tiramisu"
+    When I open the checkout on a phone with a slow connection
+    And I enter my details as a guest
+    And "Tiramisu" sells out
+    And I place the order at the top of the screen on a slow connection
+    Then I am told that my cart has changed
+    When I scroll back to the top of the page
+    Then I see the answer to my order below the button
+
+  @fail
+  Scenario: M175 a covered link with the focus
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I open the checkout on a phone with a slow connection
+    And I go on with the keyboard to the footer
+    And a notice covers the page
+    Then nothing covers the link with the focus
