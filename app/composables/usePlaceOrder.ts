@@ -1,9 +1,5 @@
 import type { PlacedOrder, ShownOrder, WishedTime } from "../../shared/domain";
 
-const newAttemptId = () =>
-  globalThis.crypto?.randomUUID?.() ??
-  `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-
 /** A 4xx, except the 408 of a request that may have arrived. */
 const isRefused = (error: unknown) => {
   const status = (error as { statusCode?: number } | null)?.statusCode ?? 0;
