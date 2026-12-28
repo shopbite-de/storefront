@@ -275,11 +275,11 @@ Then("I see the answer to my order below the button", async ({ page }) => {
 });
 
 When("I go on with the keyboard to the footer", async ({ page }) => {
-  const footer = page.getByRole("contentinfo");
-  await expect(async () => {
+  const focused = page.getByRole("contentinfo").locator(":focus");
+  for (let tabs = 0; tabs < 100 && !(await focused.count()); tabs++) {
     await page.keyboard.press("Tab");
-    await expect(footer.locator(":focus")).toHaveCount(1, { timeout: 100 });
-  }).toPass({ timeout: 15_000 });
+  }
+  await expect(focused).toHaveCount(1);
 });
 
 Then("nothing covers the link with the focus", async ({ page }) => {
