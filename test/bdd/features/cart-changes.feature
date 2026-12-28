@@ -275,6 +275,27 @@ Feature: The shop changes my cart
       | wide-phone   | top    |
       | wide-phone   | bottom |
 
+  # at the bottom: then the dish, whose message pushes down what is below it,
+  # is on the screen too
+  Scenario Outline: The checkout does not jump when a dish of my order is short
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Tiramisu"
+    And my cart also holds a "Tiramisu"
+    When I open the checkout on a <screen> with a slow connection
+    And I enter my details as a guest
+    And only 1 "Tiramisu" is left
+    And I place the order at the bottom of the screen on a slow connection
+    Then I am told that my cart has changed
+    And I see the answer to my order below the button
+    And the page did not jump since the press
+
+    Examples:
+      | screen       |
+      | laptop       |
+      | narrow-phone |
+      | phone        |
+
   Scenario: A long answer to my order covers no link I reach with the keyboard
     Given the restaurant is open
     And my cart holds a "Spaghetti Bolognese"

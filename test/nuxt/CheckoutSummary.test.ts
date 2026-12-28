@@ -378,14 +378,14 @@ describe("Checkout Summary order button", () => {
     useCheckoutOrderMessage().message.value = null;
     const button = await mountSummary();
     await button.trigger("click");
-    await vi.waitFor(() => expect(scroll).toHaveBeenCalled());
+    const alert = () =>
+      button.element.closest("section")!.querySelector('[role="alert"]');
+    await vi.waitFor(() => expect(alert()).not.toBeNull());
 
-    const place = button.element
-      .closest("section")!
-      .querySelector('[role="alert"]')!.parentElement!;
+    const place = alert()!.parentElement!;
     expect(place.classList).toContain("absolute");
     // the pages of the tests before share the message
-    expect(scroll.mock.contexts).toContain(place);
+    await vi.waitFor(() => expect(scroll.mock.contexts).toContain(place));
     expect(scroll).toHaveBeenCalledWith({
       block: "nearest",
       behavior: "instant",
