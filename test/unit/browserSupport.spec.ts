@@ -106,14 +106,14 @@ URL.canParse("");
   });
 
   it.each([
-    ["<p>{{ Object.keys(list) }}</p>"],
-    ['<p v-for="Intl in list" :key="Intl.DurationFormat" />'],
-    ['<List v-slot="{ Intl }">{{ Intl.DurationFormat }}</List>'],
-    ['<p @click="(RegExp) => RegExp.escape(x)" />'],
+    ["<p>{{ Object.keys(list) }}</p>", ""],
+    ['<p v-for="Intl in list" :key="Intl.DurationFormat" />', ""],
+    ['<List v-slot="{ Intl }">{{ Intl.DurationFormat }}</List>', ""],
+    ['<p @click="(RegExp) => RegExp.escape(x)" />', ""],
     ["<p>{{ Intl.DurationFormat }}</p>", 'import { Intl } from "./intl";'],
     ["<p>{{ Intl.DurationFormat }}</p>", "const Intl = useFormats();"],
     // a prop: Vue gives templates no browser globals
-    ["<p>{{ scheduler }}</p>"],
+    ["<p>{{ scheduler }}</p>", ""],
   ])("accepts in a template: %s %s", async (template, script) => {
     expect(await inTemplate(template, script)).toEqual([]);
   });
