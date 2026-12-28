@@ -66,6 +66,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
+    "@mdn/browser-compat-data": "^8.1.14",
     "@nuxt/eslint": "^1.17.0",
     "@nuxt/hints": "1.1.7",
     "@nuxt/test-utils": "^4.4.0",
@@ -80,6 +81,7 @@
     "dotenv": "^18.0.10",
     "eslint": "^10.15.0",
     "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-es-x": "^10.1.0",
     "happy-dom": "^21.0.4",
     "playwright-bdd": "^10.0.0",
     "playwright-core": "^1.65.1",

@@ -173,6 +173,12 @@ Layout data is cached the same way, because every page renders it, a 404 too (on
 - Long lists render on the server and hydrate on scroll: `hydrateWhenVisible(Component)` (`app/utils`) keeps the markup and the chunk, Used for the bon cards and the footer.
 - `NuxtLink` prefetches on interaction only (`experimental.defaults.nuxtLink`), and Rolldown groups shared framework/UI modules into two chunks (`vite.build.rollupOptions.output.codeSplitting`). Measure with Lighthouse behind the h2 proxy (see `docs/notes/2026-09-10-issue-314-mobile-js-cost.md`) before changing either.
 
+### Supported browsers (#675)
+
+- `browserSupport.ts` is the one list of the oldest supported browsers (Chrome and Edge 111, Firefox 114, Safari and iOS 16.4). `modules/browser-target.ts` builds the browser's bundle for it (a shop's own `vite.build.target` wins), ESLint `shopbite/browser-support` checks `app/**` (not `*.server.*`) and `shared/**` against it. Safari 16.4 is a hard limit: page chunks import the entry through an import map.
+- The build lowers syntax but adds no polyfills and leaves regular expressions as they are. `browser-support/api` (`eslint/browserApi.mjs`) refuses globals, static members and members of `navigator`, `document` … that a browser of the list lacks, by MDN's data; `es-x` refuses built-in methods and regular expression syntax newer than ES2022, and lookbehinds. `typeof` and `?.()` checks are not reported; behind any other guard use `eslint-disable-next-line` with the reason. Raise a version: look at the `es-x` lists in `eslint/browserSupport.mjs` too.
+- Not seen: DOM methods of values (`element.checkVisibility()`), methods of values whose type the file does not show (`props.set.union()`), CSS, and dependencies.
+
 ### Stylesheet (#319)
 
 - Every family in the `--font-sans` stack costs a system font lookup per text style during the first layout. `fonts.defaults.fallbacks["sans-serif"]` is therefore limited to the phone system fonts (Roboto, Helvetica Neue); do not add desktop families back without measuring Style & Layout (`docs/notes/2026-09-12-issue-319-stylesheet-cost.md`).

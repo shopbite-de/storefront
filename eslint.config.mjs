@@ -1,6 +1,8 @@
 // @ts-check
 import withNuxt from "./.nuxt/eslint.config.mjs";
 import eslintConfigPrettier from "eslint-config-prettier";
+import { SUPPORTED_BROWSERS } from "./browserSupport.ts";
+import { browserSupport } from "./eslint/browserSupport.mjs";
 import shopbite from "./eslint/noLiteralText.mjs";
 
 export default withNuxt(
@@ -99,6 +101,13 @@ export default withNuxt(
     ignores: ["server/adapters/**"],
     plugins: { shopbite },
     rules: { "shopbite/no-literal-text": "error" },
+  },
+  {
+    // #675: only what every supported browser has (browserSupport.ts).
+    name: "shopbite/browser-support",
+    files: ["app/**/*.{ts,vue}", "shared/**/*.ts"],
+    ignores: ["app/**/*.server.{ts,vue}"],
+    ...browserSupport(SUPPORTED_BROWSERS),
   },
   eslintConfigPrettier,
 );
