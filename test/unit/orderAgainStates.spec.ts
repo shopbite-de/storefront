@@ -328,7 +328,14 @@ function faultsOf(
     answer.lines[
       ordered.findIndex(({ configuration }) => nameOf(configuration) === name)
     ];
-  // two pizzas without olives, one the guest's: nobody can tell, both stay
+  // A dish may be there more often than ordered, named, in two cases:
+  // - `cameTwice`: a lost write lands between two presses although another one
+  //   has brought the dishes, or lands there too. What comes between two
+  //   presses may be the guest's, so all of it stays.
+  // - A lost write arrives without the olives during the write of a later
+  //   press, and with it the guest's own pizza without olives. One of the two
+  //   is the guest's, nobody can tell which, so both stay.
+  // Both conditions also hold for walks in which nothing is there twice.
   const mayBeTwice =
     cameTwice || (isReduced && late?.configuration === REDUCED);
   const isUntouched = changes.every((change) => change === "nothing");
