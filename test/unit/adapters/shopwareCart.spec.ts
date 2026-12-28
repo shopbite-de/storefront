@@ -742,6 +742,29 @@ describe("Shopware cart: an earlier order again (#674)", () => {
     });
   });
 
+  it("takes an extra again that was off the menu at the last check", async () => {
+    let offered = false;
+    const fake = fakeShopwareCart(PIZZERIA);
+    const { post } = fake.storeApi;
+    fake.storeApi.post = async <T>(path: string, ...rest: never[]) => {
+      const answer = await (post as (...args: unknown[]) => Promise<T>)(
+        path,
+        ...rest,
+      );
+      return path.endsWith("/cross-selling") && !offered ? ([] as T) : answer;
+    };
+    const { cart } = cartOf(fake);
+    const configuration = dishConfiguration({
+      dishId: MARGHERITA,
+      extraIds: [CHEESE],
+    });
+    const [offer] = await cart.checkReorder([line(MARGHERITA, [CHEESE])]);
+    expect(offer!.problem).toBe("extra_gone");
+    offered = true;
+    const { lines } = await cart.addLine(testSession(), configuration, 1);
+    expect(lines).toHaveLength(1);
+  });
+
   it("asks for at most 100 products at a time", async () => {
     const { cart, fake } = cartOf();
     const lines = Array.from({ length: 150 }, (_, index) =>
