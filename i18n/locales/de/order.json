@@ -278,7 +278,7 @@
     "again": {
       "button": "Noch einmal bestellen",
       "which": ": Bestellung {number}",
-      "failed": "Das hat nicht geklappt, oder die Antwort ging verloren. Bitte drücken Sie noch einmal: Die Gerichte kommen nicht doppelt in den Warenkorb.",
+      "failed": "Das hat nicht geklappt, oder die Antwort ging verloren. Bitte drücken Sie noch einmal: Was schon im Warenkorb liegt, kommt nicht doppelt.",
       "notFound": "Diese Bestellung können wir nicht mehr finden.",
       "loggedOut": "Sie sind nicht mehr angemeldet.",
       "login": "Neu anmelden",
@@ -286,6 +286,9 @@
       "added": "{count} Gericht aus Bestellung {number} liegt im Warenkorb. | {count} Gerichte aus Bestellung {number} liegen im Warenkorb.",
       "nothingAdded": "Aus Bestellung {number} konnten wir nichts in den Warenkorb legen.",
       "kept": "Was vorher im Warenkorb lag, ist noch da.",
+      "unsettled": "Eine Anfrage blieb ohne Antwort und kann noch ankommen. Bitte prüfen Sie die Mengen, bevor Sie bestellen.",
+      "toCheck": "Bitte prüfen Sie das",
+      "changed": "Im Warenkorb liegt auch {quantity}× {name}, bitte prüfen Sie das.",
       "notes": "Bitte lesen Sie den Hinweis dazu. | Bitte lesen Sie die {count} Hinweise dazu.",
       "missing": "Das fehlt",
       "changedPrices": "Das kostet jetzt etwas anderes",
@@ -299,6 +302,8 @@
         "extra_gone": "„{subject}“ gibt es dazu nicht mehr.",
         "extra_sold_out": "„{subject}“ ist gerade ausverkauft.",
         "ingredient_gone": "Die Zutaten haben sich geändert, „{subject}“ lässt sich nicht mehr weglassen.",
+        "extras_unknown": "Die Extras dazu sind in der Bestellung nicht vollständig gespeichert. Bitte stellen Sie das Gericht neu zusammen.",
+        "more_in_cart": "Davon sind {added} im Warenkorb dazugekommen, bestellt hatten Sie {quantity}.",
         "quantity_limited": "Nur {added} von {quantity} übernommen, mehr geht gerade nicht.",
         "unavailable": "Das können Sie gerade nicht bestellen.",
         "too_many_lines": "Wir übernehmen höchstens {max} verschiedene Gerichte auf einmal."

@@ -12,7 +12,9 @@ const props = defineProps<{
 }>();
 
 const { acceptsOrders } = useShopConfig();
-const { orderAgain, isRunning, failure } = useOrderAgain(props.orderId);
+const { orderAgain, isRunning, isWaiting, failure } = useOrderAgain(
+  props.orderId,
+);
 
 const FAILURES = {
   unknown: "order.again.failed",
@@ -33,6 +35,7 @@ const FAILURES = {
       v-else
       :variant="primary ? 'primary' : 'secondary'"
       :loading="isRunning"
+      :disabled="isWaiting"
       @click="orderAgain"
     >
       <span

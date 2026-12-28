@@ -6,6 +6,8 @@ import OrderAgainResult from "~/components/Order/AgainResult.vue";
 import OrderConfirmation from "~/components/Order/Confirmation.vue";
 import OrdersPage from "~/pages/konto/bestellungen.vue";
 import { SHOP_CONFIG_KEY } from "~/composables/useShopConfig";
+import { ATTEMPT_AGE_MS } from "~/composables/useOrderAgain";
+import { ATTEMPT_TTL_MS } from "../../server/utils/orderAgain";
 import type { Cart, Reorder, ReorderedLine } from "../../shared/domain";
 
 // "Order again" (#674) in the browser: the button of the account's orders,
@@ -47,6 +49,7 @@ const line = (overrides: Partial<ReorderedLine> = {}): ReorderedLine => ({
   problem: null,
   subject: null,
   dishNumber: null,
+  changed: [],
   price: null,
   ...overrides,
 });
@@ -55,6 +58,7 @@ const answer = (lines = [line()], inCart = 2): Reorder => ({
   orderNumber: "10042",
   cart: cartOf(inCart),
   lines,
+  isUnsettled: false,
 });
 
 const order = {
@@ -217,9 +221,59 @@ describe("a press", () => {
     const first = sessionStorage.getItem("shopbite-order-again-order-1");
     await wrapper.find("button").trigger("click");
     await vi.waitFor(() => expect(useCartQuickView().open.value).toBe(true));
-    expect(attempts()).toEqual([first]);
+    expect(attempts()).toEqual([first!.split(" ")[0]]);
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
     expect(sessionStorage.getItem("shopbite-order-again-order-1")).toBeNull();
+  });
+
+  it("is a new one once the server may have forgotten the attempt", async () => {
+    mocks.again.mockImplementation(() => {
+      throw refusal(503, "backend_unavailable");
+    });
+    const wrapper = await mountButton();
+    await vi.waitFor(() => expect(wrapper.find("button").exists()).toBe(true));
+    const now = Date.now();
+    const time = vi.spyOn(Date, "now");
+    try {
+      for (const [index, minutes] of [0, 24, 26].entries()) {
+        time.mockReturnValue(now + minutes * 60_000);
+        await wrapper.find("button").trigger("click");
+        await vi.waitFor(() => {
+          expect(mocks.again).toHaveBeenCalledTimes(index + 1);
+          expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+        });
+      }
+    } finally {
+      time.mockRestore();
+    }
+    const [first, second, third] = attempts();
+    expect(second).toBe(first);
+    expect(third).not.toBe(first);
+    expect(ATTEMPT_AGE_MS).toBeLessThan(ATTEMPT_TTL_MS);
+  });
+
+  it("marks only its own button as busy, another order's waits", async () => {
+    let respond = (_: Reorder) => {};
+    mocks.again.mockReturnValue(
+      new Promise<Reorder>((resolve) => (respond = resolve)),
+    );
+    mocks.orders.mockReturnValue(
+      page([order, { ...order, id: "order-2", number: "10043" }], {
+        orderAgain: true,
+      }),
+    );
+    const wrapper = await mountSuspended(OrdersPage);
+    await vi.waitFor(() => expect(wrapper.findAll("button")).toHaveLength(2));
+    const [pressed, other] = wrapper.findAll("button");
+    await pressed!.trigger("click");
+    expect(pressed!.attributes("aria-busy")).toBe("true");
+    expect(other!.attributes("aria-busy")).toBeUndefined();
+    expect(other!.attributes("disabled")).toBeDefined();
+    respond(answer());
+    await vi.waitFor(() =>
+      expect(other!.attributes("disabled")).toBeUndefined(),
+    );
+    expect(mocks.again).toHaveBeenCalledOnce();
   });
 
   it.each([
@@ -292,6 +346,60 @@ describe("what the cart says about it", () => {
       expect(wrapper.find("a").exists()).toBe(false);
     },
   );
+
+  it("names a dish by the order's words when its extras are not stored", async () => {
+    const wrapper = await mountResult(
+      answer([
+        line({
+          name: "Pizza Salami",
+          variant: [{ group: "Größe", option: "Groß" }],
+          extras: [{ name: "Oliven" }],
+          orderedAs: "Pizza Salami +Extra Salami +Oliven",
+          quantity: 1,
+          added: 0,
+          problem: "extras_unknown",
+          dishNumber: "22",
+        }),
+      ]),
+    );
+    expect(wrapper.find("li").text()).toContain(
+      "1× Pizza Salami +Extra Salami +Oliven (Groß)",
+    );
+    expect(wrapper.find("li").text()).toContain(
+      "nicht vollständig gespeichert",
+    );
+    expect(wrapper.find("a").attributes("href")).toBe(
+      "/suche?q=Pizza+Salami&produkt=22",
+    );
+  });
+
+  it("says what to check when more is there than was ordered", async () => {
+    const reduced = {
+      name: "Pizza Salami",
+      variant: [],
+      extras: [],
+      removedIngredients: [],
+      quantity: 1,
+    };
+    const wrapper = await mountResult({
+      ...answer(
+        [
+          line({ added: 4, problem: "more_in_cart" }),
+          line({ id: "line-2", name: "Pizza Salami", changed: [reduced] }),
+        ],
+        7,
+      ),
+      isUnsettled: true,
+    });
+    expect(wrapper.text()).toContain("6 Gerichte aus Bestellung 10042");
+    expect(wrapper.text()).toContain("Bitte prüfen Sie die Mengen");
+    expect(wrapper.text()).not.toContain("Das fehlt");
+    const [cola, pizza] = wrapper.findAll("li").map((item) => item.text());
+    expect(cola).toContain(
+      "4 im Warenkorb dazugekommen, bestellt hatten Sie 2",
+    );
+    expect(pizza).toContain("Im Warenkorb liegt auch 1× Pizza Salami");
+  });
 
   it("leads to the dish where it can be chosen anew", async () => {
     const wrapper = await mountResult(

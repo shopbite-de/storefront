@@ -9,25 +9,43 @@ export const useOrderAgainResult = () => ({
 export type OrderAgainFailure = "unknown" | "logged_out" | "not_found";
 
 const attemptKey = (orderId: Id) => `shopbite-order-again-${orderId}`;
+/**
+ * After this a press is a new one. The server knows an attempt for 30
+ * minutes after its last request (`ATTEMPT_TTL_MS` in
+ * `server/utils/orderAgain.ts`); an id it has forgotten must not look like
+ * a repetition.
+ */
+export const ATTEMPT_AGE_MS = 25 * 60_000;
+type OpenAttempt = { id: string; at: number };
 // where the browser keeps nothing (private mode)
-const openAttempts = new Map<Id, string>();
+const openAttempts = new Map<Id, OpenAttempt>();
+
+function storedAttempt(orderId: Id): OpenAttempt | undefined {
+  try {
+    const [id, at] = (sessionStorage.getItem(attemptKey(orderId)) ?? "").split(
+      " ",
+    );
+    return id ? { id, at: Number(at) } : undefined;
+  } catch {
+    return undefined; // no storage
+  }
+}
 
 /** The attempt of this order that has no answer yet, else a new one. */
 function attemptOf(orderId: Id): string {
-  let attemptId = openAttempts.get(orderId);
+  const open = openAttempts.get(orderId) ?? storedAttempt(orderId);
+  const age = open ? Date.now() - open.at : NaN;
+  const attempt =
+    open && age >= 0 && age < ATTEMPT_AGE_MS
+      ? open
+      : { id: newAttemptId(), at: Date.now() };
+  openAttempts.set(orderId, attempt);
   try {
-    attemptId ??= sessionStorage.getItem(attemptKey(orderId)) ?? undefined;
+    sessionStorage.setItem(attemptKey(orderId), `${attempt.id} ${attempt.at}`);
   } catch {
     // no storage
   }
-  attemptId ??= newAttemptId();
-  openAttempts.set(orderId, attemptId);
-  try {
-    sessionStorage.setItem(attemptKey(orderId), attemptId);
-  } catch {
-    // no storage
-  }
-  return attemptId;
+  return attempt.id;
 }
 
 function endAttempt(orderId: Id) {
@@ -97,7 +115,11 @@ export function useOrderAgain(orderId: Id) {
 
   return {
     orderAgain,
-    isRunning: computed(() => running.value !== null),
+    isRunning: computed(() => running.value === orderId),
+    /** Another order of the page is being ordered again. */
+    isWaiting: computed(
+      () => running.value !== null && running.value !== orderId,
+    ),
     failure: computed(() => failure.value),
   };
 }
