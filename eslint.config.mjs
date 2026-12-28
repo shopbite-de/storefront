@@ -105,8 +105,9 @@ export default withNuxt(
   {
     // #675: only what every supported browser has (browserSupport.ts).
     name: "shopbite/browser-support",
-    files: ["app/**/*.{ts,vue}", "shared/**/*.ts"],
-    ignores: ["app/**/*.server.{ts,vue}"],
+    // i18n/runtime: modules/locale.ts adds it to the app.
+    files: ["{app,shared,i18n/runtime}/**/*.{ts,mts,js,mjs,vue}"],
+    ignores: ["app/**/*.server.*"],
     ...browserSupport(SUPPORTED_BROWSERS),
   },
   eslintConfigPrettier,
