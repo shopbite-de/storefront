@@ -371,6 +371,9 @@ async function handleCreateOrder() {
       }
       if (!(await hasAvailableCheckoutMethods())) return;
     }
+    // also when the cart is refused below: the time field goes on with it, so
+    // the next press is not refused for the time (#660, #687)
+    clock.value = shopNow();
     if (newChanges().length) {
       reportCartChanged(newChanges());
       return;
@@ -407,7 +410,6 @@ async function handleCreateOrder() {
     ) {
       return reportChanged("timeChanged");
     }
-    clock.value = shopNow();
     // the time shown is ordered as long as it holds, also when the field's
     // preselection has moved on; over since then: asked for again (#653)
     const wishedTime = isInShownOpening() ? wishedTimeFor(shownTime) : null;
@@ -449,6 +451,7 @@ async function handleCreateOrder() {
     if (code === "order_not_as_shown") {
       // shown before the message: a new total or method takes it back
       await Promise.allSettled([refreshSelection(), refreshCart()]);
+      clock.value = shopNow();
       if (newChanges().length) {
         reportCartChanged(newChanges());
         return;
