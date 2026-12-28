@@ -5,6 +5,7 @@ import {
   cartButton,
   dishCard,
   gotoHydrated,
+  letTimePass,
   openCart,
   register,
   waitForHydration,
@@ -117,14 +118,14 @@ for (const [name, hoursLater, words] of [
 ] as const) {
   test(`checkout, ${name}`, async ({ page }) => {
     await addDish(page);
-    const inHours = (hours: number) => Date.now() + hours * 3_600_000;
-    if (hoursLater) await page.clock.install({ time: inHours(hoursLater) });
+    const HOUR_MS = 3_600_000;
+    if (hoursLater) await letTimePass(page, hoursLater * HOUR_MS);
     await gotoHydrated(page, "/bestellung/kasse");
     const when = page.getByRole("region", { name: /Wann\?/ });
     if (!hoursLater) {
       const openings = when.getByRole("radiogroup", { name: "Zeitraum" });
       await expect(openings.getByRole("radio")).toHaveCount(2);
-      await page.clock.install({ time: inHours(2.5) });
+      await letTimePass(page, 2.5 * HOUR_MS);
     }
     await expect(when).toContainText(words, { timeout: 15_000 });
     await expect(when.getByRole("textbox")).toBeEnabled();

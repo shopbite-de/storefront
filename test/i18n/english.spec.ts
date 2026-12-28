@@ -3,6 +3,7 @@ import {
   cartWritten,
   dishCard,
   gotoHydrated,
+  letTimePass,
   waitForHydration,
 } from "../bdd/support/storefront";
 import { expectLabelInside } from "../support/labelFits";
@@ -347,8 +348,8 @@ test("a guest chooses between lunch and dinner", async ({ page, request }) => {
   ).toBeVisible();
   await expectEnglish(page);
 
-  // after lunch, on the page's clock
-  await page.clock.install({ time: Date.now() + 3.5 * 3_600_000 });
+  // after lunch, for the page
+  await letTimePass(page, 3.5 * 3_600_000);
   await expect(when).toContainText(
     "We are closed at the moment. You order now and we deliver after we open, at the time you choose.",
     { timeout: 15_000 },

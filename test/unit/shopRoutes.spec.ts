@@ -125,6 +125,21 @@ describe.each(ROUTES)("$path", ({ path, name, ttl, port, method }) => {
     expect(spy).toHaveBeenCalledTimes(3);
   });
 
+  // its `Date` is the shop's time for the page (#682)
+  it("lets nobody keep a fresh answer", async () => {
+    const { backend } = backendWith(port, method);
+    const { handler, stubs } = await load(path, backend);
+
+    await handler({});
+    expect(stubs.setResponseHeader).not.toHaveBeenCalled();
+    await handler({ query: { fresh: "1" } });
+    expect(stubs.setResponseHeader).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      "Cache-Control",
+      "no-store",
+    );
+  });
+
   it("serves the last good answer during an outage and pauses the backend", async () => {
     const down = new DomainError("backend_unavailable", "down");
     let calls = 0;

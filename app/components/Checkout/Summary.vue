@@ -104,10 +104,10 @@ watch(isLoggedIn, () => {
   });
 });
 
-useIntervalFn(() => {
-  refresh();
-  if (laterToday.value) clock.value = new Date();
-}, 10000);
+useIntervalFn(() => refresh(), 10_000);
+followShopClock(() => {
+  if (laterToday.value) clock.value = shopNow();
+}, 10_000);
 
 const shippingMethodName = computed(
   () =>
@@ -116,7 +116,7 @@ const shippingMethodName = computed(
 );
 
 // the wished time with its service date, as the order carries it
-const clock = ref(new Date());
+const clock = ref(shopNow());
 const { wishedTimeFor, opensAgain, openings, describeTime, earliestLeft } =
   useDeliveryTime(clock);
 const { shownFulfillment } = useShippingLeadTime();
@@ -129,8 +129,8 @@ const laterToday = useLaterToday();
  * chooses or orders.
  */
 function reportTimeOver(chosen: string) {
-  clock.value = new Date();
-  // the server refused what this device's clock allows: no time to name
+  clock.value = shopNow();
+  // the server refused what this page's clock and hours allow: no time to name
   const isStillOffered = !!describeTime(chosen);
   reportError({
     title: t("order.summary.timeOver.title"),
@@ -327,7 +327,7 @@ async function handleCreateOrder() {
       }
     }
 
-    clock.value = new Date();
+    clock.value = shopNow();
     const wishedTime = wishedTimeFor(
       laterToday.value ? shownTime : selectedDeliveryTime.value,
     );

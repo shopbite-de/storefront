@@ -44,6 +44,24 @@ export function watchHydration(page: Page) {
 /** What Vue said about the server's page when it took it over. */
 export const hydrationMismatches = (page: Page) => mismatches.get(page);
 
+/**
+ * So much time goes by for the page: on the device's clock and in what the
+ * server's answers say the time is. A changed clock alone is a wrong one, which
+ * the storefront puts right (#682). The backend's own clock stays.
+ */
+export async function letTimePass(page: Page, ms: number) {
+  await page.route(/[?&]fresh=1(&|$)/, async (route) => {
+    const response = await route.fetch();
+    const { date, ...headers } = response.headers();
+    const now = Date.parse(date ?? "") + ms;
+    await route.fulfill({
+      response,
+      headers: { ...headers, date: new Date(now).toUTCString() },
+    });
+  });
+  await page.clock.install({ time: Date.now() + ms });
+}
+
 /** The answer to a cart write (the first one sets the session cookie). */
 export function cartWritten(page: Page): Promise<Response> {
   return page.waitForResponse(

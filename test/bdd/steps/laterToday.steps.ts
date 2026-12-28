@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { Given, Then, When } from "./fixtures";
-import { waitForHydration } from "../support/storefront";
+import { letTimePass, waitForHydration } from "../support/storefront";
 
 /** Orders for a later opening of the same day (#653). */
 
@@ -101,9 +101,9 @@ Then("I am told that I order now for after the opening", async ({ page }) => {
   );
 });
 
-/** Only the page's clock: 12:xx plus 2:30 is after 14:00. */
+/** Only for the page: 12:xx plus 2:30 is after 14:00. */
 async function endLunch(page: Page) {
-  await page.clock.install({ time: Date.now() + 2.5 * HOUR_MS });
+  await letTimePass(page, 2.5 * HOUR_MS);
 }
 
 When("I leave the checkout open until lunch is over", async ({ page }) => {
@@ -201,8 +201,8 @@ When(
   async ({ page }) => {
     await waitForHydration(page);
     await expect(orderButton(page)).toBeEnabled();
-    // only the page's clock: its timers have not run yet
-    await page.clock.install({ time: Date.now() + 15 * 60_000 });
+    // only for the page: its timers have not run yet
+    await letTimePass(page, 15 * 60_000);
     await orderButton(page).click();
   },
 );

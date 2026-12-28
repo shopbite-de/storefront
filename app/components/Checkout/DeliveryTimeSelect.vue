@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, shallowRef, watch, onMounted, onUnmounted, computed } from "vue";
+import { ref, shallowRef, watch, onMounted, computed } from "vue";
 import type { RememberedTime } from "~/utils/rememberedTime";
 import type { TodayOpening } from "~/utils/restaurantTime";
 
@@ -24,23 +24,10 @@ const wording = (key: string, params: Record<string, number> = {}) =>
   t(`order.fulfillment.${fulfillment.value}.${key}`, params);
 
 const selected = ref<string>(props.modelValue ?? "");
-const now = ref<Date>(new Date());
-
-function refreshCurrentTime(): void {
-  now.value = new Date();
-}
-
-let timeUpdateInterval: ReturnType<typeof setInterval> | undefined;
-
-onMounted(() => {
-  timeUpdateInterval = globalThis.setInterval(refreshCurrentTime, 60_000);
-});
-
-onUnmounted(() => {
-  if (timeUpdateInterval) {
-    globalThis.clearInterval(timeUpdateInterval);
-  }
-});
+const now = ref<Date>(shopNow());
+followShopClock(() => {
+  now.value = shopNow();
+}, 60_000);
 
 const laterToday = useLaterToday();
 watch(
@@ -135,6 +122,27 @@ let wasMethodKnown = false;
 
 /** What the guest chose here before a reload or on the way back (#653). */
 const remembered = shallowRef<RememberedTime | null>(null);
+let rememberedAtFirst: RememberedTime | null = null;
+/** The guest chose an opening or a time on this page. */
+let hasChosen = false;
+
+/**
+ * The shop's time is another than this device's (#682), and what is filled in
+ * comes from that one: nothing the guest chose, so nothing to ask again for.
+ * What was remembered may be possible after all.
+ */
+function startAnew(): void {
+  if (hasChosen) return;
+  now.value = shopNow();
+  remembered.value = rememberedAtFirst;
+  if (rememberedAtFirst) rememberTime(rememberedAtFirst);
+  chosenOpening.value = null;
+  isOpeningPicked = false;
+  isAskingAgain.value = false;
+  isPrefilled.value = true;
+  if (laterToday.value) followOpenings();
+}
+watch(shopTimeMoved, startAnew, { flush: "sync" });
 
 function keepChoice(): void {
   if (chosenOpening.value === null || !selected.value) forgetTime();
@@ -216,6 +224,7 @@ function followOpenings(): void {
 }
 
 function pickOpening(key: number): void {
+  hasChosen = true;
   isAskingAgain.value = false;
   isOpeningPicked = true;
   chosenOpening.value = key;
@@ -283,6 +292,7 @@ watch(
 
 function handleTimeInput(event: Event): void {
   const value = (event.target as HTMLInputElement).value;
+  hasChosen = true;
   isPrefilled.value = false;
   if (openings.value.length && value) {
     // a new time that was asked for says its opening as well
@@ -302,7 +312,7 @@ function handleTimeInput(event: Event): void {
 // after hydration: the server does not know it
 onMounted(() => {
   if (!laterToday.value) return;
-  remembered.value = rememberedTime();
+  remembered.value = rememberedAtFirst = rememberedTime();
   if (remembered.value) followOpenings();
 });
 

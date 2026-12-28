@@ -1,0 +1,79 @@
+import { shallowRef } from "vue";
+
+/**
+ * What time it is in the shop (#682), for everything that depends on the
+ * moment: the opening state and the wished time. Not simply the device's
+ * clock, which may be wrong: the server refuses a time that only this device
+ * believes in. The time comes with the live answers the page asks for anyway
+ * (`loadShopData`, their HTTP `Date`), so it is known whenever live hours are,
+ * and the order button has just read it.
+ *
+ * A device clock that agrees with it to the minute stays the source. The
+ * states are in `test/unit/shopClock.spec.ts`. Browser only; the server's own
+ * clock is right.
+ */
+const AGREES_MS = 60_000;
+/**
+ * A clock put right by itself is right to the second. Closer than above, or
+ * the sleep of a device just as long as its clock is slow would look the same.
+ */
+const PUT_RIGHT_MS = 3_000;
+/**
+ * An answer under way for longer says too little about now. It also means
+ * that the device slept meanwhile, or that its clock was set.
+ */
+const LONGEST_TRIP_MS = 30_000;
+
+/** The device's clock, and one that nobody can set. */
+export type Clocks = Readonly<{ device: number; steady: number }>;
+
+export const readClocks = (): Clocks => ({
+  device: Date.now(),
+  steady: performance.now(),
+});
+
+/** The last time the server told, and the clocks at that moment. */
+let told: (Clocks & { time: number }) | undefined;
+
+/** Goes up when an answer moves the shop's time: what is shown follows. */
+export const shopTimeMoved = shallowRef(0);
+
+const agree = (one: number, other: number, within = AGREES_MS) =>
+  Math.abs(one - other) < within;
+
+function reckon(): number {
+  const { device, steady } = readClocks();
+  if (!told) return device;
+  const onSteady = told.time + steady - told.steady;
+  const onDevice = told.time + device - told.device;
+  // When they no longer go together: with the device's ahead, it slept (the
+  // steady clock may stand still then) or was put right; behind, it was set.
+  const time = Math.max(onSteady, onDevice);
+  const isPutRight = agree(onSteady, device, PUT_RIGHT_MS);
+  return isPutRight || agree(time, device) ? device : time;
+}
+
+/** The time in the shop. A computed that reads it follows `shopTimeMoved`. */
+export function shopNow(): Date {
+  void shopTimeMoved.value;
+  return new Date(reckon());
+}
+
+/** Takes the time from an answer's `Date`; `asked` is when it was asked for. */
+export function noteShopTime(date: string | null, asked: Clocks): void {
+  if (import.meta.server) return;
+  const time = Date.parse(date ?? "");
+  if (Number.isNaN(time)) return;
+  const heard = readClocks();
+  const trip = heard.device - asked.device;
+  if (trip < 0 || Math.max(trip, heard.steady - asked.steady) > LONGEST_TRIP_MS)
+    return;
+  const before = reckon();
+  told = { ...heard, time: time + trip / 2 };
+  if (!agree(before, reckon())) shopTimeMoved.value++;
+}
+
+/** Back to the device's clock alone (tests). */
+export function forgetShopTime(): void {
+  told = undefined;
+}
