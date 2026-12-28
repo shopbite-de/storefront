@@ -63,6 +63,39 @@ describe("behaviour test seam: the scenario's restaurant", () => {
     });
   });
 
+  it("changes the menu: a dish, a size or an extra, also twice", () => {
+    const { catalog } = demoSeed();
+    const { menu } = parseScenario({
+      menu: [
+        { name: "Tiramisu", to: "gone" },
+        { name: "Pizza Salami", option: "Groß 40 cm", to: "gone" },
+        { name: "Extra Salami", to: "sold out" },
+        { name: "Spaghetti Bolognese", to: 9.5 },
+        { name: "Spaghetti Bolognese", to: "sold out" },
+      ],
+    });
+    const { dishes } = scenarioCatalog(catalog, { menu });
+    const dish = (name: string) => dishes.find((entry) => entry.name === name);
+    expect(dish("Tiramisu")).toBeUndefined();
+    expect(dish("Pizza Salami")!.variants).toHaveLength(1);
+    expect(
+      dish("Pizza Salami")!
+        .extraGroups.flatMap(({ extras }) => extras)
+        .filter(({ available }) => !available)
+        .map(({ name }) => name),
+    ).toEqual(["Extra Salami"]);
+    expect(dish("Spaghetti Bolognese")).toMatchObject({
+      available: false,
+      price: { amountMinor: 950 },
+    });
+    expect(() =>
+      scenarioCatalog(catalog, { menu: [{ name: "Burger", to: "gone" }] }),
+    ).toThrow(/Burger/);
+    for (const wrong of [{}, [{ name: "x" }], [{ to: "gone" }]]) {
+      expect(() => parseScenario({ menu: wrong })).toThrow(/menu/);
+    }
+  });
+
   it("closes all week or pauses ordering when asked", () => {
     const shop = scenarioShop(
       demoSeed().shop,

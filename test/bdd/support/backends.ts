@@ -97,6 +97,15 @@ export interface Backend {
   deliverOnlyTo(postalCode: string): Promise<void>;
   /** During a scenario: cash is taken there only (memory only). */
   takeCashOnlyIn(postalCode: string): Promise<void>;
+  /**
+   * During a scenario: a dish or an extra (or one variant, by the name of
+   * its option) leaves the menu, is sold out, or costs `to`.
+   */
+  changeMenu(
+    name: string,
+    to: "gone" | "sold out" | number,
+    option?: string,
+  ): Promise<void>;
   /** After every scenario: leaves the backend as the next one expects it. */
   finish(): Promise<void>;
   /** Numbers of the orders placed with this e-mail since the scenario started. */
@@ -147,6 +156,11 @@ function memoryBackend(request: APIRequestContext): Backend {
       deliversTo?: string;
       cashIn?: string;
       contact?: RestaurantContact;
+      menu?: readonly {
+        name: string;
+        to: "gone" | "sold out" | number;
+        option?: string;
+      }[];
     },
   ) => {
     const response = await request.fetch("/api/_test/scenario", {
@@ -176,6 +190,7 @@ function memoryBackend(request: APIRequestContext): Backend {
         ...(scenario.deliversTo && { deliversTo: scenario.deliversTo }),
         ...(scenario.contact && { contact: scenario.contact }),
         ...(scenario.cashIn && { cashIn: scenario.cashIn }),
+        ...(scenario.menu && { menu: scenario.menu }),
       },
     });
     if (response.status() === 404) {
@@ -221,6 +236,8 @@ function memoryBackend(request: APIRequestContext): Backend {
     takeCashForPickupOnly: () => send("PATCH", { cashForPickupOnly: true }),
     deliverOnlyTo: (deliversTo) => send("PATCH", { deliversTo }),
     takeCashOnlyIn: (cashIn) => send("PATCH", { cashIn }),
+    changeMenu: (name, to, option) =>
+      send("PATCH", { menu: [{ name, to, option }] }),
     finish: async () => {},
     ordersBy,
     async setOrderStatus(email, status) {
@@ -473,6 +490,18 @@ function shopwareBackend(request: APIRequestContext): Backend {
     }
   }
 
+  /** What `changeMenu` changed, as it was before. */
+  const changedProducts = new Map<string, Record<string, unknown>>();
+
+  async function putProduct(id: string, data: Record<string, unknown>) {
+    await admin("PATCH", `/product/${id}`, data);
+    if (!purgeSecret) return;
+    await request.post("/api/_cache/purge", {
+      headers: { authorization: `Bearer ${purgeSecret}` },
+      data: { products: [id] },
+    });
+  }
+
   /** A payment method added; the quickstart takes only cash. */
   let addedPayment: string | undefined;
 
@@ -539,6 +568,40 @@ function shopwareBackend(request: APIRequestContext): Backend {
     async takeCashOnlyIn() {
       throw new Error("The quickstart has no such rule (@memory-only).");
     },
+    async changeMenu(name, to, option) {
+      const found = await admin("POST", "/search/product", {
+        filter: option
+          ? [
+              { type: "equals", field: "parent.name", value: name },
+              { type: "equals", field: "options.name", value: option },
+            ]
+          : [
+              { type: "equals", field: "name", value: name },
+              { type: "equals", field: "parentId", value: null },
+            ],
+        limit: 1,
+      });
+      const [product] = found.data;
+      if (!product) throw new Error(`No product "${option ?? name}".`);
+      const { id, active, stock, isCloseout, price } = product;
+      if (!changedProducts.has(id)) {
+        changedProducts.set(id, { active, stock, isCloseout, price });
+      }
+      await putProduct(
+        id,
+        to === "gone"
+          ? { active: false }
+          : to === "sold out"
+            ? { stock: 0, isCloseout: true }
+            : {
+                price: price.map((entry: Record<string, unknown>) => ({
+                  ...entry,
+                  gross: to,
+                  net: to / 1.07,
+                })),
+              },
+      );
+    },
     async offerTwoPayments() {
       const found = await admin("POST", "/search/payment-method", {
         filter: [
@@ -565,6 +628,8 @@ function shopwareBackend(request: APIRequestContext): Backend {
         );
         addedPayment = undefined;
       }
+      for (const [id, before] of changedProducts) await putProduct(id, before);
+      changedProducts.clear();
       await removeDeliveryArea();
       if (hasContact) await putContact(null);
       if (hasDeliveryCosts) await putDeliveryCosts(0);

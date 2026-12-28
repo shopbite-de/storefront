@@ -1094,3 +1094,120 @@ Feature: Mutants of the behaviour scenarios
     When I open the menu section "Pizza"
     And my screen is 200 px wide
     Then the sorting has room for its names
+
+  # --- order-again.feature
+
+  @fail
+  Scenario: M155 the count of another order
+    Given the restaurant is open
+    And I am a logged-in customer
+    And I have ordered
+      | quantity | dish                |
+      | 2        | Spaghetti Bolognese |
+    When I order it again
+    Then the cart says "3 Gerichte aus Bestellung"
+
+  @fail
+  Scenario: M156 nothing is missing although a dish is gone
+    Given the restaurant is open
+    And I am a logged-in customer
+    And I have ordered
+      | quantity | dish                |
+      | 2        | Spaghetti Bolognese |
+    When "Spaghetti Bolognese" is off the menu
+    And I order it again
+    Then nothing is missing and every price is the same
+
+  @fail
+  Scenario: M157 another reason for a missing dish
+    Given the restaurant is open
+    And I am a logged-in customer
+    And I have ordered
+      | quantity | dish                |
+      | 2        | Spaghetti Bolognese |
+    When "Spaghetti Bolognese" is off the menu
+    And I order it again
+    Then the cart says that these are missing
+      | 2× Spaghetti Bolognese | Das ist gerade ausverkauft. |
+
+  @fail
+  Scenario: M158 a new price although it is the same
+    Given the restaurant is open
+    And I am a logged-in customer
+    And I have ordered
+      | quantity | dish                |
+      | 2        | Spaghetti Bolognese |
+    When I order it again
+    Then the cart says that "Spaghetti Bolognese" costs "9,50 € statt 9,00 €"
+
+  @fail
+  Scenario: M159 another quantity in the cart
+    Given the restaurant is open
+    And I am a logged-in customer
+    And I have ordered
+      | quantity | dish                |
+      | 2        | Spaghetti Bolognese |
+    When I order it again
+    Then my cart holds exactly
+      | 1 | Spaghetti Bolognese |  |
+
+  @fail
+  Scenario: M160 dishes in the cart twice
+    Given the restaurant is open
+    And I am a logged-in customer
+    And I have ordered
+      | quantity | dish                |
+      | 2        | Spaghetti Bolognese |
+    When I order it again
+    Then my cart holds 4 dishes
+
+  @fail
+  Scenario: M161 the focus on the button while the cart is open
+    Given the restaurant is open
+    And I am a logged-in customer
+    And I have ordered
+      | quantity | dish                |
+      | 2        | Spaghetti Bolognese |
+    When I order it again
+    Then the cart says "2 Gerichte aus Bestellung"
+    And the button to order again has the focus
+
+  @fail
+  Scenario: M162 a dish sheet nobody opened
+    Given the restaurant is open
+    And I am a logged-in customer
+    And I have ordered
+      | quantity | dish                |
+      | 2        | Spaghetti Bolognese |
+    When I order it again
+    Then the dish sheet of "Pizza Salami" is open
+
+  @fail
+  Scenario: M163 press again although it worked
+    Given the restaurant is open
+    And I am a logged-in customer
+    And I have ordered
+      | quantity | dish                |
+      | 2        | Spaghetti Bolognese |
+    When I order it again
+    Then I am told to press again and that nothing comes twice
+
+  @fail
+  Scenario: M164 log in again although logged in
+    Given the restaurant is open
+    And I am a logged-in customer
+    And I have ordered
+      | quantity | dish                |
+      | 2        | Spaghetti Bolognese |
+    When I order it again without a connection
+    Then I am asked to log in again
+
+  @fail
+  Scenario: M165 no orders although the restaurant takes them
+    Given the restaurant is open
+    And I am a logged-in customer
+    And I have ordered
+      | quantity | dish                |
+      | 2        | Spaghetti Bolognese |
+    When I open my orders
+    Then my order says that the restaurant takes no orders
