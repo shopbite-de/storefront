@@ -93,7 +93,9 @@ export function useOrderAgain(orderId: Id) {
         }),
       );
       endAttempt(orderId);
-      setCart(answer.cart);
+      setCart(answer.cart, {
+        reordered: answer.lines.map(({ dishId }) => dishId),
+      });
       result.value = answer;
       await show();
     } catch (error) {

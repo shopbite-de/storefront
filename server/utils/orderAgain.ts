@@ -318,7 +318,7 @@ function report(
   const isLast = ({ key }: Wanted, index: number) =>
     !wanted.some((other, at) => at > index && other.key === key);
   return wanted.map((dish, index) => {
-    const { line, offer, key } = dish;
+    const { line, offer, configuration, key } = dish;
     const { id, name, variant, removedIngredients, quantity } = line;
     const has = (key && left.get(key)) || 0;
     // the last line of a dish tells of all that is there
@@ -327,6 +327,7 @@ function report(
     const now = cart.lines.find((entry) => lineKey(entry) === key)?.unitPrice;
     const result = {
       id,
+      dishId: configuration.dishId,
       name,
       variant,
       extras: line.extras.map((extra) => ({ name: extra.name })),

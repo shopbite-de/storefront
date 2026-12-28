@@ -66,6 +66,36 @@ Feature: The shop changes my cart
     And I load the page again
     Then my cart says nothing about a change
 
+  Scenario: Another dish sells out at the moment I order an earlier order again
+    Given the restaurant is open
+    And I am a logged-in customer
+    And I have ordered
+      | quantity | dish                |
+      | 2        | Spaghetti Bolognese |
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Tiramisu"
+    When I open my orders
+    And "Tiramisu" sells out
+    And I order it again
+    Then the cart says "2 Gerichte aus Bestellung"
+    And my cart says that "Tiramisu" is no longer available
+    And my cart holds 3 "Spaghetti Bolognese"
+
+  Scenario: The answer to an earlier order again is lost
+    Given the restaurant is open
+    And I am a logged-in customer
+    And I have ordered
+      | quantity | dish                |
+      | 2        | Spaghetti Bolognese |
+    And my cart holds a "Spaghetti Bolognese"
+    When I order it again but the answer is lost
+    Then I am told to press again and that nothing comes twice
+    And my cart says nothing about a change
+    When I order it again after a reload
+    Then the cart says "2 Gerichte aus Bestellung"
+    And my cart says nothing about a change
+    And my cart holds 3 "Spaghetti Bolognese"
+
   Scenario Outline: The stock drops before the order is placed
     Given the restaurant is open
     And my cart holds a "Spaghetti Bolognese"

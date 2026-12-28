@@ -97,6 +97,7 @@ export function createCartRevisions(
   async function track<T>(
     session: BackendSession,
     run: () => Promise<T>,
+    mayStillLand: (answer: T) => boolean = () => false,
   ): Promise<{ answer: T; revision: CartRevision }> {
     const key = await session.read();
     const entry = key ? entryOf(key) : undefined;
@@ -126,6 +127,7 @@ export function createCartRevisions(
     // also by one another device uses already (a login)
     const reached = entryOf(after);
     if (after !== key) reached.revision = mine;
+    if (mayStillLand(answer)) reached.unsettledUntil = now() + unsettledMs;
     return {
       answer,
       revision:
@@ -135,12 +137,16 @@ export function createCartRevisions(
     };
   }
 
-  /** A guest's write to the cart, answered with the cart. */
+  /**
+   * A guest's write to the cart, answered with the cart. `mayStillLand`:
+   * whether a part of it got no answer although the whole has one.
+   */
   async function write<T extends object>(
     session: BackendSession,
     run: () => Promise<T>,
+    mayStillLand?: (answer: T) => boolean,
   ): Promise<T & CartRevision> {
-    const { answer, revision } = await track(session, run);
+    const { answer, revision } = await track(session, run, mayStillLand);
     return { ...answer, ...revision };
   }
 
