@@ -334,6 +334,20 @@ describe("the press on a checkout from the background (#653)", () => {
       expect(orderedFor()).toEqual([{ date: TODAY, time: "13:30" }]);
     });
 
+    it("leaves the guest's new time alone when the clock moves on too", async () => {
+      const page = await checkoutAt("11:50");
+      const input = field(page);
+      during(() => {
+        void input.setValue("12:30");
+        setTime("12:01");
+      });
+      await press(page);
+      expect(page.text()).toContain("Die Zeit hat sich geändert");
+      expect(input.element.value).toBe("12:30");
+      await press(page);
+      expect(orderedFor()).toEqual([{ date: TODAY, time: "12:30" }]);
+    });
+
     it("orders the time pressed for when the guest changes it after that", async () => {
       const page = await checkoutAt("12:00");
       const input = field(page);
@@ -467,19 +481,26 @@ describe("the press on a checkout from the background (#653)", () => {
   });
 
   /**
-   * The shop changed the cart as well (#660). The answer is one, the cart's,
-   * and the time field follows the clock at once, so that the next press is
-   * not refused for the time.
+   * The shop changed the cart as well (#660). The answer is one, the cart's.
+   * The time field goes on with the clock at once only where nobody chose
+   * the time or its opening is over: a time the guest chose is never changed
+   * by a press that says nothing of it. "Holds" as above, with the grace.
    *
-   * | the time, at the press or  | the time field   | the next press       |
-   * | during it                  |                  |                      |
-   * | -------------------------- | ---------------- | -------------------- |
-   * | the guest's, it holds      | as it was        | orders both as shown |
-   * | preselected, the clock     | has the earliest | orders both as shown |
-   * | moves on                   |                  |                      |
-   * | the guest changes it       | the guest's new  | orders both as shown |
-   * | its opening is over        | asks, the button | orders both as shown |
-   * |                            | waits for a time |                      |
+   * | the time, at the press or   | the time field   | the next press       |
+   * | during it                   |                  |                      |
+   * | --------------------------- | ---------------- | -------------------- |
+   * | the guest's, it holds       | as it was        | orders both as shown |
+   * | the guest's, it holds no    | as it was        | says so, the field   |
+   * | longer                      |                  | has the earliest     |
+   * | preselected, the clock      | has the earliest | orders both as shown |
+   * | moves on                    |                  |                      |
+   * | the guest changes it        | the guest's new  | orders both as shown |
+   * | its opening is over         | asks, the button | orders both as shown |
+   * |                             | waits for a time |                      |
+   * | none is left today: the answer is that, the change is at the dish      |
+   *
+   * The field's own look at the clock moves a time too early on, whoever
+   * chose it, with and without a press.
    */
   describe("when the cart changed as well", () => {
     const [soup, cake] = [
@@ -494,6 +515,7 @@ describe("the press on a checkout from the background (#653)", () => {
       subjectName: "Kuchen",
     };
     const CART_TOLD = "Bitte prüfen Sie Ihren Warenkorb";
+    const NONE_LEFT = "Für heute nehmen wir keine Bestellungen mehr an";
     const TOTAL_TOLD = "Bitte prüfen Sie die neue Gesamtsumme";
 
     /** What the page has after its next load of the cart. */
@@ -537,6 +559,7 @@ describe("the press on a checkout from the background (#653)", () => {
           page: Checkout,
           now: string,
           choose = () => {},
+          answer = change.answer,
         ) => {
           const happen = () => {
             load(change);
@@ -555,7 +578,7 @@ describe("the press on a checkout from the background (#653)", () => {
           expect(
             page.text().split("Ihre Bestellung wurde noch nicht aufgegeben"),
           ).toHaveLength(2);
-          expect(page.text()).toContain(change.answer);
+          expect(page.text()).toContain(answer);
         };
         const orders = async (page: Checkout, date: string, time: string) => {
           await press(page);
@@ -572,6 +595,9 @@ describe("the press on a checkout from the background (#653)", () => {
         it.each([
           ["the guest's time holds", "13:00", "12:12", "13:00", ONCE],
           ["the guest's time holds", "13:00", "12:12", "13:00", TWICE],
+          ["the guest's time just holds", "12:30", "12:01", "12:30", ONCE],
+          ["the guest's time just holds", "12:30", "12:04", "12:30", ONCE],
+          ["the guest's time just holds", "12:30", "12:04", "12:30", TWICE],
           ["the time has moved on", null, "12:12", "12:45", ONCE],
           ["the time has moved on", null, "12:12", "12:45", TWICE],
         ])(
@@ -585,6 +611,35 @@ describe("the press on a checkout from the background (#653)", () => {
             await orders(page, TODAY, time);
           },
         );
+
+        it.each([
+          ["one opening", ONCE],
+          ["two openings", TWICE],
+        ])(
+          "and the guest's time holds no longer: the next press says so (%s)",
+          async (_, schedule) => {
+            state.schedule = schedule;
+            const page = await checkoutAt("12:00");
+            await field(page).setValue("12:30");
+            await pressMeanwhile(page, "12:12");
+            expect(field(page).element.value).toBe("12:30");
+            await press(page);
+            expect(mocks.placeOrder).not.toHaveBeenCalled();
+            expect(page.text()).toContain(
+              "Frühestens möglich ist jetzt 12:45 Uhr",
+            );
+            expect(field(page).element.value).toBe("12:45");
+            await orders(page, TODAY, "12:45");
+          },
+        );
+
+        it("and none is left today: says that instead of asking to order again", async () => {
+          state.schedule = ONCE;
+          const page = await checkoutAt("21:20");
+          await pressMeanwhile(page, "21:50", undefined, NONE_LEFT);
+          expect(page.text()).not.toContain("bestellen Sie dann erneut");
+          expect(label(page)).toContain(CLOSED);
+        });
 
         it("and the guest changes the time: orders both on the next press", async () => {
           state.schedule = TWICE;

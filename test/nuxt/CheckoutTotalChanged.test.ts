@@ -171,7 +171,7 @@ mockNuxtImport("useOpeningHoursData", () => () => ({
 mockNuxtImport("useDeliveryTime", () => () => ({
   wishedTimeFor: (time: string) => ({ date: "2026-12-22", time }),
   opensAgain: ref(false),
-  openings: ref([]),
+  openings: ref([{ key: 1 }]),
   openingOf: () => ({ key: 1 }),
   describeTime: () => null,
   earliestLeft: ref(null),
