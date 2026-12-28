@@ -274,6 +274,35 @@
       "startFailed": "Die Zahlung konnte nicht gestartet werden. Bitte versuchen Sie es noch einmal oder rufen Sie uns an.",
       "payNow": "Jetzt bezahlen",
       "orderHeading": "Bestellung {number}"
+    },
+    "again": {
+      "button": "Noch einmal bestellen",
+      "which": ": Bestellung {number}",
+      "failed": "Das hat nicht geklappt, oder die Antwort ging verloren. Bitte drücken Sie noch einmal: Die Gerichte kommen nicht doppelt in den Warenkorb.",
+      "notFound": "Diese Bestellung können wir nicht mehr finden.",
+      "loggedOut": "Sie sind nicht mehr angemeldet.",
+      "login": "Neu anmelden",
+      "resultLabel": "Noch einmal bestellt",
+      "added": "{count} Gericht aus Bestellung {number} liegt im Warenkorb. | {count} Gerichte aus Bestellung {number} liegen im Warenkorb.",
+      "nothingAdded": "Aus Bestellung {number} konnten wir nichts in den Warenkorb legen.",
+      "kept": "Was vorher im Warenkorb lag, ist noch da.",
+      "notes": "Bitte lesen Sie den Hinweis dazu. | Bitte lesen Sie die {count} Hinweise dazu.",
+      "missing": "Das fehlt",
+      "changedPrices": "Das kostet jetzt etwas anderes",
+      "price": "{now} statt {before}",
+      "chooseAnew": "Neu auswählen",
+      "chooseWhich": ": {name}",
+      "problem": {
+        "dish_gone": "Das gibt es nicht mehr.",
+        "dish_sold_out": "Das ist gerade ausverkauft.",
+        "variant_gone": "Diese Größe oder Auswahl gibt es nicht mehr.",
+        "extra_gone": "„{subject}“ gibt es dazu nicht mehr.",
+        "extra_sold_out": "„{subject}“ ist gerade ausverkauft.",
+        "ingredient_gone": "Die Zutaten haben sich geändert, „{subject}“ lässt sich nicht mehr weglassen.",
+        "quantity_limited": "Nur {added} von {quantity} übernommen, mehr geht gerade nicht.",
+        "unavailable": "Das können Sie gerade nicht bestellen.",
+        "too_many_lines": "Wir übernehmen höchstens {max} verschiedene Gerichte auf einmal."
+      }
     }
   }
 }

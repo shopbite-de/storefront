@@ -1,0 +1,103 @@
+import type { Id, Reorder } from "../../shared/domain";
+
+/** What the last "order again" did; the cart sheet shows it until it closes. */
+export const useOrderAgainResult = () => ({
+  result: useState<Reorder | null>("order-again-result", () => null),
+});
+
+/** Why it failed: for good, or `unknown` (then the same press goes on). */
+export type OrderAgainFailure = "unknown" | "logged_out" | "not_found";
+
+const attemptKey = (orderId: Id) => `shopbite-order-again-${orderId}`;
+// where the browser keeps nothing (private mode)
+const openAttempts = new Map<Id, string>();
+
+/** The attempt of this order that has no answer yet, else a new one. */
+function attemptOf(orderId: Id): string {
+  let attemptId = openAttempts.get(orderId);
+  try {
+    attemptId ??= sessionStorage.getItem(attemptKey(orderId)) ?? undefined;
+  } catch {
+    // no storage
+  }
+  attemptId ??= newAttemptId();
+  openAttempts.set(orderId, attemptId);
+  try {
+    sessionStorage.setItem(attemptKey(orderId), attemptId);
+  } catch {
+    // no storage
+  }
+  return attemptId;
+}
+
+function endAttempt(orderId: Id) {
+  openAttempts.delete(orderId);
+  try {
+    sessionStorage.removeItem(attemptKey(orderId));
+  } catch {
+    // no storage
+  }
+}
+
+/** Whether nobody knows what became of the request. */
+const isOpen = (code: string | undefined) =>
+  !code || code === "backend_unavailable" || code === "stale_session";
+
+/**
+ * One press puts the dishes of an earlier order into the cart again (`POST
+ * /api/account/orders/[orderId]/again`, #674) and opens the cart with what
+ * became of them. A press that got no answer is repeated with the same
+ * attempt id by the next one, also after a reload, so nothing is added
+ * twice. One at a time on a page: the second would hide what the first said.
+ */
+export function useOrderAgain(orderId: Id) {
+  const running = useState<Id | null>("order-again-running", () => null);
+  const { result } = useOrderAgainResult();
+  const { setCart, refresh } = useCartData();
+  const { show } = useCartQuickView();
+  const failure = ref<OrderAgainFailure | null>(null);
+
+  async function orderAgain() {
+    if (running.value) return;
+    running.value = orderId;
+    failure.value = null;
+    const attemptId = attemptOf(orderId);
+    try {
+      const answer = await queuedWrite(() =>
+        withStaleRetry(() => {
+          // as for a dish of the menu: it also lands when the guest leaves
+          noteCartWrite();
+          return limitedFetch<Reorder>(
+            `/api/account/orders/${encodeURIComponent(orderId)}/again`,
+            { method: "POST", body: { attemptId }, keepalive: true },
+            ORDER_AGAIN_LIMIT_MS,
+          );
+        }),
+      );
+      endAttempt(orderId);
+      setCart(answer.cart);
+      result.value = answer;
+      await show();
+    } catch (error) {
+      const code = domainErrorCode(error);
+      console.error("[order-again]", code ?? "no answer");
+      if (!isOpen(code)) endAttempt(orderId);
+      failure.value =
+        code === "unauthenticated"
+          ? "logged_out"
+          : code === "not_found"
+            ? "not_found"
+            : "unknown";
+      // it may have landed: the page shows the cart as it is
+      refresh().catch(() => {});
+    } finally {
+      running.value = null;
+    }
+  }
+
+  return {
+    orderAgain,
+    isRunning: computed(() => running.value !== null),
+    failure: computed(() => failure.value),
+  };
+}

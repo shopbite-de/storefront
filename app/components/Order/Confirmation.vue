@@ -13,8 +13,10 @@ const props = withDefaults(
   defineProps<{
     orderId: string;
     kind?: "success" | "detail";
+    /** Offers to order it again (#674), where the server allows it. */
+    withOrderAgain?: boolean;
   }>(),
-  { kind: "detail" },
+  { kind: "detail", withOrderAgain: false },
 );
 
 const { order, load } = useOrder(props.orderId);
@@ -166,6 +168,12 @@ onMounted(async () => {
         :fulfillment="order.fulfillment"
         :expected="expected"
         :is-for-later="isForLater"
+      />
+      <OrderAgain
+        v-if="withOrderAgain && order.orderAgain && order.lines.length"
+        :order-id="order.id"
+        :number="order.number"
+        primary
       />
       <section
         aria-labelledby="bestellung-details"
