@@ -106,7 +106,7 @@ watch(isLoggedIn, () => {
 
 useIntervalFn(() => refresh(), 10_000);
 followShopClock(() => {
-  if (laterToday.value) clock.value = shopNow();
+  clock.value = shopNow();
 }, 10_000);
 
 const shippingMethodName = computed(
@@ -120,8 +120,6 @@ const clock = ref(shopNow());
 const { wishedTimeFor, opensAgain, openings, describeTime, earliestLeft } =
   useDeliveryTime(clock);
 const { shownFulfillment } = useShippingLeadTime();
-// a time in an opening that is over is asked for again (#653)
-const laterToday = useLaterToday();
 
 /**
  * The time field, with the same clock, asks for the new time or moves on to
@@ -167,12 +165,10 @@ function forgetTimeOver() {
 // on a day with several openings the guest reads right above the button for
 // which one the order is; its room is kept while the hours load
 const room = useDeliveryTimeRoom();
-const showsChosenTime = computed(
-  () =>
-    laterToday.value &&
-    (isLoadingOpeningHours.value
-      ? room.value?.opensAgain === true
-      : opensAgain.value && openings.value.length > 0),
+const showsChosenTime = computed(() =>
+  isLoadingOpeningHours.value
+    ? room.value?.opensAgain === true
+    : opensAgain.value && openings.value.length > 0,
 );
 const chosenTime = computed(() => {
   const time = selectedDeliveryTime.value;
@@ -328,21 +324,17 @@ async function handleCreateOrder() {
     }
 
     clock.value = shopNow();
-    const wishedTime = wishedTimeFor(
-      laterToday.value ? shownTime : selectedDeliveryTime.value,
-    );
-    if (laterToday.value) {
-      if (!wishedTime) return reportTimeOver(shownTime);
-      // the preselection moved on, or the method changed, since the press:
-      // the guest has not agreed to that yet (#653)
-      if (
-        selectedDeliveryTime.value !== shownTime ||
-        shownFulfillment.value !== shownAs
-      ) {
-        return reportChanged("timeChanged");
-      }
+    const wishedTime = wishedTimeFor(shownTime);
+    // over since then: asked for again (#653)
+    if (!wishedTime) return reportTimeOver(shownTime);
+    // the preselection moved on, or the method changed, since the press:
+    // the guest has not agreed to that yet
+    if (
+      selectedDeliveryTime.value !== shownTime ||
+      shownFulfillment.value !== shownAs
+    ) {
+      return reportChanged("timeChanged");
     }
-    if (!wishedTime) throw new Error("no wished time");
 
     const placed = await placeOrder({
       wishedTime,
@@ -384,7 +376,7 @@ async function handleCreateOrder() {
       );
       return;
     }
-    if (code === "outside_ordering_window" && laterToday.value) {
+    if (code === "outside_ordering_window") {
       return reportTimeOver(shownTime);
     }
     const placedId = domainErrorDetails(error).orderId;
@@ -516,12 +508,7 @@ const checkoutButtonLabel = computed<string>(() => {
     return t("order.shared.hoursFailed");
   }
 
-  if (
-    laterToday.value &&
-    !isValidTime.value &&
-    opensAgain.value &&
-    openings.value.length
-  ) {
+  if (!isValidTime.value && opensAgain.value && openings.value.length) {
     return t("order.summary.button.chooseTime");
   }
 

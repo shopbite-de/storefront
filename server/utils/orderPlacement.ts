@@ -16,8 +16,6 @@ import {
   restaurantNow,
   shiftDate,
   takesTime,
-  WISHED_TIME_STEP,
-  wishedTimeWindow,
 } from "../../app/utils/restaurantTime";
 import { shippingLeadTime } from "../../app/utils/leadTime";
 import { isSameMoney } from "../../app/utils/money";
@@ -31,8 +29,6 @@ export type PlacementGates = Readonly<{
   /** Time zone, opening hours and holidays of the ordering window. */
   schedule: () => Promise<ServiceSchedule>;
   shippingMethods: () => Promise<readonly ShippingMethod[]>;
-  /** Whether a later opening of today can be chosen (#653, in preview). */
-  laterToday?: boolean;
 }>;
 
 const outside = () =>
@@ -42,20 +38,17 @@ const outside = () =>
   );
 
 /**
- * The wished time lies in the ordering window the checkout offers now
- * (`wishedTimeWindow`: today's spans, from now plus the lead time to the
- * span's end, never on a holiday), on the grid. One grid step of grace
- * before the earliest time: the browser's clock moves on once a minute.
- * With `laterToday` it may lie in any opening of today that is left
- * (`openingsToday`, #653), the grace only after the opening has started
- * (`takesTime`).
+ * The wished time lies in one of the openings of today that the checkout
+ * offers now (`openingsToday`, #653: from now plus the lead time to the
+ * opening's end, never on a holiday). One grid step of grace before the
+ * earliest time, because the browser's clock moves on once a minute, but
+ * none before the opening starts (`takesTime`).
  */
 export function checkWishedTime(
   wished: WishedTime,
   now: Date,
   schedule: ServiceSchedule,
   leadMinutes: number | null,
-  laterToday = false,
 ): void {
   const today = restaurantNow(now, schedule.timeZone).date;
   const offset =
@@ -66,19 +59,8 @@ export function checkWishedTime(
         : null;
   if (offset === null) throw outside();
   const minutes = offset + wished.time.minutes;
-  if (laterToday) {
-    const openings = openingsToday(now, schedule, leadMinutes);
-    if (!openings.some((opening) => takesTime(opening, minutes))) {
-      throw outside();
-    }
-    return;
-  }
-  const window = wishedTimeWindow(now, schedule, leadMinutes);
-  if (
-    window.kind !== "open" ||
-    minutes < window.earliest - WISHED_TIME_STEP ||
-    minutes > window.latest
-  ) {
+  const openings = openingsToday(now, schedule, leadMinutes);
+  if (!openings.some((opening) => takesTime(opening, minutes))) {
     throw outside();
   }
 }
@@ -338,13 +320,7 @@ export function createOrderPlacement(
       gates.shippingMethods(),
     ]);
     const lead = shippingLeadTime(methods, cart.shippingMethodId);
-    checkWishedTime(
-      input.wishedTime,
-      now(),
-      schedule,
-      lead.minutes,
-      gates.laterToday,
-    );
+    checkWishedTime(input.wishedTime, now(), schedule, lead.minutes);
 
     const at = Date.now();
     let order: Order;

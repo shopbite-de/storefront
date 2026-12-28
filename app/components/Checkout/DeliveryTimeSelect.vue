@@ -20,7 +20,7 @@ const emit = defineEmits<{
 // Lead time and wording follow the selected shipping method (shopbite#6).
 const { fulfillment, leadTime, isMethodKnown } = useShippingLeadTime();
 const { t } = useI18n();
-const wording = (key: string, params: Record<string, number> = {}) =>
+const wording = (key: string, params: Record<string, number | string> = {}) =>
   t(`order.fulfillment.${fulfillment.value}.${key}`, params);
 
 const selected = ref<string>(props.modelValue ?? "");
@@ -29,11 +29,10 @@ followShopClock(() => {
   now.value = shopNow();
 }, 60_000);
 
-const laterToday = useLaterToday();
 watch(
   () => props.clock,
   (clock) => {
-    if (clock && laterToday.value) now.value = clock;
+    if (clock) now.value = clock;
   },
 );
 
@@ -64,6 +63,7 @@ const {
   describeOpening,
   opensAgain,
   isForAfterOpening,
+  isForLater,
 } = useDeliveryTime(now, chosenOpening);
 
 const room = useDeliveryTimeRoom();
@@ -82,6 +82,14 @@ const isValid = computed<boolean>(() => {
   if (isHoliday.value === true) return false;
   return validate(selected.value) === null;
 });
+
+/**
+ * "Ready in about 15 minutes" is wrong for an order hours ahead (#687). With
+ * one opening a day the checkout stays as it was.
+ */
+const isLaterToday = computed(
+  () => opensAgain.value && isValid.value && isForLater(selected.value),
+);
 
 watch(
   isValid,
@@ -140,7 +148,7 @@ function startAnew(): void {
   isOpeningPicked = false;
   isAskingAgain.value = false;
   isPrefilled.value = true;
-  if (laterToday.value) followOpenings();
+  followOpenings();
 }
 watch(shopTimeMoved, startAnew, { flush: "sync" });
 
@@ -191,6 +199,8 @@ function takeUpRemembered(next: TodayOpening): boolean {
  * instead, unless the opening is possible again (the guest changed the
  * shipping method and back). Only a choice nobody has made yet follows the
  * shipping method when that arrives (a method may have no lead time).
+ * On a day with one opening the time field moves on without a question, as
+ * it always did: only a page left open past midnight gets there.
  */
 function followOpenings(): void {
   const isMethodLoaded = !wasMethodKnown && isMethodKnown.value;
@@ -199,6 +209,11 @@ function followOpenings(): void {
   if (!first) return clearSelected();
   if (takeUpRemembered(first)) return;
   const isLeft = openings.value.some(({ key }) => key === chosenOpening.value);
+  if (!isLeft && !opensAgain.value) {
+    chosenOpening.value = null;
+    isOpeningPicked = false;
+    isAskingAgain.value = false;
+  }
   if (isAskingAgain.value) {
     if (!isLeft) return;
     isAskingAgain.value = false;
@@ -260,33 +275,7 @@ watch(
     isMethodKnown,
     () => openings.value.map(({ key }) => key).join(),
   ],
-  () => {
-    if (laterToday.value) followOpenings();
-  },
-  { immediate: true },
-);
-
-watch(
-  [minTime, maxTime],
-  () => {
-    if (laterToday.value) return;
-    if (!minTime.value || !maxTime.value || !firstSlotTime.value) {
-      clearSelected();
-      return;
-    }
-
-    if (!selected.value || isPrefilled.value) {
-      setSelected(firstSlotTime.value);
-      isPrefilled.value = true;
-      return;
-    }
-
-    if (!isWithinWindow(selected.value)) {
-      const slot = slotFor(selected.value);
-      if (slot) setSelected(slot);
-      else clearSelected();
-    }
-  },
+  followOpenings,
   { immediate: true },
 );
 
@@ -305,13 +294,12 @@ function handleTimeInput(event: Event): void {
   remembered.value = null;
   selected.value = value;
   emit("update:modelValue", value || null);
-  if (laterToday.value) keepChoice();
+  keepChoice();
   emit("choose");
 }
 
 // after hydration: the server does not know it
 onMounted(() => {
-  if (!laterToday.value) return;
   remembered.value = rememberedAtFirst = rememberedTime();
   if (remembered.value) followOpenings();
 });
@@ -390,10 +378,23 @@ const expectedOpening = computed(() => {
           />
         </ClientOnly>
       </SbField>
-      <p v-if="leadTime !== null" class="text-sm text-sb-ink-muted">
+      <OrderSteadyText
+        v-if="isLaterToday && leadTime !== null"
+        class="text-sm text-sb-ink-muted"
+      >
+        {{ wording("laterHint", { time: selected }) }}
+        <template #reserve>{{
+          wording("leadTimeHint", { minutes: leadTime })
+        }}</template>
+      </OrderSteadyText>
+      <p v-else-if="leadTime !== null" class="text-sm text-sb-ink-muted">
         {{ wording("leadTimeHint", { minutes: leadTime }) }}
       </p>
-      <p v-else-if="laterToday" aria-hidden="true" class="invisible text-sm">
+      <p
+        v-else-if="!isMethodKnown"
+        aria-hidden="true"
+        class="invisible text-sm"
+      >
         {{ wording("leadTimeHint", { minutes: 30 }) }}
       </p>
     </template>

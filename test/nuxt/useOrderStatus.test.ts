@@ -164,11 +164,12 @@ describe("a page whose order is not there", () => {
     ["still loading", null],
     ["no order", "<html>Log in</html>" as unknown as Order],
   ])("has no state to show and never asks: %s", async (_, first) => {
-    const { status } = await followed(first);
+    const { status, isForLater } = await followed(first);
     show("hidden");
     show("visible");
     await pass(3_600_000);
     expect(status.value).toBeNull();
+    expect(isForLater.value).toBe(false);
     expect(fetched).not.toHaveBeenCalled();
   });
 });
@@ -607,11 +608,7 @@ describe("an order for later today", () => {
   const HOUR = 3_600_000;
 
   beforeEach(() => {
-    useNuxtApp().payload.data["shop-config"] = { laterToday: true };
     fetched.mockImplementation(async () => evening("in_progress"));
-  });
-  afterEach(() => {
-    useNuxtApp().payload.data["shop-config"] = undefined;
   });
 
   it("ends by the clock, with the state it had", async () => {
@@ -665,12 +662,6 @@ describe("an order for later today", () => {
     ],
   ])("is none: %s", async (_, first) => {
     const { isForLater } = await followed(first);
-    expect(isForLater.value).toBe(false);
-  });
-
-  it("is none while the feature is off", async () => {
-    useNuxtApp().payload.data["shop-config"] = {};
-    const { isForLater } = await followed(evening("in_progress"));
     expect(isForLater.value).toBe(false);
   });
 
@@ -752,15 +743,9 @@ describe("on a device with a wrong clock (#685)", () => {
     } as Partial<Order>);
 
   beforeEach(() => forgetShopTime());
-  afterEach(() => {
-    forgetShopTime();
-    useNuxtApp().payload.data["shop-config"] = undefined;
-  });
+  afterEach(() => forgetShopTime());
 
-  describe.each([
-    ["with orders for later today", true],
-    ["without", false],
-  ])("%s", (_, laterToday) => {
+  describe("hours off", () => {
     /** What the guest sees and what is asked, by the shop's time. */
     async function walk(ahead: number, order: typeof soon) {
       forgetShopTime();
@@ -794,9 +779,8 @@ describe("on a device with a wrong clock (#685)", () => {
       ["3 hours ahead, for now", 3 * HOUR, soon],
       ["3 hours behind, for now", -3 * HOUR, soon],
     ])("is like one with a right clock: %s", async (_, ahead, order) => {
-      useNuxtApp().payload.data["shop-config"] = { laterToday };
       const right = await walk(0, order);
-      const isLater = laterToday && order === evening;
+      const isLater = order === evening;
       const end = order === evening ? 6 * HOUR : 3.5 * HOUR;
       expect(right.seen).toEqual([
         [0, ["open", isLater, false]],
@@ -809,13 +793,12 @@ describe("on a device with a wrong clock (#685)", () => {
     });
 
     it("looks again when the time arrives later", async () => {
-      useNuxtApp().payload.data["shop-config"] = { laterToday };
       fetched.mockImplementation(withoutTime(() => evening("in_progress")));
       const { isForLater } = await opened(3 * HOUR);
       // 21:00 on the device
       expect(isForLater.value).toBe(false);
       await liveAnswer();
-      expect(isForLater.value).toBe(laterToday);
+      expect(isForLater.value).toBe(true);
       await pass(2 * HOUR);
       expect(isForLater.value).toBe(false);
       // the device believes in midnight since 21:00

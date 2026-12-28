@@ -4,7 +4,6 @@ import {
   createOrderPlacement,
   type PlacementGates,
 } from "../../utils/orderPlacement";
-import { isFeatureOn } from "../../utils/previewFeature";
 import {
   holidaysData,
   openingHoursData,
@@ -35,7 +34,6 @@ export default defineEventHandler(async (event) => {
       return { timeZone: config.timeZone, openingHours, holidays };
     },
     shippingMethods: () => shippingMethodsData.cached(),
-    laterToday: isFeatureOn("laterToday", useRuntimeConfig()),
   };
   // read before the visitor's lock: an invalid body never waits for it
   const input = await answerDomain(async () =>

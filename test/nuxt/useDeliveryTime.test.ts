@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { ref } from "vue";
 import { useDeliveryTime } from "~/composables/useDeliveryTime";
@@ -215,15 +215,11 @@ describe("useDeliveryTime", () => {
   });
 });
 
-describe("useDeliveryTime with orders for later today (#653)", () => {
+describe("useDeliveryTime over the openings of today (#653)", () => {
   beforeEach(() => {
     lead.minutes.value = 30;
     lead.fulfillment.value = "delivery";
     state.schedule = SCHEDULE;
-    useNuxtApp().payload.data["shop-config"] = { laterToday: true };
-  });
-  afterEach(() => {
-    useNuxtApp().payload.data["shop-config"] = undefined;
   });
 
   it("keeps to the window of the chosen opening", () => {

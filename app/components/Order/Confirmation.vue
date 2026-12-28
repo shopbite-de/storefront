@@ -31,14 +31,11 @@ const { status, expected, isForLater } = useOrderStatus(
 );
 // for an order hours ahead the kitchen does not start now (#653); before the
 // order has loaded, the page does not know
-const laterToday = useLaterToday();
 const RECEIVED = "order.confirmation.received";
 const RECEIVED_LATER = "order.confirmation.receivedLater";
 const received = computed(() => {
   if (isForLater.value) return RECEIVED_LATER;
-  return laterToday.value && !order.value
-    ? "order.confirmation.receivedOnly"
-    : RECEIVED;
+  return order.value ? RECEIVED : "order.confirmation.receivedOnly";
 });
 /** The longest of the sentences the page may come to show: it keeps its room. */
 const longestReceived = ref(RECEIVED);
@@ -108,7 +105,7 @@ onMounted(async () => {
           </i18n-t>
         </template>
       </OrderSteadyText>
-      <OrderSteadyText v-else-if="laterToday" class="text-lg">
+      <OrderSteadyText v-else class="text-lg">
         {{ $t(received) }}
         <i18n-t v-if="order?.number" keypath="order.confirmation.number">
           <template #number>
@@ -124,14 +121,6 @@ onMounted(async () => {
           </i18n-t>
         </template>
       </OrderSteadyText>
-      <p v-else class="text-lg">
-        {{ $t(RECEIVED) }}
-        <i18n-t v-if="order?.number" keypath="order.confirmation.number">
-          <template #number>
-            <strong class="tabular-nums">{{ order.number }}</strong>
-          </template>
-        </i18n-t>
-      </p>
     </header>
     <header v-else class="flex flex-col gap-1">
       <p class="text-sm font-bold tracking-wide text-sb-accent uppercase">

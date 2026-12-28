@@ -140,7 +140,6 @@ async function checkout(options: {
   at: string;
   wrong: number;
   schedule: unknown;
-  laterToday?: boolean;
 }) {
   forgetShopTime();
   real = Date.parse(`2026-11-19T${options.at}:20+01:00`);
@@ -148,10 +147,7 @@ async function checkout(options: {
   setClocks();
   state.schedule = options.schedule;
   state.now = null;
-  useNuxtApp().payload.data["shop-config"] = {
-    acceptsOrders: true,
-    ...(options.laterToday && { laterToday: true }),
-  };
+  useNuxtApp().payload.data["shop-config"] = { acceptsOrders: true };
   const page = await mountSuspended(Summary, {
     global: {
       stubs: {
@@ -199,10 +195,7 @@ afterEach(() => {
   useNuxtApp().payload.data["shop-config"] = undefined;
 });
 
-describe.each([
-  ["with orders for later today", true],
-  ["without", false],
-])("a checkout on a device with a wrong clock, %s", (_, laterToday) => {
+describe("a checkout on a device with a wrong clock", () => {
   const CLOCKS = [
     ["right", 0],
     ["10 minutes slow", -10 * MINUTE],
@@ -217,20 +210,15 @@ describe.each([
       at: "12:00",
       wrong: off,
       schedule: TWICE,
-      laterToday,
     });
     await answer();
     expect(field(page).value).toBe("12:30");
     expect(page.text()).toContain("ab 12:30");
     expect(page.text()).not.toContain("wählen Sie eine neue");
-    if (laterToday) {
-      expect(page.get("#kasse-gewaehlte-zeit").text()).toBe(
-        "Lieferung heute Mittag, 12:30 Uhr",
-      );
-      expect(page.findAll('[role="radio"][aria-checked="true"]')).toHaveLength(
-        1,
-      );
-    }
+    expect(page.get("#kasse-gewaehlte-zeit").text()).toBe(
+      "Lieferung heute Mittag, 12:30 Uhr",
+    );
+    expect(page.findAll('[role="radio"][aria-checked="true"]')).toHaveLength(1);
     await press(page);
     expect(ordered()).toEqual([{ date: "2026-11-19", time: "12:30" }]);
   });
@@ -242,7 +230,6 @@ describe.each([
         at: "12:00",
         wrong: off,
         schedule: ONCE,
-        laterToday,
       });
       mocks.checkAcceptsOrders.mockImplementation(async () => {
         await answer();
@@ -250,7 +237,7 @@ describe.each([
       });
       // 12 hours fast the device believes in the day after
       await press(page);
-      if (laterToday && off) {
+      if (off) {
         expect(ordered()).toEqual([]);
         expect(field(page).value).toBe("12:30");
         expect(page.text()).toMatch(
@@ -267,7 +254,6 @@ describe.each([
       at: "12:00",
       wrong: off,
       schedule: ONCE,
-      laterToday,
     });
     await answer();
     await pass(4 * HOUR);
@@ -279,7 +265,6 @@ describe.each([
       at: "12:00",
       wrong: off,
       schedule: ONCE,
-      laterToday,
     });
     await answer();
     await sleep(2 * HOUR);
@@ -291,7 +276,6 @@ describe.each([
       at: "12:00",
       wrong: -3 * HOUR,
       schedule: TWICE,
-      laterToday,
     });
     await answer();
     wrong = 0;
@@ -310,7 +294,6 @@ describe.each([
       at,
       wrong: off,
       schedule: ONCE,
-      laterToday,
     });
     const shown = [field(page).value];
     for (let index = 0; index < 8; index++) {
@@ -336,7 +319,6 @@ describe.each([
         at: "23:20",
         wrong: off,
         schedule: NIGHT,
-        laterToday,
       });
       await answer();
       await pass(50 * MINUTE);
@@ -356,7 +338,6 @@ describe.each([
       at: "23:10",
       wrong: off,
       schedule: TWICE,
-      laterToday,
     });
     await answer();
     expect(field(page).value).toBe("");
@@ -375,7 +356,6 @@ describe("a time the guest chose, on a device with a wrong clock", () => {
       at: "12:00",
       wrong: off,
       schedule: TWICE,
-      laterToday: true,
     });
     await answer();
     await first.findAll('[role="radio"]')[1]!.trigger("click");
@@ -387,7 +367,6 @@ describe("a time the guest chose, on a device with a wrong clock", () => {
       at: "12:01",
       wrong: off,
       schedule: TWICE,
-      laterToday: true,
     });
     await answer();
     expect(field(page).value).toBe("19:15");
@@ -403,7 +382,6 @@ describe("a time the guest chose, on a device with a wrong clock", () => {
       at: "12:00",
       wrong: -10 * MINUTE,
       schedule: TWICE,
-      laterToday: true,
     });
     await page.get('input[type="time"]').setValue("13:30");
     await answer();

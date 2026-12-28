@@ -19,6 +19,7 @@ const { state, mocks } = vi.hoisted(() => ({
     fulfillment: "delivery" as "delivery" | "pickup",
     /** Orders for later today (#653): the times left are over at the press. */
     isTimeOver: false,
+    opensAgain: false,
   },
 }));
 
@@ -61,7 +62,7 @@ mockNuxtImport("usePlaceOrder", () => () => ({
 mockNuxtImport("useDeliveryTime", () => () => ({
   wishedTimeFor: (time: string) =>
     state.isTimeOver ? null : { date: "2026-11-21", time },
-  opensAgain: ref(true),
+  opensAgain: ref(state.opensAgain),
   openings: ref([{ key: 1 }]),
   describeTime: () => "heute Abend",
   earliestLeft: ref("17:30"),
@@ -392,7 +393,7 @@ describe("Checkout Summary with orders for later today (#653)", () => {
     state.shippingBlocked = false;
     state.customer = true;
     state.isTimeOver = false;
-    useNuxtApp().payload.data["shop-config"] = { laterToday: true };
+    state.opensAgain = true;
     mocks.placeOrder.mockReset();
     mocks.navigateTo.mockReset();
     mocks.checkAcceptsOrders.mockReset();
@@ -400,8 +401,8 @@ describe("Checkout Summary with orders for later today (#653)", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
   afterEach(() => {
-    useNuxtApp().payload.data["shop-config"] = undefined;
     state.isTimeOver = false;
+    state.opensAgain = false;
     vi.restoreAllMocks();
   });
 
@@ -433,9 +434,5 @@ describe("Checkout Summary with orders for later today (#653)", () => {
   it("asks for a time on the button, not says it is closed", async () => {
     state.validTime = false;
     expect((await mountSummary()).text()).toBe("Bitte eine Zeit wählen");
-    useNuxtApp().payload.data["shop-config"] = {};
-    expect((await mountSummary()).text()).toBe(
-      "Wir haben aktuell leider geschlossen",
-    );
   });
 });

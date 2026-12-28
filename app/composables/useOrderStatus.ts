@@ -54,10 +54,10 @@ export function useOrderStatus(
   );
   /** As of the last look at the clock: when a request is planned or due, and on return. */
   const isPast = ref(false);
-  const laterToday = useLaterToday();
   const lookedAt = shallowRef(shopNow());
   const minutesToKitchen = computed(() =>
-    laterToday.value && order.value
+    // a hotspot's login page is no order
+    order.value && ORDER_STATUS_MESSAGE[order.value.status]
       ? minutesUntilKitchen(
           order.value,
           leadMinutes.value,

@@ -17,7 +17,8 @@ Feature: An order for a later opening today
     When I enter my details as a guest
     And I choose "Heute Abend" with the keyboard
     And I wish to get my order at "19:15"
-    And I place the order
+    Then I read below the time "Lieferung ca. 19:15 Uhr"
+    When I place the order
     Then my order is confirmed
     And the restaurant has my order for "19:15"
     When I keep the confirmation page open
@@ -30,6 +31,21 @@ Feature: An order for a later opening today
     When it is time to cook my order
     Then my order is "In der Küche"
     And I was told so once, and nothing moved
+
+  Scenario: A customer reads the same about an order for the evening in the account
+    Given the restaurant serves lunch now and dinner later
+    And I am a logged-in customer
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I choose "Heute Abend" with the keyboard
+    And I wish to get my order at "19:15"
+    And I place the order
+    Then my order is confirmed
+    When the restaurant takes my order into the kitchen
+    And I open my orders
+    Then the list says "Erhalten · Wunschlieferzeit: 19:15 Uhr" of my order
+    When I open that order
+    Then my order is "Erhalten"
 
   Scenario Outline: The evening stays chosen on the way back to the checkout
     Given the restaurant serves lunch now and dinner later
@@ -96,7 +112,8 @@ Feature: An order for a later opening today
   Scenario: A guest orders at noon for now
     Given the restaurant serves lunch now and dinner later
     When I go to the checkout
-    And I enter my details as a guest
+    Then I read below the time "Lieferzeit ca. 30 Minuten"
+    When I enter my details as a guest
     And I place the order
     Then my order is confirmed
     When I keep the confirmation page open
@@ -150,3 +167,15 @@ Feature: An order for a later opening today
     Given the restaurant is open
     When I go to the checkout
     Then the checkout offers no other opening
+    And I read below the time "Lieferzeit ca. 30 Minuten"
+
+  Scenario: A customer reads the state of an order for now in the account
+    Given the restaurant is open
+    And I am a logged-in customer
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I place the order
+    Then my order is confirmed
+    When the restaurant takes my order into the kitchen
+    And I open my orders
+    Then the list says "In Bearbeitung" of my order

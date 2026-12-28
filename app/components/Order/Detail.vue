@@ -15,6 +15,7 @@ const props = defineProps<{
 
 const { getFormattedMoney } = useCommercePrice();
 const { t } = useI18n();
+const isForLater = useForLater();
 
 // The checkout's wished time ("Wunschlieferzeit"/"Wunschabholzeit" in the
 // order); another note of the guest where there is none.
@@ -36,7 +37,7 @@ const facts = computed(() =>
       label: t("order.detail.status"),
       value: props.hasStatusAbove
         ? ""
-        : t(ORDER_STATUS_MESSAGE[props.order.status]),
+        : t(orderStatusMessage(props.order.status, isForLater(props.order))),
     },
     {
       label: t("order.shared.deliveryOrPickup"),

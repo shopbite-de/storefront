@@ -135,7 +135,6 @@ describe("the press on a checkout from the background (#653)", () => {
   beforeEach(() => {
     sessionStorage.clear();
     useNuxtApp().payload.data["shop-config"] = {
-      laterToday: true,
       acceptsOrders: true,
     };
     mocks.placeOrder.mockReset();
@@ -146,7 +145,6 @@ describe("the press on a checkout from the background (#653)", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
-    useNuxtApp().payload.data["shop-config"] = undefined;
   });
 
   it.each([
@@ -260,22 +258,6 @@ describe("the press on a checkout from the background (#653)", () => {
     expect(page.text()).toContain("Die Zeit hat sich geändert");
   });
 
-  it("orders the time of the moment as before while the feature is off", async () => {
-    useNuxtApp().payload.data["shop-config"] = {};
-    state.schedule = TWICE;
-    const page = await checkoutAt("12:00");
-    during(() => {
-      setTime("12:45");
-      vi.advanceTimersByTime(60_000);
-    });
-    await press(page);
-    expect(mocks.placeOrder).toHaveBeenCalledWith(
-      expect.objectContaining({
-        wishedTime: expect.objectContaining({ time: "13:20" }),
-      }),
-    );
-  });
-
   it("does not ask for a time when none is left", async () => {
     state.schedule = TWICE;
     const page = await checkoutAt("22:20");
@@ -293,14 +275,12 @@ describe("the chosen time above the order button (#653)", () => {
   beforeEach(() => {
     sessionStorage.clear();
     state.schedule = TWICE;
-    useNuxtApp().payload.data["shop-config"] = { laterToday: true };
     mocks.placeOrder.mockReset();
     mocks.placeOrder.mockResolvedValue({ order: { id: "1" } });
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
   });
   afterEach(() => {
     vi.useRealTimers();
-    useNuxtApp().payload.data["shop-config"] = undefined;
   });
 
   it("follows the choice, is read with the button and is forgotten after the order", async () => {
@@ -327,11 +307,8 @@ describe("the chosen time above the order button (#653)", () => {
     expect(line(page).text()).toBe("Noch keine gültige Zeit gewählt");
   });
 
-  it("is there only on a day with several openings, with the feature on", async () => {
+  it("is there only on a day with several openings", async () => {
     state.schedule = ONCE;
-    expect(line(await checkoutAt("12:00")).exists()).toBe(false);
-    state.schedule = TWICE;
-    useNuxtApp().payload.data["shop-config"] = {};
     expect(line(await checkoutAt("12:00")).exists()).toBe(false);
   });
 });
