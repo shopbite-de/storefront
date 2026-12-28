@@ -312,11 +312,12 @@ export function createMemoryCart(
     if (!dish.available || !form.available || max < 1) {
       return { problem: "dish_sold_out", subject: null, dishNumber: null };
     }
-    const anew = (problem: ReorderProblem, subject: string) => ({
+    const anew = (problem: ReorderProblem, subject: string | null) => ({
       problem,
       subject,
       dishNumber: form.number,
     });
+    if (line.orderedAs !== undefined) return anew("extras_unknown", null);
     const offered = dish.extraGroups.flatMap(({ extras }) => extras);
     for (const [index, id] of configuration.extraIds.entries()) {
       const extra = offered.find((entry) => entry.id === id);

@@ -780,6 +780,18 @@ export const cartContract = defineContract<"cart", CartScenario>(
             dishNumber: "21",
           },
         ],
+        [
+          "the order was stored without all of its extras",
+          PIZZERIA,
+          {
+            ...ordered(
+              { dishId: MARGHERITA, extraIds: [OLIVES] },
+              { extras: ["Oliven"] },
+            ),
+            orderedAs: "Pizza Margherita +Extra Käse +Oliven",
+          },
+          { problem: "extras_unknown", subject: null, dishNumber: "21" },
+        ],
       ] as const)("is not offered: %s", async (_, scenario, line, offer) => {
         expect(await check(scenario, line)).toEqual(offer);
       });

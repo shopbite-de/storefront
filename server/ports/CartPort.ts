@@ -48,9 +48,14 @@ export interface CartPort {
    * What today's menu says to each line of an earlier order, asked fresh:
    * the configuration to add, or why the dish cannot be ordered exactly as
    * it was. Removed ingredients go by their name (`removedIngredients`),
-   * since the line's configuration leaves out those it found no id for.
+   * since the line's configuration leaves out those it found no id for. A
+   * line with `orderedAs` is `extras_unknown`. After `signal` it asks
+   * nothing more and rejects.
    */
-  checkReorder(lines: readonly OrderLine[]): Promise<readonly ReorderOffer[]>;
+  checkReorder(
+    lines: readonly OrderLine[],
+    signal?: AbortSignal,
+  ): Promise<readonly ReorderOffer[]>;
   /** Sets the quantity of a line; 0 removes it. */
   changeQuantity(
     session: BackendSession,

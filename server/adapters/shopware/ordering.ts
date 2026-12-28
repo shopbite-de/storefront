@@ -274,6 +274,35 @@ const PAYMENT_STATUS: Readonly<Record<string, PaymentStatus>> = {
   refunded_partially: "refunded",
 };
 
+const plusSigns = (text: string | null | undefined) =>
+  (text ?? "").split(" +").length - 1;
+
+/**
+ * Whether the stored order lacks an extra of a dish: two dishes that share
+ * one had the same id for it, and Shopware kept only one of them. The
+ * container still names every extra (`Pizza +Extra -Ingredient`) and costs
+ * what all of its parts cost.
+ */
+export function lacksExtras(
+  container: SwOrderLineItem,
+  main: SwOrderLineItem,
+  extras: readonly SwOrderLineItem[],
+): boolean {
+  const named = plusSigns(container.label);
+  const stored = [
+    ...[main, ...extras].map(({ label }) => plusSigns(label)),
+    ...stringList(container.payload?.without).map(plusSigns),
+  ].reduce((sum, count) => sum + count, extras.length);
+  if (named > stored) return true;
+  const costs = (item: SwOrderLineItem) =>
+    item.unitPrice ?? item.price?.unitPrice;
+  const whole = costs(container);
+  const parts = [main, ...extras].map(costs);
+  if (whole === undefined || parts.includes(undefined)) return false;
+  const sum = parts.reduce<number>((total, part) => total + part!, 0);
+  return Math.round(whole * 100) !== Math.round(sum * 100);
+}
+
 const translatedName = (
   entity: Translated<{ name?: string | null }> | null | undefined,
 ) => text(entity?.translated?.name) ?? text(entity?.name) ?? "";
@@ -796,6 +825,10 @@ export function createShopwareOrdering(
             unitPrice: money(extra.unitPrice ?? extra.price?.unitPrice),
           })),
           removedIngredients: removed,
+          ...(container &&
+            lacksExtras(item, main, extras) && {
+              orderedAs: item.label || (main.label ?? ""),
+            }),
           quantity: item.quantity ?? 1,
           unitPrice: money(item.unitPrice ?? item.price?.unitPrice),
           totalPrice: money(item.totalPrice ?? item.price?.totalPrice),
