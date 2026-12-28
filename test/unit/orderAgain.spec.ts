@@ -6,6 +6,7 @@ import type { Backend, BackendSession } from "../../server/ports";
 import {
   createOrderAgain,
   MAX_REORDER_LINES,
+  TAKE_BACK_MS,
 } from "../../server/utils/orderAgain";
 import {
   dishConfiguration,
@@ -315,11 +316,16 @@ describe("order again", () => {
     const { backend, session, calls } = await shopWithOrder();
     const check = backend.cart.checkReorder;
     const shop = createOrderAgain({ checkMs: 20 });
-    backend.cart.checkReorder = () => new Promise(() => {});
+    let isTold = false;
+    backend.cart.checkReorder = (_, signal) => {
+      signal!.addEventListener("abort", () => (isTold = true));
+      return new Promise(() => {});
+    };
     await expect(shop.again(press(backend, session))).rejects.toMatchObject({
       code: "backend_unavailable",
     });
     expect(calls).toEqual([]);
+    expect(isTold).toBe(true);
     backend.cart.checkReorder = check;
     const { cart } = await shop.again(press(backend, session));
     expect(quantities(cart)).toEqual(ALL);
@@ -327,15 +333,30 @@ describe("order again", () => {
 });
 
 describe("order again, once for one press", () => {
-  it("answers a repeated attempt with the cart as it is now", async () => {
+  it("fills the cart up to the order when an attempt is repeated", async () => {
     const { backend, session, calls } = await shopWithOrder();
     const shop = createOrderAgain();
     const first = await shop.again(press(backend, session));
-    await backend.cart.removeLine(session, first.cart.lines[0]!.id);
-    const again = await shop.again(press(backend, session));
-    expect(again.lines).toEqual(first.lines);
-    expect(quantities(again.cart)).toEqual(ALL.slice(1));
+    const same = await shop.again(press(backend, session));
+    expect(same).toEqual(first);
     expect(calls).toEqual(["addLines"]);
+    // the browser never heard it: the guest takes a dish out, presses again
+    await backend.cart.removeLine(session, first.cart.lines[0]!.id);
+    const { cart, lines } = await shop.again(press(backend, session));
+    expect(quantities(cart).sort()).toEqual(ALL);
+    expect(lines[0]).toMatchObject({ added: 2, problem: null });
+  });
+
+  it("says who asks may read the order before it answers a known attempt", async () => {
+    const { backend, session } = await shopWithOrder();
+    const shop = createOrderAgain();
+    await shop.again(press(backend, session));
+    backend.orders.getOrder = async () => {
+      throw new DomainError("not_found", "No.");
+    };
+    await expect(shop.again(press(backend, session))).rejects.toMatchObject({
+      code: "unauthenticated",
+    });
   });
 
   it("adds them anew when the cart was ordered since", async () => {
@@ -379,21 +400,39 @@ describe("order again, once for one press", () => {
     expect(quantities(cart)).toEqual(ALL.map(([name, n]) => [name, 2 * +n!]));
   });
 
-  it("forgets an attempt after its time, and the oldest beyond its room", async () => {
+  it("forgets an attempt after its time", async () => {
     vi.useFakeTimers();
     try {
       const { backend, session, calls } = await shopWithOrder();
-      const shop = createOrderAgain({ maxAttempts: 1, ttlMs: 1000 });
+      const shop = createOrderAgain({ ttlMs: 1000 });
       await shop.again(press(backend, session));
+      vi.advanceTimersByTime(1000);
+      await shop.again(press(backend, session));
+      expect(calls).toHaveLength(1);
       vi.advanceTimersByTime(1001);
       await shop.again(press(backend, session));
       expect(calls).toHaveLength(2);
-      await shop.again(press(backend, session, "attempt-0002"));
-      await shop.again(press(backend, session));
-      expect(calls).toHaveLength(4);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("keeps a few attempts of a visitor, never at the cost of another's", async () => {
+    const { backend, session, calls } = await shopWithOrder();
+    const shop = createOrderAgain({ maxVisitors: 2, attemptsPerVisitor: 2 });
+    const other = { ...press(backend, testSession()), visitorKey: "visitor-2" };
+    await shop.again(other);
+    for (let index = 0; index < 5; index++) {
+      await shop.again(press(backend, session, `attempt-000${index}`));
+    }
+    expect(calls).toHaveLength(6);
+    await shop.again(other);
+    await shop.again(press(backend, session, "attempt-0004"));
+    await shop.again(press(backend, session, "attempt-0003"));
+    expect(calls).toHaveLength(6);
+    // the first is forgotten: a press of its own
+    await shop.again(press(backend, session, "attempt-0000"));
+    expect(calls).toHaveLength(7);
   });
 
   it("finds a write that landed without an answer", async () => {
@@ -489,6 +528,173 @@ describe("order again, once for one press", () => {
     ]);
     expect(lines[1]).toMatchObject({ added: 0, problem: "unavailable" });
   });
+
+  /** A backend whose writes get no answer; `land` lets them arrive. */
+  function losing(memory: Backend, backend: Backend) {
+    const { addLines } = backend.cart;
+    const sent: (() => Promise<unknown>)[] = [];
+    backend.cart.addLines = async (...args) => {
+      sent.push(() => memory.cart.addLines(...args));
+      throw unanswered();
+    };
+    return {
+      land: async () => {
+        for (const write of sent.splice(0)) await write();
+      },
+      answers: () => void (backend.cart.addLines = addLines),
+    };
+  }
+
+  it("does not send one again that landed when the guest removed something else", async () => {
+    const { memory, backend, session, calls } = await shopWithOrder();
+    const own = dishConfiguration({ dishId: MARGHERITA });
+    await backend.cart.addLine(session, own, 1);
+    const shop = createOrderAgain();
+    const line = losing(memory, backend);
+    await expect(shop.again(press(backend, session))).rejects.toThrow();
+    await line.land();
+    line.answers();
+    const { lines } = await backend.cart.getCart(session);
+    await backend.cart.removeLine(session, lines[0]!.id);
+    const answer = await shop.again(press(backend, session));
+    expect(quantities(answer.cart)).toEqual(ALL);
+    expect(answer.isUnsettled).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it("keeps what came twice between two presses and says how much is there", async () => {
+    const { memory, backend, session } = await shopWithOrder();
+    const shop = createOrderAgain();
+    const line = losing(memory, backend);
+    await expect(shop.again(press(backend, session))).rejects.toThrow();
+    await expect(shop.again(press(backend, session))).rejects.toThrow();
+    await line.land();
+    const { cart, lines } = await shop.again(press(backend, session));
+    expect(quantities(cart)).toEqual(ALL.map(([name, n]) => [name, 2 * +n!]));
+    expect(outcomes(lines)).toEqual(
+      ALL.map(([name, n]) => [name, 2 * +n!, "more_in_cart"]),
+    );
+  });
+
+  it("adds the others when the guest added one dish by hand", async () => {
+    const { memory, backend, session } = await shopWithOrder();
+    const shop = createOrderAgain();
+    const line = losing(memory, backend);
+    await expect(shop.again(press(backend, session))).rejects.toThrow();
+    line.answers();
+    await backend.cart.addLine(session, configured.cola, 1);
+    const { cart, lines, isUnsettled } = await shop.again(
+      press(backend, session),
+    );
+    expect(quantities(cart)).toEqual(ALL);
+    expect(outcomes(lines)).toEqual(ALL.map((dish) => [...dish, null]));
+    // the first request may still come through
+    expect(isUnsettled).toBe(true);
+  });
+
+  it("names a dish that landed without its extra, and keeps the guest's own", async () => {
+    const { memory, backend, session, change } = await shopWithOrder();
+    const shop = createOrderAgain();
+    const line = losing(memory, backend);
+    await expect(shop.again(press(backend, session))).rejects.toThrow();
+    line.answers();
+    const reduced = dishConfiguration({
+      dishId: MARGHERITA,
+      extraIds: [CHEESE],
+      removedIngredientIds: [BASIL],
+    });
+    await memory.cart.addLines(session, [
+      { configuration: configured.cola, quantity: 2 },
+      { configuration: reduced, quantity: 1 },
+      { configuration: configured.salami, quantity: 3 },
+    ]);
+    const dish = PIZZERIA.dishes.find(({ id }) => id === MARGHERITA)!;
+    change(MARGHERITA, {
+      extras: dish.extras.map((extra) =>
+        extra.id === OLIVES ? { ...extra, available: false } : extra,
+      ),
+    });
+    const { cart, lines, isUnsettled } = await shop.again(
+      press(backend, session),
+    );
+    expect(quantities(cart)).toEqual(ALL);
+    expect(isUnsettled).toBe(false);
+    expect(lines[1]).toMatchObject({
+      added: 0,
+      problem: "extra_sold_out",
+      subject: "Oliven",
+      changed: [
+        {
+          name: "Pizza Margherita",
+          extras: [{ name: "Extra Käse" }],
+          removedIngredients: ["Basilikum"],
+          quantity: 1,
+        },
+      ],
+    });
+  });
+
+  it.each([
+    ["the cart does not answer", {}],
+    ["it would take too long", { takeBackMs: -1 }],
+  ])("says so when it could not take a dish back: %s", async (_, options) => {
+    const { memory, backend, session } = await shopWithOrder();
+    backend.cart.addLines = (given, additions) =>
+      memory.cart.addLines(given, [
+        ...additions.filter(
+          ({ configuration }) => configuration.dishId !== MARGHERITA,
+        ),
+        {
+          configuration: dishConfiguration({
+            ...configured.margherita,
+            extraIds: [CHEESE],
+          }),
+          quantity: 1,
+        },
+      ]);
+    backend.cart.changeQuantity = async () => {
+      if ("takeBackMs" in options) throw new Error("Not asked any more.");
+      throw unanswered();
+    };
+    const { lines, isUnsettled } = await createOrderAgain(options).again(
+      press(backend, session),
+    );
+    expect(lines[1]).toMatchObject({
+      added: 0,
+      problem: "unavailable",
+      changed: [{ quantity: 1 }],
+    });
+    expect(isUnsettled).toBe(true);
+  });
+});
+
+describe("an order that was stored without one of its extras", () => {
+  it("leaves the dish out and names it as it was ordered", async () => {
+    const { backend, session, order } = await shopWithOrder();
+    const [cola, margherita] = order.lines;
+    order.lines = [
+      cola!,
+      {
+        ...margherita!,
+        configuration: dishConfiguration({
+          ...configured.margherita,
+          extraIds: [OLIVES],
+        }),
+        extras: margherita!.extras.slice(1),
+        orderedAs: "Pizza Margherita +Extra Käse +Oliven -Basilikum",
+      },
+    ];
+    const { cart, lines } = await createOrderAgain().again(
+      press(backend, session),
+    );
+    expect(quantities(cart)).toEqual([["Cola 0,33 l", 2]]);
+    expect(lines[1]).toMatchObject({
+      orderedAs: "Pizza Margherita +Extra Käse +Oliven -Basilikum",
+      added: 0,
+      problem: "extras_unknown",
+      dishNumber: "21",
+    });
+  });
 });
 
 /** How long the server works on it while Shopware uses up every deadline. */
@@ -554,8 +760,11 @@ describe("how long the browser waits", () => {
       await vi.advanceTimersByTimeAsync(ORDER_AGAIN_LIMIT_MS * 2);
       await outcome;
       expect(took).toBeGreaterThan(0);
-      // room for a locked cart and for taking a dish back
-      expect(took).toBeLessThan(ORDER_AGAIN_LIMIT_MS - 40_000);
+      // a look after a write without an answer, taking dishes back with the
+      // last one's two requests, and room for a locked cart
+      expect(took + 10_000 + TAKE_BACK_MS + 20_000).toBeLessThan(
+        ORDER_AGAIN_LIMIT_MS - 20_000,
+      );
     },
   );
 });

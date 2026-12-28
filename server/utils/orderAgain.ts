@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import {
   DomainError,
   isDomainError,
-  isSameDishConfiguration,
   type Cart,
+  type CartLine,
   type DishConfiguration,
   type Id,
   type Order,
@@ -19,6 +20,13 @@ import { opaqueId } from "./checkoutRoutes";
 export const MAX_REORDER_LINES = 100;
 /** Asking today's menu about them ends after this: nothing was added yet. */
 export const REORDER_CHECK_MS = 20_000;
+/** No dish more is taken back after this; what is left is named. */
+export const TAKE_BACK_MS = 20_000;
+/**
+ * How long an attempt is known. The browser forgets its id sooner
+ * (`ATTEMPT_AGE_MS` in `app/composables/useOrderAgain.ts`).
+ */
+export const ATTEMPT_TTL_MS = 30 * 60_000;
 
 const ATTEMPT = /^[A-Za-z0-9_-]{8,64}$/;
 
@@ -45,159 +53,286 @@ type OrderAgainArgs = Readonly<{
   attemptId: string;
 }>;
 
-/** The cart's lines before an attempt wrote to it. */
-type Before = readonly Readonly<{
-  id: Id;
-  configuration: DishConfiguration;
-  quantity: number;
-}>[];
+/** How many of each dish, by `keyOf`. */
+type Amounts = ReadonlyMap<string, number>;
 
+/**
+ * What is known of a press and its repetitions with the same id. A write
+ * says "add", so nobody can ask the backend later whether it landed; the
+ * cart is read directly before and after each one instead.
+ */
 type Attempt = {
   at: number;
-  before: Before;
-  /** What it answered; without, its write got no answer (yet). */
-  answered?: Omit<Reorder, "cart">;
-  /** What it put into the cart. */
-  additions: Additions;
+  /**
+   * For each dish the least the cart has held since the first press: that
+   * much is the guest's. Whatever is there beyond counts as the order's.
+   * `last` is what the cart held when the attempt last looked.
+   */
+  dishes: Map<string, { base: number; last: number }>;
+  /** Writes without an answer that nobody has seen landing. */
+  open: Amounts[];
 };
 
-type Planned = Readonly<{
+/** A dish of the order with what today's menu says to it. */
+type Wanted = Readonly<{
   line: OrderLine;
   /** `null`: beyond `MAX_REORDER_LINES`. */
   offer: ReorderOffer | null;
-  quantity: number;
+  configuration: DishConfiguration;
+  /** `null`: nobody knows how exactly it was ordered. */
+  key: string | null;
 }>;
 
-const quantityOf = (lines: Before, configuration: DishConfiguration) =>
-  lines
-    .filter((line) =>
-      isSameDishConfiguration(line.configuration, configuration),
+/**
+ * One key per dish as it is made. Removed ingredients go by their names: a
+ * line's configuration leaves out those it found no id for. Hashed, since
+ * attempts are kept.
+ */
+const keyOf = (
+  { dishId, variantId, extraIds }: DishConfiguration,
+  removedIngredients: readonly string[],
+) =>
+  createHash("sha256")
+    .update(
+      JSON.stringify([
+        dishId,
+        variantId,
+        [...extraIds].sort(),
+        [...removedIngredients].sort(),
+      ]),
     )
-    .reduce((sum, line) => sum + line.quantity, 0);
+    .digest("base64url")
+    .slice(0, 22);
 
-/** Rejects like a backend without an answer after `ms`. */
-async function within<T>(ms: number, answer: Promise<T>): Promise<T> {
+const lineKey = (line: CartLine) =>
+  keyOf(line.configuration, line.removedIngredients);
+
+function add(amounts: Map<string, number>, key: string, quantity: number) {
+  amounts.set(key, (amounts.get(key) ?? 0) + quantity);
+}
+
+function amountsOf(cart: Pick<Cart, "lines">): Map<string, number> {
+  const amounts = new Map<string, number>();
+  for (const line of cart.lines) add(amounts, lineKey(line), line.quantity);
+  return amounts;
+}
+
+/** The dishes of the order in the cart, in every form they lie there. */
+function orderedIn(order: Order, cart: Cart): Amounts {
+  const dishIds = new Set(
+    order.lines.map(({ configuration }) => configuration.dishId),
+  );
+  return amountsOf({
+    lines: cart.lines.filter((line) => dishIds.has(line.configuration.dishId)),
+  });
+}
+
+/** The dish of `wanted`, but without at least one of its extras. */
+function isReduced(line: CartLine, { line: ordered, configuration }: Wanted) {
+  const { dishId, variantId, extraIds } = line.configuration;
+  return (
+    dishId === configuration.dishId &&
+    variantId === configuration.variantId &&
+    extraIds.length < configuration.extraIds.length &&
+    extraIds.every((id) => configuration.extraIds.includes(id)) &&
+    [...line.removedIngredients].sort().join("\n") ===
+      [...ordered.removedIngredients].sort().join("\n")
+  );
+}
+
+/**
+ * How much of each dish has come (`grown`), also where it came without an
+ * extra: a write is known by all it brought. A form of the dish that was
+ * ordered too, or that two of them may have become, counts as itself.
+ */
+function broughtOf(
+  wanted: readonly Wanted[],
+  cart: Cart,
+  grown: (key: string) => number,
+): (key: string) => number {
+  const ordered = new Set(wanted.map(({ key }) => key));
+  const reduced = new Map<string, number>();
+  for (const [other, line] of new Map(
+    cart.lines.map((entry) => [lineKey(entry), entry]),
+  )) {
+    if (ordered.has(other) || grown(other) <= 0) continue;
+    const dishes = new Set(
+      wanted.flatMap((dish) =>
+        dish.key && isReduced(line, dish) ? [dish.key] : [],
+      ),
+    );
+    if (dishes.size === 1) add(reduced, [...dishes][0]!, grown(other));
+  }
+  return (key) => grown(key) + (reduced.get(key) ?? 0);
+}
+
+/**
+ * The writes whose dishes are together exactly what has come (`grown`), or
+ * `null`. Equal writes are tried once, so the search stays short.
+ */
+function landedOf(
+  open: readonly Amounts[],
+  grown: (key: string) => number,
+): readonly Amounts[] | null {
+  const keys = [...new Set(open.flatMap((write) => [...write.keys()]))];
+  function search(from: number, left: readonly number[]): Amounts[] | null {
+    if (left.some((amount) => amount < 0)) return null;
+    if (left.every((amount) => amount === 0)) return [];
+    const tried = new Set<string>();
+    for (let index = from; index < open.length; index++) {
+      const write = open[index]!;
+      const amounts = keys.map((key) => write.get(key) ?? 0);
+      if (tried.has(amounts.join())) continue;
+      tried.add(amounts.join());
+      const rest = search(
+        index + 1,
+        left.map((amount, at) => amount - amounts[at]!),
+      );
+      if (rest) return [write, ...rest];
+    }
+    return null;
+  }
+  const landed = search(0, keys.map(grown));
+  return landed?.length ? landed : null;
+}
+
+/**
+ * Rejects like a backend without an answer after `ms`, and tells the work
+ * to stop.
+ */
+async function within<T>(
+  ms: number,
+  work: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () =>
-        reject(
-          new DomainError("backend_unavailable", "The menu takes too long."),
-        ),
-      ms,
-    );
+    timer = setTimeout(() => {
+      const error = new DomainError(
+        "backend_unavailable",
+        "The menu takes too long.",
+      );
+      reject(error);
+      controller.abort(error);
+    }, ms);
   });
   try {
-    return await Promise.race([answer, limit]);
+    return await Promise.race([work(controller.signal), limit]);
   } finally {
     clearTimeout(timer);
   }
 }
 
-/** As many of each line as the menu and the cart leave room for. */
-function plan(
+function wantedOf(
   lines: readonly OrderLine[],
   offers: readonly ReorderOffer[],
-  before: Before,
-): Planned[] {
-  const taken: { configuration: DishConfiguration; quantity: number }[] = [];
+): Wanted[] {
   return lines.map((line, index) => {
     const offer = offers[index] ?? null;
-    if (!offer || offer.problem) return { line, offer, quantity: 0 };
-    const { configuration, maxQuantity } = offer;
-    const inCart =
-      quantityOf(before, configuration) +
-      quantityOf(
-        taken.map((entry) => ({ ...entry, id: "" })),
-        configuration,
-      );
-    const quantity = Math.max(0, Math.min(line.quantity, maxQuantity - inCart));
-    taken.push({ configuration, quantity });
-    return { line, offer, quantity };
+    const configuration =
+      offer?.problem === null ? offer.configuration : line.configuration;
+    return {
+      line,
+      offer,
+      configuration,
+      key:
+        line.orderedAs === undefined
+          ? keyOf(configuration, line.removedIngredients)
+          : null,
+    };
   });
 }
 
-/** The dishes of a plan that go into the cart, each configuration once. */
-function additionsOf(planned: readonly Planned[]) {
-  const additions: { configuration: DishConfiguration; quantity: number }[] =
-    [];
-  for (const { offer, quantity } of planned) {
-    if (!offer || offer.problem || !quantity) continue;
-    const { configuration } = offer;
-    const same = additions.find((addition) =>
-      isSameDishConfiguration(addition.configuration, configuration),
-    );
-    if (same) same.quantity += quantity;
-    else additions.push({ configuration, quantity });
+/**
+ * What is still missing of the order: as many of each dish as were ordered,
+ * less what has come since the first press (`come`), as far as the menu and
+ * the cart leave room.
+ */
+function additionsOf(
+  wanted: readonly Wanted[],
+  come: (key: string) => number,
+  inCart: Amounts,
+) {
+  const dishes = new Map<
+    string,
+    { configuration: DishConfiguration; quantity: number; room: number }
+  >();
+  for (const { line, offer, key } of wanted) {
+    if (!key || !offer || offer.problem) continue;
+    const dish = dishes.get(key);
+    if (dish) dish.quantity += line.quantity;
+    else {
+      dishes.set(key, {
+        configuration: offer.configuration,
+        quantity: line.quantity,
+        room: offer.maxQuantity - (inCart.get(key) ?? 0),
+      });
+    }
   }
-  return additions;
+  return [...dishes].flatMap(([key, { configuration, quantity, room }]) => {
+    const missing = Math.min(quantity - come(key), room);
+    return missing > 0 ? [{ key, configuration, quantity: missing }] : [];
+  });
 }
 
-type Additions = ReturnType<typeof additionsOf>;
-
-const hasGrown = (additions: Additions, before: Before, cart: Cart) =>
-  additions.some(
-    ({ configuration }) =>
-      quantityOf(cart.lines, configuration) > quantityOf(before, configuration),
-  );
-
-/** Some of the cart from before the attempt has gone since: ordered, removed. */
-const hasShrunk = (before: Before, cart: Cart) =>
-  before.some(
-    ({ configuration }) =>
-      quantityOf(cart.lines, configuration) < quantityOf(before, configuration),
-  );
-
-/** What became of each line, read from the cart itself. */
+/** What the cart holds of each dish of the order, and why not all of it. */
 function report(
-  planned: readonly Planned[],
-  before: Before,
+  wanted: readonly Wanted[],
   cart: Cart,
+  come: (key: string) => number,
+  sent: Amounts,
 ): ReorderedLine[] {
-  const told: { configuration: DishConfiguration; quantity: number }[] = [];
-  return planned.map(({ line, offer, quantity }) => {
-    const { id, name, variant, removedIngredients } = line;
-    const extras = line.extras.map((extra) => ({ name: extra.name }));
+  const left = new Map<string, number>();
+  for (const { key } of wanted) if (key) left.set(key, come(key));
+  const isLast = ({ key }: Wanted, index: number) =>
+    !wanted.some((other, at) => at > index && other.key === key);
+  return wanted.map((dish, index) => {
+    const { line, offer, key } = dish;
+    const { id, name, variant, removedIngredients, quantity } = line;
+    const has = (key && left.get(key)) || 0;
+    // the last line of a dish tells of all that is there
+    const added = isLast(dish, index) ? has : Math.min(quantity, has);
+    if (key) left.set(key, has - added);
+    const now = cart.lines.find((entry) => lineKey(entry) === key)?.unitPrice;
     const result = {
       id,
       name,
       variant,
-      extras,
+      extras: line.extras.map((extra) => ({ name: extra.name })),
       removedIngredients,
-      quantity: line.quantity,
-      added: 0,
+      ...(line.orderedAs !== undefined && { orderedAs: line.orderedAs }),
+      quantity,
+      added,
       subject: null,
       dishNumber: null,
-      price: null,
-    };
-    if (!offer) return { ...result, problem: "too_many_lines" };
-    if (offer.problem) return { ...result, ...offer };
-    const { configuration } = offer;
-    const arrived =
-      quantityOf(cart.lines, configuration) -
-      quantityOf(before, configuration) -
-      quantityOf(
-        told.map((entry) => ({ ...entry, id: "" })),
-        configuration,
-      );
-    const added = Math.max(0, Math.min(quantity, arrived));
-    told.push({ configuration, quantity: added });
-    const now = cart.lines.find((entry) =>
-      isSameDishConfiguration(entry.configuration, configuration),
-    )?.unitPrice;
-    return {
-      ...result,
-      added,
-      problem:
-        added === line.quantity
-          ? null
-          : added || !quantity
-            ? "quantity_limited"
-            : "unavailable",
+      changed: cart.lines.flatMap((entry) => {
+        const other = lineKey(entry);
+        const { name, variant, extras, removedIngredients } = entry;
+        return isReduced(entry, dish) && !left.has(other) && come(other)
+          ? [
+              {
+                name,
+                variant,
+                extras: extras.map((extra) => ({ name: extra.name })),
+                removedIngredients,
+                quantity: come(other),
+              },
+            ]
+          : [];
+      }),
       price:
         added && now && !isSameMoney(line.unitPrice, now)
           ? { before: line.unitPrice, now }
           : null,
+    };
+    if (added === quantity) return { ...result, problem: null };
+    if (added > quantity) return { ...result, problem: "more_in_cart" };
+    if (!offer) return { ...result, problem: "too_many_lines" };
+    if (added) return { ...result, problem: "quantity_limited" };
+    if (offer.problem) return { ...result, ...offer };
+    return {
+      ...result,
+      problem: key && sent.has(key) ? "unavailable" : "quantity_limited",
     };
   });
 }
@@ -208,43 +343,84 @@ function report(
  * what became of each. A dish that cannot be ordered as it was is left out
  * and named, never changed.
  *
- * It runs in the visitor's exclusive section, and all dishes go into the
- * cart in one write. What the answer says is read from the cart before and
- * after, not from what was asked for.
+ * It runs in the visitor's exclusive section. The one rule for a press and
+ * for each of its repetitions (same attempt id, the browser got no answer):
+ * afterwards the cart holds the order once, on top of what the guest had.
+ * Each dish is filled up to that, whatever filled it: an earlier write that
+ * landed after all, or the guest by hand. So nobody has to guess whether an
+ * attempt landed, and nothing comes twice because of a repetition.
  *
- * One press is one attempt, repeated with the same id:
- * - an attempt that was answered answers the same again, with the cart as
- *   it is now; when nothing of it is left there (ordered since, removed), it
- *   counts as a new press
- * - an attempt whose write got no answer looks into the cart first: when
- *   one of its dishes has become more, it has landed and is not sent again.
- *   A write that lands even later is taken back to what was ordered.
+ * Who put something into the cart is certain only between the look directly
+ * before a write and the one after it, where the guest changes nothing.
+ * Only that is ever taken back: a dish that arrived without an extra, and
+ * the dishes of an earlier write that lands in the same moment. What came
+ * between two presses stays, also when it is more than was ordered: it may
+ * be the guest's. The answer then says what is there and what to check.
  *
- * Attempts are kept in this process, like those of an order.
+ * The states are in `test/unit/orderAgainStates.spec.ts`. Attempts are kept
+ * in this process, like those of an order: a few for each visitor.
  */
 export function createOrderAgain(
-  options: { maxAttempts?: number; ttlMs?: number; checkMs?: number } = {},
+  options: {
+    maxVisitors?: number;
+    attemptsPerVisitor?: number;
+    ttlMs?: number;
+    checkMs?: number;
+    takeBackMs?: number;
+  } = {},
 ) {
-  const maxAttempts = options.maxAttempts ?? 10_000;
-  const ttlMs = options.ttlMs ?? 30 * 60_000;
+  const maxVisitors = options.maxVisitors ?? 2000;
+  const attemptsPerVisitor = options.attemptsPerVisitor ?? 3;
+  const ttlMs = options.ttlMs ?? ATTEMPT_TTL_MS;
   const checkMs = options.checkMs ?? REORDER_CHECK_MS;
-  const attempts = new Map<string, Attempt>();
+  const takeBackMs = options.takeBackMs ?? TAKE_BACK_MS;
+  /** By visitor, then by order and attempt; the last used ones at the end. */
+  const visitors = new Map<string, Map<string, Attempt>>();
 
-  function keep(key: string, attempt: Attempt) {
-    attempts.delete(key);
-    attempts.set(key, attempt);
-    while (attempts.size > maxAttempts) {
-      attempts.delete(attempts.keys().next().value!);
-    }
+  function trim(entries: Map<string, unknown>, most: number) {
+    while (entries.size > most) entries.delete(entries.keys().next().value!);
   }
 
-  function known(key: string): Attempt | undefined {
-    const attempt = attempts.get(key);
-    if (attempt && Date.now() - attempt.at > ttlMs) {
-      attempts.delete(key);
-      return undefined;
+  const isOver = (attempts: Map<string, Attempt>) =>
+    [...attempts.values()].every(({ at }) => Date.now() - at > ttlMs);
+
+  /** The attempt of a press, a new one with the cart as it is now. */
+  function attemptOf(args: OrderAgainArgs, order: Order, cart: Cart): Attempt {
+    const visitor = [args.backend.name, args.visitorKey].join("\u0000");
+    const id = [args.orderId, args.attemptId].join("\u0000");
+    const attempts = visitors.get(visitor) ?? new Map<string, Attempt>();
+    let attempt = attempts.get(id);
+    if (!attempt || Date.now() - attempt.at > ttlMs) {
+      attempt = { at: 0, dishes: new Map(), open: [] };
+      for (const [key, base] of orderedIn(order, cart)) {
+        attempt.dishes.set(key, { base, last: base });
+      }
+    }
+    attempt.at = Date.now();
+    attempts.delete(id);
+    attempts.set(id, attempt);
+    trim(attempts, attemptsPerVisitor);
+    visitors.delete(visitor);
+    visitors.set(visitor, attempts);
+    trim(visitors, maxVisitors);
+    // the ones used longest ago are first
+    for (const [key, kept] of visitors) {
+      if (!isOver(kept)) break;
+      visitors.delete(key);
     }
     return attempt;
+  }
+
+  /** Remembers what the cart holds now. */
+  function look(attempt: Attempt, order: Order, cart: Cart) {
+    const amounts = orderedIn(order, cart);
+    for (const [key, dish] of attempt.dishes) {
+      dish.last = amounts.get(key) ?? 0;
+      dish.base = Math.min(dish.base, dish.last);
+    }
+    for (const [key, last] of amounts) {
+      if (!attempt.dishes.has(key)) attempt.dishes.set(key, { base: 0, last });
+    }
   }
 
   async function ownOrder({
@@ -267,113 +443,165 @@ export function createOrderAgain(
   }
 
   /**
-   * Takes back what the write did beyond the plan: a dish that arrived
-   * without an extra (sold out since the check), and one that arrived
-   * twice because the attempt's first write landed late.
+   * How much of each dish the write brought beyond what it was to bring:
+   * all that an earlier write in `late` brought, and dishes that arrived
+   * without an extra.
    */
-  async function tidy(
-    { backend, session }: OrderAgainArgs,
-    additions: Additions,
-    before: Before,
-    written: Cart,
-    mayBeTwice: boolean,
-  ): Promise<Cart> {
-    const isMissing = additions.some(
-      ({ configuration, quantity }) =>
-        quantityOf(written.lines, configuration) <
-        quantityOf(before, configuration) + quantity,
-    );
-    let cart = written;
-    for (const line of written.lines) {
-      const { configuration } = line;
-      const wanted = additions.find((addition) =>
-        isSameDishConfiguration(addition.configuration, configuration),
+  function surplusOf(
+    wanted: readonly Wanted[],
+    cart: Cart,
+    sent: Amounts,
+    grown: (key: string) => number,
+    late: readonly Amounts[],
+  ): Map<string, number> {
+    const surplus = new Map<string, number>();
+    const asked = wanted.filter(({ key }) => key && sent.has(key));
+    for (const line of cart.lines) {
+      const key = lineKey(line);
+      const beyond = grown(key) - (sent.get(key) ?? 0);
+      if (beyond <= 0 || surplus.has(key)) continue;
+      const lacking = new Set(
+        asked.flatMap((dish) => (isReduced(line, dish) ? [dish.key!] : [])),
       );
-      const isChanged =
-        !wanted &&
-        isMissing &&
-        additions.some(
-          (addition) => addition.configuration.dishId === configuration.dishId,
-        );
-      const most = wanted
-        ? mayBeTwice
-          ? quantityOf(before, configuration) + wanted.quantity
-          : Infinity
-        : isChanged
-          ? (before.find(({ id }) => id === line.id)?.quantity ?? 0)
-          : Infinity;
-      if (line.quantity > most) {
-        cart = await backend.cart.changeQuantity(session, line.id, most);
-      }
+      const missing = [...lacking].reduce(
+        (sum, other) =>
+          sum + Math.max(0, sent.get(other)! - Math.max(0, grown(other))),
+        0,
+      );
+      const isLate =
+        late.some((write) => write.has(key)) ||
+        (late.length > 0 && lacking.size > 0);
+      const most = isLate ? beyond : Math.min(beyond, missing);
+      if (most > 0) surplus.set(key, most);
     }
-    return cart;
+    return surplus;
+  }
+
+  /** The cart without `surplus`, and whether all of it could be taken back. */
+  async function takeBack(
+    { backend, session }: OrderAgainArgs,
+    written: Cart,
+    surplus: Map<string, number>,
+  ): Promise<{ cart: Cart; isDone: boolean }> {
+    const until = Date.now() + takeBackMs;
+    let cart = written;
+    // of the same dish the line that came last
+    for (const line of [...written.lines].reverse()) {
+      const key = lineKey(line);
+      const less = Math.min(line.quantity, surplus.get(key) ?? 0);
+      if (!less) continue;
+      if (Date.now() > until) return { cart, isDone: false };
+      try {
+        cart = await backend.cart.changeQuantity(
+          session,
+          line.id,
+          line.quantity - less,
+        );
+      } catch (error) {
+        // the order's dishes are there: say so, and what to check
+        if (!isDomainError(error)) throw error;
+        return { cart, isDone: false };
+      }
+      surplus.set(key, surplus.get(key)! - less);
+    }
+    return { cart, isDone: true };
   }
 
   async function again(args: OrderAgainArgs): Promise<Reorder> {
     const { backend, session } = args;
-    const key = [
-      backend.name,
-      args.visitorKey,
-      args.orderId,
-      args.attemptId,
-    ].join("\u0000");
-    let attempt = known(key);
-    if (attempt?.answered) {
-      const cart = await backend.cart.getCart(session);
-      const { answered, additions } = attempt;
-      if (!additions.length || hasGrown(additions, [], cart)) {
-        return { ...answered, cart };
-      }
-      attempt = undefined;
-    }
-
+    // first: who asks may read this order
     const order = await ownOrder(args);
     if (!order.lines.length) {
       throw new DomainError("invalid_value", "The order has no dish.", {
         field: "orderId",
       });
     }
-    const offers = await within(
-      checkMs,
-      backend.cart.checkReorder(order.lines.slice(0, MAX_REORDER_LINES)),
+    const offers = await within(checkMs, (signal) =>
+      backend.cart.checkReorder(
+        order.lines.slice(0, MAX_REORDER_LINES),
+        signal,
+      ),
     );
-    const current = await backend.cart.getCart(session);
-    if (attempt && hasShrunk(attempt.before, current)) attempt = undefined;
-    const before: Before =
-      attempt?.before ??
-      current.lines.map(({ id, configuration, quantity }) => ({
-        id,
-        configuration,
-        quantity,
-      }));
-    const planned = plan(order.lines, offers, before);
-    const additions = additionsOf(planned);
+    const wanted = wantedOf(order.lines, offers);
 
-    let cart = current;
-    if (additions.length) {
-      const hasLanded = !!attempt && hasGrown(additions, before, current);
-      if (!hasLanded) {
-        keep(key, { at: Date.now(), before, additions });
-        try {
-          cart = await backend.cart.addLines(session, additions);
-        } catch (error) {
-          if (!isDomainError(error, "backend_unavailable")) {
-            attempts.delete(key);
-            throw error;
-          }
-          // the write went out and got no answer: it may have landed
-          cart = await backend.cart.getCart(session);
-          if (!hasGrown(additions, before, cart)) throw error;
-        }
-      }
-      cart = await tidy(args, additions, before, cart, !!attempt && !hasLanded);
+    let cart = await backend.cart.getCart(session);
+    const attempt = attemptOf(args, order, cart);
+    const before = amountsOf(cart);
+    const landed = landedOf(
+      attempt.open,
+      broughtOf(
+        wanted,
+        cart,
+        (key) => (before.get(key) ?? 0) - (attempt.dishes.get(key)?.last ?? 0),
+      ),
+    );
+    if (landed) {
+      attempt.open = attempt.open.filter((write) => !landed.includes(write));
     }
-    const answered = {
+    look(attempt, order, cart);
+    const comeIn = (amounts: Amounts) => (key: string) =>
+      Math.max(
+        0,
+        (amounts.get(key) ?? 0) - (attempt.dishes.get(key)?.base ?? 0),
+      );
+
+    const additions = additionsOf(wanted, comeIn(before), before);
+    const sent: Amounts = new Map(
+      additions.map(({ key, quantity }) => [key, quantity]),
+    );
+    let isDone = true;
+    if (additions.length) {
+      const earlier = attempt.open;
+      attempt.open = [...earlier, sent];
+      let isAnswered = true;
+      try {
+        cart = await backend.cart.addLines(
+          session,
+          additions.map(({ configuration, quantity }) => ({
+            configuration,
+            quantity,
+          })),
+        );
+      } catch (error) {
+        if (!isDomainError(error, "backend_unavailable")) {
+          attempt.open = earlier;
+          throw error;
+        }
+        // the write went out and got no answer: it may have landed
+        isAnswered = false;
+        cart = await backend.cart.getCart(session);
+      }
+      const after = amountsOf(cart);
+      const grown = (key: string) =>
+        (after.get(key) ?? 0) - (before.get(key) ?? 0);
+      if (!isAnswered && ![...after.keys()].some((key) => grown(key) > 0)) {
+        look(attempt, order, cart);
+        throw new DomainError(
+          "backend_unavailable",
+          "The cart did not answer.",
+        );
+      }
+      // the guest changes nothing here: what has come is of these writes
+      const brought = broughtOf(wanted, cart, grown);
+      const late = isAnswered
+        ? landedOf(earlier, (key) => brought(key) - (sent.get(key) ?? 0))
+        : landedOf(attempt.open, brought);
+      const seen = isAnswered ? [sent, ...(late ?? [])] : (late ?? [sent]);
+      attempt.open = attempt.open.filter((write) => !seen.includes(write));
+      ({ cart, isDone } = await takeBack(
+        args,
+        cart,
+        surplusOf(wanted, cart, sent, grown, late ?? []),
+      ));
+    }
+    const now = amountsOf(cart);
+    look(attempt, order, cart);
+    return {
       orderNumber: order.number,
-      lines: report(planned, before, cart),
+      cart,
+      lines: report(wanted, cart, comeIn(now), sent),
+      isUnsettled: !isDone || attempt.open.length > 0,
     };
-    keep(key, { at: Date.now(), before, additions, answered });
-    return { ...answered, cart };
   }
 
   return { again };

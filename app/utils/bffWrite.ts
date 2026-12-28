@@ -46,11 +46,14 @@ export const PAYMENT_LIMIT_MS = 90_000;
  */
 export const ORDER_LIMIT_MS = 330_000;
 /**
- * An earlier order again (#674): the server works on it for about 70 s
- * when every request takes its 10 s (`test/unit/orderAgain.spec.ts`
- * measures it), and longer with a locked cart or a dish to take back.
+ * An earlier order again (#674), at most 120 s when every request takes its
+ * 10 s: about 70 s for the order, the menu and the cart
+ * (`test/unit/orderAgain.spec.ts` measures it), 10 s to look what became of
+ * a write without an answer, 40 s to take dishes back (`TAKE_BACK_MS` in
+ * `server/utils/orderAgain.ts` and the last one). The rest is for a locked
+ * cart.
  */
-export const ORDER_AGAIN_LIMIT_MS = 120_000;
+export const ORDER_AGAIN_LIMIT_MS = 150_000;
 /** The start of a session: no backend is asked. */
 export const SESSION_LIMIT_MS = 10_000;
 /**
