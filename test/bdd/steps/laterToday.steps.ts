@@ -241,9 +241,32 @@ Then(
   },
 );
 
+When("I leave the checkout open until the day after", async ({ page }) => {
+  // still in the opening's hours, on the next day
+  await letTimePass(page, 24 * HOUR_MS);
+});
+
+/** What the press asks first is answered once the guest has changed it. */
+When(
+  "I place the order and change the time to {string} at once",
+  async ({ page }, time: string) => {
+    await waitForHydration(page);
+    await expect(orderButton(page)).toBeEnabled();
+    let answer = () => {};
+    const changed = new Promise<void>((resolve) => (answer = resolve));
+    await page.route(/\/api\/shop\/config\?.*fresh=1/, async (route) => {
+      await changed;
+      await route.continue();
+    });
+    await orderButton(page).click();
+    await timeField(page).fill(time);
+    answer();
+  },
+);
+
 When(
   "I choose pickup and place the order before that is saved",
-  async ({ page }) => {
+  async ({ page, world }) => {
     await expect(orderButton(page)).toBeEnabled();
     let save = () => {};
     const pressed = new Promise<void>((resolve) => (save = resolve));
@@ -255,6 +278,7 @@ When(
     await expect(page.locator("#kasse-gewaehlte-zeit")).toContainText(
       "Abholung heute Mittag",
     );
+    world.wishedTime = await timeField(page).inputValue();
     await orderButton(page).click();
     save();
   },

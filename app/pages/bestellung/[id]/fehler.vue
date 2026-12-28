@@ -12,9 +12,15 @@ const orderId = route.params.id as string;
 const { order, load, retryPayment: startPayment } = useOrder(orderId);
 const { paymentMethods, loadPaymentMethods } = useCheckoutMethods();
 
-onMounted(async () => {
-  await Promise.all([load(), loadPaymentMethods()]).catch((error) => {
+const hasLoadFailed = ref(false);
+
+onMounted(() => {
+  load().catch((error) => {
     console.error("[order][load]", error);
+    hasLoadFailed.value = true;
+  });
+  loadPaymentMethods().catch((error) => {
+    console.error("[order][paymentMethods]", error);
   });
 });
 
@@ -83,7 +89,15 @@ async function retryPayment() {
         {{ $t("order.paymentFailed.intro") }}
       </p>
     </header>
-    <p v-if="!order" role="status" class="text-sb-ink-muted">
+    <p
+      v-if="hasLoadFailed"
+      role="alert"
+      class="rounded-sb-card border-[1.5px] border-sb-danger bg-sb-surface p-6"
+    >
+      <strong class="block">{{ $t("order.confirmation.loadFailed") }}</strong>
+      {{ $t("order.confirmation.reload") }}
+    </p>
+    <p v-else-if="!order" role="status" class="text-sb-ink-muted">
       {{ $t("order.shared.loadingOrder") }}
     </p>
     <template v-else>

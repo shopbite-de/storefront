@@ -224,7 +224,7 @@ describe("a checkout on a device with a wrong clock", () => {
   });
 
   it.each(CLOCKS)(
-    "orders with the second press at the latest when only the press learns the time: %s",
+    "orders the time shown, or asks once more, when only the press learns the time: %s",
     async (_, off) => {
       const page = await checkout({
         at: "12:00",
@@ -236,13 +236,19 @@ describe("a checkout on a device with a wrong clock", () => {
         return true;
       });
       // 12 hours fast the device believes in the day after
+      const shown = field(page).value;
       await press(page);
+      // a clock that is fast shows a later time of today: that is what the
+      // guest read, and it is possible
+      if (off > 0 && off < 12 * HOUR) {
+        expect(shown > "12:30").toBe(true);
+        expect(ordered()).toEqual([{ date: "2026-11-19", time: shown }]);
+        return;
+      }
       if (off) {
         expect(ordered()).toEqual([]);
         expect(field(page).value).toBe("12:30");
-        expect(page.text()).toMatch(
-          /Frühestens möglich ist jetzt 12:30 Uhr|Die Zeit hat sich geändert/,
-        );
+        expect(page.text()).toContain("Frühestens möglich ist jetzt 12:30 Uhr");
         await press(page);
       }
       expect(ordered()).toEqual([{ date: "2026-11-19", time: "12:30" }]);

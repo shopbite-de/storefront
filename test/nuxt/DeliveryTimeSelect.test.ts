@@ -707,7 +707,17 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
 
 /**
  * With one opening a day the checkout reads as it did before orders for
- * later today (#687): the expected texts are those of the switch off.
+ * later today (#687): the expected texts are those of the switch off. Only a
+ * page left open is not as before: an order never moves to another opening.
+ *
+ * | the page was opened | event                       | the field          |
+ * | ------------------- | --------------------------- | ------------------ |
+ * | in the opening      | the clock moves on in it    | the earliest time  |
+ * | in the opening      | midnight, it goes on        | the earliest time  |
+ * | in the opening      | it is over, none left today | none, not possible |
+ * | in the opening      | it is over, another follows | none: asked        |
+ * | after it, no time   | the next day comes          | its earliest time  |
+ * | when it is over     | -                           | the next opening's |
  */
 describe("DeliveryTimeSelect with one opening a day", () => {
   const day = (weekday: number, opens: number, closes: number) => ({
@@ -794,14 +804,16 @@ describe("DeliveryTimeSelect with one opening a day", () => {
   // several events: the opening ends, the day changes, the guest had chosen;
   // the clock moves on a minute after the time given
   it.each([
-    ["the next opening", "19T18:00", null, "20T09:00", DAILY, "11:00"],
-    ["after the opening", "19T18:00", null, "19T22:10", DAILY, null],
-    ["a time chosen before", "19T18:00", "19:15", "20T09:00", DAILY, "19:15"],
-    ["last night's end", "19T23:20", null, "20T01:03", NIGHT, "17:00"],
-    ["midnight", "19T23:20", null, "20T00:05", NIGHT, "00:40"],
+    ["the same opening", "19T18:00", null, "19T18:10", DAILY, "18:45", false],
+    ["midnight in it", "19T23:20", null, "20T00:05", NIGHT, "00:40", false],
+    ["none left today", "19T18:00", null, "19T22:10", DAILY, null, false],
+    ["the day after", "19T18:00", null, "20T09:00", DAILY, null, true],
+    ["a chosen time", "19T18:00", "19:15", "20T09:00", DAILY, null, true],
+    ["last night's end", "19T23:20", null, "20T01:03", NIGHT, null, true],
+    ["no time before", "19T22:40", null, "20T09:00", DAILY, "11:00", false],
   ])(
-    "asks for nothing on a page left open: %s",
-    async (_, opened, chosen, now, hours, time) => {
+    "moves to no other opening on a page left open: %s",
+    async (_, opened, chosen, now, hours, time, isAsked) => {
       schedule.current = hours;
       setTime(opened);
       const wrapper = await mountSelect();
@@ -810,7 +822,8 @@ describe("DeliveryTimeSelect with one opening a day", () => {
       vi.advanceTimersByTime(60_000);
       await nextTick();
       await nextTick();
-      expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+      expect(wrapper.find('[role="alert"]').exists()).toBe(isAsked);
+      expect(wrapper.emitted("ask") ?? []).toHaveLength(isAsked ? 1 : 0);
       expect(wrapper.emitted("update:modelValue")!.at(-1)![0]).toBe(time);
       expect(wrapper.emitted("update:valid")!.at(-1)).toEqual([time !== null]);
     },

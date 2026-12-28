@@ -1234,3 +1234,13 @@ Feature: Mutants of the behaviour scenarios
     When the restaurant takes my order into the kitchen
     And I open my orders
     Then the list says "In Bearbeitung" of my order
+
+  @fail
+  Scenario: M168 a pickup time on a delivery order
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    And the page tells me my wished pickup time
