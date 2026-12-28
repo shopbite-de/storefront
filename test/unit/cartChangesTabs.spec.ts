@@ -7,18 +7,37 @@ import {
 import { answerOrder } from "../../app/utils/answerOrder";
 import { createCartRevisions } from "../../server/utils/cartRevision";
 import type { BackendSession } from "../../server/ports";
-import type { CartAnswer, CartLine, CartMessage } from "../../shared/domain";
+import {
+  DomainError,
+  type CartAnswer,
+  type CartLine,
+  type CartMessage,
+} from "../../shared/domain";
 import { cart, cartLine } from "../support/cart";
 import { eur } from "../support/dishes";
 
 /**
- * Random shopping in two tabs of one browser, answers in any order (#660):
+ * Random shopping in two tabs of one browser, also with an earlier order put
+ * into the cart again (#674), answers in any order, late or lost (#660):
  * a guest's own change must never be told as the shop's. With one server
  * process that holds always; with several the revisions of the others are
  * unknown, so a rest is counted and bounded here.
  */
 type Line = { dish: string; extras: string[]; quantity: number };
 const EXTRAS: Record<string, string> = { sal: "Salami", oli: "Oliven" };
+/** The earlier order of `reorders`. */
+const ORDERED: Line[] = [
+  { dish: "A", extras: ["sal"], quantity: 1 },
+  { dish: "B", extras: [], quantity: 2 },
+];
+/** What becomes of a press to order again. */
+const FATES = [
+  "heard",
+  "not heard by the browser",
+  "a part of it lands later",
+  "no answer, lands later",
+  "no answer, never lands",
+] as const;
 const RUNS = Number(process.env.CART_CHANGES_RUNS ?? 200);
 
 /** mulberry32: the same run for the same seed. */
@@ -51,7 +70,13 @@ const toLine = (id: string, line: Line): CartLine =>
 
 async function shop(
   seed: number,
-  options: { processes: number; stockDrops?: boolean; inTurn?: boolean },
+  options: {
+    processes: number;
+    stockDrops?: boolean;
+    inTurn?: boolean;
+    /** The fates of orders put into the cart again. */
+    reorders?: readonly (typeof FATES)[number][];
+  },
 ) {
   const random = randomOf(seed);
   const pick = <T>(list: readonly T[]) =>
@@ -61,6 +86,13 @@ async function shop(
   const onTheWay = () => wait(Math.floor(random() * 4));
 
   const lines = new Map<string, Line>();
+  const idOf = ({ dish, extras }: Omit<Line, "quantity">) =>
+    `${dish}|${[...extras].sort().join()}`;
+  function put({ dish, extras, quantity }: Line) {
+    const id = idOf({ dish, extras });
+    const there = lines.get(id)?.quantity ?? 0;
+    lines.set(id, { dish, extras: [...extras], quantity: there + quantity });
+  }
   const stock: Record<string, number> = {};
   const left = (id: string) => stock[id] ?? Infinity;
   /** Dishes the shop really changed. */
@@ -143,6 +175,47 @@ async function shop(
         queue = job;
         return job;
       },
+      /** `POST /api/account/orders/<id>/again`, then `GET /api/cart`. */
+      reorder(fate: (typeof FATES)[number]) {
+        const later: Promise<unknown>[] = [];
+        const landLater = (all: readonly Line[]) =>
+          later.push(wait(5 + random() * 20).then(() => all.forEach(put)));
+        const job = queue.then(async () => {
+          await onTheWay();
+          const turn = visitorsTurn.then(() =>
+            pick(processes).write(
+              session,
+              async () => {
+                await onTheWay();
+                calculate();
+                if (fate.startsWith("no answer")) {
+                  if (fate === "no answer, lands later") landLater(ORDERED);
+                  throw new DomainError("backend_unavailable", "No answer.");
+                }
+                const [first, ...rest] = ORDERED;
+                put(first!);
+                if (fate === "a part of it lands later") landLater(rest);
+                else rest.forEach(put);
+                const now = calculate();
+                await onTheWay();
+                return now;
+              },
+              () => fate === "a part of it lands later",
+            ),
+          );
+          visitorsTurn = turn.catch(() => {});
+          const answer = await turn.catch(() => null);
+          await onTheWay();
+          if (!answer || fate === "not heard by the browser") {
+            void this.load();
+            return;
+          }
+          order.outdate();
+          see(answer, { reordered: ORDERED.map(({ dish }) => dish) });
+        });
+        queue = job;
+        return job.then(() => Promise.all(later)).then(() => this.load());
+      },
     };
   }
 
@@ -156,13 +229,14 @@ async function shop(
       continue;
     }
     let job: Promise<unknown>;
-    if (dice < 0.4) {
+    if (options.reorders && random() < 0.15) {
+      job = tab.reorder(pick(options.reorders));
+    } else if (dice < 0.4) {
       job = tab.load();
     } else if (dice < 0.75 || !tab.seen().length) {
       const dish = pick(["A", "B"]);
       const extras = pick([[], ["sal"], ["oli", "sal"]]);
       const quantity = 1 + Math.floor(random() * 2);
-      const id = `${dish}|${[...extras].sort().join()}`;
       job = tab.write(
         {
           added: {
@@ -174,14 +248,7 @@ async function shop(
           },
           extraNames: EXTRAS,
         },
-        () => {
-          const there = lines.get(id)?.quantity ?? 0;
-          lines.set(id, {
-            dish,
-            extras: [...extras],
-            quantity: there + quantity,
-          });
-        },
+        () => put({ dish, extras, quantity }),
       );
     } else {
       const { id } = pick(tab.seen());
@@ -229,6 +296,21 @@ describe("a guest's own changes in two tabs are never told as the shop's", () =>
 
   it("while stock drops too, which is told", async () => {
     const { told, wrong } = await shopOften({ processes: 1, stockDrops: true });
+    expect(wrong).toBe(0);
+    expect(told).toBeGreaterThan(0);
+  });
+
+  it.each(FATES)("also with an earlier order again: %s", async (fate) => {
+    const options = { processes: 1, reorders: [fate] };
+    expect((await shopOften(options)).wrong).toBe(0);
+  });
+
+  it("which tells what the shop changes after an answer nobody heard", async () => {
+    const { told, wrong } = await shopOften({
+      processes: 1,
+      stockDrops: true,
+      reorders: ["heard", "not heard by the browser"],
+    });
     expect(wrong).toBe(0);
     expect(told).toBeGreaterThan(0);
   });

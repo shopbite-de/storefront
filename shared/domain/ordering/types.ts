@@ -223,6 +223,8 @@ export type ReorderedLine = Readonly<
     OrderLine,
     "id" | "name" | "variant" | "removedIngredients" | "orderedAs" | "quantity"
   > & {
+    /** The dish as today's menu has it, also where it was not added. */
+    dishId: Id;
     extras: readonly Readonly<{ name: string }>[];
     /** How many are in the cart beyond what the guest had there before. */
     added: number;

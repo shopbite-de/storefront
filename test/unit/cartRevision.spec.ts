@@ -135,6 +135,29 @@ describe("the revision of a cart", () => {
     expect(fourth.follows).toBe(third.revision);
   });
 
+  it("is unknown for a while after an answer that says that more may land", async () => {
+    let now = 0;
+    const revisions = createCartRevisions({
+      unsettledMs: 1000,
+      now: () => now,
+    });
+    const before = await revisions.read(sessionOf("a"), cart);
+    const written = await revisions.write(
+      sessionOf("a"),
+      cart,
+      () => true, // e.g. an order again with a request nobody answered
+    );
+    expect(written.follows).not.toBe(before.revision);
+    const during = await revisions.read(sessionOf("a"), cart);
+    expect(during.follows).not.toBe(written.revision);
+    now = 1000;
+    const after = await revisions.read(sessionOf("a"), cart);
+    expect(after.follows).not.toBe(during.revision);
+    expect((await revisions.read(sessionOf("a"), cart)).follows).toBe(
+      after.revision,
+    );
+  });
+
   it("does not go over to another cart, as after a login", async () => {
     const revisions = createCartRevisions();
     const before = await revisions.read(sessionOf("a"), cart);

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mountSuspended, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { readBody, type H3Event } from "h3";
 import CartQuickView from "~/components/Cart/QuickView.vue";
-import type { Cart, CartAnswer, CartLine } from "../../shared/domain";
+import type { Cart, CartAnswer, CartLine, Reorder } from "../../shared/domain";
 import { cart, cartLine } from "../support/cart";
 import { eur } from "../support/dishes";
 
@@ -16,6 +16,8 @@ const { backend } = vi.hoisted(() => ({
     revision: 1,
     /** What the backend allows of any dish. */
     most: Infinity,
+    /** The browser gets no answer to "order again". */
+    isUnheard: false,
   },
 }));
 
@@ -36,8 +38,35 @@ registerEndpoint("/api/cart/lines/a", {
   },
 });
 
+/** One more of `a`, as the earlier order has it. */
+registerEndpoint("/api/account/orders/order-1/again", {
+  method: "POST",
+  handler: () => {
+    const before = `p:r${backend.revision++}`;
+    const [first, ...others] = backend.lines as CartLine[];
+    backend.lines = [pizza(first!.quantity + 1), ...others];
+    if (backend.isUnheard) {
+      throw createError({
+        statusCode: 503,
+        data: { code: "backend_unavailable" },
+      });
+    }
+    return {
+      orderNumber: "10042",
+      cart: answer(before),
+      lines: [{ id: "line-1", dishId: "a", quantity: 1, added: 1 }],
+      isUnsettled: false,
+    } as unknown as Reorder;
+  },
+});
+
 const pizza = (quantity: number, id = "a") =>
-  cartLine({ id, quantity, totalPrice: eur(700 * quantity) });
+  cartLine({
+    id,
+    quantity,
+    totalPrice: eur(700 * quantity),
+    configuration: { ...cartLine().configuration, dishId: id },
+  });
 const PIZZA = "„Pizza Margherita“";
 
 /** A reload: the tab forgets everything but what the browser keeps. */
@@ -62,6 +91,7 @@ beforeEach(async () => {
   localStorage.clear();
   useState("cart-changes").value = [];
   backend.most = Infinity;
+  backend.isUnheard = false;
   backend.revision++;
   backend.lines = [pizza(5)];
   await useCartData().refresh();
@@ -220,4 +250,41 @@ it("works without storage", async () => {
   expect(useCartChanges().changes.value).toHaveLength(1);
   blocked.mockRestore();
   full.mockRestore();
+});
+
+describe("an earlier order put into the cart again", () => {
+  const orderAgain = () => useOrderAgain("order-1").orderAgain();
+
+  beforeEach(async () => {
+    backend.lines = [pizza(5), pizza(1, "b")];
+    localStorage.clear();
+    await useCartData().refresh();
+  });
+
+  it("is the guest's own change, what else has gone is told", async () => {
+    backend.lines = [pizza(5)];
+    await orderAgain();
+    expect(useCartData().lines.value[0]?.quantity).toBe(6);
+    expect(useCartChanges().changes.value).toMatchObject([
+      { code: "dish_unavailable", subjectId: "b" },
+    ]);
+  });
+
+  it("is the guest's own change without an answer too, and at the next press", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    backend.isUnheard = true;
+    await orderAgain();
+    await vi.waitFor(() =>
+      expect(useCartData().lines.value[0]?.quantity).toBe(6),
+    );
+    expect(useCartChanges().changes.value).toEqual([]);
+    backend.isUnheard = false;
+    await orderAgain();
+    expect(useCartData().lines.value[0]?.quantity).toBe(7);
+    expect(useCartChanges().changes.value).toEqual([]);
+    // told again from here on
+    backend.lines = [pizza(7)];
+    await useCartData().refresh();
+    expect(useCartChanges().changes.value).toHaveLength(1);
+  });
 });

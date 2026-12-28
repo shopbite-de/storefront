@@ -112,6 +112,40 @@ describe("the place of a dish that is gone", () => {
   });
 });
 
+describe("an earlier order put into the cart again", () => {
+  const before = seen([
+    line("pizza|sal", 1, [SALAMI], "Pizza"),
+    line("Cola", 3),
+    line("Tiramisu", 1),
+  ]);
+  const again: GuestChange = { reordered: ["Pizza", "Cola"] };
+  const plainPizza = line("pizza", 1, [], "Pizza");
+
+  it.each([
+    [
+      "more of its dishes",
+      [
+        line("pizza|sal", 2, [SALAMI], "Pizza"),
+        line("Cola", 5),
+        line("Tiramisu", 1),
+      ],
+      [],
+    ],
+    [
+      "its own dishes in any other form or quantity",
+      [plainPizza, line("Cola", 1), line("Tiramisu", 1)],
+      [],
+    ],
+    [
+      "another dish that is gone",
+      [line("pizza|sal", 2, [SALAMI], "Pizza"), line("Cola", 5)],
+      [["dish_unavailable", "Tiramisu"]],
+    ],
+  ])("%s", (_, lines, news) => {
+    expect(told(before, answer(lines, "2", "1"), again)).toEqual(news);
+  });
+});
+
 describe("a change of the shop", () => {
   const before = seen([line("Pizza", 5, [SALAMI]), line("Cola", 2)]);
 

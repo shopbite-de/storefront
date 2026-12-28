@@ -17,6 +17,7 @@ import { cartLineLabel } from "./dish";
  */
 type SeenLine = Readonly<{
   id: Id;
+  dishId: Id;
   label: string;
   quantity: number;
   extras: readonly Readonly<{ id: Id; name: string }>[];
@@ -42,7 +43,12 @@ export type GuestChange =
       added: CartLineRequest;
       /** The extras' names, for one the cart does not take. */
       extraNames?: Readonly<Record<Id, string>>;
-    }>;
+    }>
+  /**
+   * The dishes of an earlier order, ordered again: that answer itself says
+   * what became of them (`Order/AgainResult.vue`).
+   */
+  | Readonly<{ reordered: readonly Id[] }>;
 
 /** The codes these messages have, also when the backend itself says it. */
 export const isCartChange = ({ code }: CartMessage) =>
@@ -98,6 +104,7 @@ function placed(
 
 const seenLine = (line: CartLine): SeenLine => ({
   id: line.id,
+  dishId: line.configuration.dishId,
   label: cartLineLabel(line),
   quantity: line.quantity,
   extras: line.extras.map(({ id, name }) => ({ id, name })),
@@ -146,6 +153,9 @@ function expectedLines(
   next: readonly CartLine[],
 ): readonly SeenLine[] {
   if (change === "none") return seen;
+  if ("reordered" in change) {
+    return seen.filter(({ dishId }) => !change.reordered.includes(dishId));
+  }
   if ("lineId" in change) {
     return seen
       .map((line) =>

@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Backend } from "../../server/ports";
 import { demoSeed, type MemoryMail } from "../../server/adapters/memory";
-import type { Order } from "../../shared/domain";
+import {
+  seeCart,
+  type GuestChange,
+  type SeenCart,
+} from "../../app/utils/cartChanges";
+import type { CartAnswer, Order, Reorder } from "../../shared/domain";
 import { CACHE_TTL, stubNitro } from "./nitroStubs";
 
 /**
@@ -756,6 +761,253 @@ describe("an earlier order again (#674)", () => {
       (await again(client, { headers: { origin: "https://evil.example" } }))
         .error,
     ).toMatchObject({ statusCode: 403 });
+  });
+});
+
+/**
+ * An order again is the guest's own change (#660), whatever becomes of its
+ * answer; the table is in the PR.
+ */
+describe("an earlier order again and what the shop changed (#660)", () => {
+  const { dishes } = demoSeed().catalog;
+  const plain = dishes.filter(
+    ({ available, variants }) => available && !variants.length,
+  );
+  const PIZZA = plain.find(({ extraGroups }) => extraGroups.length)!;
+  const OLIVES = PIZZA.extraGroups[0]!.extras[0]!;
+  const OTHER = plain.find(({ id }) => id !== COLA && id !== PIZZA.id)!.id;
+  const nameOf = (dishId: string) =>
+    dishes.find(({ id }) => id === dishId)!.name;
+
+  /** What becomes of the next write of its kind; it lands with `land()`. */
+  let next: {
+    addLines?: "lost" | "extra sells out";
+    changeQuantity?: "lost";
+  } = {};
+  let land = async (): Promise<unknown> => undefined;
+  let stock: Map<string, number>;
+
+  /** A customer who has ordered two colas and a pizza with olives. */
+  async function customer() {
+    const { DomainError, dishConfiguration } =
+      await import("../../shared/domain");
+    const noAnswer = () => {
+      throw new DomainError("backend_unavailable", "No answer.");
+    };
+    next = {};
+    stock = new Map();
+    const price = { amountMinor: 1, currency: "EUR" } as const;
+    const ordered = (id: string, extras: (typeof OLIVES)[], quantity: number) =>
+      ({
+        id: `line-${id}`,
+        configuration: dishConfiguration({
+          dishId: id,
+          extraIds: extras.map((extra) => extra.id),
+        }),
+        dishNumber: "1",
+        name: id,
+        variant: [],
+        extras: extras.map(({ name }) => ({ name, unitPrice: price })),
+        removedIngredients: [],
+        quantity,
+        unitPrice: price,
+        totalPrice: price,
+      }) as const;
+    const seed = demoSeed();
+    await setup(
+      (memory) => ({
+        ...memory,
+        orders: {
+          ...memory.orders,
+          getOrder: async (_, orderId) => {
+            if (orderId !== "order-1") {
+              throw new DomainError("not_found", "No such order.");
+            }
+            return {
+              id: "order-1",
+              number: "10042",
+              lines: [ordered(COLA, [], 2), ordered(PIZZA.id, [OLIVES], 1)],
+            } as unknown as Order;
+          },
+        },
+        cart: {
+          ...memory.cart,
+          addLines: async (session, lines) => {
+            const fate = next.addLines;
+            next.addLines = undefined;
+            if (fate === "lost") {
+              land = () => memory.cart.addLines(session, lines);
+              return noAnswer();
+            }
+            if (fate === "extra sells out") stock.set(OLIVES.id, 0);
+            return memory.cart.addLines(session, lines);
+          },
+          changeQuantity: async (session, id, quantity) => {
+            if (next.changeQuantity) {
+              next.changeQuantity = undefined;
+              land = () => memory.cart.changeQuantity(session, id, quantity);
+              return noAnswer();
+            }
+            return memory.cart.changeQuantity(session, id, quantity);
+          },
+        },
+      }),
+      {
+        ...seed,
+        cart: { vouchers: [], ...seed.cart, stockOf: (id) => stock.get(id) },
+      },
+    );
+    return device(await registered());
+  }
+
+  /** A browser that keeps the cart it showed last, as the storefront does. */
+  function device(client: Client) {
+    let seen: SeenCart | null = null;
+    const see = (answer: CartAnswer, change: GuestChange) => {
+      seen = seeCart(answer, seen, change, seen?.changes ?? []);
+      return seen.changes.map(({ code, subjectName }) => [code, subjectName]);
+    };
+    const load = async () =>
+      see(
+        (await send(client, { method: "GET", path: "/api/cart" }))
+          .body as CartAnswer,
+        "none",
+      );
+    const press = (orderId = "order-1") =>
+      send(client, {
+        method: "POST",
+        path: "/api/account/orders/[orderId]/again",
+        params: { orderId },
+        body: { attemptId: "attempt-0001" },
+      });
+    return {
+      client,
+      load,
+      press,
+      async add(dishId: string, quantity = 1) {
+        const body = {
+          dishId,
+          variantId: null,
+          extraIds: [],
+          removedIngredientIds: [],
+          quantity,
+        };
+        const answer = await send(client, {
+          method: "POST",
+          path: "/api/cart/lines",
+          body,
+        });
+        return see(answer.body as CartAnswer, { added: body });
+      },
+      async again() {
+        const { body, error } = await press();
+        expect(error).toBeUndefined();
+        const reorder = body as Reorder;
+        const told = see(reorder.cart as CartAnswer, {
+          reordered: reorder.lines.map(({ dishId }) => dishId),
+        });
+        return { told, reorder };
+      },
+    };
+  }
+
+  const countOf = ({ cart }: Reorder) =>
+    cart.lines.reduce((sum, { quantity }) => sum + quantity, 0);
+
+  it("says nothing about its dishes, also where some were there before", async () => {
+    const guest = await customer();
+    await guest.add(COLA);
+    const { told, reorder } = await guest.again();
+    expect(countOf(reorder)).toBe(4);
+    expect(told).toEqual([]);
+    expect(await guest.load()).toEqual([]);
+  });
+
+  it("tells of another dish that sold out, and only of that", async () => {
+    const guest = await customer();
+    await guest.add(COLA);
+    await guest.add(OTHER);
+    stock.set(OTHER, 0);
+    expect((await guest.again()).told).toEqual([
+      ["dish_unavailable", nameOf(OTHER)],
+    ]);
+    // the next change of the shop is compared with the cart it answered
+    stock.set(COLA, 1);
+    expect(await guest.load()).toEqual([
+      ["dish_unavailable", nameOf(OTHER)],
+      ["quantity_adjusted", nameOf(COLA)],
+    ]);
+  });
+
+  it("leaves a dish of its own that is short to what it says itself", async () => {
+    const guest = await customer();
+    await guest.add(COLA, 3);
+    stock.set(COLA, 2);
+    const { told, reorder } = await guest.again();
+    expect(told).toEqual([]);
+    expect(reorder.lines[0]).toMatchObject({
+      added: 0,
+      problem: "unavailable",
+    });
+  });
+
+  it("whose answer the browser did not hear, and its repetition", async () => {
+    const guest = await customer();
+    await guest.add(COLA);
+    await guest.press();
+    expect(await guest.load()).toEqual([]);
+    const { told, reorder } = await guest.again();
+    expect(countOf(reorder)).toBe(4);
+    expect(told).toEqual([]);
+    // from here on the shop's changes are told again
+    stock.set(COLA, 1);
+    expect(await guest.load()).toEqual([["quantity_adjusted", nameOf(COLA)]]);
+  });
+
+  it("whose write got no answer and lands later", async () => {
+    const guest = await customer();
+    await guest.add(COLA);
+    next.addLines = "lost";
+    expect((await guest.press()).error).toMatchObject({ statusCode: 503 });
+    expect(await guest.load()).toEqual([]);
+    await land();
+    expect(await guest.load()).toEqual([]);
+    const { told, reorder } = await guest.again();
+    expect(countOf(reorder)).toBe(4);
+    expect(told).toEqual([]);
+    expect(await guest.load()).toEqual([]);
+  });
+
+  it("that takes a dish without its extra back, which happens later", async () => {
+    const guest = await customer();
+    await guest.add(COLA);
+    next = { addLines: "extra sells out", changeQuantity: "lost" };
+    const { told, reorder } = await guest.again();
+    expect(reorder).toMatchObject({ isUnsettled: true });
+    expect(countOf(reorder)).toBe(4);
+    expect(told).toEqual([]);
+    expect(await guest.load()).toEqual([]);
+    await land();
+    expect(await guest.load()).toEqual([]);
+  });
+
+  it("on another device of the same customer", async () => {
+    const guest = await customer();
+    await guest.add(COLA);
+    const laptop = device(copyOf(guest.client));
+    await laptop.load();
+    await guest.again();
+    expect(await laptop.load()).toEqual([]);
+  });
+
+  it("that is refused leaves the cart comparable", async () => {
+    const guest = await customer();
+    await guest.add(COLA, 3);
+    expect((await guest.press("order-2")).error).toMatchObject({
+      statusCode: 404,
+    });
+    stock.set(COLA, 1);
+    expect(await guest.load()).toEqual([["quantity_adjusted", nameOf(COLA)]]);
   });
 });
 

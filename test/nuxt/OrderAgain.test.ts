@@ -9,6 +9,7 @@ import { SHOP_CONFIG_KEY } from "~/composables/useShopConfig";
 import { ATTEMPT_AGE_MS } from "~/composables/useOrderAgain";
 import { ATTEMPT_TTL_MS } from "../../server/utils/orderAgain";
 import type { Cart, Reorder, ReorderedLine } from "../../shared/domain";
+import { cart, cartLine } from "../support/cart";
 
 // "Order again" (#674) in the browser: the button of the account's orders,
 // one attempt per press until there is an answer, and what the cart says.
@@ -32,14 +33,13 @@ registerEndpoint("/api/cart", () => mocks.cart());
 const eur = (amountMinor: number) => ({ amountMinor, currency: "EUR" });
 
 const cartOf = (quantity: number): Cart =>
-  ({
-    lines: quantity ? [{ id: "cola", name: "Cola", quantity }] : [],
-    discounts: [],
-    messages: [],
-  }) as unknown as Cart;
+  cart({
+    lines: quantity ? [cartLine({ id: "cola", name: "Cola", quantity })] : [],
+  });
 
 const line = (overrides: Partial<ReorderedLine> = {}): ReorderedLine => ({
   id: "line-1",
+  dishId: "cola",
   name: "Cola",
   variant: [],
   extras: [],
