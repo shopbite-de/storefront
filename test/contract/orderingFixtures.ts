@@ -82,8 +82,8 @@ type Selection = { shippingMethodId: string; paymentMethodId: string };
  * contract: the context (methods, sales channel), guest registration
  * (`/account/register` replaces the token and keeps the cart), the
  * customer and its addresses, `/checkout/order` (403 without customer,
- * `CHECKOUT__CART_EMPTY`, the plugin's `shopbite-ordering-paused`), the
- * customer's orders, the payment.
+ * `CHECKOUT__CART_EMPTY`, the plugin's `shopbite-ordering-paused`; one
+ * line per line item id), the customer's orders, the payment.
  */
 export function fakeShopwareOrdering(
   scenario: OrderingScenario,
@@ -180,11 +180,14 @@ export function fakeShopwareOrdering(
     const pay = payment(selection.paymentMethodId)!;
     const id = nextId();
     const billingId = nextId();
-    const items: Json[] = [];
+    // Shopware collects the lines of the whole order, children included, by
+    // the line item's id in the cart: a later one replaces an earlier one
+    // (`LineItemTransformer::transformCollection`)
+    const items = new Map<string, Json>();
     let position = 0;
     for (const item of cart.lineItems as Json[]) {
       const price = item.price as { unitPrice: number; totalPrice: number };
-      items.push({
+      items.set(item.id as string, {
         id: item.id,
         parentId: null,
         type: item.type,
@@ -201,7 +204,7 @@ export function fakeShopwareOrdering(
           unitPrice: number;
           totalPrice: number;
         };
-        items.push({
+        items.set(child.id as string, {
           id: `${item.id as string}-${child.id as string}`,
           parentId: item.id,
           type: child.type,
@@ -236,7 +239,7 @@ export function fakeShopwareOrdering(
       billingAddressId: billingId,
       addresses: [addressJson({ ...customer.billing, id: billingId })],
       orderCustomer: { email: customer.email },
-      lineItems: items,
+      lineItems: [...items.values()],
       deliveries: [
         {
           shippingMethodId: method.id,

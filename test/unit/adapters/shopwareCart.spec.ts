@@ -133,9 +133,48 @@ describe("Shopware cart: requests", () => {
           type: "product",
           referencedId: MARGHERITA,
         },
-        { id: OLIVES, quantity: 2, type: "product" },
-        { id: CHEESE, quantity: 2, type: "product" },
+        ...[OLIVES, CHEESE].map((extra) => ({
+          id: expect.stringMatching(/^[0-9a-f]{32}$/),
+          quantity: 2,
+          type: "product",
+          referencedId: extra,
+        })),
       ],
+    });
+    // a line item id of its own each, never the product id
+    const ids = (item!.children as { id: string }[]).map((child) => child.id);
+    expect(new Set([...ids, MARGHERITA, OLIVES, CHEESE]).size).toBe(6);
+  });
+
+  it("merges a dish into its line of an older cart, whose extras have the product id as line item id", async () => {
+    const { cart, fake } = cartOf();
+    const id = legacyContainerId(MARGHERITA, [CHEESE], []);
+    fake.carts.set("t", [
+      {
+        id,
+        type: "container",
+        referencedId: MARGHERITA,
+        quantity: 1,
+        label: "Pizza Margherita +Extra Käse",
+        payload: { productNumber: "21", without: [] },
+        children: [
+          { id: "0".repeat(32), referencedId: MARGHERITA },
+          { id: CHEESE, referencedId: CHEESE },
+        ],
+      },
+    ]);
+
+    const answer = await cart.addLine(
+      testSession("t"),
+      dishConfiguration({ dishId: MARGHERITA, extraIds: [CHEESE] }),
+      1,
+    );
+
+    expect(answer.lines).toHaveLength(1);
+    expect(answer.lines[0]).toMatchObject({
+      id,
+      quantity: 2,
+      configuration: { dishId: MARGHERITA, extraIds: [CHEESE] },
     });
   });
 
