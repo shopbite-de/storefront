@@ -5,6 +5,7 @@ import type { VisitorStoreApi } from "../../server/adapters/shopware/storeApi";
 import type { Backend, BackendSession } from "../../server/ports";
 import {
   createOrderAgain,
+  MAX_OPEN_WRITES,
   MAX_REORDER_LINES,
   TAKE_BACK_MS,
 } from "../../server/utils/orderAgain";
@@ -722,6 +723,66 @@ describe("order again, once for one press", () => {
       ["Cola 0,33 l", 2060, "more_in_cart"],
     ]);
     expect(second.isUnsettled).toBe(true);
+  });
+
+  it("keeps warning of a write it has forgotten when all others have landed", async () => {
+    const { memory, backend, session } = await shopWithOrder();
+    const shop = createOrderAgain();
+    const line = losing(memory, backend);
+    for (let index = 0; index <= MAX_OPEN_WRITES; index++) {
+      await expect(shop.again(press(backend, session))).rejects.toThrow();
+    }
+    // all but one: equal writes, so none that is still known stays open
+    for (let index = 0; index < MAX_OPEN_WRITES; index++) {
+      await memory.cart.addLines(session, [
+        { configuration: configured.cola, quantity: 2 },
+        { configuration: configured.margherita, quantity: 1 },
+        { configuration: configured.salami, quantity: 3 },
+      ]);
+    }
+    line.answers();
+    const { cart, lines, isUnsettled } = await shop.again(
+      press(backend, session),
+    );
+    expect(quantities(cart)).toEqual(
+      ALL.map(([name, n]) => [name, MAX_OPEN_WRITES * +n!]),
+    );
+    expect(lines.every(({ problem }) => problem === "more_in_cart")).toBe(true);
+    // the ninth may still come through
+    expect(isUnsettled).toBe(true);
+  });
+
+  it("keeps a dish without its extra when the write that may have brought it got no answer", async () => {
+    const { memory, backend, session } = await shopWithOrder();
+    // without the olives: the write's, or the guest's own late request
+    const reduced = dishConfiguration({
+      ...configured.margherita,
+      extraIds: [CHEESE],
+    });
+    backend.cart.addLines = async (given, additions) => {
+      await memory.cart.addLines(
+        given,
+        additions.map((addition) =>
+          addition.configuration.dishId === MARGHERITA
+            ? { ...addition, configuration: reduced }
+            : addition,
+        ),
+      );
+      throw unanswered();
+    };
+    const { cart, lines } = await createOrderAgain().again(
+      press(backend, session),
+    );
+    expect(cart.lines.map(({ configuration }) => configuration)).toEqual([
+      configured.cola,
+      reduced,
+      configured.salami,
+    ]);
+    expect(lines[1]).toMatchObject({
+      added: 0,
+      problem: "unavailable",
+      changed: [{ quantity: 1, extras: [{ name: "Extra Käse" }] }],
+    });
   });
 
   it("names another form of a dish once, however many lines it has", async () => {
