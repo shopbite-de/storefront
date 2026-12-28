@@ -125,7 +125,10 @@ Then("my cart shows from top to bottom", async ({ page }, table: DataTable) => {
   await expect(
     cart
       .getByRole("heading", { level: 3 })
-      .or(cart.getByRole("paragraph").filter({ hasText: /^\s*„/ })),
+      // not what is only read out
+      .or(
+        cart.locator('p:not([role="status"] p)').filter({ hasText: /^\s*„/ }),
+      ),
   ).toHaveText(table.raw().map(([row]) => row!));
 });
 
@@ -202,9 +205,32 @@ declare global {
   }
 }
 
+type ButtonPlace = "top" | "bottom";
+
+const orderButton = (page: Page) =>
+  orderCard(page).getByRole("button", {
+    name: "Zahlungspflichtig bestellen",
+    exact: true,
+  });
+
+/**
+ * What a shift counts depends on how much of the page below is on the
+ * screen: the most with the button right below the header.
+ */
+const scrollTo = (button: Locator, place: ButtonPlace) =>
+  button.evaluate((element, place) => {
+    const { top, bottom } = element.getBoundingClientRect();
+    const header = document.querySelector("header")!.getBoundingClientRect();
+    window.scrollBy({
+      top: place === "top" ? top - header.bottom - 8 : bottom - innerHeight + 8,
+      behavior: "instant",
+    });
+  }, place);
+
 /** Presses, with every answer about the cart late, and measures from there. */
-async function pressSlowly(page: Page, button: Locator) {
+async function pressSlowly(page: Page, button: Locator, place?: ButtonPlace) {
   await button.scrollIntoViewIfNeeded();
+  if (place) await scrollTo(button, place);
   await expect(button).toBeEnabled();
   await page.waitForTimeout(600);
   await page.evaluate(() => {
@@ -228,13 +254,49 @@ async function pressSlowly(page: Page, button: Locator) {
 }
 
 When("I place the order on a slow connection", async ({ page }) => {
-  await pressSlowly(
-    page,
-    orderCard(page).getByRole("button", {
-      name: "Zahlungspflichtig bestellen",
-      exact: true,
-    }),
-  );
+  await pressSlowly(page, orderButton(page));
+});
+
+When(
+  "I place the order at the {word} of the screen on a slow connection",
+  async ({ page }, place: ButtonPlace) => {
+    await pressSlowly(page, orderButton(page), place);
+  },
+);
+
+/** The whole message, without scrolling and with nothing over it. */
+Then("I see the answer to my order below the button", async ({ page }) => {
+  const answer = orderCard(page).getByRole("alert");
+  await expect(answer).toBeVisible({ timeout: 15_000 });
+  await expect.poll(() => isInSight(answer)).toBe(true);
+  const button = await orderButton(page).boundingBox();
+  const message = await answer.boundingBox();
+  expect(message!.y).toBeGreaterThan(button!.y + button!.height);
+});
+
+When("I go on with the keyboard to the footer", async ({ page }) => {
+  const footer = page.getByRole("contentinfo");
+  await expect(async () => {
+    await page.keyboard.press("Tab");
+    await expect(footer.locator(":focus")).toHaveCount(1, { timeout: 100 });
+  }).toPass({ timeout: 15_000 });
+});
+
+Then("nothing covers the link with the focus", async ({ page }) => {
+  await expect.poll(() => isInSight(page.locator("a:focus"))).toBe(true);
+});
+
+// for the mutant of the step above
+When("a notice covers the page", async ({ page }) => {
+  await page.evaluate(() => {
+    const notice = document.createElement("div");
+    notice.style.cssText = "position: fixed; inset: 0; z-index: 99";
+    document.body.append(notice);
+  });
+});
+
+When("I scroll back to the top of the page", async ({ page }) => {
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
 });
 
 When(
@@ -331,13 +393,11 @@ When(
 
 /** At the button: above the screen the browser would scroll along. */
 When("a notice pushes the order button down", async ({ page }) => {
-  await orderCard(page)
-    .getByRole("button", { name: "Zahlungspflichtig bestellen", exact: true })
-    .evaluate((button) => {
-      const notice = document.createElement("div");
-      notice.style.height = "300px";
-      button.before(notice);
-    });
+  await orderButton(page).evaluate((button) => {
+    const notice = document.createElement("div");
+    notice.style.height = "300px";
+    button.before(notice);
+  });
 });
 
 Then("the page did not jump since the press", async ({ page }) => {

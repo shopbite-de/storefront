@@ -365,6 +365,34 @@ describe("Checkout Summary order button", () => {
     expect(mocks.navigateTo).not.toHaveBeenCalled();
   });
 
+  // in the flow it pushed the footer down, whenever the answer came (#660)
+  it("gives its answer out of the flow and brings it into sight", async () => {
+    state.isLoading = false;
+    state.validTime = true;
+    mocks.checkAcceptsOrders.mockResolvedValue(false);
+    const scroll = vi
+      .spyOn(Element.prototype, "scrollIntoView")
+      .mockImplementation(() => {});
+
+    // of the test before
+    useCheckoutOrderMessage().message.value = null;
+    const button = await mountSummary();
+    await button.trigger("click");
+    await vi.waitFor(() => expect(scroll).toHaveBeenCalled());
+
+    const place = button.element
+      .closest("section")!
+      .querySelector('[role="alert"]')!.parentElement!;
+    expect(place.classList).toContain("absolute");
+    // the pages of the tests before share the message
+    expect(scroll.mock.contexts).toContain(place);
+    expect(scroll).toHaveBeenCalledWith({
+      block: "nearest",
+      behavior: "instant",
+    });
+    scroll.mockRestore();
+  });
+
   it("says the order failed when the backend refused it", async () => {
     state.isLoading = false;
     state.validTime = true;

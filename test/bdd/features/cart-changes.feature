@@ -248,6 +248,8 @@ Feature: The shop changes my cart
       | desktop |
       | phone   |
 
+  # the button at the top: then most of the page below is on the screen, and
+  # a message that pushes it down moves the most
   Scenario Outline: The checkout does not jump when the change comes with the order
     Given the restaurant is open
     And my cart holds a "Spaghetti Bolognese"
@@ -255,11 +257,55 @@ Feature: The shop changes my cart
     When I open the checkout on a <screen> with a slow connection
     And I enter my details as a guest
     And "Tiramisu" sells out
-    And I place the order on a slow connection
+    And I place the order at the <place> of the screen on a slow connection
     Then I am told that my cart has changed
+    And I see the answer to my order below the button
     And the page did not jump since the press
 
     Examples:
-      | screen  |
-      | desktop |
-      | phone   |
+      | screen       | place  |
+      | desktop      | top    |
+      | desktop      | bottom |
+      | laptop       | top    |
+      | laptop       | bottom |
+      | narrow-phone | top    |
+      | narrow-phone | bottom |
+      | phone        | top    |
+      | phone        | bottom |
+      | wide-phone   | top    |
+      | wide-phone   | bottom |
+
+  Scenario: A long answer to my order covers no link I reach with the keyboard
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Tiramisu"
+    And my cart also holds a "Spaghetti Napoli"
+    And my cart also holds a "Insalata verde"
+    When I open the checkout on a narrow-phone with a slow connection
+    And I enter my details as a guest
+    And "Tiramisu" sells out
+    And "Spaghetti Napoli" sells out
+    And "Insalata verde" sells out
+    And I place the order
+    Then I am told that my cart has changed
+    When I go on with the keyboard to the footer
+    Then nothing covers the link with the focus
+
+  Scenario Outline: The checkout does not jump when another total comes with the order
+    Given the restaurant is open
+    And a delivery costs "2,50 €"
+    And my cart holds a "Spaghetti Bolognese"
+    When I open the checkout on a <screen> with a slow connection
+    And I enter my details as a guest
+    Then the checkout shows the delivery costs "2,50 €"
+    But a delivery costs "4,00 €"
+    When I place the order at the top of the screen on a slow connection
+    Then I am told the total has changed
+    And I see the answer to my order below the button
+    And the page did not jump since the press
+
+    Examples:
+      | screen       |
+      | desktop      |
+      | narrow-phone |
+      | phone        |

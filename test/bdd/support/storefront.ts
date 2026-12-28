@@ -127,7 +127,11 @@ export async function openDish(page: Page, name: string): Promise<Locator> {
 
 export const SCREENS = {
   desktop: { width: 1350, height: 940 },
+  // lower than the order card
+  laptop: { width: 1280, height: 720 },
   phone: { width: 390, height: 664 },
+  "narrow-phone": { width: 320, height: 568 },
+  "wide-phone": { width: 412, height: 915 },
 };
 
 /** Puts the dish of an open sheet into the cart. */
