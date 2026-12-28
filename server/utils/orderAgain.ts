@@ -28,6 +28,13 @@ export const TAKE_BACK_MS = 20_000;
  */
 export const ATTEMPT_TTL_MS = 30 * 60_000;
 
+/**
+ * So many writes without an answer are told apart. Beyond, the oldest is
+ * forgotten and the answers keep warning; when it lands, its dishes still
+ * count as come, so they are not added again and too many are named.
+ */
+export const MAX_OPEN_WRITES = 8;
+
 const ATTEMPT = /^[A-Za-z0-9_-]{8,64}$/;
 
 /** `POST /api/account/orders/[orderId]/again`: `{ attemptId }`. */
@@ -69,8 +76,10 @@ type Attempt = {
    * `last` is what the cart held when the attempt last looked.
    */
   dishes: Map<string, { base: number; last: number }>;
-  /** Writes without an answer that nobody has seen landing. */
+  /** Writes without an answer that nobody has seen landing, the last few. */
   open: Amounts[];
+  /** There were more of them: some may land that nobody knows of any more. */
+  hasForgotten: boolean;
 };
 
 /** A dish of the order with what today's menu says to it. */
@@ -197,6 +206,26 @@ function landedOf(
 }
 
 /**
+ * The writes of `open` that have landed in `cart`, or `null` when that is
+ * not certain. A dish of theirs must have come as it was sent: other dishes,
+ * and a form without an extra alone, may be the guest's own late request.
+ */
+function landedIn(
+  cart: Cart,
+  wanted: readonly Wanted[],
+  open: readonly Amounts[],
+  grown: (key: string) => number,
+): readonly Amounts[] | null {
+  const isSeen = open.some((write) =>
+    [...write.keys()].some((key) => grown(key) > 0),
+  );
+  if (!isSeen) return null;
+  return (
+    landedOf(open, grown) ?? landedOf(open, broughtOf(wanted, cart, grown))
+  );
+}
+
+/**
  * Rejects like a backend without an answer after `ms`, and tells the work
  * to stop.
  */
@@ -284,6 +313,8 @@ function report(
 ): ReorderedLine[] {
   const left = new Map<string, number>();
   for (const { key } of wanted) if (key) left.set(key, come(key));
+  /** Other forms already told of: each once, however many lines it has. */
+  const named = new Set<string>();
   const isLast = ({ key }: Wanted, index: number) =>
     !wanted.some((other, at) => at > index && other.key === key);
   return wanted.map((dish, index) => {
@@ -307,18 +338,21 @@ function report(
       dishNumber: null,
       changed: cart.lines.flatMap((entry) => {
         const other = lineKey(entry);
+        if (named.has(other)) return [];
         const { name, variant, extras, removedIngredients } = entry;
-        return isReduced(entry, dish) && !left.has(other) && come(other)
-          ? [
-              {
-                name,
-                variant,
-                extras: extras.map((extra) => ({ name: extra.name })),
-                removedIngredients,
-                quantity: come(other),
-              },
-            ]
-          : [];
+        if (!isReduced(entry, dish) || left.has(other) || !come(other)) {
+          return [];
+        }
+        named.add(other);
+        return [
+          {
+            name,
+            variant,
+            extras: extras.map((extra) => ({ name: extra.name })),
+            removedIngredients,
+            quantity: come(other),
+          },
+        ];
       }),
       price:
         added && now && !isSameMoney(line.unitPrice, now)
@@ -391,7 +425,7 @@ export function createOrderAgain(
     const attempts = visitors.get(visitor) ?? new Map<string, Attempt>();
     let attempt = attempts.get(id);
     if (!attempt || Date.now() - attempt.at > ttlMs) {
-      attempt = { at: 0, dishes: new Map(), open: [] };
+      attempt = { at: 0, dishes: new Map(), open: [], hasForgotten: false };
       for (const [key, base] of orderedIn(order, cart)) {
         attempt.dishes.set(key, { base, last: base });
       }
@@ -417,6 +451,7 @@ export function createOrderAgain(
     for (const [key, dish] of attempt.dishes) {
       dish.last = amounts.get(key) ?? 0;
       dish.base = Math.min(dish.base, dish.last);
+      if (!dish.last) attempt.dishes.delete(key);
     }
     for (const [key, last] of amounts) {
       if (!attempt.dishes.has(key)) attempt.dishes.set(key, { base: 0, last });
@@ -443,9 +478,9 @@ export function createOrderAgain(
   }
 
   /**
-   * How much of each dish the write brought beyond what it was to bring:
-   * all that an earlier write in `late` brought, and dishes that arrived
-   * without an extra.
+   * How much of each dish came beyond what the write was to bring and is
+   * certainly not the guest's: what an earlier write in `late` brought, and
+   * as many dishes without an extra as an answered write lacks.
    */
   function surplusOf(
     wanted: readonly Wanted[],
@@ -453,6 +488,7 @@ export function createOrderAgain(
     sent: Amounts,
     grown: (key: string) => number,
     late: readonly Amounts[],
+    isAnswered: boolean,
   ): Map<string, number> {
     const surplus = new Map<string, number>();
     const asked = wanted.filter(({ key }) => key && sent.has(key));
@@ -461,16 +497,16 @@ export function createOrderAgain(
       const beyond = grown(key) - (sent.get(key) ?? 0);
       if (beyond <= 0 || surplus.has(key)) continue;
       const lacking = new Set(
-        asked.flatMap((dish) => (isReduced(line, dish) ? [dish.key!] : [])),
+        isAnswered
+          ? asked.flatMap((dish) => (isReduced(line, dish) ? [dish.key!] : []))
+          : [],
       );
       const missing = [...lacking].reduce(
         (sum, other) =>
           sum + Math.max(0, sent.get(other)! - Math.max(0, grown(other))),
         0,
       );
-      const isLate =
-        late.some((write) => write.has(key)) ||
-        (late.length > 0 && lacking.size > 0);
+      const isLate = late.some((write) => write.has(key));
       const most = isLate ? beyond : Math.min(beyond, missing);
       if (most > 0) surplus.set(key, most);
     }
@@ -527,13 +563,11 @@ export function createOrderAgain(
     let cart = await backend.cart.getCart(session);
     const attempt = attemptOf(args, order, cart);
     const before = amountsOf(cart);
-    const landed = landedOf(
+    const landed = landedIn(
+      cart,
+      wanted,
       attempt.open,
-      broughtOf(
-        wanted,
-        cart,
-        (key) => (before.get(key) ?? 0) - (attempt.dishes.get(key)?.last ?? 0),
-      ),
+      (key) => (before.get(key) ?? 0) - (attempt.dishes.get(key)?.last ?? 0),
     );
     if (landed) {
       attempt.open = attempt.open.filter((write) => !landed.includes(write));
@@ -552,7 +586,8 @@ export function createOrderAgain(
     let isDone = true;
     if (additions.length) {
       const earlier = attempt.open;
-      attempt.open = [...earlier, sent];
+      attempt.open = [...earlier, sent].slice(-MAX_OPEN_WRITES);
+      if (attempt.open.length <= earlier.length) attempt.hasForgotten = true;
       let isAnswered = true;
       try {
         cart = await backend.cart.addLines(
@@ -574,24 +609,28 @@ export function createOrderAgain(
       const after = amountsOf(cart);
       const grown = (key: string) =>
         (after.get(key) ?? 0) - (before.get(key) ?? 0);
-      if (!isAnswered && ![...after.keys()].some((key) => grown(key) > 0)) {
+      const late = isAnswered
+        ? landedIn(
+            cart,
+            wanted,
+            earlier,
+            (key) => grown(key) - (sent.get(key) ?? 0),
+          )
+        : landedIn(cart, wanted, attempt.open, grown);
+      if (!isAnswered && !late) {
+        // still open: the next press sees what has come by then
         look(attempt, order, cart);
         throw new DomainError(
           "backend_unavailable",
           "The cart did not answer.",
         );
       }
-      // the guest changes nothing here: what has come is of these writes
-      const brought = broughtOf(wanted, cart, grown);
-      const late = isAnswered
-        ? landedOf(earlier, (key) => brought(key) - (sent.get(key) ?? 0))
-        : landedOf(attempt.open, brought);
-      const seen = isAnswered ? [sent, ...(late ?? [])] : (late ?? [sent]);
+      const seen = [...(late ?? []), ...(isAnswered ? [sent] : [])];
       attempt.open = attempt.open.filter((write) => !seen.includes(write));
       ({ cart, isDone } = await takeBack(
         args,
         cart,
-        surplusOf(wanted, cart, sent, grown, late ?? []),
+        surplusOf(wanted, cart, sent, grown, late ?? [], isAnswered),
       ));
     }
     const now = amountsOf(cart);
@@ -600,7 +639,7 @@ export function createOrderAgain(
       orderNumber: order.number,
       cart,
       lines: report(wanted, cart, comeIn(now), sent),
-      isUnsettled: !isDone || attempt.open.length > 0,
+      isUnsettled: !isDone || attempt.hasForgotten || attempt.open.length > 0,
     };
   }
 

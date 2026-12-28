@@ -14,9 +14,11 @@ import {
 import {
   CHEESE,
   COLA,
+  LARGE,
   MARGHERITA,
   OLIVES,
   PIZZERIA,
+  SALAMI,
   testSession,
 } from "../contract/cart.contract";
 import { memoryCartSeed } from "../contract/cartFixtures";
@@ -36,6 +38,10 @@ import { memoryCartSeed } from "../contract/cartFixtures";
  * | a dish without its extra, before         | keeps it, names both          |
  * | the guest's cart has become smaller      | counts from the smaller one   |
  * | a write nobody has seen landing          | says what to check            |
+ * | no answer, no dish as it was sent        | no answer, the attempt stays  |
+ *
+ * A request of the guest's own (a dish from the menu) can land during a
+ * press too: it is no sign of the press's write and stays in the cart.
  */
 const COLAS = dishConfiguration({ dishId: COLA });
 const PIZZA = dishConfiguration({
@@ -46,8 +52,15 @@ const PIZZA = dishConfiguration({
 const REDUCED = dishConfiguration({ dishId: MARGHERITA, extraIds: [CHEESE] });
 const PLAIN = dishConfiguration({ dishId: MARGHERITA });
 
+/** A dish neither order holds. */
+const OTHER = dishConfiguration({ dishId: SALAMI, variantId: LARGE });
+
 const nameOf = ({ dishId, extraIds }: DishConfiguration) =>
-  dishId === COLA ? "cola" : `pizza+${extraIds.length}`;
+  dishId === COLA
+    ? "cola"
+    : dishId === SALAMI
+      ? "salami"
+      : `pizza+${extraIds.length}`;
 
 const ORDERS = {
   "one dish": [{ configuration: PIZZA, quantity: 1 }],
@@ -91,28 +104,41 @@ type Case = Readonly<{
   changes: readonly [Change, Change];
   /** The writes without an answer arrive without the olives. */
   isReduced: boolean;
+  /** The guest's own request that lands during a press's write. */
+  own?: Readonly<{ configuration: DishConfiguration; press: number }>;
 }>;
 
-const CASES: Case[] = (Object.keys(ORDERS) as (keyof typeof ORDERS)[]).flatMap(
-  (order) =>
-    (Object.keys(CARTS) as (keyof typeof CARTS)[]).flatMap((before) =>
-      FATES.flatMap((first) =>
-        FATES.flatMap((second) =>
-          CHANGES.flatMap((one) =>
-            CHANGES.flatMap((two) =>
-              [false, true].map((isReduced) => ({
-                order,
-                before,
-                fates: [first, second] as const,
-                changes: [one, two] as const,
-                isReduced,
-              })),
-            ),
+const PRESSES: Case[] = (
+  Object.keys(ORDERS) as (keyof typeof ORDERS)[]
+).flatMap((order) =>
+  (Object.keys(CARTS) as (keyof typeof CARTS)[]).flatMap((before) =>
+    FATES.flatMap((first) =>
+      FATES.flatMap((second) =>
+        CHANGES.flatMap((one) =>
+          CHANGES.flatMap((two) =>
+            [false, true].map((isReduced) => ({
+              order,
+              before,
+              fates: [first, second] as const,
+              changes: [one, two] as const,
+              isReduced,
+            })),
           ),
         ),
       ),
     ),
+  ),
 );
+
+/** The guest does little else: by hand they are covered above. */
+const OWN_LATE: Case[] = PRESSES.filter(({ changes }) =>
+  changes.every((change) => ["nothing", "empties the cart"].includes(change)),
+).flatMap((one) =>
+  [OTHER, REDUCED].flatMap((configuration) =>
+    [0, 1, 2].map((press) => ({ ...one, own: { configuration, press } })),
+  ),
+);
+const CASES = [...PRESSES, ...OWN_LATE];
 
 const held = (cart: Cart) => {
   const amounts = new Map<string, number>();
@@ -122,7 +148,7 @@ const held = (cart: Cart) => {
   }
   return (name: string) => amounts.get(name) ?? 0;
 };
-const DISHES = ["cola", "pizza+2", "pizza+1", "pizza+0"];
+const DISHES = ["salami", "cola", "pizza+2", "pizza+1", "pizza+0"];
 
 let memory: Backend;
 const orders = new Map<string, Order>();
@@ -135,7 +161,14 @@ beforeAll(async () => {
   }
 });
 
-async function walk({ order, before, fates, changes, isReduced }: Case) {
+async function walk({
+  order,
+  before,
+  fates,
+  changes,
+  isReduced,
+  own: late,
+}: Case) {
   const session: BackendSession = testSession();
   if (CARTS[before].length) {
     await memory.cart.addLines(session, CARTS[before]);
@@ -151,6 +184,18 @@ async function walk({ order, before, fates, changes, isReduced }: Case) {
   /** A write landed between two presses although the order was there. */
   let cameTwice = false;
   let writes = 0;
+  let pressed = 0;
+  /** A press answered although its write is on its way, without a word. */
+  let wasQuiet = false;
+  let isLate = !!late;
+  async function landOwn() {
+    if (!isLate || !late || late.press !== pressed) return;
+    isLate = false;
+    const { configuration } = late;
+    await memory.cart.addLine(session, configuration, 1);
+    const name = nameOf(configuration);
+    own.set(name, (own.get(name) ?? 0) + 1);
+  }
   let fate: Fate | undefined;
 
   const backend: Backend = {
@@ -160,6 +205,7 @@ async function walk({ order, before, fates, changes, isReduced }: Case) {
       ...memory.cart,
       addLines: async (given, additions) => {
         writes++;
+        await landOwn();
         const during = inFlight.filter((write) => write.during);
         for (const write of during) {
           await write.land();
@@ -222,9 +268,16 @@ async function walk({ order, before, fates, changes, isReduced }: Case) {
 
   for (const index of [0, 1] as const) {
     fate = fates[index];
-    await press().catch((error: DomainError) => {
-      if (error.code !== "backend_unavailable") throw error;
-    });
+    pressed = index;
+    await press().then(
+      ({ isUnsettled }) => {
+        wasQuiet ||= inFlight.length > 0 && !isUnsettled;
+      },
+      (error: DomainError) => {
+        if (error.code !== "backend_unavailable") throw error;
+      },
+    );
+    await landOwn();
     for (const write of inFlight.filter(({ during }) => !during)) {
       if (fates[index] !== "lands before the next press") continue;
       const holds = held(await memory.cart.getCart(session));
@@ -237,16 +290,35 @@ async function walk({ order, before, fates, changes, isReduced }: Case) {
     await change(changes[index]);
   }
   fate = undefined;
+  pressed = 2;
   const answer = await press();
-  return { answer, own, atFirst, ordered, inFlight, cameTwice, writes };
+  return {
+    answer,
+    own,
+    atFirst,
+    ordered,
+    inFlight,
+    cameTwice,
+    wasQuiet,
+    writes,
+  };
 }
 
 type Outcome = Awaited<ReturnType<typeof walk>>;
 
 /** What is wrong with it, in words; nothing when all is well. */
 function faultsOf(
-  { changes, isReduced }: Case,
-  { answer, own, atFirst, ordered, inFlight, cameTwice, writes }: Outcome,
+  { changes, isReduced, own: late }: Case,
+  {
+    answer,
+    own,
+    atFirst,
+    ordered,
+    inFlight,
+    cameTwice,
+    wasQuiet,
+    writes,
+  }: Outcome,
 ): string[] {
   const holds = held(answer.cart);
   const wants = (name: string) =>
@@ -256,11 +328,19 @@ function faultsOf(
     answer.lines[
       ordered.findIndex(({ configuration }) => nameOf(configuration) === name)
     ];
+  // two pizzas without olives, one the guest's: nobody can tell, both stay
+  const mayBeTwice =
+    cameTwice || (isReduced && late?.configuration === REDUCED);
   const isUntouched = changes.every((change) => change === "nothing");
   const faults: string[] = [];
   const check = (isTrue: boolean, fault: string) => {
     if (!isTrue) faults.push(fault);
   };
+  // the whole order added by hand cannot be told from the write
+  check(
+    !wasQuiet || changes.some((change) => change.startsWith("adds")),
+    "an answer while its own write may still land, without a word",
+  );
   check(writes <= 3, "more than one write for a press");
   for (const name of DISHES) {
     const is = holds(name);
@@ -281,10 +361,10 @@ function faultsOf(
       if (isUntouched) {
         check(is >= mine + wants(name), `${name}: counts the guest's own`);
         check(
-          cameTwice || line.problem === null,
+          mayBeTwice || line.problem === null,
           `${name}: a note without a reason`,
         );
-        check(cameTwice || is === mine + wants(name), `${name}: there twice`);
+        check(mayBeTwice || is === mine + wants(name), `${name}: there twice`);
       }
     } else {
       check(
