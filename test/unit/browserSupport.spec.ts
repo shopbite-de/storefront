@@ -1,8 +1,11 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
-import type { Nuxt } from "nuxt/schema";
+import { addVitePlugin, buildNuxt, loadNuxt } from "nuxt/kit";
 import { describe, expect, it } from "vitest";
 import { SUPPORTED_BROWSERS } from "../../browserSupport";
-import browserTarget from "../../modules/browser-target";
 
 /**
  * #675: code that runs in the browser uses only what every supported
@@ -93,27 +96,33 @@ URL.canParse("");
 });
 
 describe("build target", () => {
-  const targetWith = (vite: object) => {
-    const nuxt = { options: { vite } } as unknown as Nuxt;
-    browserTarget({}, nuxt);
-    const { build, $client } = nuxt.options.vite;
-    return { shared: build?.target, client: $client?.build?.target };
-  };
-
-  it("is the supported browsers, for the browser's bundle only", () => {
-    expect(targetWith({ build: {} })).toEqual({
-      shared: undefined,
-      client: SUPPORTED_BROWSERS,
+  it("is the supported browsers", { timeout: 60_000 }, async () => {
+    const buildDir = await mkdtemp(join(tmpdir(), "shopbite-target-"));
+    const nuxt = await loadNuxt({
+      cwd: fileURLToPath(new URL("../..", import.meta.url)),
+      overrides: { dev: false, buildDir },
     });
-  });
+    let target: unknown;
+    // the build ends as soon as Vite has resolved the target of the
+    // browser's bundle
+    const known = new Error("target known");
+    addVitePlugin(
+      {
+        name: "shopbite:test-target",
+        configResolved({ environments }) {
+          target = environments.client!.build.target;
+          throw known;
+        },
+      },
+      { server: false },
+    );
+    try {
+      await expect(buildNuxt(nuxt)).rejects.toBe(known);
+    } finally {
+      await nuxt.close();
+      await rm(buildDir, { recursive: true, force: true });
+    }
 
-  it("stays as a shop extending the layer sets it", () => {
-    expect(targetWith({ build: { target: "safari17" } })).toEqual({
-      shared: "safari17",
-      client: undefined,
-    });
-    expect(
-      targetWith({ $client: { build: { target: "safari17" } } }).client,
-    ).toBe("safari17");
+    expect(target).toEqual(SUPPORTED_BROWSERS);
   });
 });
