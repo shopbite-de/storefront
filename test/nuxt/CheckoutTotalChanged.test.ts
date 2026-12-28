@@ -10,6 +10,7 @@ import { defineComponent, h, onMounted, ref } from "vue";
 import Summary from "~/components/Checkout/Summary.vue";
 import type {
   Cart,
+  CheckoutSelection,
   Orderer,
   PaymentMethod,
   ShippingMethod,
@@ -168,6 +169,10 @@ mockNuxtImport("useOpeningHoursData", () => () => ({
 }));
 mockNuxtImport("useDeliveryTime", () => () => ({
   wishedTimeFor: (time: string) => ({ date: "2026-12-22", time }),
+  opensAgain: ref(false),
+  openings: ref([]),
+  describeTime: () => null,
+  earliestLeft: ref(null),
 }));
 mockNuxtImport("useShopConfig", () => () => ({
   acceptsOrders: ref(true),
@@ -930,7 +935,8 @@ describe("an order that is not the one shown at the press", () => {
     expect(mocks.placeOrder).not.toHaveBeenCalled();
   });
 
-  it("orders with one press by a method the guest picks during the check", async () => {
+  /** The guest presses and picks another method before the order is out. */
+  async function pickDuringTheCheck(selection: CheckoutSelection, id: string) {
     const page = await mountCheckout();
     const accepts = gate();
     mocks.checkAcceptsOrders.mockImplementationOnce(async () => {
@@ -938,21 +944,32 @@ describe("an order that is not the one shown at the press", () => {
       return true;
     });
     await page.button().trigger("click");
-    answers.selection = {
-      shippingMethodId: "delivery",
-      paymentMethodId: "cash",
-    };
-    answers.cartAfterSelection = {
-      ...PICKUP_CART,
-      shippingMethodId: "delivery",
-    };
-    await page.choose("delivery");
+    answers.selection = selection;
+    answers.cartAfterSelection = { ...PICKUP_CART, ...selection };
+    await page.radio(id).trigger("click");
     accepts.open();
+    return page;
+  }
+
+  it("orders with one press by a payment method the guest picks during the check", async () => {
+    const card = { shippingMethodId: "pickup", paymentMethodId: "card" };
+    await pickDuringTheCheck(card, "card");
     await until(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
-    expect(ordered()[0].shown).toEqual({
-      ...SHOWN,
-      shippingMethodId: "delivery",
-    });
+    expect(ordered()[0].shown).toEqual({ ...SHOWN, ...card });
+  });
+
+  // the time pressed for was one of a pickup (#653)
+  it("asks once more when the guest turns a pickup into a delivery during the check", async () => {
+    const delivery = { shippingMethodId: "delivery", paymentMethodId: "cash" };
+    const page = await pickDuringTheCheck(delivery, "delivery");
+    await until(() =>
+      expect(page.text()).toContain("Die Zeit hat sich geändert"),
+    );
+    expect(mocks.placeOrder).not.toHaveBeenCalled();
+    await page.isReady();
+    await page.button().trigger("click");
+    await until(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
+    expect(ordered()[0].shown).toEqual({ ...SHOWN, ...delivery });
   });
 
   it("shows the method the backend refused the order for, and orders by it on the next press", async () => {

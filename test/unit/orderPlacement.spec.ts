@@ -529,46 +529,39 @@ describe("the wished time in a later opening of today (#653)", () => {
     },
   };
   const noon = new Date("2026-11-21T11:00:00Z");
-  const check = (time: string, laterToday?: boolean, now = noon) =>
-    checkWishedTime(wishedTime("2026-11-21", time), now, twice, 30, laterToday);
+  const check = (time: string, now = noon) =>
+    checkWishedTime(wishedTime("2026-11-21", time), now, twice, 30);
 
   it("has the grace only where the lead time counts, not the start", () => {
     // 12:00 plus 30 minutes
-    expect(() => check("12:25", true)).not.toThrow();
-    expect(() => check("17:25", true)).toThrow();
+    expect(() => check("12:25")).not.toThrow();
+    expect(() => check("17:25")).toThrow();
     const morning = new Date("2026-11-21T09:00:00+01:00");
-    expect(() => check("11:25", true, morning)).toThrow();
-    expect(() => check("11:30", true, morning)).not.toThrow();
-    // as before without the feature
-    expect(() => check("11:25", false, morning)).not.toThrow();
+    expect(() => check("11:25", morning)).toThrow();
+    expect(() => check("11:30", morning)).not.toThrow();
   });
 
-  it("is taken when the shop has the feature on", () => {
+  it("is taken in each opening that is left", () => {
     for (const time of ["12:30", "14:30", "17:30", "19:15", "23:00"]) {
-      expect(() => check(time, true), time).not.toThrow();
+      expect(() => check(time), time).not.toThrow();
     }
-  });
-
-  it("is refused as before without it", () => {
-    expect(() => check("12:30")).not.toThrow();
-    expect(() => check("19:15")).toThrow(/window/);
   });
 
   it("is refused between and after the openings", () => {
     for (const time of ["12:20", "14:35", "17:20", "23:05"]) {
-      expect(() => check(time, true), time).toThrow(/window/);
+      expect(() => check(time), time).toThrow(/window/);
     }
   });
 
   it("is refused in an opening that is over by now", () => {
     const late = new Date("2026-11-21T13:01:00Z");
-    expect(() => check("14:30", true, late)).toThrow(/window/);
-    expect(() => check("17:30", true, late)).not.toThrow();
+    expect(() => check("14:30", late)).toThrow(/window/);
+    expect(() => check("17:30", late)).not.toThrow();
   });
 
   it("is refused on another day and on a holiday", () => {
     expect(() =>
-      checkWishedTime(wishedTime("2026-11-22", "12:00"), noon, twice, 30, true),
+      checkWishedTime(wishedTime("2026-11-22", "12:00"), noon, twice, 30),
     ).toThrow(/window/);
     expect(() =>
       checkWishedTime(
@@ -581,7 +574,6 @@ describe("the wished time in a later opening of today (#653)", () => {
           ],
         },
         30,
-        true,
       ),
     ).toThrow(/window/);
   });
@@ -589,19 +581,16 @@ describe("the wished time in a later opening of today (#653)", () => {
   it("reaches the backend with the time the guest chose", async () => {
     const backend = createMemoryBackend(demoSeed());
     const session = await guestWithMargherita(backend);
-    const args = (laterToday: boolean) => ({
+    const args = {
       backend,
       session,
       visitorKey: "visitor",
       input: { ...input(), wishedTime: wishedTime("2026-11-21", "19:15") },
-      gates: gates({ schedule: async () => twice, laterToday }),
+      gates: gates({ schedule: async () => twice }),
       urls: () => ({ success: "", failure: "" }),
-    });
+    };
     const placement = createOrderPlacement({ now: () => noon });
-    await expect(placement.place(args(false))).rejects.toMatchObject({
-      code: "outside_ordering_window",
-    });
-    const { order } = await placement.place(args(true));
+    const { order } = await placement.place(args);
     expect(order.wishedTime).toMatchObject({
       date: "2026-11-21",
       time: { minutes: 1155 },

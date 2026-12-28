@@ -3,6 +3,7 @@ import {
   expectedTime,
   isPastCooking,
   minutesUntilKitchen,
+  orderStatusMessage,
 } from "../../app/utils/orderStatus";
 import type { Order } from "../../shared/domain";
 
@@ -114,5 +115,21 @@ describe("the minutes until the kitchen has to start (#653)", () => {
     expect(minutesUntilKitchen(placed, lead, ZONE, new Date(now))).toBe(
       minutes,
     );
+  });
+});
+
+describe("the name of an order's status", () => {
+  it.each([
+    ["open", false, "order.orderStatus.open"],
+    ["in_progress", false, "order.orderStatus.inProgress"],
+    ["completed", false, "order.orderStatus.completed"],
+    ["cancelled", false, "order.orderStatus.cancelled"],
+    // the words of its own page
+    ["open", true, "order.progress.open.title"],
+    ["in_progress", true, "order.progress.open.title"],
+    ["completed", true, "order.orderStatus.completed"],
+    ["cancelled", true, "order.orderStatus.cancelled"],
+  ] as const)("%s, for later: %s", (status, isForLater, message) => {
+    expect(orderStatusMessage(status, isForLater)).toBe(message);
   });
 });

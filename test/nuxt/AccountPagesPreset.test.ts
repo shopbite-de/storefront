@@ -598,6 +598,8 @@ describe("account pages with a preset (#445, ADR 0001 step 6)", () => {
           placedAt: "2026-11-21T16:00:00.000Z",
           status: "open",
           total: { amountMinor: 2350, currency: "EUR" },
+          shippingMethod: { id: "sm-1", name: "Lieferung" },
+          lines: [],
         },
       ],
       total: 1,

@@ -61,6 +61,21 @@ When(
   },
 );
 
+/** The line about when it comes; the other one keeps its room unseen. */
+Then("I read below the time {string}", async ({ page }, text: string) => {
+  await expect(
+    when(page)
+      .getByText(/ca\. .+, zu Stoßzeiten/)
+      .filter({ visible: true }),
+  ).toHaveText(new RegExp(`^\\s*${text}, zu Stoßzeiten`));
+});
+
+Then("the list says {string} of my order", async ({ page }, state: string) => {
+  await expect(
+    page.getByRole("main").getByRole("link", { name: /^Bestellung / }),
+  ).toContainText(new RegExp(`\\d · ${state}Details`));
+});
+
 When("I wish to get my order at {string}", async ({ page }, time: string) => {
   await timeField(page).fill(time);
 });

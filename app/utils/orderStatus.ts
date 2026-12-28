@@ -17,6 +17,19 @@ export const ORDER_STATUS_MESSAGE: Readonly<Record<OrderStatus, string>> = {
   cancelled: "order.orderStatus.cancelled",
 };
 
+/**
+ * The name of an order's status in a list or among its facts. Until the
+ * kitchen has to start with an order for later (`minutesUntilKitchen`) it is
+ * the one on the order's own page: "in progress" is only a printed receipt.
+ */
+export const orderStatusMessage = (
+  status: OrderStatus,
+  isForLater: boolean,
+): string =>
+  isForLater && !isFinalStatus(status)
+    ? "order.progress.open.title"
+    : ORDER_STATUS_MESSAGE[status];
+
 /** The messages that name an order's payment status (`order.paymentStatus.*`). */
 export const PAYMENT_STATUS_MESSAGE: Readonly<Record<PaymentStatus, string>> = {
   open: "order.paymentStatus.open",

@@ -1211,3 +1211,26 @@ Feature: Mutants of the behaviour scenarios
       | 2        | Spaghetti Bolognese |
     When I open my orders
     Then my order says that the restaurant takes no orders
+
+  # --- an order for later, below the time and in the account
+
+  @fail
+  Scenario: M166 the evening below the time of an order for now
+    Given the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then I read below the time "Lieferung ca. 19:15 Uhr"
+
+  @fail
+  Scenario: M167 in the kitchen in the account although nobody has to start
+    Given the restaurant serves lunch now and dinner later
+    And I am a logged-in customer
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I choose "Heute Abend" with the keyboard
+    And I wish to get my order at "19:15"
+    And I place the order
+    Then my order is confirmed
+    When the restaurant takes my order into the kitchen
+    And I open my orders
+    Then the list says "In Bearbeitung" of my order

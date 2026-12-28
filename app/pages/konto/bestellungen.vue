@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { shopLocale } from "#shopbite-locale";
 import { formatDate } from "~/utils/formatDate";
+import type { Order } from "../../../shared/domain";
 
 definePageMeta({
   layout: "account",
@@ -29,6 +30,15 @@ onMounted(async () => {
 const { getFormattedMoney } = useCommercePrice();
 // the restaurant's clock, on the server and in the browser
 const { timeZone } = useShopConfig();
+const isForLater = useForLater();
+/** The state, and for an order for later when the guest wants it (#653). */
+function stateOf(order: Order): string {
+  const isLater = isForLater(order) && !isFinalStatus(order.status);
+  const status = t(orderStatusMessage(order.status, isLater));
+  if (!isLater || !order.wishedTime) return status;
+  const time = formatClock(order.wishedTime.time.minutes);
+  return `${status} · ${t(`order.fulfillment.${order.fulfillment}.wishedTimeAt`, { time })}`;
+}
 </script>
 
 <template>
@@ -69,7 +79,7 @@ const { timeZone } = useShopConfig();
           }}</span>
           <span class="text-sm text-sb-ink-muted">
             {{ formatDate(order.placedAt, shopLocale.language, timeZone) }}
-            · {{ $t(ORDER_STATUS_MESSAGE[order.status]) }}
+            · {{ stateOf(order) }}
           </span>
           <span
             class="flex items-center gap-1 text-sm font-semibold text-sb-primary-ink"
