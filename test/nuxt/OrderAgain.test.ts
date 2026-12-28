@@ -401,6 +401,33 @@ describe("what the cart says about it", () => {
     expect(pizza).toContain("Im Warenkorb liegt auch 1× Pizza Salami");
   });
 
+  it("does not call a dish an earlier one that came without its extra", async () => {
+    const changed = [
+      {
+        name: "Pizza Salami",
+        variant: [],
+        extras: [],
+        removedIngredients: [],
+        quantity: 1,
+      },
+    ];
+    const lines = [
+      line(),
+      line({
+        id: "line-2",
+        name: "Pizza Salami",
+        quantity: 1,
+        added: 0,
+        problem: "extra_sold_out",
+        subject: "Oliven",
+        changed,
+      }),
+    ];
+    const kept = "Was vorher im Warenkorb lag";
+    expect((await mountResult(answer(lines, 3))).text()).not.toContain(kept);
+    expect((await mountResult(answer(lines, 4))).text()).toContain(kept);
+  });
+
   it("leads to the dish where it can be chosen anew", async () => {
     const wrapper = await mountResult(
       answer(
