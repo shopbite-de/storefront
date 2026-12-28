@@ -86,7 +86,6 @@ const ROUTES: Record<string, string> = {
 };
 
 let backend: Backend;
-let orderAgain = false;
 let mails: MemoryMail[];
 
 async function setup(
@@ -118,7 +117,6 @@ async function setup(
         shopBite: { cacheTtl: CACHE_TTL, menuCategoryId: "" },
         shopware: { endpoint: "http://shopware/store-api", accessToken: "k" },
       },
-      shopBite: { feature: { orderAgain } },
       visitorSession: {
         maxAgeDays: 30,
         password: "route-test-session-password-0123456789",
@@ -227,7 +225,6 @@ const login = (
 
 beforeEach(() => {
   vi.resetModules();
-  orderAgain = false;
 });
 
 afterEach(() => {
@@ -700,13 +697,8 @@ describe("an earlier order again (#674)", () => {
       ...overrides,
     });
 
-  it("is refused and not mentioned while the feature is off", async () => {
+  it("needs no setting and no mark in the answers", async () => {
     const client = await customerWithOrder();
-    const answer = await again(client);
-    expect(answer.error).toMatchObject({
-      statusCode: 404,
-      data: { code: "not_found" },
-    });
     const list = await send(client, {
       method: "GET",
       path: "/api/account/orders",
@@ -722,26 +714,13 @@ describe("an earlier order again (#674)", () => {
       path: "/api/orders/[orderId]",
       params: { orderId: "order-1" },
     });
+    expect(order.body).toMatchObject({ id: "order-1" });
     expect(order.body).not.toHaveProperty("orderAgain");
-    const cart = await send(client, { method: "GET", path: "/api/cart" });
-    expect(cart.body).toMatchObject({ lines: [] });
+    expect((await again(client)).body).toMatchObject({ orderNumber: "10042" });
   });
 
-  it("is said to be possible, and fills the cart once for one attempt", async () => {
-    orderAgain = true;
+  it("fills the cart once for one attempt", async () => {
     const client = await customerWithOrder();
-    const list = await send(client, {
-      method: "GET",
-      path: "/api/account/orders",
-    });
-    expect(list.body).toMatchObject({ orderAgain: true });
-    const order = await send(client, {
-      method: "GET",
-      path: "/api/orders/[orderId]",
-      params: { orderId: "order-1" },
-    });
-    expect(order.body).toMatchObject({ orderAgain: true });
-
     // two presses at the same time
     const [first, second] = await Promise.all([again(client), again(client)]);
     for (const answer of [first, second]) {
@@ -757,7 +736,6 @@ describe("an earlier order again (#674)", () => {
   });
 
   it("refuses another order, a visitor without an account and bad requests", async () => {
-    orderAgain = true;
     const client = await customerWithOrder();
     expect(
       (await again(client, { params: { orderId: "order-2" } })).error,

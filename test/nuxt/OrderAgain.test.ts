@@ -93,12 +93,11 @@ const order = {
   note: null,
 };
 
-const page = (orders: unknown[], mark = {}) => ({
+const page = (orders: unknown[]) => ({
   orders,
   total: orders.length,
   page: 1,
   limit: 10,
-  ...mark,
 });
 
 const refusal = (statusCode: number, code: string) =>
@@ -130,9 +129,7 @@ beforeEach(() => {
 describe("where an order can be ordered again", () => {
   it("is on each order of the list with a dish", async () => {
     mocks.orders.mockReturnValue(
-      page([order, { ...order, id: "order-2", lines: [] }], {
-        orderAgain: true,
-      }),
+      page([order, { ...order, id: "order-2", lines: [] }]),
     );
     const wrapper = await mountSuspended(OrdersPage);
     await vi.waitFor(() => expect(wrapper.findAll("li")).toHaveLength(2));
@@ -143,24 +140,16 @@ describe("where an order can be ordered again", () => {
     expect(buttons[0]!.element.closest("a")).toBeNull();
   });
 
-  it("is nowhere while the server does not offer it", async () => {
-    mocks.orders.mockReturnValue(page([order]));
-    const wrapper = await mountSuspended(OrdersPage);
-    await vi.waitFor(() => expect(wrapper.findAll("li")).toHaveLength(1));
-    expect(wrapper.find("button").exists()).toBe(false);
-    expect(wrapper.find("li").element.children).toHaveLength(1);
-  });
-
   it.each([
-    ["the account's page", { orderAgain: true }, true, true],
-    ["a guest's page", { orderAgain: true }, false, false],
-    ["the account's page with the feature off", {}, true, false],
-  ])("on one order: %s", async (_, mark, withOrderAgain, shown) => {
-    mocks.order.mockReturnValue({ ...order, ...mark });
+    ["the account's page", order.lines, true, true],
+    ["the account's page of an order without a dish", [], true, false],
+    ["a guest's page", order.lines, false, false],
+  ])("on one order: %s", async (_, lines, withOrderAgain, shown) => {
+    mocks.order.mockReturnValue({ ...order, lines });
     const wrapper = await mountSuspended(OrderConfirmation, {
       props: { orderId: "order-1", withOrderAgain },
     });
-    await vi.waitFor(() => expect(wrapper.text()).toContain("2× Cola"));
+    await vi.waitFor(() => expect(wrapper.text()).toContain("Gesamt"));
     expect(wrapper.text().includes("Noch einmal bestellen")).toBe(shown);
   });
 
@@ -258,9 +247,7 @@ describe("a press", () => {
       new Promise<Reorder>((resolve) => (respond = resolve)),
     );
     mocks.orders.mockReturnValue(
-      page([order, { ...order, id: "order-2", number: "10043" }], {
-        orderAgain: true,
-      }),
+      page([order, { ...order, id: "order-2", number: "10043" }]),
     );
     const wrapper = await mountSuspended(OrdersPage);
     await vi.waitFor(() => expect(wrapper.findAll("button")).toHaveLength(2));

@@ -64,9 +64,6 @@ export default defineNuxtConfig({
         // The checkout offers every later opening of the same day
         // (NUXT_SHOP_BITE_FEATURE_LATER_TODAY, #653).
         laterToday: false,
-        // One press puts the dishes of an earlier order into the cart again
-        // (NUXT_SHOP_BITE_FEATURE_ORDER_AGAIN, #674).
-        orderAgain: false,
       },
     },
     // The Shopware adapter's Store API (server/adapters/shopware/connection.ts):

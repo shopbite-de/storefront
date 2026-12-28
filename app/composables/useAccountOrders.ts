@@ -5,8 +5,6 @@ type OrderPage = {
   total: number;
   page: number;
   limit: number;
-  /** The guest can order one again (#674, in preview). */
-  orderAgain?: true;
 };
 
 /**
@@ -31,7 +29,6 @@ export function useAccountOrders() {
 
   return {
     orders: computed(() => page.value?.orders ?? null),
-    canOrderAgain: computed(() => page.value?.orderAgain === true),
     total: computed(() => page.value?.total ?? 0),
     load,
   };
