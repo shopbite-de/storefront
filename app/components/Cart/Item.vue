@@ -57,10 +57,8 @@ const root = useTemplateRef<HTMLElement>("root");
 
 function read() {
   if (!props.line) return;
-  // the button goes: the focus stays in the line, not on "remove"
-  root.value
-    ?.querySelector<HTMLElement>("[role='group'] button:last-of-type")
-    ?.focus();
+  // the button goes, and the focus with it
+  if (root.value) focusAfterReading(root.value)?.focus();
   forget(props.line.id);
 }
 
@@ -76,7 +74,11 @@ const handleRemoveItem = () => {
       v-if="line"
       class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 border-b border-sb-line py-4"
     >
-      <h3 class="text-base font-bold">
+      <h3
+        data-dish-name
+        tabindex="-1"
+        class="text-base font-bold focus:outline-none"
+      >
         <span v-if="!withQuantityInput" class="tabular-nums"
           >{{ quantity }}×
         </span>
@@ -113,6 +115,7 @@ const handleRemoveItem = () => {
         <!-- next to the stepper and below it: neither moves away -->
         <SbButton
           v-if="news.length"
+          data-reads-change
           class="-my-0.5"
           variant="secondary"
           :aria-describedby="newsId"

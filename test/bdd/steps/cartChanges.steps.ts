@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import type { DataTable } from "playwright-bdd";
 import { Given, Then, When } from "./fixtures";
 import {
   logIn,
@@ -116,6 +117,44 @@ When("I confirm that I have read it", async ({ page }) => {
       cart.evaluate((sheet) => sheet.contains(document.activeElement)),
     )
     .toBe(true);
+});
+
+/** The dishes and what is told of the gone ones, as they stand. */
+Then("my cart shows from top to bottom", async ({ page }, table: DataTable) => {
+  const cart = await openCart(page);
+  await expect(
+    cart
+      .getByRole("heading", { level: 3 })
+      .or(cart.getByRole("paragraph").filter({ hasText: /^\s*„/ })),
+  ).toHaveText(table.raw().map(([row]) => row!));
+});
+
+When(
+  "I read the first message of my cart with the keyboard",
+  async ({ page }) => {
+    await readButtons(await openCart(page))
+      .first()
+      .press("Enter");
+  },
+);
+
+When("I press Enter twice", async ({ page }) => {
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+});
+
+Then(
+  "the message about {string} has the focus",
+  async ({ page }, name: string) => {
+    const read = readButtons(await openCart(page)).and(page.locator(":focus"));
+    await expect(read).toHaveAccessibleDescription(`${isGone(name)}.`);
+  },
+);
+
+Then("the name of {string} has the focus", async ({ page }, name: string) => {
+  await expect(
+    (await openCart(page)).getByRole("heading", { name, exact: true }),
+  ).toBeFocused();
 });
 
 Then("my cart says nothing about a change", async ({ page }) => {

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { shopLocale } from "#shopbite-locale";
-import type { CartMessage } from "../../../shared/domain";
 
 // One-page checkout (#443): delivery or pickup, time, customer data,
 // payment and the order on one page.
@@ -21,19 +20,19 @@ prepareDeliveryTimeRoom();
 
 const { message } = useCheckoutOrderMessage();
 const heading = useTemplateRef<HTMLElement>("heading");
-const emptied = useTemplateRef<HTMLElement>("emptied");
+const messages = useTemplateRef<HTMLElement>("messages");
 const focusHeading = () => nextTick(() => heading.value?.focus());
 // the last dish sold out: the checkout goes, maybe with the focus in it
 watch(isEmpty, (empty) => {
   if (empty && changes.value.length) focusHeading();
 });
 
-function read({ subjectId }: CartMessage) {
-  forget(subjectId!);
-  // the next message, else the way to the menu
-  nextTick(() =>
-    emptied.value?.querySelector<HTMLElement>("button, a")?.focus(),
-  );
+// a held key reads one message, not all
+useRowFocus(messages, focusHeading);
+function read(id: string, index: number) {
+  const row = messages.value?.children[index];
+  ((row && focusAfterReading(row)) ?? heading.value)?.focus();
+  forget(id);
 }
 
 // A full navigation right after adding a dish can load this page while the
@@ -73,16 +72,16 @@ onMounted(() => {
     >
       {{ $t("order.checkoutPage.loading") }}
     </div>
-    <div v-else-if="isEmpty" ref="emptied" class="flex flex-col gap-4">
+    <div v-else-if="isEmpty" class="flex flex-col gap-4">
       <!-- e.g. the order another tab placed a moment ago -->
       <CheckoutOrderMessage />
       <CartChanges />
-      <div v-if="changes.length">
+      <div v-if="changes.length" ref="messages">
         <CartGoneDish
-          v-for="change in changes"
+          v-for="(change, index) in changes"
           :key="`${change.subjectId}`"
           :change="change"
-          @read="read(change)"
+          @read="read(change.subjectId!, index)"
         />
       </div>
       <CartLoadFailed v-if="hasFailed" @leave="focusHeading" />

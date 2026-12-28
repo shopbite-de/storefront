@@ -1326,3 +1326,34 @@ Feature: Mutants of the behaviour scenarios
     When I open my cart on a phone
     And I press for one more "Spaghetti Bolognese" in the open cart on a slow connection
     Then I see at its place that "Spaghetti Bolognese" is no longer available
+
+  @fail
+  Scenario: M171 the message below a dish that stands above it
+    Given the restaurant is open
+    And my cart holds a "Tiramisu"
+    And my cart also holds a "Spaghetti Bolognese"
+    When "Tiramisu" sells out
+    And I load the page again
+    Then my cart shows from top to bottom
+      | Spaghetti Bolognese                         |
+      | „Tiramisu“ ist leider nicht mehr verfügbar. |
+
+  @fail
+  Scenario: M172 the focus on a message nobody was led to
+    Given the restaurant is open
+    And my cart holds a "Tiramisu"
+    And my cart also holds a "Spaghetti Bolognese"
+    When "Tiramisu" sells out
+    And I load the page again
+    Then the message about "Tiramisu" has the focus
+
+  @fail
+  Scenario: M173 the focus on another dish than the next one
+    Given the restaurant is open
+    And my cart holds a "Tiramisu"
+    And my cart also holds a "Spaghetti Bolognese"
+    And my cart also holds a "Spaghetti Napoli"
+    When "Tiramisu" sells out
+    And I load the page again
+    And I read the first message of my cart with the keyboard
+    Then the name of "Spaghetti Napoli" has the focus

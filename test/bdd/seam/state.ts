@@ -237,6 +237,7 @@ export function changeScenario(
     ...running.scenario,
     ...change,
     menu: [...(running.scenario.menu ?? []), ...(change.menu ?? [])],
+    stock: { ...running.scenario.stock, ...change.stock },
   };
   Object.assign(
     running.shop,
