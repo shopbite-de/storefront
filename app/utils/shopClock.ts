@@ -6,13 +6,24 @@ import { shallowRef } from "vue";
  * clock, which may be wrong: the server refuses a time that only this device
  * believes in. The time comes with the live answers the page asks for anyway
  * (`loadShopData`, their HTTP `Date`), so it is known whenever live hours are,
- * and the order button has just read it.
+ * and the order button has just read it; on the pages of an order also with
+ * the order itself (`useOrder`, `useOrderStatus`).
  *
  * A device clock that agrees with it to the minute stays the source. The
  * states are in `test/unit/shopClock.spec.ts`. Browser only; the server's own
  * clock is right.
  */
 const AGREES_MS = 60_000;
+/**
+ * A clock found wrong is the source again only this close: one about a minute
+ * off would change sides with each answer (#685).
+ */
+const AGREES_AGAIN_MS = 30_000;
+/**
+ * `Date` leaves out the parts of a second, so two answers differ by up to
+ * one: that does not turn the time back.
+ */
+const SAME_TIME_MS = 1_500;
 /**
  * A clock put right by itself is right to the second. Closer than above, or
  * the sleep of a device just as long as its clock is slow would look the same.
@@ -34,6 +45,8 @@ export const readClocks = (): Clocks => ({
 
 /** The last time the server told, and the clocks at that moment. */
 let told: (Clocks & { time: number }) | undefined;
+/** The device's clock was too far off when the last answer came. */
+let isDeviceWrong = false;
 
 /** Goes up when an answer moves the shop's time: what is shown follows. */
 export const shopTimeMoved = shallowRef(0);
@@ -50,7 +63,8 @@ function reckon(): number {
   // steady clock may stand still then) or was put right; behind, it was set.
   const time = Math.max(onSteady, onDevice);
   const isPutRight = agree(onSteady, device, PUT_RIGHT_MS);
-  return isPutRight || agree(time, device) ? device : time;
+  const within = isDeviceWrong ? AGREES_AGAIN_MS : AGREES_MS;
+  return isPutRight || agree(time, device, within) ? device : time;
 }
 
 /** The time in the shop. A computed that reads it follows `shopTimeMoved`. */
@@ -69,11 +83,41 @@ export function noteShopTime(date: string | null, asked: Clocks): void {
   if (trip < 0 || Math.max(trip, heard.steady - asked.steady) > LONGEST_TRIP_MS)
     return;
   const before = reckon();
-  told = { ...heard, time: time + trip / 2 };
+  const answered = time + trip / 2;
+  const isSame = isDeviceWrong && agree(before, answered, SAME_TIME_MS);
+  told = { ...heard, time: isSame ? before : answered };
+  const within = isDeviceWrong ? AGREES_AGAIN_MS : AGREES_MS;
+  isDeviceWrong = !agree(told.time, heard.device, within);
   if (!agree(before, reckon())) shopTimeMoved.value++;
+}
+
+/**
+ * The hooks of a `$fetch` whose answer tells the shop's time. `isAnswer`: the
+ * data are the server's, not those of a hotspot's login page. Never for an
+ * answer that a cache may have kept.
+ */
+export function tellsShopTime(
+  isAnswer: (data: unknown) => boolean = () => true,
+) {
+  let asked = readClocks();
+  return {
+    // again for each attempt
+    onRequest: () => {
+      asked = readClocks();
+    },
+    onResponse: ({
+      response,
+    }: {
+      response: Response & { _data?: unknown };
+    }) => {
+      if (response.ok && isAnswer(response._data))
+        noteShopTime(response.headers.get("date"), asked);
+    },
+  };
 }
 
 /** Back to the device's clock alone (tests). */
 export function forgetShopTime(): void {
   told = undefined;
+  isDeviceWrong = false;
 }

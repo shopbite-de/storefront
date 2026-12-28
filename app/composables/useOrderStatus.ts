@@ -23,6 +23,9 @@ import { SHIPPING_METHODS_KEY } from "./useShippingMethods";
  *   hours after the order was due, and when the guest leaves the page. A
  *   guest who comes back after those three hours gets the state read once
  *   more, so "in the kitchen" does not stay for good
+ * - the time is the shop's (`shopNow`), told by the order's own answers too.
+ *   When an answer moves it and the end is not reached after all, the
+ *   questions start again as for a guest who comes back (#685)
  *
  * `status` is null, and nothing is listened to or asked, until the page has
  * read the order. `expected` is when the guest can expect the order, on the
@@ -52,7 +55,7 @@ export function useOrderStatus(
   /** As of the last look at the clock: when a request is planned or due, and on return. */
   const isPast = ref(false);
   const laterToday = useLaterToday();
-  const lookedAt = shallowRef(new Date());
+  const lookedAt = shallowRef(shopNow());
   const minutesToKitchen = computed(() =>
     laterToday.value && order.value
       ? minutesUntilKitchen(
@@ -92,14 +95,16 @@ export function useOrderStatus(
   const sinceAsked = () =>
     Math.max(performance.now() - askedAt.steady, Date.now() - askedAt.device);
 
-  // The end is told by the device's clock. A wrong one ends the questions
-  // early or late, and the read on return makes up for that; the server's
-  // time would need the headers of `useOrder`'s answer as well.
   function lookAtClock() {
-    lookedAt.value = new Date();
+    lookedAt.value = shopNow();
     isPast.value =
       !!order.value &&
-      isPastCooking(order.value, leadMinutes.value, timeZone.value, new Date());
+      isPastCooking(
+        order.value,
+        leadMinutes.value,
+        timeZone.value,
+        lookedAt.value,
+      );
   }
 
   function mayAsk(): boolean {
@@ -130,7 +135,11 @@ export function useOrderStatus(
         return $fetch<Order>(
           `/api/orders/${encodeURIComponent(orderId)}`,
           // ofetch would send a failed read a second time at once
-          { signal: request.signal, retry: 0 },
+          {
+            signal: request.signal,
+            retry: 0,
+            ...tellsShopTime((data) => (data as Order | null)?.id === orderId),
+          },
         );
       });
     } catch (reason) {
@@ -170,6 +179,18 @@ export function useOrderStatus(
     if (running && wait <= 0) giveUp();
     plan(wait);
   }
+  // an answer moved the shop's time, maybe one of this page
+  watch(
+    shopTimeMoved,
+    () => {
+      const wasPast = isPast.value;
+      lookAtClock();
+      if (!wasPast || isPast.value) return;
+      isReadPastEnd = false;
+      plan(STATUS_PAUSE_MS - sinceAsked());
+    },
+    { flush: "sync" },
+  );
   const followRestore = (event: PageTransitionEvent) => {
     if (event.persisted) followVisibility();
   };

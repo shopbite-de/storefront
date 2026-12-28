@@ -3,7 +3,8 @@ import type { Id, Order } from "../../shared/domain";
 /**
  * An order of the session's guest or customer (`/api/orders/[orderId]`,
  * ADR 0001 step 5), loaded in the browser: the confirmation, the order
- * page and the payment retry. Another visitor's order is not found.
+ * page and the payment retry. Another visitor's order is not found. The
+ * answer also tells the shop's time (`shopNow`), before the order is there.
  */
 export function useOrder(orderId: Id) {
   /** `orderAgain`: the guest can order it again (#674, in preview). */
@@ -12,6 +13,7 @@ export function useOrder(orderId: Id) {
   async function load(): Promise<Order> {
     order.value = await $fetch<Order>(
       `/api/orders/${encodeURIComponent(orderId)}`,
+      tellsShopTime((data) => (data as Order | undefined)?.id === orderId),
     );
     return order.value;
   }
