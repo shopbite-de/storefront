@@ -37,10 +37,13 @@ const repriced = computed(() =>
     price ? [{ ...line, price }] : [],
   ),
 );
+const inCart = (lines: readonly { quantity: number }[]) =>
+  lines.reduce((sum, line) => sum + line.quantity, 0);
+// what has come without an extra was not there before either
 const hadDishes = computed(
   () =>
-    props.result.cart.lines.reduce((sum, line) => sum + line.quantity, 0) >
-    added.value,
+    inCart(props.result.cart.lines) >
+    added.value + inCart(props.result.lines.flatMap(({ changed }) => changed)),
 );
 
 const summary = computed(() => {
