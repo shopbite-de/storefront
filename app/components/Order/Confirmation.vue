@@ -13,7 +13,7 @@ const props = withDefaults(
   defineProps<{
     orderId: string;
     kind?: "success" | "detail";
-    /** Offers to order it again (#674), where the server allows it. */
+    /** Offers to order it again (#674): on the pages of the account. */
     withOrderAgain?: boolean;
   }>(),
   { kind: "detail", withOrderAgain: false },
@@ -170,7 +170,7 @@ onMounted(async () => {
         :is-for-later="isForLater"
       />
       <OrderAgain
-        v-if="withOrderAgain && order.orderAgain && order.lines.length"
+        v-if="withOrderAgain && order.lines.length"
         :order-id="order.id"
         :number="order.number"
         primary

@@ -7,8 +7,7 @@ import type { Id, Order } from "../../shared/domain";
  * answer also tells the shop's time (`shopNow`), before the order is there.
  */
 export function useOrder(orderId: Id) {
-  /** `orderAgain`: the guest can order it again (#674, in preview). */
-  const order = ref<(Order & { orderAgain?: true }) | null>(null);
+  const order = ref<Order | null>(null);
 
   async function load(): Promise<Order> {
     order.value = await $fetch<Order>(

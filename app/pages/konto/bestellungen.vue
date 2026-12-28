@@ -13,7 +13,7 @@ useSeoMeta({
 });
 
 // the customer's orders through the BFF (ADR 0001, step 6)
-const { orders, canOrderAgain, load } = useAccountOrders();
+const { orders, load } = useAccountOrders();
 const loaded = ref(false);
 
 onMounted(async () => {
@@ -78,7 +78,7 @@ const { timeZone } = useShopConfig();
           /></span>
         </NuxtLink>
         <OrderAgain
-          v-if="canOrderAgain && order.lines.length"
+          v-if="order.lines.length"
           :order-id="order.id"
           :number="order.number"
           class="px-4 pb-4 sm:px-5 sm:pb-5"
