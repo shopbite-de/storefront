@@ -16,6 +16,7 @@ import {
   type Cart,
   type CartMessage,
   type CurrencyCode,
+  type Money,
   type OpeningHours,
   type OrderStatus,
   type PaymentMethod,
@@ -30,7 +31,19 @@ export type ScenarioHours = Readonly<{ from: string; to: string }>;
 const SECTION_DISHES = ["never", "error", "usual"] as const;
 export type SectionDishes = (typeof SECTION_DISHES)[number];
 
+/** A change of the menu while the shop runs. */
+export type MenuChange = Readonly<{
+  /** The name of a dish or of an extra. */
+  name: string;
+  /** Only this variant of the dish, by the name of its option. */
+  option?: string;
+  /** Off the menu, sold out, or a new price (also of all its variants). */
+  to: "gone" | "sold out" | number;
+}>;
+
 export type RestaurantScenario = Readonly<{
+  /** Changes of the menu, one after the other; the carts follow at once. */
+  menu?: readonly MenuChange[];
   /**
    * Every day the same hours (restaurant time), several openings as a list;
    * `null`: closed all week.
@@ -93,6 +106,23 @@ function parseHours(value: unknown): ScenarioHours {
   return { from, to };
 }
 
+function parseMenu(value: unknown): MenuChange[] {
+  if (!Array.isArray(value)) throw new TypeError("menu is a list.");
+  return value.map((entry) => {
+    const { name, option, to } = Object(entry) as Record<string, unknown>;
+    if (
+      typeof name !== "string" ||
+      (option !== undefined && typeof option !== "string") ||
+      (to !== "gone" && to !== "sold out" && !(Number(to) >= 0))
+    ) {
+      throw new TypeError(
+        'A change of the menu is { name, option?, to: "gone" | "sold out" | price }.',
+      );
+    }
+    return { name, option, to: to as MenuChange["to"] };
+  });
+}
+
 /** Checks a request body; throws a message for the 400 answer. */
 export function parseScenario(body: unknown): RestaurantScenario {
   if (body === undefined || body === null || body === "") return {};
@@ -112,6 +142,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
     deliversTo,
     cashIn,
     contact,
+    menu,
     ...rest
   } = body as Record<string, unknown>;
   const unknown = Object.keys(rest);
@@ -132,7 +163,9 @@ export function parseScenario(body: unknown): RestaurantScenario {
     deliversTo?: string;
     cashIn?: string;
     contact?: Pick<ShopConfig, "address" | "telephone">;
+    menu?: readonly MenuChange[];
   } = {};
+  if (menu !== undefined) parsed.menu = parseMenu(menu);
   if (contact !== undefined) {
     const { address, telephone } = Object(contact) as Record<string, unknown>;
     const { street, postalCode, city } = Object(address) as Record<
@@ -255,9 +288,12 @@ export function scenarioHours(
 /** The menu with the scenario's main variant and sold-out dish. */
 export function scenarioCatalog(
   menu: MemorySeed["catalog"],
-  { mainVariant, soldOut }: RestaurantScenario,
+  { mainVariant, soldOut, menu: changes = [] }: RestaurantScenario,
 ): MemorySeed["catalog"] {
-  const base = soldOut === undefined ? menu : withoutDish(menu, soldOut);
+  const base = changes.reduce(
+    withChange,
+    soldOut === undefined ? menu : withoutDish(menu, soldOut),
+  );
   if (!mainVariant) return base;
   const dish = base.dishes.find((entry) => entry.name === mainVariant.dish);
   const option = dish?.variantGroups
@@ -277,6 +313,49 @@ export function scenarioCatalog(
       entry === dish ? { ...entry, mainVariantId: main.id } : entry,
     ),
   };
+}
+
+type MenuEntry = { available: boolean; price: Money };
+
+/** The menu after one change; throws when nothing on it has the name. */
+function withChange(
+  menu: MemorySeed["catalog"],
+  { name, option, to }: MenuChange,
+): MemorySeed["catalog"] {
+  let found = false;
+  const changed = <T extends MenuEntry>(entry: T): T[] => {
+    found = true;
+    if (to === "gone") return [];
+    return [
+      to === "sold out"
+        ? { ...entry, available: false }
+        : { ...entry, price: toMoney(to, entry.price.currency) },
+    ];
+  };
+  const dishes = menu.dishes.flatMap((given) => {
+    const dish = {
+      ...given,
+      extraGroups: given.extraGroups.map((group) => ({
+        ...group,
+        extras: group.extras.flatMap((extra) =>
+          !option && extra.name === name ? changed(extra) : [extra],
+        ),
+      })),
+    };
+    if (dish.name !== name) return [dish];
+    const optionId = dish.variantGroups
+      .flatMap((group) => group.options)
+      .find((entry) => entry.name === option)?.id;
+    const variants = dish.variants.flatMap((variant) =>
+      !option || variant.optionIds.includes(optionId ?? "")
+        ? changed(variant)
+        : [variant],
+    );
+    const whole = option ? [dish] : changed(dish);
+    return whole.map((entry) => ({ ...entry, variants }));
+  });
+  if (!found) throw new TypeError(`The menu has no "${option ?? name}".`);
+  return { ...menu, dishes };
 }
 
 function withoutDish(

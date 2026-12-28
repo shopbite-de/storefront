@@ -169,6 +169,17 @@ test("account pages", async ({ page }) => {
   await expect(order).toHaveCount(1);
   await expectNoSeriousViolations(page, "account-orders");
 
+  // ordered again (#674): the cart says what became of it
+  await page.getByRole("button", { name: /^Noch einmal bestellen/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Ihre Bestellung" });
+  await expect(
+    sheet.getByRole("region", { name: "Noch einmal bestellt" }),
+  ).toContainText("1 Gericht aus Bestellung");
+  await expect(sheet.getByRole("group", { name: /^Menge / })).toBeVisible();
+  await expectNoSeriousViolations(page, "account-order-again");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+
   await order.click();
   await page.waitForURL(/\/konto\/bestellung\/[^/]+$/);
   await expect(

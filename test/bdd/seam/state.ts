@@ -36,6 +36,8 @@ type Running = {
   shop: Shop;
   /** Read live by the memory cart (`shippingCosts`). */
   checkout: MemorySeed["checkout"];
+  /** Read live by the memory cart. */
+  catalog: MemorySeed["catalog"];
 };
 
 /** What the memory backend of the running scenario would have e-mailed. */
@@ -133,12 +135,18 @@ export function startScenario(
   statuses.clear();
   // the memory checkout reads `seed.shop.config.acceptsOrders` on every
   // order: `changeScenario` swaps the config object in this same `shop`
+  const catalog = scenarioCatalog(demo.catalog, scenario);
   const memory = createMemoryBackend(
     {
       ...demo,
       shop,
       checkout: seedCheckout,
-      catalog: scenarioCatalog(demo.catalog, scenario),
+      catalog,
+      cart: {
+        vouchers: [],
+        ...demo.cart,
+        menuNow: () => running?.catalog ?? catalog,
+      },
     },
     { mail: (mail) => outbox.push(mail), pagePaths: shopLocale.pagePaths },
   );
@@ -193,13 +201,13 @@ export function startScenario(
     orders,
     shop: liveShop(shop),
   });
-  running = { scenario, shop, checkout: seedCheckout };
+  running = { scenario, shop, checkout: seedCheckout, catalog };
   return running;
 }
 
 /**
  * Changes the running scenario's restaurant (hours, switch, delivery costs,
- * a dish's main variant, a sold-out dish) and keeps its visitors, carts and accounts, e.g. a
+ * a dish's main variant, a sold-out dish, the menu) and keeps its visitors, carts and accounts, e.g. a
  * pause while a guest checks out. The restaurant's time zone stays, so its
  * clock does not jump.
  */
@@ -211,7 +219,11 @@ export function changeScenario(
   if (change.holdsPaymentMethod !== undefined) {
     holdPaymentMethod(change.holdsPaymentMethod);
   }
-  const scenario = { ...running.scenario, ...change };
+  const scenario = {
+    ...running.scenario,
+    ...change,
+    menu: [...(running.scenario.menu ?? []), ...(change.menu ?? [])],
+  };
   Object.assign(
     running.shop,
     scenarioShop(
@@ -228,9 +240,10 @@ export function changeScenario(
       running.shop.config.currency,
     ),
   );
-  if (change.mainVariant || change.soldOut) {
+  if (change.mainVariant || change.soldOut || change.menu) {
     const demo = demoSeed(shopLocale);
     const catalog = scenarioCatalog(demo.catalog, scenario);
+    running.catalog = catalog;
     Object.assign(backend, {
       catalog: scenarioAnswers(
         createMemoryBackend({ ...demo, catalog }).catalog,

@@ -355,3 +355,60 @@ test("a guest chooses between lunch and dinner", async ({ page, request }) => {
   );
   await expectEnglish(page);
 });
+
+test("a customer orders an earlier order again", async ({ page, request }) => {
+  await gotoHydrated(page, "/register");
+  const form = page.getByRole("main");
+  for (const [label, value] of [
+    ["First name", "Alex"],
+    ["Last name", "Sample"],
+    ["Email", email()],
+    ["Password", "a-long-password-1"],
+    ["Repeat password", "a-long-password-1"],
+    ["Street and house number", "1 Sample Street"],
+    ["Postcode", "12345"],
+    ["Town or city", "Sampletown"],
+    ["Phone", "0123456789"],
+  ] as const) {
+    await form.getByRole("textbox", { name: label, exact: true }).fill(value);
+  }
+  await form.getByRole("checkbox", { name: /privacy policy/ }).check();
+  await form.getByRole("button", { name: "Save details" }).click();
+  await page.waitForURL(/\/account$/);
+
+  await gotoHydrated(page, "/Menu/");
+  for (const name of ["Spaghetti Bolognese", "Tiramisu"]) {
+    await dishCard(page, name).getByRole("link").click();
+    const sheet = page.getByRole("dialog", { name: new RegExp(`${name}$`) });
+    await Promise.all([
+      cartWritten(page),
+      sheet.getByRole("button", { name: /^Add to basket/ }).click(),
+    ]);
+    await expect(sheet).toBeHidden();
+  }
+  await gotoHydrated(page, "/order/checkout");
+  await page
+    .getByRole("button", { name: "Order with obligation to pay", exact: true })
+    .click();
+  await page.waitForURL(/\/order\/[^/]+\/success$/, { timeout: 15_000 });
+
+  const changed = await request.patch("/api/_test/scenario", {
+    data: {
+      menu: [
+        { name: "Tiramisu", to: "sold out" },
+        { name: "Spaghetti Bolognese", to: 9.5 },
+      ],
+    },
+  });
+  expect(changed.ok()).toBe(true);
+  await gotoHydrated(page, "/account/orders");
+  await expectEnglish(page);
+  await form.getByRole("button", { name: /^Order again/ }).click();
+  const outcome = page
+    .getByRole("dialog")
+    .getByRole("region", { name: "Ordered again" });
+  await expect(outcome).toContainText("1 dish from order");
+  await expect(outcome).toContainText("This is sold out right now.");
+  await expect(outcome).toContainText(/€9\.50 instead of €9\.00/);
+  await expectEnglish(page);
+});
