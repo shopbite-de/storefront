@@ -50,7 +50,13 @@ export const hydrationMismatches = (page: Page) => mismatches.get(page);
  * the storefront puts right (#682). The backend's own clock stays.
  */
 export async function letTimePass(page: Page, ms: number) {
-  await page.route(/[?&]fresh=1(&|$)/, async (route) => {
+  await tellLaterTime(page, ms);
+  await page.clock.install({ time: Date.now() + ms });
+}
+
+/** Only the answers' part of `letTimePass`, for a clock that is wound on. */
+export async function tellLaterTime(page: Page, ms: number) {
+  await page.route(/[?&]fresh=1(&|$)|\/api\/orders\/[^/?]+$/, async (route) => {
     const response = await route.fetch();
     const { date, ...headers } = response.headers();
     const now = Date.parse(date ?? "") + ms;
@@ -59,7 +65,6 @@ export async function letTimePass(page: Page, ms: number) {
       headers: { ...headers, date: new Date(now).toUTCString() },
     });
   });
-  await page.clock.install({ time: Date.now() + ms });
 }
 
 /** The answer to a cart write (the first one sets the session cookie). */

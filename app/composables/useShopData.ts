@@ -15,16 +15,15 @@ export async function loadShopData<T>(
   // the retries are ours (withRetries), not ofetch's; the order button
   // waits for the answer, so all of them together have a limit
   return await answeredWithin(READ_LIMIT_MS, (signal) =>
-    withRetries(() => {
-      const asked = readClocks();
-      return $fetch(path, {
-        query: { fresh: "1" },
-        retry: 0,
-        signal,
-        onResponse: ({ response }) => {
-          if (response.ok) noteShopTime(response.headers.get("date"), asked);
-        },
-      }) as Promise<T>;
-    }, retryDelays),
+    withRetries(
+      () =>
+        $fetch(path, {
+          query: { fresh: "1" },
+          retry: 0,
+          signal,
+          ...tellsShopTime(),
+        }) as Promise<T>,
+      retryDelays,
+    ),
   );
 }

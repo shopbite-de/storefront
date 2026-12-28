@@ -4,6 +4,7 @@ import { flushPromises } from "@vue/test-utils";
 import { defineComponent, h, ref } from "vue";
 import { useOrderStatus } from "~/composables/useOrderStatus";
 import { SHIPPING_METHODS_KEY } from "~/composables/useShippingMethods";
+import { forgetShopTime, noteShopTime, readClocks } from "~/utils/shopClock";
 import type { Order, OrderStatus } from "../../shared/domain";
 
 /**
@@ -31,6 +32,25 @@ import type { Order, OrderStatus } from "../../shared/domain";
  * The 15 s are counted by a clock nobody can set (`performance.now()`). It
  * may stand still while the device sleeps, so a page that comes back also
  * believes the device's clock when that says more time has passed.
+ *
+ * "3 h past" and "for later" go by the shop's time (#685), which comes with
+ * the answers: the page's own for the order, the repeated ones, and the live
+ * ones of the shop's data. On a device with a wrong clock:
+ *
+ * | the shop's time is      | while the page               | then it                          |
+ * | ----------------------- | ---------------------------- | -------------------------------- |
+ * | in the first answer     | opens                        | is like one with a right clock   |
+ * | in a later answer: the  | asks, or waits to ask        | goes on; if it is past, it stops |
+ * | order is not past       | waits for a running answer   | goes on when that has ended      |
+ * |                         | stopped, visible             | asks at once, 15 s after the     |
+ * |                         |                              | last request at the earliest     |
+ * |                         | stopped, hidden              | asks when the guest comes back   |
+ * |                         | stopped, read since the      | goes on, and is read once more   |
+ * |                         | device's end                 | after the shop's end             |
+ * |                         | has a final state, or lost   | asks nothing                     |
+ * |                         | its session                  |                                  |
+ * | in a later answer: past | asks                         | stops; an approximate time ends  |
+ * | in no order's answer    | reads a hotspot's login page | goes by what it knew             |
  *
  * | time shown         | open, in_progress | the same, 3 h past | completed | cancelled |
  * | ------------------ | ----------------- | ------------------ | --------- | --------- |
@@ -658,5 +678,285 @@ describe("an order for later today", () => {
     const { unmount } = await followed(evening("open"));
     unmount();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("on a device with a wrong clock (#685)", () => {
+  const HOUR = 3_600_000;
+  /** How far the device is ahead of the shop. */
+  let wrong = 0;
+  const real = () => Date.now() - wrong;
+  const since = () => real() - NOW.getTime();
+
+  type Hooks = {
+    onRequest?: () => void;
+    onResponse?: (context: object) => void;
+  };
+  /** An answer as ofetch gives it, with the server's time or without. */
+  const answers =
+    (make: () => unknown, date: () => number | null = real) =>
+    async (_: string, options: Hooks = {}) => {
+      options.onRequest?.();
+      const data = make();
+      const time = date();
+      const headers = new Headers(
+        time === null ? {} : { date: new Date(time).toUTCString() },
+      );
+      options.onResponse?.({ response: { ok: true, headers, _data: data } });
+      return data;
+    };
+  const withoutTime = (make: () => unknown) => answers(make, () => null);
+  /** The live answers of the shop's data tell the time. */
+  async function liveAnswer() {
+    noteShopTime(new Date(real()).toUTCString(), readClocks());
+    await flushPromises();
+  }
+  function setDevice(ahead: number) {
+    const now = real();
+    wrong = ahead;
+    vi.setSystemTime(now + ahead);
+  }
+
+  /** The page as `Order/Confirmation.vue` has it: it loads its own order. */
+  async function opened(ahead: number) {
+    wrong = ahead;
+    let used!: Followed;
+    let load!: () => Promise<unknown>;
+    const wrapper = await mountSuspended(
+      defineComponent({
+        setup() {
+          const own = useOrder("order-1");
+          load = own.load;
+          used = useOrderStatus("order-1", own.order, ref("Europe/Berlin"));
+          return () => h("p");
+        },
+      }),
+    );
+    page = { ...used, unmount: () => wrapper.unmount() };
+    vi.useFakeTimers({
+      toFake: ["Date", "performance", "setTimeout", "clearTimeout"],
+      now: NOW.getTime() + ahead,
+    });
+    await load();
+    await flushPromises();
+    fetched.mockClear();
+    return page;
+  }
+
+  // 18:30, or ordered at 18:00 with 30 minutes: until 21:30
+  const soon = (status: OrderStatus) => orderOf(status, { wishedTime: null });
+  // the kitchen starts at 20:00; until midnight
+  const evening = (status: OrderStatus) =>
+    orderOf(status, {
+      wishedTime: { date: "2026-11-21", time: { minutes: 21 * 60 } },
+    } as Partial<Order>);
+
+  beforeEach(() => forgetShopTime());
+  afterEach(() => {
+    forgetShopTime();
+    useNuxtApp().payload.data["shop-config"] = undefined;
+  });
+
+  describe.each([
+    ["with orders for later today", true],
+    ["without", false],
+  ])("%s", (_, laterToday) => {
+    /** What the guest sees and what is asked, by the shop's time. */
+    async function walk(ahead: number, order: typeof soon) {
+      forgetShopTime();
+      fetched.mockReset();
+      fetched.mockImplementation(
+        answers(() => order(since() < HOUR ? "open" : "in_progress")),
+      );
+      const { status, expected, isForLater, unmount } = await opened(ahead);
+      const seen: [number, unknown][] = [];
+      const look = () => {
+        const now = [status.value, isForLater.value, expected.value?.isOver];
+        if (String(now) !== String(seen.at(-1)?.[1])) seen.push([since(), now]);
+      };
+      look();
+      let requests = 0;
+      let last = 0;
+      while (since() < 8 * HOUR) {
+        await pass(15_000);
+        look();
+        if (fetched.mock.calls.length > requests) last = since();
+        requests = fetched.mock.calls.length;
+      }
+      unmount();
+      vi.useRealTimers();
+      return { seen, requests, last };
+    }
+
+    it.each([
+      ["3 hours ahead, for the evening", 3 * HOUR, evening],
+      ["3 hours behind, for the evening", -3 * HOUR, evening],
+      ["3 hours ahead, for now", 3 * HOUR, soon],
+      ["3 hours behind, for now", -3 * HOUR, soon],
+    ])("is like one with a right clock: %s", async (_, ahead, order) => {
+      useNuxtApp().payload.data["shop-config"] = { laterToday };
+      const right = await walk(0, order);
+      const isLater = laterToday && order === evening;
+      const end = order === evening ? 6 * HOUR : 3.5 * HOUR;
+      expect(right.seen).toEqual([
+        [0, ["open", isLater, false]],
+        [HOUR, ["in_progress", isLater, false]],
+        ...(isLater ? [[2 * HOUR, ["in_progress", false, false]]] : []),
+        ...(order === soon ? [[end, ["in_progress", false, true]]] : []),
+      ]);
+      expect(right.last).toBe(end - 15_000);
+      expect(await walk(ahead, order)).toEqual(right);
+    });
+
+    it("looks again when the time arrives later", async () => {
+      useNuxtApp().payload.data["shop-config"] = { laterToday };
+      fetched.mockImplementation(withoutTime(() => evening("in_progress")));
+      const { isForLater } = await opened(3 * HOUR);
+      // 21:00 on the device
+      expect(isForLater.value).toBe(false);
+      await liveAnswer();
+      expect(isForLater.value).toBe(laterToday);
+      await pass(2 * HOUR);
+      expect(isForLater.value).toBe(false);
+      // the device believes in midnight since 21:00
+      await pass(2 * HOUR);
+      const asked = fetched.mock.calls.length;
+      await pass(60_000);
+      expect(fetched).toHaveBeenCalledTimes(asked + 4);
+    });
+  });
+
+  /** 5 hours ahead, and the page's own answer had no time: it has stopped. */
+  async function stopped() {
+    fetched.mockImplementation(withoutTime(() => soon("open")));
+    const opened5 = await opened(5 * HOUR);
+    await pass(60_000);
+    expect(fetched).not.toHaveBeenCalled();
+    expect(opened5.expected.value).toMatchObject({ isOver: true });
+    return opened5;
+  }
+
+  it("asks again at once when the time shows that it is not over", async () => {
+    const { status, expected } = await stopped();
+    fetched.mockImplementation(answers(() => soon("in_progress")));
+    await liveAnswer();
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(status.value).toBe("in_progress");
+    expect(expected.value).toMatchObject({ isOver: false });
+    await pass(60_000);
+    expect(fetched).toHaveBeenCalledTimes(5);
+  });
+
+  it("asks again no sooner than 15 seconds after the last request", async () => {
+    fetched.mockImplementation(withoutTime(() => soon("open")));
+    await opened(5 * HOUR);
+    await pass(5_000);
+    await liveAnswer();
+    await pass(9_999);
+    expect(fetched).not.toHaveBeenCalled();
+    await pass(1);
+    expect(fetched).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks nothing while hidden, and at once when the guest comes back", async () => {
+    const { expected } = await stopped();
+    show("hidden");
+    await liveAnswer();
+    expect(expected.value).toMatchObject({ isOver: false });
+    await pass(60_000);
+    expect(fetched).not.toHaveBeenCalled();
+    show("visible");
+    expect(fetched).toHaveBeenCalledTimes(1);
+    await pass(60_000);
+    expect(fetched).toHaveBeenCalledTimes(5);
+  });
+
+  it("sends no second request while one is running", async () => {
+    await stopped();
+    const slow = late();
+    await liveAnswer();
+    expect(fetched).toHaveBeenCalledTimes(1);
+    // the time moves again while it is under way
+    setDevice(9 * HOUR);
+    await liveAnswer();
+    await pass(20_000);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    slow.answer(soon("in_progress"));
+    await pass(15_000);
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads the state once more after the shop's end", async () => {
+    // its first answer came after the end that the device believes in
+    await stopped();
+    // the rest of the evening nothing can be read
+    fetched.mockRejectedValue(failure(503, "backend_unavailable"));
+    await liveAnswer();
+    await pass(60_000);
+    expect(fetched.mock.calls.length).toBeGreaterThan(1);
+    show("hidden");
+    await pass(5 * HOUR);
+    fetched.mockClear();
+    fetched.mockImplementation(answers(() => soon("open")));
+    show("visible");
+    await pass(HOUR);
+    expect(fetched).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a final state", answers(() => soon("completed"))],
+    [
+      "a lost session",
+      async () => {
+        throw failure(404, "not_found");
+      },
+    ],
+  ])("never starts again after %s", async (_, end) => {
+    await stopped();
+    fetched.mockImplementation(end);
+    await liveAnswer();
+    expect(fetched).toHaveBeenCalledTimes(1);
+    // the clock is set again, and the next answer tells the time
+    for (const ahead of [30 * HOUR, -2 * HOUR]) {
+      setDevice(ahead);
+      await liveAnswer();
+      show("hidden");
+      await pass(60_000);
+      show("visible");
+      await pass(HOUR / 4);
+    }
+    expect(fetched).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops when the time shows that it is over", async () => {
+    // five hours ago in the shop, just now on the device
+    const old = () => ({
+      ...soon("in_progress"),
+      placedAt: new Date(NOW.getTime() - 5 * HOUR).toISOString(),
+    });
+    fetched.mockImplementation(withoutTime(old));
+    const { expected } = await opened(-5 * HOUR);
+    await pass(15_000);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(expected.value).toMatchObject({ isOver: false });
+    await liveAnswer();
+    expect(expected.value).toMatchObject({ isOver: true });
+    await pass(HOUR);
+    expect(fetched).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not take the time from a hotspot's login page", async () => {
+    fetched.mockImplementation(answers(() => soon("open")));
+    await opened(5 * HOUR);
+    fetched.mockImplementationOnce(
+      answers(
+        () => "<html>Log in</html>",
+        () => real() + 24 * HOUR,
+      ),
+    );
+    await pass(15_000);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    await pass(30_000);
+    expect(fetched).toHaveBeenCalledTimes(2);
   });
 });

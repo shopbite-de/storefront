@@ -21,6 +21,11 @@ import {
  * | a right clock is set back              | the shop's time, at once           |
  * | a right clock is set ahead             | the device's, until the next answer |
  * | the answer was long under way          | what was known before              |
+ * | about a minute off, answers vary (#685) | the shop's time from the first     |
+ * |                                        | answer that is a minute off, until |
+ * |                                        | one says less than half a minute   |
+ * | the next answer is up to a second or   | what was known before: the time    |
+ * | so behind (`Date` has whole seconds)   | does not go back                   |
  *
  * Midnight, a closed shop and both ways to choose a time (with orders for
  * later today and without) build on it: `test/nuxt/CheckoutDeviceClock.test.ts`.
@@ -175,6 +180,66 @@ describe("the shop's time on a device", () => {
     expect(off()).toBe(7200);
     answer();
     expect(Math.abs(off())).toBeLessThanOrEqual(1);
+  });
+
+  // the same clock looks a second more or less off with each answer
+  describe.each([
+    ["a minute slow", -MINUTE],
+    ["a minute fast", MINUTE],
+  ])("with a clock %s (#685)", (_, wrong) => {
+    const slowThere = () => answer({ there: 2_000, back: 0 });
+    const slowBack = () => answer({ there: 0, back: 2_000 });
+    const isDevice = () => shopNow().getTime() === device();
+
+    it("does not change between two times", () => {
+      setDevice(wrong);
+      const moved = shopTimeMoved.value;
+      const sources: boolean[] = [isDevice()];
+      for (let index = 0; index < 12; index++) {
+        if (index % 2) slowBack();
+        else slowThere();
+        sources.push(isDevice());
+        pass(8_000);
+        sources.push(isDevice());
+      }
+      const changes = sources.filter(
+        (one, at) => at && one !== sources[at - 1],
+      );
+      expect(changes).toEqual([false]);
+      expect(shopTimeMoved.value).toBe(moved + 1);
+    });
+
+    it("goes by the device again once that is right to half a minute", () => {
+      setDevice(wrong);
+      slowThere();
+      slowBack();
+      slowThere();
+      setDevice(wrong * 0.7);
+      answer();
+      expect(isDevice()).toBe(false);
+      setDevice(wrong * 0.3);
+      answer();
+      expect(isDevice()).toBe(true);
+      // and stays there up to the minute
+      setDevice(wrong * 0.7);
+      answer();
+      expect(isDevice()).toBe(true);
+    });
+  });
+
+  it("does not go back by the part of a second that a Date leaves out", () => {
+    setDevice(-10 * MINUTE);
+    answer();
+    for (let index = 0; index < 20; index++) {
+      pass(15_270);
+      const before = shopNow().getTime();
+      noteShopTime(new Date(real).toUTCString(), readClocks());
+      expect(shopNow().getTime()).toBeGreaterThanOrEqual(before);
+      expect(Math.abs(off())).toBeLessThanOrEqual(1);
+    }
+    // and a clock put right is still told from one that slept
+    setDevice(0);
+    expect(shopNow().getTime()).toBe(device());
   });
 
   it("learns nothing when the clock is set while an answer is under way", () => {

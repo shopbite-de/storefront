@@ -1,6 +1,10 @@
 import { expect, type Page } from "@playwright/test";
 import { Given, Then, When } from "./fixtures";
-import { letTimePass, waitForHydration } from "../support/storefront";
+import {
+  letTimePass,
+  tellLaterTime,
+  waitForHydration,
+} from "../support/storefront";
 
 /** Orders for a later opening of the same day (#653). */
 
@@ -92,7 +96,9 @@ When("it is time to cook my order", async ({ page }) => {
     const { seen } = window as unknown as { seen: { told: number } };
     seen.told = 0;
   });
-  await page.clock.fastForward(6 * HOUR_MS + 20 * 60_000);
+  const passed = 6 * HOUR_MS + 20 * 60_000;
+  await tellLaterTime(page, passed);
+  await page.clock.fastForward(passed);
 });
 
 Then("I am told that I order now for after the opening", async ({ page }) => {

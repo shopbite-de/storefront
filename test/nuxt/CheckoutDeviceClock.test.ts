@@ -17,6 +17,7 @@ import { forgetShopTime, noteShopTime, readClocks } from "~/utils/shopClock";
  * | the time arrives only with the press  | orders, or is told once (#653 on)  |
  * | open for hours, or back from a sleep  | the current earliest time          |
  * | clock put right on the open page      | nothing changes                    |
+ * | about a minute off, answers vary      | one time, not two in turn (#685)   |
  * | the shop's midnight passes            | the shop's new day                 |
  * | the shop is closed                    | no order, whatever the device says |
  * | a time remembered for the evening     | stays, nothing is asked again      |
@@ -299,6 +300,33 @@ describe.each([
     await answer();
     await press(page);
     expect(ordered()).toEqual([{ date: "2026-11-19", time: "12:35" }]);
+  });
+
+  it.each([
+    ["slow", -MINUTE, "12:01", "12:35"],
+    ["fast", MINUTE, "12:00", "12:30"],
+  ])("keeps to one time with a clock a minute %s", async (_, off, at, time) => {
+    const page = await checkout({
+      at,
+      wrong: off,
+      schedule: ONCE,
+      laterToday,
+    });
+    const shown = [field(page).value];
+    for (let index = 0; index < 8; index++) {
+      const late = index % 2 ? 1_000 : -1_000;
+      noteShopTime(new Date(real + late).toUTCString(), readClocks());
+      // the checkout looks at the clock every 10 seconds
+      real += 1_000;
+      steady += 1_000;
+      setClocks();
+      vi.advanceTimersByTime(0);
+      show("visible");
+      await flushPromises();
+      shown.push(field(page).value);
+    }
+    const changes = shown.filter((time, at) => at && time !== shown[at - 1]);
+    expect(changes).toEqual([time]);
   });
 
   it.each(CLOCKS)(

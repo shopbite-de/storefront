@@ -23,6 +23,19 @@ Feature: A device with a wrong clock
       | 3 hours fast    |
       | 12 hours fast   |
 
+  # by this clock the order is long done (#685)
+  Scenario: I follow my order with a clock that is 12 hours fast
+    Given the clock of my device is 12 hours fast
+    And the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    When the restaurant takes my order into the kitchen
+    And half a minute passes
+    Then my order is "In der Küche"
+
   # at Berlin's night the quickstart has no second opening left
   @memory-only
   Scenario Outline: The checkout stands still with a clock that is <wrong>
