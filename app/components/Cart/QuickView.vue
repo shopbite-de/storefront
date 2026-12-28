@@ -35,7 +35,7 @@ const emit = defineEmits(["go-to-cart", "leave"]);
 const root = useTemplateRef<HTMLElement>("root");
 const takeFocus = () => nextTick(() => root.value?.focus());
 const list = useTemplateRef<HTMLElement>("list");
-const { expectRemoval } = useRowFocus(list, () => {
+useRowFocus(list, () => {
   takeFocus();
   emit("leave");
 });
@@ -60,14 +60,9 @@ watch(rows, (next, before) => {
 });
 
 function read(id: string, index: number) {
-  expectRemoval(isEmptied.value ? null : index);
+  const row = list.value?.children[index];
+  ((row && focusAfterReading(row)) ?? root.value)?.focus();
   forget(id);
-  // the next message, else the way to the menu
-  if (isEmpty.value) {
-    nextTick(() =>
-      root.value?.querySelector<HTMLElement>("button, a")?.focus(),
-    );
-  }
 }
 </script>
 

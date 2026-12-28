@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mountSuspended, registerEndpoint } from "@nuxt/test-utils/runtime";
 import { readBody, type H3Event } from "h3";
 import CartQuickView from "~/components/Cart/QuickView.vue";
+import CheckoutPage from "~/pages/bestellung/kasse.vue";
 import type { Cart, CartAnswer, CartLine, Reorder } from "../../shared/domain";
 import { cart, cartLine } from "../support/cart";
 import { eur } from "../support/dishes";
@@ -139,10 +140,6 @@ describe("a dish whose stock drops", () => {
     first!.element.focus();
     await first!.trigger("click");
     await vi.waitFor(() => expect(rows()).toEqual(["dish", "dish", "gone"]));
-    // to the row that follows, not to the top of the page
-    expect(document.activeElement?.closest(".cart-item")).toBe(
-      wrapper.findAll(".cart-item")[1]!.element,
-    );
     wrapper.unmount();
   });
 
@@ -184,10 +181,8 @@ describe("a dish whose stock drops", () => {
     );
     read.element.focus();
     await read.trigger("click");
-    // the stepper of the same dish, not what takes the dish away
-    expect(document.activeElement?.getAttribute("aria-label")).toBe(
-      "Pizza Margherita, eine mehr",
-    );
+    // the name of the same dish: a second Enter changes nothing
+    expect(focused()).toBe("Pizza Margherita (a)");
     await nextTick();
     expect(wrapper.text()).not.toContain("Die Menge ist jetzt");
     await useCartData().refresh();
@@ -364,3 +359,91 @@ async function readNext(wrapper: Wrapper) {
   await button.trigger("click");
   await nextTick();
 }
+
+/** What has the focus: a dish's name with its place, a message, the cart. */
+function focused(): string {
+  const element = document.activeElement as HTMLElement;
+  if (element.matches("h3")) {
+    const names = [...document.querySelectorAll(".cart-item h3")];
+    const line = useCartData().lines.value[names.indexOf(element)]!;
+    return `${element.textContent!.trim()} (${line.id})`;
+  }
+  if (element.matches("button")) {
+    const about = element.getAttribute("aria-describedby");
+    const text = about && document.getElementById(about)?.textContent?.trim();
+    return `${element.textContent!.trim() || element.getAttribute("aria-label")}: ${text}`;
+  }
+  return element.tagName;
+}
+
+describe("the focus after a message was read with the keyboard", () => {
+  it.each<[string, string[], RegExp, ("last" | "all")?]>([
+    ["the next message", ["a", "c"], /^Verstanden: „Pizza/],
+    [
+      "the message before, when none follows",
+      ["a", "e"],
+      /^Verstanden: „Pizza/,
+      "last",
+    ],
+    ["the dish that follows", ["b"], /^Pizza Margherita \(c\)$/],
+    ["the dish before, when none follows", ["e"], /^Pizza Margherita \(d\)$/],
+    ["the cart, when it is empty", ["a", "b", "c", "d", "e"], /^DIV$/, "all"],
+  ])("goes to %s", async (_, gone, target, read) => {
+    await sellOut(gone);
+    const wrapper = await mountCart();
+    if (read === "last") {
+      wrapper
+        .findAll("button")
+        .filter((button) => button.text() === "Verstanden")
+        .at(-1)!
+        .element.focus();
+    }
+    for (let left = read === "all" ? gone.length : 1; left; left--) {
+      await readNext(wrapper);
+      // on the way there never on a button that changes the cart
+      expect(focused()).toMatch(left > 1 ? /^Verstanden: / : target);
+    }
+    expect(wrapper.element.contains(document.activeElement)).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("goes from a dish with a lowered quantity to the next message", async () => {
+    localStorage.clear();
+    backend.lines = [pizza(3), pizza(1, "b"), pizza(1, "c")];
+    await useCartData().refresh();
+    backend.lines = [pizza(2), pizza(1, "b")];
+    await useCartData().refresh();
+    const wrapper = await mountCart();
+    await readNext(wrapper);
+    expect(focused()).toMatch(/^Verstanden: „Pizza.*nicht mehr/);
+    await readNext(wrapper);
+    expect(focused()).toBe("Pizza Margherita (b)");
+    expect(useCartData().lines.value).toHaveLength(2);
+    wrapper.unmount();
+  });
+
+  it("goes to the heading of the emptied checkout, and a held key reads one", async () => {
+    await sellOut(["a", "b"], ["a", "b"]);
+    const wrapper = await mountSuspended(CheckoutPage, {
+      attachTo: document.body,
+    });
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain("nicht mehr verfügbar"),
+    );
+    wrapper.get("button").element.focus();
+    await wrapper.get("button").trigger("keydown", { key: "Enter" });
+    await readNext(wrapper as unknown as Wrapper);
+    expect(focused()).toMatch(/^Verstanden: „Pizza/);
+    const held = new KeyboardEvent("keydown", {
+      key: "Enter",
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.activeElement!.dispatchEvent(held);
+    expect(held.defaultPrevented).toBe(true);
+    await readNext(wrapper as unknown as Wrapper);
+    expect(focused()).toBe("H1");
+    wrapper.unmount();
+  });
+});

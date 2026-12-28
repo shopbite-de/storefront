@@ -20,6 +20,7 @@ const textId = useId();
         {{ textOf(change, true) }}
       </p>
       <SbButton
+        data-reads-change
         variant="secondary"
         :aria-describedby="textId"
         @click="emit('read')"
