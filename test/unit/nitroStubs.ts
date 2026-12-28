@@ -121,6 +121,7 @@ export function stubNitro(globals: Record<string, unknown> = {}) {
     // the specs' events carry their parsed body (`readBody`)
     readRawBody: async () => undefined,
     getQuery: (event: TestEvent) => event.query ?? {},
+    setResponseHeader: vi.fn(),
     ...globals,
   };
   for (const [name, value] of Object.entries(stubs)) vi.stubGlobal(name, value);

@@ -123,10 +123,16 @@ export function wantsFresh(event: H3Event): boolean {
   return getQuery(event).fresh === "1";
 }
 
-/** The route answer: cached, or fresh on request; DomainErrors as HTTP. */
+/**
+ * The route answer: cached, or fresh on request; DomainErrors as HTTP. Nobody
+ * on the way may keep a fresh one: its `Date` is the shop's time for the page
+ * (`app/utils/shopClock.ts`).
+ */
 export function answerBackendData<T>(
   event: H3Event,
   data: BackendData<T>,
 ): Promise<T> {
-  return answerDomain(() => (wantsFresh(event) ? data.fresh() : data.cached()));
+  const isFresh = wantsFresh(event);
+  if (isFresh) setResponseHeader(event, "Cache-Control", "no-store");
+  return answerDomain(() => (isFresh ? data.fresh() : data.cached()));
 }

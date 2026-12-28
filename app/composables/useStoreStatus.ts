@@ -1,4 +1,3 @@
-import { useIntervalFn } from "@vueuse/core";
 import type {
   NextOpeningWords,
   StoreStatusText,
@@ -9,10 +8,11 @@ const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 /**
  * Whether the restaurant is open right now, with the closing time of the
  * current span or the next opening, in the restaurant's time zone. `null`
- * until opening hours and holidays are loaded. The clock starts when the
- * component is mounted, so the status is also `null` on the server and
- * during hydration: the home page prefetches the hours on the server, and
- * a status rendered there could change by hydration (#365).
+ * until opening hours and holidays are loaded. The clock (`shopNow`, not the
+ * device's: #682) starts when the component is mounted, so the status is
+ * also `null` on the server and during hydration: the home page prefetches
+ * the hours on the server, and a status rendered there could change by
+ * hydration (#365).
  */
 export function useStoreStatus() {
   const { schedule } = useServiceSchedule();
@@ -26,10 +26,10 @@ export function useStoreStatus() {
 
   const now = ref<Date | null>(null);
   const tick = () => {
-    now.value = new Date();
+    now.value = shopNow();
   };
   onMounted(tick);
-  useIntervalFn(tick, 60_000);
+  followShopClock(tick, 60_000);
 
   const status = computed<StoreStatusText | null>(() =>
     now.value && schedule.value

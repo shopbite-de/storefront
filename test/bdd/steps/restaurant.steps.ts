@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { gotoHydrated } from "../support/storefront";
+import { gotoHydrated, watchHydration } from "../support/storefront";
 import { Given, Then, When } from "./fixtures";
 
 Given("the restaurant is open", async ({ backend }) => {
@@ -17,6 +17,19 @@ Given("the restaurant has paused ordering", async ({ backend }) => {
 When("the restaurant pauses ordering", async ({ backend }) => {
   await backend.change({ acceptsOrders: false });
 });
+
+/** From the first page on; the clock goes on from there. */
+Given(
+  "the clock of my device is {int} {word} {word}",
+  async ({ page }, amount: number, unit: string, way: string) => {
+    const ms = amount * (unit.startsWith("hour") ? 3_600_000 : 60_000);
+    expect(["slow", "fast"]).toContain(way);
+    watchHydration(page);
+    await page.clock.install({
+      time: Date.now() + (way === "slow" ? -ms : ms),
+    });
+  },
+);
 
 When("I open the start page", async ({ page }) => {
   await gotoHydrated(page, "/");

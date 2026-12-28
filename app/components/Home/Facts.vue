@@ -30,7 +30,7 @@ const items = computed(() =>
     if (feature.kind === "hours" && openingHours.value) {
       lead = formatTodayHours(
         openingHours.value,
-        new Date(),
+        shopNow(),
         timeZone.value,
         hoursWords.value,
       );
