@@ -278,7 +278,7 @@
     "again": {
       "button": "Order again",
       "which": ": order {number}",
-      "failed": "That did not work, or the answer got lost. Please press again: the dishes will not be added to your basket twice.",
+      "failed": "That did not work, or the answer got lost. Please press again: what is already in your basket will not be added twice.",
       "notFound": "We can no longer find this order.",
       "loggedOut": "You are no longer logged in.",
       "login": "Log in again",
@@ -286,11 +286,14 @@
       "added": "{count} dish from order {number} is in your basket. | {count} dishes from order {number} are in your basket.",
       "nothingAdded": "We could not add anything from order {number} to your basket.",
       "kept": "What was in your basket before is still there.",
+      "unsettled": "A request got no answer and may still come through. Please check the quantities before you order.",
+      "toCheck": "Please check",
+      "changed": "Your basket also holds {quantity}× {name}, please check it.",
       "notes": "Please read the note about it. | Please read the {count} notes about it.",
       "missing": "Missing",
       "changedPrices": "Now at a different price",
       "price": "{now} instead of {before}",
-      "chooseAnew": "Choose anew",
+      "chooseAnew": "Choose again",
       "chooseWhich": ": {name}",
       "problem": {
         "dish_gone": "This is no longer available.",
@@ -299,6 +302,8 @@
         "extra_gone": "“{subject}” is no longer available with it.",
         "extra_sold_out": "“{subject}” is sold out right now.",
         "ingredient_gone": "The ingredients have changed, “{subject}” can no longer be left out.",
+        "extras_unknown": "Its extras were not saved completely with the order. Please put the dish together again.",
+        "more_in_cart": "{added} were added to your basket, you had ordered {quantity}.",
         "quantity_limited": "Only {added} of {quantity} added, more is not possible right now.",
         "unavailable": "You cannot order this right now.",
         "too_many_lines": "We add at most {max} different dishes at once."

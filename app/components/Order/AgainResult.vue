@@ -4,8 +4,8 @@ import type { Reorder, ReorderedLine } from "../../../shared/domain";
 /**
  * What became of an earlier order that was ordered again (#674), above the
  * cart in the cart sheet: how many dishes arrived, which are missing and
- * why, and which cost something else than last time. It goes when the sheet
- * closes.
+ * why, which are there more often than they were ordered, and which cost
+ * something else than last time. It goes when the sheet closes.
  */
 const props = defineProps<{ result: Reorder }>();
 // `leave`: a link leads to another page
@@ -22,7 +22,15 @@ const added = computed(() =>
   props.result.lines.reduce((sum, line) => sum + line.added, 0),
 );
 const missing = computed(() =>
-  props.result.lines.filter((line) => line.problem),
+  props.result.lines.filter(
+    ({ problem }) => problem && problem !== "more_in_cart",
+  ),
+);
+const toCheck = computed(() =>
+  props.result.lines.filter(
+    ({ problem, changed }) =>
+      problem === "more_in_cart" || (!problem && changed.length),
+  ),
 );
 const repriced = computed(() =>
   props.result.lines.flatMap(({ price, ...line }) =>
@@ -43,9 +51,13 @@ const summary = computed(() => {
 });
 
 /** As the receipt names it, with the chosen size: `Pizza +Extra (Groß)`. */
-function nameOf(line: ReorderedLine | (typeof repriced.value)[number]) {
+function nameOf(
+  line: Pick<ReorderedLine, "name" | "variant" | "removedIngredients"> &
+    Pick<ReorderedLine, "extras" | "orderedAs">,
+) {
+  const label = line.orderedAs ?? cartLineLabel(line);
   const choices = line.variant.map(({ option }) => option).join(", ");
-  return choices ? `${cartLineLabel(line)} (${choices})` : cartLineLabel(line);
+  return choices ? `${label} (${choices})` : label;
 }
 
 const reason = (line: ReorderedLine) =>
@@ -55,6 +67,13 @@ const reason = (line: ReorderedLine) =>
     quantity: line.quantity,
     max: props.result.lines.length - tooMany.value,
   });
+/** The dish without an extra, which is in the cart as well. */
+const others = (line: ReorderedLine) =>
+  line.changed
+    .map((dish) =>
+      t("order.again.changed", { quantity: dish.quantity, name: nameOf(dish) }),
+    )
+    .join(" ");
 const tooMany = computed(
   () =>
     props.result.lines.filter(({ problem }) => problem === "too_many_lines")
@@ -65,7 +84,11 @@ const tooMany = computed(
 const spoken = ref("");
 onMounted(() => {
   const timer = setTimeout(() => {
-    const notes = missing.value.length + repriced.value.length;
+    const notes =
+      missing.value.length +
+      toCheck.value.length +
+      repriced.value.length +
+      (props.result.isUnsettled ? 1 : 0);
     spoken.value = notes
       ? `${summary.value} ${t("order.again.notes", { count: notes }, notes)}`
       : summary.value;
@@ -84,6 +107,21 @@ onMounted(() => {
       <strong class="block">{{ summary }}</strong>
       <template v-if="hadDishes">{{ $t("order.again.kept") }}</template>
     </p>
+    <p v-if="result.isUnsettled" class="font-semibold">
+      {{ $t("order.again.unsettled") }}
+    </p>
+    <div v-if="toCheck.length">
+      <h3 class="font-bold">{{ $t("order.again.toCheck") }}</h3>
+      <ul class="flex flex-col gap-2 pt-1">
+        <li v-for="line in toCheck" :key="line.id">
+          <span class="block font-semibold [overflow-wrap:anywhere]">{{
+            nameOf(line)
+          }}</span>
+          <template v-if="line.problem">{{ reason(line) }}</template>
+          {{ others(line) }}
+        </li>
+      </ul>
+    </div>
     <div v-if="missing.length">
       <h3 class="font-bold">{{ $t("order.again.missing") }}</h3>
       <ul class="flex flex-col gap-2 pt-1">
@@ -93,6 +131,7 @@ onMounted(() => {
             {{ nameOf(line) }}</span
           >
           {{ reason(line) }}
+          {{ others(line) }}
           <NuxtLink
             v-if="line.dishNumber"
             :to="{
