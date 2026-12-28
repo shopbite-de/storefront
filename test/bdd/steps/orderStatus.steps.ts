@@ -142,6 +142,14 @@ Then("the page tells me my wished time", async ({ page, world }) => {
   ).toBeVisible();
 });
 
+Then("the page tells me my wished pickup time", async ({ page, world }) => {
+  await expect(
+    page
+      .getByRole("region", { name: "Stand Ihrer Bestellung" })
+      .getByText(`Wunschabholzeit: ${world.wishedTime} Uhr`),
+  ).toBeVisible();
+});
+
 Then("I am asked to call the restaurant", async ({ page }) => {
   await expect(state(page)).toContainText("Bitte rufen Sie uns an.");
 });

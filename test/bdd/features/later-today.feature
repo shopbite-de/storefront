@@ -104,10 +104,19 @@ Feature: An order for a later opening today
     When I go to the checkout
     And I enter my details as a guest
     And I choose pickup and place the order before that is saved
+    Then my order is confirmed
+    And the page tells me my wished pickup time
+
+  Scenario: A guest changes the time right after pressing the button
+    Given the restaurant serves lunch now and dinner later
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order and change the time to "13:55" at once
     Then I am told that the time has changed
     And no order is placed
     When I place the order
     Then my order is confirmed
+    And the restaurant has my order for "13:55"
 
   Scenario: A guest orders at noon for now
     Given the restaurant serves lunch now and dinner later
@@ -130,6 +139,14 @@ Feature: An order for a later opening today
     And I place the order
     Then my order is confirmed
     And the restaurant has my order for "17:30"
+
+  Scenario: A restaurant with one opening closes and opens again while the checkout is open
+    Given the restaurant is open
+    When I go to the checkout
+    And I enter my details as a guest
+    And I leave the checkout open until the day after
+    Then I am asked for a new time
+    And no order is placed
 
   Scenario: Lunch ends while the checkout is open
     Given the restaurant serves lunch now and dinner later

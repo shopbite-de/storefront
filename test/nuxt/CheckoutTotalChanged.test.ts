@@ -171,6 +171,7 @@ mockNuxtImport("useDeliveryTime", () => () => ({
   wishedTimeFor: (time: string) => ({ date: "2026-12-22", time }),
   opensAgain: ref(false),
   openings: ref([]),
+  openingOf: () => ({ key: 1 }),
   describeTime: () => null,
   earliestLeft: ref(null),
 }));
@@ -958,16 +959,9 @@ describe("an order that is not the one shown at the press", () => {
     expect(ordered()[0].shown).toEqual({ ...SHOWN, ...card });
   });
 
-  // the time pressed for was one of a pickup (#653)
-  it("asks once more when the guest turns a pickup into a delivery during the check", async () => {
+  it("orders with one press by a shipping method the guest picks during the check", async () => {
     const delivery = { shippingMethodId: "delivery", paymentMethodId: "cash" };
-    const page = await pickDuringTheCheck(delivery, "delivery");
-    await until(() =>
-      expect(page.text()).toContain("Die Zeit hat sich geändert"),
-    );
-    expect(mocks.placeOrder).not.toHaveBeenCalled();
-    await page.isReady();
-    await page.button().trigger("click");
+    await pickDuringTheCheck(delivery, "delivery");
     await until(() => expect(mocks.placeOrder).toHaveBeenCalledOnce());
     expect(ordered()[0].shown).toEqual({ ...SHOWN, ...delivery });
   });

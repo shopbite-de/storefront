@@ -64,6 +64,7 @@ mockNuxtImport("useDeliveryTime", () => () => ({
     state.isTimeOver ? null : { date: "2026-11-21", time },
   opensAgain: ref(state.opensAgain),
   openings: ref([{ key: 1 }]),
+  openingOf: () => ({ key: 1 }),
   describeTime: () => "heute Abend",
   earliestLeft: ref("17:30"),
 }));

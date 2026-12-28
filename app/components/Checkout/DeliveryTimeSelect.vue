@@ -13,8 +13,11 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: "update:modelValue", value: string | null): void;
   (e: "update:valid", value: boolean): void;
-  /** The guest chose an opening or a time, not the preselection. */
-  (e: "choose"): void;
+  /**
+   * `choose`: the guest chose an opening or a time, not the preselection.
+   * `ask`: the opening of the time is over, a new one has to be chosen.
+   */
+  (e: "choose" | "ask"): void;
 }>();
 
 // Lead time and wording follow the selected shipping method (shopbite#6).
@@ -45,6 +48,9 @@ let isOpeningPicked = false;
 const isAskingAgain = ref(false);
 /** The time that was taken back then. */
 let formerTime = "";
+watch(isAskingAgain, (isAsking) => {
+  if (isAsking) emit("ask");
+});
 
 // Times in the restaurant's time zone; a window running past midnight has
 // min > max, which the time input allows (reversed range).
@@ -199,8 +205,7 @@ function takeUpRemembered(next: TodayOpening): boolean {
  * instead, unless the opening is possible again (the guest changed the
  * shipping method and back). Only a choice nobody has made yet follows the
  * shipping method when that arrives (a method may have no lead time).
- * On a day with one opening the time field moves on without a question, as
- * it always did: only a page left open past midnight gets there.
+ * The same with one opening a day: the next one may be 16 hours away.
  */
 function followOpenings(): void {
   const isMethodLoaded = !wasMethodKnown && isMethodKnown.value;
@@ -209,11 +214,6 @@ function followOpenings(): void {
   if (!first) return clearSelected();
   if (takeUpRemembered(first)) return;
   const isLeft = openings.value.some(({ key }) => key === chosenOpening.value);
-  if (!isLeft && !opensAgain.value) {
-    chosenOpening.value = null;
-    isOpeningPicked = false;
-    isAskingAgain.value = false;
-  }
   if (isAskingAgain.value) {
     if (!isLeft) return;
     isAskingAgain.value = false;

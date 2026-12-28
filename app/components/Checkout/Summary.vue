@@ -117,8 +117,14 @@ const shippingMethodName = computed(
 
 // the wished time with its service date, as the order carries it
 const clock = ref(shopNow());
-const { wishedTimeFor, opensAgain, openings, describeTime, earliestLeft } =
-  useDeliveryTime(clock);
+const {
+  wishedTimeFor,
+  opensAgain,
+  openings,
+  openingOf,
+  describeTime,
+  earliestLeft,
+} = useDeliveryTime(clock);
 const { shownFulfillment } = useShippingLeadTime();
 
 /**
@@ -126,16 +132,23 @@ const { shownFulfillment } = useShippingLeadTime();
  * the earliest one: the message names that and stays until the guest
  * chooses or orders.
  */
-function reportTimeOver(chosen: string) {
-  clock.value = shopNow();
-  // the server refused what this page's clock and hours allow: no time to name
-  const isStillOffered = !!describeTime(chosen);
+function reportTimeOver(isStillOffered: boolean) {
   reportError({
     title: t("order.summary.timeOver.title"),
     description: isStillOffered
       ? t("order.summary.timeOver.description")
       : earliestWords(),
   });
+}
+
+/** Counts what the guest chooses in the time field. */
+let timesChosen = 0;
+/** A new time was asked for, and there is no valid one yet. */
+const isTimeAsked = ref(false);
+
+function onTimeChosen() {
+  timesChosen++;
+  forgetTimeOver();
 }
 
 const earliestWords = () =>
@@ -278,7 +291,11 @@ async function handleCreateOrder() {
   // before anything here loads the cart: what the guest agreed to pay
   const shownTotal = total.value;
   const shownTime = selectedDeliveryTime.value;
-  const shownAs = shownFulfillment.value;
+  const shownOpening = openingOf(shownTime)?.key;
+  const chosenBefore = timesChosen;
+  /** The same time in another opening is another day's. */
+  const isInShownOpening = () =>
+    shownOpening !== undefined && openingOf(shownTime)?.key === shownOpening;
   const shownMethods = followShown();
   const shownReplacement = paymentReplacement.value?.pick;
   const failedBefore = failedWrites();
@@ -323,18 +340,18 @@ async function handleCreateOrder() {
       }
     }
 
-    clock.value = shopNow();
-    const wishedTime = wishedTimeFor(shownTime);
-    // over since then: asked for again (#653)
-    if (!wishedTime) return reportTimeOver(shownTime);
-    // the preselection moved on, or the method changed, since the press:
-    // the guest has not agreed to that yet
+    // the guest wants another time than the one pressed for
     if (
-      selectedDeliveryTime.value !== shownTime ||
-      shownFulfillment.value !== shownAs
+      timesChosen !== chosenBefore &&
+      selectedDeliveryTime.value !== shownTime
     ) {
       return reportChanged("timeChanged");
     }
+    clock.value = shopNow();
+    // the time shown is ordered as long as it holds, also when the field's
+    // preselection has moved on; over since then: asked for again (#653)
+    const wishedTime = isInShownOpening() ? wishedTimeFor(shownTime) : null;
+    if (!wishedTime) return reportTimeOver(false);
 
     const placed = await placeOrder({
       wishedTime,
@@ -377,7 +394,9 @@ async function handleCreateOrder() {
       return;
     }
     if (code === "outside_ordering_window") {
-      return reportTimeOver(shownTime);
+      clock.value = shopNow();
+      // refused though this page's clock and hours allow it: no time to name
+      return reportTimeOver(isInShownOpening());
     }
     const placedId = domainErrorDetails(error).orderId;
     if (code === "order_already_placed") forgetTime();
@@ -484,6 +503,9 @@ const selectedDeliveryTime = ref("");
 // the business hours load in the browser). Starting with `true` rendered the
 // order button differently on the server and at hydration (#339).
 const isValidTime = ref(false);
+watch(isValidTime, (isValid) => {
+  if (isValid) isTimeAsked.value = false;
+});
 
 const checkoutSections = [
   { id: "versand", number: 1, title: "order.shared.deliveryOrPickup" },
@@ -508,7 +530,11 @@ const checkoutButtonLabel = computed<string>(() => {
     return t("order.shared.hoursFailed");
   }
 
-  if (!isValidTime.value && opensAgain.value && openings.value.length) {
+  if (
+    !isValidTime.value &&
+    (opensAgain.value || isTimeAsked.value) &&
+    openings.value.length
+  ) {
     return t("order.summary.button.chooseTime");
   }
 
@@ -582,7 +608,8 @@ const checkoutButtonLabel = computed<string>(() => {
           v-model:valid="isValidTime"
           v-model="selectedDeliveryTime"
           :clock="clock"
-          @choose="forgetTimeOver"
+          @choose="onTimeChosen"
+          @ask="isTimeAsked = true"
         />
         <template v-else-if="section.id === 'angaben'">
           <UserDetail v-if="customerDataAvailable" :with-edit-button="true" />

@@ -46,6 +46,7 @@ mockNuxtImport("useDeliveryTime", () => () => ({
   wishedTimeFor: (time: string) => ({ date: "2026-11-21", time }),
   opensAgain: ref(false),
   openings: ref([]),
+  openingOf: () => ({ key: 1 }),
   describeTime: () => null,
   earliestLeft: ref(null),
 }));

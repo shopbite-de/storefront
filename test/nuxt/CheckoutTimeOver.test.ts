@@ -96,8 +96,14 @@ const open = (...hours: [number, number][]) => ({
 const ONCE = open([660, 1320]);
 const TWICE = open([690, 870], [1050, 1380]);
 
+/** 17:00 to 01:00, split at midnight as the domain keeps it. */
+const NIGHT = open([0, 60], [1020, 1440]);
+
+/** On 19 November, or `20T00:32` on the day after. */
 const setTime = (time: string) =>
-  vi.setSystemTime(new Date(`2026-11-19T${time}:20+01:00`));
+  vi.setSystemTime(
+    new Date(`2026-11-${time.includes("T") ? time : `19T${time}`}:20+01:00`),
+  );
 
 async function checkoutAt(time: string) {
   state.lead = null;
@@ -128,9 +134,31 @@ const press = async (page: Checkout) => {
     .trigger("click");
   await flushPromises();
 };
+const orderedFor = () =>
+  mocks.placeOrder.mock.calls.map(([order]) => order.wishedTime);
 const isTold = (page: Checkout) =>
   page.text().includes("Ihre Bestellung wurde noch nicht aufgegeben");
 
+/**
+ * A press orders the time shown, or nothing (#687). "Holds": the server
+ * takes it, i.e. it is in the same opening and not before now plus the lead
+ * time, with 5 minutes of grace. With one opening a day and with several.
+ *
+ * | event                   | before the press  | during its checks | after, the order is out |
+ * | ----------------------- | ----------------- | ----------------- | ----------------------- |
+ * | the clock moves on, the | ordered           | ordered           | ordered                 |
+ * | time shown holds        |                   |                   |                         |
+ * | the clock moves on, it  | told, the field   | told, the field   | the server refuses:     |
+ * | holds no longer         | has the earliest  | has the earliest  | told                    |
+ * | its opening is over     | asked, no press   | told and asked    | the server refuses:     |
+ * |                         | (unseen: told)    |                   | told and asked          |
+ * | another method, it      | ordered           | ordered           | ordered                 |
+ * | holds                   |                   |                   |                         |
+ * | another method, it      | the field has the | told, the field   | the server refuses:     |
+ * | holds no longer         | earliest, ordered | has the earliest  | told                    |
+ * | the guest's change      | the new one is    | told, nothing     | the one pressed for is  |
+ * |                         | ordered           | ordered           | ordered                 |
+ */
 describe("the press on a checkout from the background (#653)", () => {
   beforeEach(() => {
     sessionStorage.clear();
@@ -200,62 +228,231 @@ describe("the press on a checkout from the background (#653)", () => {
       return true;
     });
 
-  it("orders no other time than the one shown at the press", async () => {
-    state.schedule = TWICE;
-    const page = await checkoutAt("12:00");
-    during(() => {
-      setTime("12:45");
-      vi.advanceTimersByTime(10_000);
-    });
-    await press(page);
-    expect(mocks.placeOrder).not.toHaveBeenCalled();
-    expect(page.text()).toContain("Frühestens möglich ist jetzt 13:15 Uhr");
-    await press(page);
-    expect(mocks.placeOrder).toHaveBeenCalledWith(
-      expect.objectContaining({
-        wishedTime: { date: "2026-11-19", time: "13:15" },
-      }),
-    );
-  });
-
-  it("orders no other time when a change of the method is saved after the press", async () => {
-    state.schedule = TWICE;
-    const page = await checkoutAt("12:00");
-    // picked, not saved yet
-    state.lead!.shownFulfillment.value = "pickup";
+  /** The clock of the open page moves on to this time. */
+  const pass = async (time: string) => {
+    setTime(time);
+    vi.advanceTimersByTime(10_000);
     await flushPromises();
-    expect(page.get("#kasse-gewaehlte-zeit").text()).toBe(
-      "Abholung heute Mittag, 12:30 Uhr",
-    );
-    during(() => {
-      state.lead!.fulfillment.value = "pickup";
-      state.lead!.leadTime.value = 15;
+  };
+  const TODAY = "2026-11-19";
+  const switchTo = (fulfillment: "delivery" | "pickup", minutes: number) => {
+    state.lead!.shownFulfillment.value = fulfillment;
+    state.lead!.fulfillment.value = fulfillment;
+    state.lead!.leadTime.value = minutes;
+  };
+
+  describe.each([
+    ["one opening a day", ONCE],
+    ["two openings", TWICE],
+  ])("with %s", (_, schedule) => {
+    beforeEach(() => {
+      state.schedule = schedule;
     });
-    await press(page);
-    expect(mocks.placeOrder).not.toHaveBeenCalled();
-    expect(page.text()).toContain("Die Zeit hat sich geändert");
-    expect(page.get("#kasse-gewaehlte-zeit").text()).toBe(
-      "Abholung heute Mittag, 12:15 Uhr",
-    );
-    await press(page);
-    expect(mocks.placeOrder).toHaveBeenCalledWith(
-      expect.objectContaining({
-        wishedTime: { date: "2026-11-19", time: "12:15" },
-      }),
-    );
+
+    it.each([
+      ["12:01", "12:30"],
+      ["12:05", "12:30"],
+    ])("orders the time shown when it holds at %s", async (now, time) => {
+      // unseen before the press
+      const page = await checkoutAt("12:00");
+      setTime(now);
+      await press(page);
+      expect(orderedFor()).toEqual([{ date: TODAY, time }]);
+
+      // the field's preselection moves on during the checks
+      mocks.placeOrder.mockClear();
+      const other = await checkoutAt("12:00");
+      during(() => {
+        setTime(now);
+        vi.advanceTimersByTime(10_000);
+      });
+      await press(other);
+      expect(orderedFor()).toEqual([{ date: TODAY, time }]);
+    });
+
+    it("orders no other time when the one shown is over during the checks", async () => {
+      const page = await checkoutAt("12:00");
+      during(() => {
+        setTime("12:45");
+        vi.advanceTimersByTime(10_000);
+      });
+      await press(page);
+      expect(mocks.placeOrder).not.toHaveBeenCalled();
+      expect(page.text()).toContain("Frühestens möglich ist jetzt 13:15 Uhr");
+      await press(page);
+      expect(orderedFor()).toEqual([{ date: TODAY, time: "13:15" }]);
+    });
+
+    it("orders the time shown by a method picked meanwhile that is fast enough", async () => {
+      const page = await checkoutAt("12:00");
+      // the save lands during the checks, and pickup would be possible sooner
+      during(() => switchTo("pickup", 15));
+      await press(page);
+      expect(orderedFor()).toEqual([{ date: TODAY, time: "12:30" }]);
+    });
+
+    it("tells when a method picked meanwhile takes too long for it", async () => {
+      const page = await checkoutAt("12:00");
+      switchTo("pickup", 15);
+      await flushPromises();
+      expect(field(page).element.value).toBe("12:15");
+      during(() => switchTo("delivery", 30));
+      await press(page);
+      expect(mocks.placeOrder).not.toHaveBeenCalled();
+      expect(page.text()).toContain("Frühestens möglich ist jetzt 12:30 Uhr");
+      await press(page);
+      expect(orderedFor()).toEqual([{ date: TODAY, time: "12:30" }]);
+    });
+
+    it("orders the earliest time of a method picked before the press", async () => {
+      const page = await checkoutAt("12:00");
+      switchTo("pickup", 15);
+      await flushPromises();
+      await press(page);
+      expect(orderedFor()).toEqual([{ date: TODAY, time: "12:15" }]);
+    });
+
+    it("orders nothing when the guest changes the time during the checks", async () => {
+      const page = await checkoutAt("12:00");
+      const input = field(page);
+      during(() => void input.setValue("13:30"));
+      await press(page);
+      expect(mocks.placeOrder).not.toHaveBeenCalled();
+      expect(page.text()).toContain("Die Zeit hat sich geändert");
+      await press(page);
+      expect(orderedFor()).toEqual([{ date: TODAY, time: "13:30" }]);
+    });
+
+    it("orders the time pressed for when the guest changes it after that", async () => {
+      const page = await checkoutAt("12:00");
+      const input = field(page);
+      mocks.placeOrder.mockImplementationOnce(async () => {
+        await input.setValue("13:30");
+        return { order: { id: "1" } };
+      });
+      await press(page);
+      expect(orderedFor()).toEqual([{ date: TODAY, time: "12:30" }]);
+      expect(mocks.navigateTo).toHaveBeenCalled();
+    });
   });
 
-  it("orders nothing when the method changes during the press", async () => {
-    state.schedule = TWICE;
-    const page = await checkoutAt("12:00");
-    await field(page).setValue("13:30");
-    during(() => {
-      state.lead!.shownFulfillment.value = "pickup";
-      state.lead!.fulfillment.value = "pickup";
+  const label = (page: Checkout) =>
+    page.findAll("button").map((button) => button.text());
+  const ASKED = "Bitte eine Zeit wählen";
+  const CLOSED = "Wir haben aktuell leider geschlossen";
+  const isAsked = (page: Checkout) =>
+    page.text().includes("Bitte wählen Sie eine neue.");
+
+  describe("when the opening of the time shown is over", () => {
+    it.each([
+      ["last night's, preselected", NIGHT, "20T00:20", null, "20T00:32"],
+      ["last night's, typed", NIGHT, "20T00:20", "00:55", "20T00:32"],
+      ["a day's, on the day after", ONCE, "18:00", "19:15", "20T09:00"],
+      ["lunch", TWICE, "13:50", null, "14:05"],
+    ])(
+      "asks on an open page and waits: %s",
+      async (_, schedule, opened, typed, now) => {
+        state.schedule = schedule;
+        const page = await checkoutAt(opened);
+        if (typed) await field(page).setValue(typed);
+        await pass(now);
+        expect(isAsked(page)).toBe(true);
+        expect(field(page).element.value).toBe("");
+        expect(label(page)).toContain(ASKED);
+        expect(label(page)).not.toContain(CLOSED);
+        expect(label(page)).not.toContain("Zahlungspflichtig bestellen");
+
+        // still asked while the time typed is none
+        await field(page).setValue("16:00");
+        if (schedule !== ONCE) expect(label(page)).toContain(ASKED);
+        await field(page).setValue("18:30");
+        await press(page);
+        expect(orderedFor()).toEqual([
+          { date: `2026-11-${now.includes("T") ? 20 : 19}`, time: "18:30" },
+        ]);
+      },
+    );
+
+    it.each([
+      ["last night's", NIGHT, "20T00:20", null, "20T00:32", "17:00"],
+      // the same time is today's again: another evening
+      [
+        "last night's, an hour later",
+        NIGHT,
+        "20T00:20",
+        null,
+        "20T01:30",
+        "17:00",
+      ],
+      [
+        "a day's, on the day after",
+        ONCE,
+        "18:00",
+        "19:15",
+        "20T12:00",
+        "12:30",
+      ],
+      ["lunch", TWICE, "13:50", null, "14:05", "17:30"],
+    ])(
+      "orders nothing at the press and asks: %s",
+      async (_, schedule, opened, typed, now, earliest) => {
+        state.schedule = schedule;
+        // unseen before the press, and during its checks
+        for (const isDuring of [false, true]) {
+          mocks.placeOrder.mockClear();
+          const page = await checkoutAt(opened);
+          if (typed) await field(page).setValue(typed);
+          if (isDuring) during(() => setTime(now));
+          else setTime(now);
+          await press(page);
+          expect(mocks.placeOrder).not.toHaveBeenCalled();
+          expect(page.text()).toContain(
+            `Frühestens möglich ist jetzt ${earliest} Uhr`,
+          );
+          expect(isAsked(page)).toBe(true);
+          expect(field(page).element.value).toBe("");
+          expect(label(page)).toContain(ASKED);
+        }
+      },
+    );
+
+    it("asks when only the server knew", async () => {
+      state.schedule = NIGHT;
+      const page = await checkoutAt("20T00:20");
+      mocks.placeOrder.mockImplementationOnce(async () => {
+        setTime("20T00:32");
+        throw Object.assign(new Error("409"), {
+          statusCode: 409,
+          data: { data: { code: "outside_ordering_window" } },
+        });
+      });
+      vi.spyOn(console, "error").mockImplementationOnce(() => {});
+      await press(page);
+      expect(page.text()).toContain("Frühestens möglich ist jetzt 17:00 Uhr");
+      expect(isAsked(page)).toBe(true);
+      expect(label(page)).toContain(ASKED);
     });
-    await press(page);
-    expect(mocks.placeOrder).not.toHaveBeenCalled();
-    expect(page.text()).toContain("Die Zeit hat sich geändert");
+
+    it("preselects the next opening on a page opened then", async () => {
+      state.schedule = NIGHT;
+      const page = await checkoutAt("20T00:32");
+      expect(isAsked(page)).toBe(false);
+      expect(field(page).element.value).toBe("17:00");
+      await press(page);
+      expect(orderedFor()).toEqual([{ date: "2026-11-20", time: "17:00" }]);
+    });
+
+    it("says that it is closed when none is left", async () => {
+      state.schedule = ONCE;
+      const page = await checkoutAt("21:20");
+      await pass("21:40");
+      expect(isAsked(page)).toBe(false);
+      expect(label(page)).toContain(CLOSED);
+      // and with one opening a wrong time reads as before
+      const other = await checkoutAt("12:00");
+      await field(other).setValue("23:00");
+      expect(label(other)).toContain(CLOSED);
+    });
   });
 
   it("does not ask for a time when none is left", async () => {

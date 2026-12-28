@@ -25,6 +25,17 @@ describe("useOrder", () => {
     expect(order.value).toEqual({ id: "order-1", number: "10042" });
   });
 
+  it.each([
+    ["a hotspot's login page", "<html>Log in</html>"],
+    ["another order", { id: "order-2", number: "10043" }],
+    ["nothing", null],
+  ])("does not take %s for the order", async (_, answer) => {
+    mockOrder.mockResolvedValue(answer);
+    const { order, load } = useOrder("order-1");
+    await expect(load()).rejects.toThrow();
+    expect(order.value).toBeNull();
+  });
+
   it("retries the payment, with another method if chosen", async () => {
     mockPayment.mockResolvedValue({ redirectUrl: "https://pay.example/1" });
     const { retryPayment } = useOrder("order-1");
