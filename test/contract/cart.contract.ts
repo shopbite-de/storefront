@@ -414,6 +414,19 @@ export const cartContract = defineContract<"cart", CartScenario>(
       }
     });
 
+    it("refuses lines of a visitor who has no cart yet", async () => {
+      const cart = await given(PIZZERIA);
+      const id = "0f0f0f0f0f0f4f0f8f0f0f0f0f0f0f0f";
+
+      for (const call of [
+        () => cart.changeQuantity(testSession(), id, 2),
+        () => cart.changeQuantity(testSession(), id, 0),
+        () => cart.removeLine(testSession(), id),
+      ]) {
+        expect(isDomainError(await rejection(call), "not_found")).toBe(true);
+      }
+    });
+
     it("refuses a dish the menu does not offer, and a dish that needs a variant", async () => {
       const cart = await given(PIZZERIA);
       const session = testSession();

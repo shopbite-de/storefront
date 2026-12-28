@@ -430,7 +430,8 @@ export function createMemoryCart(
 
     removeLine: async (session, id) => {
       const stored = await cartOf(session, false);
-      stored!.lines.splice(stored!.lines.indexOf(lineOf(stored, id)), 1);
+      const line = lineOf(stored, id);
+      stored!.lines.splice(stored!.lines.indexOf(line), 1);
       return answer(stored);
     },
 
