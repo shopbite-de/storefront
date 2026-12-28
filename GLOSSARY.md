@@ -149,6 +149,10 @@ _Avoid_: purchase, transaction
 One press of the order button; sent again unchanged when the answer does not come, so it never places two orders.
 _Avoid_: idempotency key (outside the code), retry
 
+**Order again** ("Noch einmal bestellen"):
+Putting the dishes of an earlier order into the cart exactly as they were ordered, at today's prices; what cannot be ordered as it was is left out and named.
+_Avoid_: reorder (outside the code), repeat order
+
 **Order number** ("Bestellnummer"):
 The number of an order shown to the guest and the restaurant.
 

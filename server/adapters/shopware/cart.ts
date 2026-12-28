@@ -549,9 +549,19 @@ export function createShopwareCart(
     );
   }
 
-  /** The extras a dish offers (its `productList` cross-sellings), kept a while. */
-  async function extrasOf(dishId: Id): Promise<ReadonlySet<Id>> {
-    return offeredExtras.get(dishId) ?? extrasNow(dishId);
+  /**
+   * The extras a dish offers (its `productList` cross-sellings), kept a
+   * while; asked again when a `wanted` one is not among the kept ones (it
+   * was off the menu a moment ago).
+   */
+  async function extrasOf(
+    dishId: Id,
+    wanted: readonly Id[],
+  ): Promise<ReadonlySet<Id>> {
+    const kept = offeredExtras.get(dishId);
+    return kept && wanted.every((id) => kept.has(id))
+      ? kept
+      : extrasNow(dishId);
   }
 
   async function extrasNow(dishId: Id): Promise<ReadonlySet<Id>> {
@@ -674,7 +684,7 @@ export function createShopwareCart(
     }
     // extras hang at the dish; a variant named as the dish has its parent's
     const offered = configuration.extraIds.length
-      ? await extrasOf(product.parentId ?? product.id)
+      ? await extrasOf(product.parentId ?? product.id, configuration.extraIds)
       : new Set<Id>();
     const extras = configuration.extraIds.map((id) => {
       const extra = found.get(id);
