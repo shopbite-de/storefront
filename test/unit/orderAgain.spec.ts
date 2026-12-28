@@ -11,6 +11,7 @@ import {
 import {
   dishConfiguration,
   DomainError,
+  type Cart,
   type DishConfiguration,
   type Order,
   type OrderLine,
@@ -665,6 +666,97 @@ describe("order again, once for one press", () => {
       changed: [{ quantity: 1 }],
     });
     expect(isUnsettled).toBe(true);
+  });
+
+  it("takes the guest's own late request for no sign of its write", async () => {
+    const { memory, backend, session, order } = await shopWithOrder();
+    order.lines = order.lines.slice(0, 1);
+    const shop = createOrderAgain();
+    const { addLines } = backend.cart;
+    let land = async () => {};
+    backend.cart.addLines = async (...args) => {
+      // a dish from the menu, sent before the press
+      await memory.cart.addLine(session, configured.salami, 1);
+      land = async () => void (await memory.cart.addLines(...args));
+      throw unanswered();
+    };
+    await expect(shop.again(press(backend, session))).rejects.toMatchObject({
+      code: "backend_unavailable",
+    });
+    await land();
+    backend.cart.addLines = addLines;
+    const { cart, lines, isUnsettled } = await shop.again(
+      press(backend, session),
+    );
+    expect(quantities(cart)).toEqual([
+      ["Pizza Salami", 1],
+      ["Cola 0,33 l", 2],
+    ]);
+    expect(outcomes(lines)).toEqual([["Cola 0,33 l", 2, null]]);
+    expect(isUnsettled).toBe(false);
+  });
+
+  it("tells a few lost writes apart, and warns for good beyond them", async () => {
+    const { memory, backend, session, order } = await shopWithOrder();
+    order.lines = [{ ...order.lines[0]!, quantity: 60 }];
+    const shop = createOrderAgain();
+    const line = losing(memory, backend);
+    // each press sends another number of colas
+    for (let index = 0; index < 24; index++) {
+      await expect(shop.again(press(backend, session))).rejects.toThrow();
+      await memory.cart.addLine(session, configured.cola, 1);
+    }
+    line.answers();
+    const first = await shop.again(press(backend, session));
+    expect(outcomes(first.lines)).toEqual([["Cola 0,33 l", 60, null]]);
+    expect(first.isUnsettled).toBe(true);
+    // some nobody knows of any more land after all: more than all together,
+    // so that every combination would be tried
+    for (let index = 0; index < 20; index++) {
+      await memory.cart.addLine(session, configured.cola, 100);
+    }
+    const started = performance.now();
+    const second = await shop.again(press(backend, session));
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(outcomes(second.lines)).toEqual([
+      ["Cola 0,33 l", 2060, "more_in_cart"],
+    ]);
+    expect(second.isUnsettled).toBe(true);
+  });
+
+  it("names another form of a dish once, however many lines it has", async () => {
+    const { memory, backend, session, order } = await shopWithOrder();
+    const [, margherita] = order.lines;
+    order.lines = [margherita!, { ...margherita!, id: "line-2" }];
+    const plain = dishConfiguration({
+      ...configured.margherita,
+      extraIds: [CHEESE],
+    });
+    await memory.cart.addLine(session, plain, 1);
+    const shop = createOrderAgain();
+    const line = losing(memory, backend);
+    await expect(shop.again(press(backend, session))).rejects.toThrow();
+    line.answers();
+    await memory.cart.addLine(session, plain, 2);
+    // Shopware keeps the guest's own line and the reduced one apart
+    const split = (cart: Cart): Cart => ({
+      ...cart,
+      lines: cart.lines.flatMap((entry) =>
+        entry.configuration.extraIds.length === 1
+          ? [
+              { ...entry, id: "own", quantity: 1 },
+              { ...entry, quantity: entry.quantity - 1 },
+            ]
+          : [entry],
+      ),
+    });
+    const { getCart, addLines } = backend.cart;
+    backend.cart.getCart = async (...args) => split(await getCart(...args));
+    backend.cart.addLines = async (...args) => split(await addLines(...args));
+    const { lines } = await shop.again(press(backend, session));
+    expect(
+      lines.flatMap(({ changed }) => changed.map(({ quantity }) => quantity)),
+    ).toEqual([2]);
   });
 });
 
