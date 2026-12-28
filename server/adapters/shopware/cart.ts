@@ -741,6 +741,7 @@ export function createShopwareCart(
 
   async function checkReorder(
     lines: readonly OrderLine[],
+    signal?: AbortSignal,
   ): Promise<ReorderOffer[]> {
     if (!lines.length) return [];
     const found = await lookUpNow(
@@ -765,6 +766,7 @@ export function createShopwareCart(
     ];
     const extrasByDish = new Map<Id, ReadonlySet<Id>>();
     for (let at = 0; at < withExtras.length; at += EXTRAS_AT_ONCE) {
+      signal?.throwIfAborted();
       await Promise.all(
         withExtras
           .slice(at, at + EXTRAS_AT_ONCE)
@@ -795,11 +797,12 @@ export function createShopwareCart(
       if (!product.available || product.max < 1) {
         return { problem: "dish_sold_out", subject: null, dishNumber: null };
       }
-      const anew = (problem: ReorderProblem, subject: string) => ({
+      const anew = (problem: ReorderProblem, subject: string | null) => ({
         problem,
         subject,
         dishNumber: product.number,
       });
+      if (line.orderedAs !== undefined) return anew("extras_unknown", null);
       const offered = extrasByDish.get(product.parentId ?? product.id);
       const extras: Offered[] = [];
       for (const [index, id] of configuration.extraIds.entries()) {

@@ -777,6 +777,32 @@ describe("Shopware cart: an earlier order again (#674)", () => {
     ).toEqual([100, 50]);
   });
 
+  it("asks for no more extras once nobody waits any longer", async () => {
+    const fake = fakeShopwareCart(PIZZERIA);
+    const waiting = new AbortController();
+    const asked: string[] = [];
+    fake.storeApi.post = async <T>(path: string, body?: unknown) => {
+      asked.push(path);
+      if (path.endsWith("/cross-selling")) {
+        waiting.abort(new Error("Too late."));
+        return [] as T;
+      }
+      const { ids } = body as { ids: string[] };
+      return {
+        elements: ids.map((id) => ({ id, productNumber: id, name: id })),
+      } as T;
+    };
+    const { cart } = cartOf(fake);
+    const lines = Array.from({ length: 20 }, (_, index) =>
+      line(index.toString(16).padStart(32, "0"), [CHEESE]),
+    );
+    await expect(cart.checkReorder(lines, waiting.signal)).rejects.toThrow(
+      "Too late.",
+    );
+    // the products, and the four dishes asked for at the same time
+    expect(asked).toHaveLength(5);
+  });
+
   it("does not guess when the menu cannot be read", async () => {
     const fake = fakeShopwareCart(PIZZERIA, {
       shopPost: () => {

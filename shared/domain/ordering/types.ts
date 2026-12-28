@@ -153,6 +153,12 @@ export type OrderLine = Readonly<{
   variant: readonly VariantChoice[];
   extras: readonly Readonly<{ name: string; unitPrice: Money }>[];
   removedIngredients: readonly string[];
+  /**
+   * Only when the backend stored the dish without all of its extras: the
+   * dish as it was ordered, in the backend's words. The line's other parts
+   * then say less than was ordered.
+   */
+  orderedAs?: string;
   quantity: number;
   unitPrice: Money;
   totalPrice: Money;
@@ -169,7 +175,9 @@ export type ReorderProblem =
   | "variant_gone"
   | "extra_gone"
   | "extra_sold_out"
-  | "ingredient_gone";
+  | "ingredient_gone"
+  /** `orderedAs`: the order no longer says exactly what was ordered. */
+  | "extras_unknown";
 
 /** What today's menu says to a line of an earlier order. */
 export type ReorderOffer =
@@ -195,24 +203,36 @@ export type ReorderOffer =
 export type ReorderedLine = Readonly<
   Pick<
     OrderLine,
-    "id" | "name" | "variant" | "removedIngredients" | "quantity"
+    "id" | "name" | "variant" | "removedIngredients" | "orderedAs" | "quantity"
   > & {
     extras: readonly Readonly<{ name: string }>[];
-    /** How many of `quantity` went into the cart. */
+    /** How many are in the cart beyond what the guest had there before. */
     added: number;
     /**
-     * `quantity_limited`: fewer than ordered, more cannot be ordered now;
-     * `unavailable`: the backend did not take it; `too_many_lines`: beyond
-     * what one press repeats.
+     * `more_in_cart`: more than ordered, which may be the guest's own or an
+     * earlier request that came through late; `quantity_limited`: fewer
+     * than ordered, more cannot be ordered now; `unavailable`: the backend
+     * did not take it; `too_many_lines`: beyond what one press repeats.
      */
     problem:
       | ReorderProblem
+      | "more_in_cart"
       | "quantity_limited"
       | "unavailable"
       | "too_many_lines"
       | null;
     subject: string | null;
     dishNumber: string | null;
+    /**
+     * What has come into the cart as well: the dish without an extra, sold
+     * out at the write or chosen by the guest.
+     */
+    changed: readonly Readonly<
+      Pick<
+        OrderLine,
+        "name" | "variant" | "removedIngredients" | "quantity"
+      > & { extras: readonly Readonly<{ name: string }>[] }
+    >[];
     /** For one, when today's price is another than the order's. */
     price: Readonly<{ before: Money; now: Money }> | null;
   }
@@ -223,6 +243,8 @@ export type Reorder = Readonly<{
   orderNumber: string;
   cart: Cart;
   lines: readonly ReorderedLine[];
+  /** An earlier request got no answer and may still change the cart. */
+  isUnsettled: boolean;
 }>;
 
 /** A placed order ("Bestellung"). */

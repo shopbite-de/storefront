@@ -4,6 +4,7 @@ import {
   type VisitorStoreApi,
 } from "../../../server/adapters/shopware";
 import {
+  lacksExtras,
   orderComment,
   readComment,
 } from "../../../server/adapters/shopware/ordering";
@@ -645,5 +646,51 @@ describe("the wished time in the customer comment", () => {
     expect(
       readComment("Wunschlieferzeit: 18:42", "2026-11-21T16:00:00Z", berlin),
     ).toEqual({ wishedTime: null, note: "Wunschlieferzeit: 18:42" });
+  });
+});
+
+describe("an order stored without one of its extras (#679)", () => {
+  const dish = (label: string | null, unitPrice: number, without = []) =>
+    ({
+      id: "c",
+      type: "container",
+      label,
+      unitPrice,
+      payload: { without },
+    }) as never;
+  const part = (label: string, unitPrice: number) =>
+    ({ id: label, type: "product", label, unitPrice }) as never;
+  const PIZZA = part("Pizza Salami", 9.5);
+  const SALAMI = part("Extra Salami", 2);
+  const OLIVES = part("Extra Oliven", 2);
+  const LABEL = "Pizza Salami +Extra Salami +Extra Oliven";
+
+  it.each([
+    ["has every extra", dish(LABEL, 13.5), [OLIVES, SALAMI], false],
+    ["lacks one", dish(LABEL, 13.5), [OLIVES], true],
+    ["lacks all", dish(LABEL, 13.5), [], true],
+    ["lacks a free one", dish(LABEL, 11.5), [OLIVES], true],
+    ["has no label, only the price tells", dish(null, 13.5), [OLIVES], true],
+    ["has no label and every extra", dish(null, 13.5), [OLIVES, SALAMI], false],
+    [
+      "leaves out an ingredient",
+      dish("Pizza Salami +Extra Oliven -Käse", 11.5, ["Käse"] as never),
+      [OLIVES],
+      false,
+    ],
+    [
+      "has an extra with a plus in its name",
+      dish("Pizza Salami +Käse +20 g", 11.5),
+      [part("Käse +20 g", 2)],
+      false,
+    ],
+    [
+      "costs a sum that is no exact decimal",
+      dish("Pizza Salami +A +B", 9.8),
+      [part("A", 0.1), part("B", 0.2)],
+      false,
+    ],
+  ] as const)("%s", (_, container, extras, lacks) => {
+    expect(lacksExtras(container, PIZZA, extras)).toBe(lacks);
   });
 });
