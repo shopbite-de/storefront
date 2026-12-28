@@ -28,6 +28,7 @@ export function useShareLink() {
 
     if (canShare.value) {
       try {
+        // eslint-disable-next-line browser-support/api -- behind canShare; Firefox on the desktop copies the link
         await navigator.share({ title, url });
         track("share");
         return;
