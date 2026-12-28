@@ -465,6 +465,7 @@ describe("the press on a checkout from the background (#653)", () => {
     const scroll = vi
       .spyOn(Element.prototype, "scrollIntoView")
       .mockImplementation(() => {});
+    vi.stubGlobal("requestAnimationFrame", (run: () => void) => run());
     await press(page);
     expect(page.text()).toContain("Frühestens möglich ist jetzt 13:15 Uhr");
     expect(scroll).toHaveBeenCalled();
@@ -475,6 +476,7 @@ describe("the press on a checkout from the background (#653)", () => {
     expect(page.text()).toContain("Frühestens möglich ist jetzt 13:30 Uhr");
     expect(scroll).not.toHaveBeenCalled();
     scroll.mockRestore();
+    vi.unstubAllGlobals();
   });
 
   it("does not ask for a time when none is left", async () => {

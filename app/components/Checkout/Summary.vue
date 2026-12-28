@@ -66,7 +66,11 @@ function showAnswer() {
 // guest may be elsewhere on the page by then
 watch(
   () => orderError.value?.title,
-  (title) => title && showAnswer(),
+  (title) => {
+    // once it is painted: a message at a dish pushes the rows below it, and
+    // together with the scrolling that counts as a larger layout shift
+    if (title) requestAnimationFrame(() => requestAnimationFrame(showAnswer));
+  },
   { flush: "post" },
 );
 /** The newest one about a blocked method. */
