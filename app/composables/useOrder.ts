@@ -6,7 +6,8 @@ import type { Id, Order } from "../../shared/domain";
  * page and the payment retry. Another visitor's order is not found.
  */
 export function useOrder(orderId: Id) {
-  const order = ref<Order | null>(null);
+  /** `orderAgain`: the guest can order it again (#674, in preview). */
+  const order = ref<(Order & { orderAgain?: true }) | null>(null);
 
   async function load(): Promise<Order> {
     order.value = await $fetch<Order>(

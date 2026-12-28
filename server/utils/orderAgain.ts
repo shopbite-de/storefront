@@ -57,6 +57,8 @@ type Attempt = {
   before: Before;
   /** What it answered; without, its write got no answer (yet). */
   answered?: Omit<Reorder, "cart">;
+  /** What it put into the cart. */
+  additions: Additions;
 };
 
 type Planned = Readonly<{
@@ -139,6 +141,13 @@ const hasGrown = (additions: Additions, before: Before, cart: Cart) =>
       quantityOf(cart.lines, configuration) > quantityOf(before, configuration),
   );
 
+/** Some of the cart from before the attempt has gone since: ordered, removed. */
+const hasShrunk = (before: Before, cart: Cart) =>
+  before.some(
+    ({ configuration }) =>
+      quantityOf(cart.lines, configuration) < quantityOf(before, configuration),
+  );
+
 /** What became of each line, read from the cart itself. */
 function report(
   planned: readonly Planned[],
@@ -205,7 +214,8 @@ function report(
  *
  * One press is one attempt, repeated with the same id:
  * - an attempt that was answered answers the same again, with the cart as
- *   it is now
+ *   it is now; when nothing of it is left there (ordered since, removed), it
+ *   counts as a new press
  * - an attempt whose write got no answer looks into the cart first: when
  *   one of its dishes has become more, it has landed and is not sent again.
  *   A write that lands even later is taken back to what was ordered.
@@ -307,9 +317,14 @@ export function createOrderAgain(
       args.orderId,
       args.attemptId,
     ].join("\u0000");
-    const attempt = known(key);
+    let attempt = known(key);
     if (attempt?.answered) {
-      return { ...attempt.answered, cart: await backend.cart.getCart(session) };
+      const cart = await backend.cart.getCart(session);
+      const { answered, additions } = attempt;
+      if (!additions.length || hasGrown(additions, [], cart)) {
+        return { ...answered, cart };
+      }
+      attempt = undefined;
     }
 
     const order = await ownOrder(args);
@@ -323,6 +338,7 @@ export function createOrderAgain(
       backend.cart.checkReorder(order.lines.slice(0, MAX_REORDER_LINES)),
     );
     const current = await backend.cart.getCart(session);
+    if (attempt && hasShrunk(attempt.before, current)) attempt = undefined;
     const before: Before =
       attempt?.before ??
       current.lines.map(({ id, configuration, quantity }) => ({
@@ -337,7 +353,7 @@ export function createOrderAgain(
     if (additions.length) {
       const hasLanded = !!attempt && hasGrown(additions, before, current);
       if (!hasLanded) {
-        keep(key, { at: Date.now(), before });
+        keep(key, { at: Date.now(), before, additions });
         try {
           cart = await backend.cart.addLines(session, additions);
         } catch (error) {
@@ -356,7 +372,7 @@ export function createOrderAgain(
       orderNumber: order.number,
       lines: report(planned, before, cart),
     };
-    keep(key, { at: Date.now(), before, answered });
+    keep(key, { at: Date.now(), before, additions, answered });
     return { ...answered, cart };
   }
 

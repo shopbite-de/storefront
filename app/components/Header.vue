@@ -6,6 +6,7 @@
  * the navigation and the account links. Logic as in Header/Right.vue.
  */
 const { mainMenu } = useNavigation(false);
+const { result: reordered } = useOrderAgainResult();
 const { site, shopBite } = useRuntimeConfig().public;
 const contact = useShopContact();
 const { colorMode } = useThemePreset();
@@ -312,6 +313,12 @@ function logoutHandler() {
     v-model:open="cartOpen"
     :title="$t('common.header.cartTitle')"
   >
+    <!-- what became of an earlier order that was ordered again (#674) -->
+    <LazyOrderAgainResult
+      v-if="reordered"
+      :result="reordered"
+      @leave="cartOpen = false"
+    />
     <LazyCartQuickView
       :with-to-cart-button="true"
       @go-to-cart="cartOpen = false"

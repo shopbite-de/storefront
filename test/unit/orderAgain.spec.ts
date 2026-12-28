@@ -338,6 +338,39 @@ describe("order again, once for one press", () => {
     expect(calls).toEqual(["addLines"]);
   });
 
+  it("adds them anew when the cart was ordered since", async () => {
+    const { memory, backend, session } = await shopWithOrder();
+    const shop = createOrderAgain();
+    const { addLines } = backend.cart;
+    const empty = async () => {
+      for (const { id } of (await backend.cart.getCart(session)).lines) {
+        await backend.cart.removeLine(session, id);
+      }
+    };
+    await shop.again(press(backend, session));
+    await empty();
+    // the same id: the browser never got the first answer
+    const { cart } = await shop.again(press(backend, session));
+    expect(quantities(cart)).toEqual(ALL);
+
+    // the same with a write that got no answer, on a cart with a cola
+    await empty();
+    await backend.cart.addLine(session, configured.cola, 1);
+    let land = async () => {};
+    backend.cart.addLines = async (...args) => {
+      land = async () => void (await memory.cart.addLines(...args));
+      throw unanswered();
+    };
+    const lost = press(backend, session, "attempt-0002");
+    await expect(shop.again(lost)).rejects.toThrow();
+    await land();
+    await empty();
+    backend.cart.addLines = addLines;
+    const later = await shop.again(lost);
+    expect(quantities(later.cart)).toEqual(ALL);
+    expect(later.lines.every(({ problem }) => problem === null)).toBe(true);
+  });
+
   it("adds them again for another press", async () => {
     const { backend, session } = await shopWithOrder();
     const shop = createOrderAgain();

@@ -274,6 +274,35 @@
       "startFailed": "The payment could not be started. Please try again or call us.",
       "payNow": "Pay now",
       "orderHeading": "Order {number}"
+    },
+    "again": {
+      "button": "Order again",
+      "which": ": order {number}",
+      "failed": "That did not work, or the answer got lost. Please press again: the dishes will not be added to your cart twice.",
+      "notFound": "We can no longer find this order.",
+      "loggedOut": "You are no longer logged in.",
+      "login": "Log in again",
+      "resultLabel": "Ordered again",
+      "added": "{count} dish from order {number} is in your cart. | {count} dishes from order {number} are in your cart.",
+      "nothingAdded": "We could not add anything from order {number} to your cart.",
+      "kept": "What was in your cart before is still there.",
+      "notes": "Please read the note about it. | Please read the {count} notes about it.",
+      "missing": "Missing",
+      "changedPrices": "Now at a different price",
+      "price": "{now} instead of {before}",
+      "chooseAnew": "Choose anew",
+      "chooseWhich": ": {name}",
+      "problem": {
+        "dish_gone": "This is no longer available.",
+        "dish_sold_out": "This is sold out right now.",
+        "variant_gone": "This size or option is no longer available.",
+        "extra_gone": "“{subject}” is no longer available with it.",
+        "extra_sold_out": "“{subject}” is sold out right now.",
+        "ingredient_gone": "The ingredients have changed, “{subject}” can no longer be left out.",
+        "quantity_limited": "Only {added} of {quantity} added, more is not possible right now.",
+        "unavailable": "You cannot order this right now.",
+        "too_many_lines": "We add at most {max} different dishes at once."
+      }
     }
   }
 }

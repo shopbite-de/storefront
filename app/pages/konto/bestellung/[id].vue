@@ -20,6 +20,6 @@ const orderId = route.params.id as string;
       class="inline-flex min-h-11 items-center self-start font-body font-semibold text-sb-primary-ink underline underline-offset-4"
       >{{ $t("account.order.allOrders") }}</NuxtLink
     >
-    <OrderConfirmation :order-id="orderId" />
+    <OrderConfirmation :order-id="orderId" with-order-again />
   </div>
 </template>
