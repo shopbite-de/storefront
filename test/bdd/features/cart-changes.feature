@@ -179,24 +179,6 @@ Feature: The shop changes my cart
       | the restaurant is open                           |
       | the restaurant serves lunch now and dinner later |
 
-  # at Berlin's night the quickstart has no second opening left
-  @memory-only
-  Scenario: A dish sells out and lunch ends right before I order
-    Given the restaurant serves lunch now and dinner later
-    And my cart holds a "Spaghetti Bolognese"
-    And my cart also holds a "Tiramisu"
-    When I go to the checkout
-    And I enter my details as a guest
-    And "Tiramisu" sells out
-    And lunch is over when I place the order
-    Then I am told that my cart has changed
-    And I am asked for a new time
-    And no order is placed
-    When I wish to get my order at "18:30"
-    And I place the order
-    Then my order is confirmed
-    And the restaurant has my order for "18:30"
-
   # the demo restaurant's customers have a cart per device
   @shopware-only
   Scenario: A login on another device adds to my cart

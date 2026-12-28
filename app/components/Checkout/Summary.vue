@@ -185,6 +185,31 @@ function reportTimeOver(isStillOffered: boolean) {
   });
 }
 
+/** The moment of a press that is refused for the cart. */
+const refusedAt = ref(shopNow());
+const { openings: openingsThen } = useDeliveryTime(refusedAt);
+/** The time field filled the time in, nobody chose it. */
+const isTimePreselected = ref(false);
+
+/**
+ * The cart is another one, and the time may have moved on as well: the field
+ * then goes on with the clock at once, so that the next press is not refused
+ * for the time (#660, #687). Not when the guest chose the time and its
+ * opening is left: the answer says nothing of the time, so it stays, and the
+ * next press orders it or says that it is over.
+ */
+function refuseForCart(report: () => void) {
+  refusedAt.value = shopNow();
+  const opening = openingOf(selectedDeliveryTime.value)?.key;
+  const isOver =
+    opening !== undefined &&
+    !openingsThen.value.some(({ key }) => key === opening);
+  if (isOver || isTimePreselected.value) clock.value = refusedAt.value;
+  // nothing to order again for today; the dishes tell of their change
+  if (!openingsThen.value.length && !isEmpty.value) reportTimeOver(false);
+  else report();
+}
+
 /** Counts what the guest chooses in the time field. */
 let timesChosen = 0;
 /** A new time was asked for, and there is no valid one yet. */
@@ -371,11 +396,8 @@ async function handleCreateOrder() {
       }
       if (!(await hasAvailableCheckoutMethods())) return;
     }
-    // also when the cart is refused below: the time field goes on with it, so
-    // the next press is not refused for the time (#660, #687)
-    clock.value = shopNow();
     if (newChanges().length) {
-      reportCartChanged(newChanges());
+      refuseForCart(() => reportCartChanged(newChanges()));
       return;
     }
     // An empty cart was ordered elsewhere: the backend names that order.
@@ -393,12 +415,12 @@ async function handleCreateOrder() {
         return;
       }
       if (!isSameMoney(total.value, shownTotal)) {
-        reportChanged("totalChanged");
+        refuseForCart(() => reportChanged("totalChanged"));
         return;
       }
       // who changed it is not certain (e.g. another tab): only that it did
       if (!isSameLines(shownLines(cart.value?.lines ?? []), shownDishes)) {
-        reportCartChanged([]);
+        refuseForCart(() => reportCartChanged([]));
         return;
       }
     }
@@ -410,6 +432,7 @@ async function handleCreateOrder() {
     ) {
       return reportChanged("timeChanged");
     }
+    clock.value = shopNow();
     // the time shown is ordered as long as it holds, also when the field's
     // preselection has moved on; over since then: asked for again (#653)
     const wishedTime = isInShownOpening() ? wishedTimeFor(shownTime) : null;
@@ -451,21 +474,18 @@ async function handleCreateOrder() {
     if (code === "order_not_as_shown") {
       // shown before the message: a new total or method takes it back
       await Promise.allSettled([refreshSelection(), refreshCart()]);
-      clock.value = shopNow();
       if (newChanges().length) {
-        reportCartChanged(newChanges());
+        refuseForCart(() => reportCartChanged(newChanges()));
         return;
       }
       const { differs } = domainErrorDetails(error);
       const isOnly = (...fields: string[]) =>
         Array.isArray(differs) &&
         differs.every((field) => fields.includes(field));
-      if (isOnly("lines")) reportCartChanged([]);
-      else {
-        reportChanged(
-          isOnly("total", "lines") ? "totalChanged" : "changeNotSaved",
-        );
-      }
+      if (isOnly("lines")) refuseForCart(() => reportCartChanged([]));
+      else if (isOnly("total", "lines")) {
+        refuseForCart(() => reportChanged("totalChanged"));
+      } else reportChanged("changeNotSaved");
       return;
     }
     if (code === "outside_ordering_window") {
@@ -686,6 +706,7 @@ const checkoutButtonLabel = computed<string>(() => {
           :clock="clock"
           @choose="onTimeChosen"
           @ask="isTimeAsked = true"
+          @preselect="isTimePreselected = $event"
         />
         <template v-else-if="section.id === 'angaben'">
           <UserDetail v-if="customerDataAvailable" :with-edit-button="true" />

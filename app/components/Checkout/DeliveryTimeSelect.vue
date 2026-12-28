@@ -12,7 +12,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: "update:modelValue", value: string | null): void;
-  (e: "update:valid", value: boolean): void;
+  /** `preselect`: the time is the earliest one filled in, nobody's choice. */
+  (e: "update:valid" | "preselect", value: boolean): void;
   /**
    * `choose`: the guest chose an opening or a time, not the preselection.
    * `ask`: the opening of the time is over, a new one has to be chosen.
@@ -118,6 +119,7 @@ watch(
 // guest chose: it follows the earliest slot, e.g. to an earlier one after a
 // switch from delivery to pickup (shopbite#6).
 const isPrefilled = ref(false);
+watch(isPrefilled, (is) => emit("preselect", is), { flush: "sync" });
 
 function setSelected(time: string): void {
   if (time === selected.value) return;
