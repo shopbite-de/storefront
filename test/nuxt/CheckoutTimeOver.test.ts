@@ -1,8 +1,12 @@
 import { flushPromises } from "@vue/test-utils";
 import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import Summary from "~/components/Checkout/Summary.vue";
+import { shownLines } from "~/utils/shownLines";
+import type { Cart } from "../../shared/domain";
+import { cart, cartLine } from "../support/cart";
+import { eur } from "../support/dishes";
 
 // The checkout with its real time field (#653): what the guest is told at
 // the press depends on what the field does with the new clock.
@@ -13,6 +17,7 @@ const { state, mocks } = vi.hoisted(() => ({
       "fulfillment" | "shownFulfillment" | "leadTime",
       { value: unknown }
     >,
+    cart: null as null | { value: unknown },
   },
   mocks: {
     placeOrder: vi.fn(),
@@ -60,8 +65,14 @@ mockNuxtImport("usePlaceOrder", () => () => ({
   placeOrder: mocks.placeOrder,
 }));
 mockNuxtImport("useCartData", () => () => ({
-  cart: ref(null),
-  total: ref({ amountMinor: 1200, currency: "EUR" }),
+  cart: (state.cart ??= ref(null)),
+  total: computed(
+    () =>
+      (state.cart!.value as Cart | null)?.total ?? {
+        amountMinor: 1200,
+        currency: "EUR",
+      },
+  ),
   isEmpty: ref(false),
   isUnsure: ref(false),
   refresh: vi.fn().mockResolvedValue(undefined),
@@ -452,6 +463,159 @@ describe("the press on a checkout from the background (#653)", () => {
       const other = await checkoutAt("12:00");
       await field(other).setValue("23:00");
       expect(label(other)).toContain(CLOSED);
+    });
+  });
+
+  /**
+   * The shop changed the cart as well (#660). The answer is one, the cart's,
+   * and the time field follows the clock at once, so that the next press is
+   * not refused for the time.
+   *
+   * | the time, at the press or  | the time field   | the next press       |
+   * | during it                  |                  |                      |
+   * | -------------------------- | ---------------- | -------------------- |
+   * | the guest's, it holds      | as it was        | orders both as shown |
+   * | preselected, the clock     | has the earliest | orders both as shown |
+   * | moves on                   |                  |                      |
+   * | the guest changes it       | the guest's new  | orders both as shown |
+   * | its opening is over        | asks, the button | orders both as shown |
+   * |                            | waits for a time |                      |
+   */
+  describe("when the cart changed as well", () => {
+    const [soup, cake] = [
+      cartLine({ id: "soup", name: "Suppe", totalPrice: eur(600) }),
+      cartLine({ id: "cake", name: "Kuchen", totalPrice: eur(600) }),
+    ];
+    const BEFORE = cart({ lines: [soup!, cake!], total: eur(1200) });
+    const changes = () => useState<unknown[]>("cart-changes", () => []);
+    const isGone = {
+      code: "dish_unavailable",
+      subjectId: "cake",
+      subjectName: "Kuchen",
+    };
+    const CART_TOLD = "Bitte prüfen Sie Ihren Warenkorb";
+    const TOTAL_TOLD = "Bitte prüfen Sie die neue Gesamtsumme";
+
+    /** What the page has after its next load of the cart. */
+    type Change = { told: unknown[]; total: number; answer: string };
+    const sure: Change = { told: [isGone], total: 600, answer: "„Kuchen“" };
+    const unsure: Change = { told: [], total: 1200, answer: CART_TOLD };
+    const otherTotal: Change = { told: [], total: 600, answer: TOTAL_TOLD };
+    const load = ({ told, total }: Change) => {
+      state.cart!.value = cart({ lines: [soup!], total: eur(total) });
+      changes().value = told;
+    };
+
+    beforeEach(() => {
+      (state.cart ??= ref<unknown>(null)).value = BEFORE;
+      changes().value = [];
+    });
+    afterEach(() => {
+      state.cart!.value = null;
+      changes().value = [];
+    });
+
+    const refuse = (differs: string[], change: () => void) =>
+      mocks.placeOrder.mockImplementationOnce(async () => {
+        change();
+        throw Object.assign(new Error("409"), {
+          statusCode: 409,
+          data: { data: { code: "order_not_as_shown", details: { differs } } },
+        });
+      });
+
+    describe.each([
+      ["the page's own check", false],
+      ["the server", true],
+    ])("and %s finds it", (_, isRefused) => {
+      describe.each([
+        ["a dish is gone", sure],
+        ["who changed it is not certain", unsure],
+        ["only the total tells", otherTotal],
+      ])("%s", (_, change) => {
+        const pressMeanwhile = async (
+          page: Checkout,
+          now: string,
+          choose = () => {},
+        ) => {
+          const happen = () => {
+            load(change);
+            setTime(now);
+            choose();
+          };
+          if (isRefused) {
+            vi.spyOn(console, "error").mockImplementationOnce(() => {});
+            const isOtherTotal = change.total !== 1200;
+            refuse(isOtherTotal ? ["total", "lines"] : ["lines"], happen);
+          } else during(happen);
+          await press(page);
+          expect(mocks.placeOrder).toHaveBeenCalledTimes(isRefused ? 1 : 0);
+          mocks.placeOrder.mockClear();
+          // one answer, and it is the cart's
+          expect(
+            page.text().split("Ihre Bestellung wurde noch nicht aufgegeben"),
+          ).toHaveLength(2);
+          expect(page.text()).toContain(change.answer);
+        };
+        const orders = async (page: Checkout, date: string, time: string) => {
+          await press(page);
+          expect(mocks.placeOrder).toHaveBeenCalledOnce();
+          expect(mocks.placeOrder).toHaveBeenCalledWith({
+            wishedTime: { date, time },
+            shown: expect.objectContaining({
+              total: eur(change.total),
+              lines: shownLines([soup!]),
+            }),
+          });
+        };
+
+        it.each([
+          ["the guest's time holds", "13:00", "12:12", "13:00", ONCE],
+          ["the guest's time holds", "13:00", "12:12", "13:00", TWICE],
+          ["the time has moved on", null, "12:12", "12:45", ONCE],
+          ["the time has moved on", null, "12:12", "12:45", TWICE],
+        ])(
+          "and %s: orders both on the next press (%s, %s, %s)",
+          async (_, typed, now, time, schedule) => {
+            state.schedule = schedule;
+            const page = await checkoutAt("12:00");
+            if (typed) await field(page).setValue(typed);
+            await pressMeanwhile(page, now);
+            expect(field(page).element.value).toBe(time);
+            await orders(page, TODAY, time);
+          },
+        );
+
+        it("and the guest changes the time: orders both on the next press", async () => {
+          state.schedule = TWICE;
+          const page = await checkoutAt("12:00");
+          const input = field(page);
+          const choose = () => void input.setValue("13:30");
+          await pressMeanwhile(page, "12:12", choose);
+          expect(input.element.value).toBe("13:30");
+          await orders(page, TODAY, "13:30");
+        });
+
+        it.each([
+          ["lunch", TWICE, "13:50", null, "14:05"],
+          ["the day's only one", ONCE, "18:00", "19:15", "20T09:00"],
+        ])(
+          "and its opening is over: asks for a time, then orders both (%s)",
+          async (_, schedule, opened, typed, now) => {
+            state.schedule = schedule;
+            const page = await checkoutAt(opened);
+            if (typed) await field(page).setValue(typed);
+            await pressMeanwhile(page, now);
+            expect(isAsked(page)).toBe(true);
+            expect(field(page).element.value).toBe("");
+            expect(label(page)).toContain(ASKED);
+            expect(label(page)).not.toContain("Zahlungspflichtig bestellen");
+            await field(page).setValue("18:30");
+            const date = `2026-11-${now.includes("T") ? 20 : 19}`;
+            await orders(page, date, "18:30");
+          },
+        );
+      });
     });
   });
 
