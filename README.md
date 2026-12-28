@@ -7,6 +7,10 @@
 Nuxt 4 · Vue 3 · Tailwind CSS v4 · TypeScript — shipped as a reusable Nuxt layer,
 so every shop is a handful of config lines instead of a fork.
 
+[Live demo](https://demo.shopbite.de) ·
+Documentation ([Deutsch](https://shopbite.de/docs/storefront/first-steps), [English](https://shopbite.de/en/docs/storefront/first-steps)) ·
+[Quickstart](https://github.com/shopbite-de/shopbite)
+
 [![Nuxt](https://img.shields.io/badge/Nuxt-4-00DC82?logo=nuxt&logoColor=white)](https://nuxt.com)
 [![Vue](https://img.shields.io/badge/Vue-3-4FC08D?logo=vue.js&logoColor=white)](https://vuejs.org)
 [![Shopware](https://img.shields.io/badge/Shopware-6-189EFF?logo=shopware&logoColor=white)](https://www.shopware.com)
