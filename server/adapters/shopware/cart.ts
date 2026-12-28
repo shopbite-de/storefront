@@ -14,9 +14,13 @@ import {
   type CurrencyCode,
   type DishConfiguration,
   type Id,
+  type OrderLine,
+  type ReorderOffer,
+  type ReorderProblem,
+  type VariantChoice,
 } from "../../../shared/domain";
 import type { BackendSession, CartPort } from "../../ports";
-import { MAX_LINE_QUANTITY } from "../../ports/CartPort";
+import { MAX_LINE_QUANTITY, type CartAddition } from "../../ports/CartPort";
 import { toIngredients, toMedia, translated, type SwProduct } from "./catalog";
 import { errorCodes, statusOf } from "./request";
 import type { AdapterLog } from "./shop";
@@ -201,6 +205,14 @@ export function mainChild(line: SwLineItem): SwLineItem | undefined {
   );
 }
 
+/** The chosen variant's options of a product line item (cart, order). */
+export const variantOf = (main: SwLineItem): VariantChoice[] =>
+  (main.payload?.options ?? []).flatMap((choice) =>
+    choice.group && choice.option
+      ? [{ group: choice.group, option: choice.option }]
+      : [],
+  );
+
 function toLine(
   line: SwLineItem,
   money: (amount: number | undefined) => ReturnType<typeof moneyFromDecimal>,
@@ -240,11 +252,7 @@ function toLine(
       main.payload?.productNumber ??
       "",
     name: main.label ?? line.label ?? "",
-    variant: (main.payload?.options ?? []).flatMap((choice) =>
-      choice.group && choice.option
-        ? [{ group: choice.group, option: choice.option }]
-        : [],
-    ),
+    variant: variantOf(main),
     extras,
     removedIngredients: removed,
     quantity: line.quantity ?? 1,
@@ -328,6 +336,22 @@ export const LOOKUP_CRITERIA = {
   },
   associations: { properties: { associations: { group: {} } } },
 };
+/** With what decides whether, and how much of it, can be ordered now. */
+const OFFER_CRITERIA = {
+  ...LOOKUP_CRITERIA,
+  includes: {
+    ...LOOKUP_CRITERIA.includes,
+    product: [
+      ...LOOKUP_CRITERIA.includes.product,
+      "available",
+      "calculatedMaxPurchase",
+    ],
+  },
+};
+/** Ids of one `/product` request (the Store API's limit). */
+const IDS_PER_REQUEST = 100;
+/** Extras of so many dishes are asked for at the same time. */
+const EXTRAS_AT_ONCE = 4;
 /** Only the ids of the extras a dish offers. */
 const EXTRA_IDS_CRITERIA = {
   includes: { cross_selling_element: ["products"], product: ["id"] },
@@ -468,25 +492,69 @@ export function createShopwareCart(
         ),
       );
       for (const product of answer.elements ?? []) {
-        const looked: LookedUp = {
-          id: product.id,
-          parentId: product.parentId ?? null,
-          number: product.productNumber,
-          name: translated(product, "name") ?? "",
-          childCount: product.childCount ?? 0,
-          ingredients: toIngredients(product),
-        };
-        products.set(product.id, looked);
-        result.set(product.id, looked);
+        result.set(product.id, keep(product));
       }
     }
     return result;
   }
 
+  function keep(product: SwProduct): LookedUp {
+    const looked: LookedUp = {
+      id: product.id,
+      parentId: product.parentId ?? null,
+      number: product.productNumber,
+      name: translated(product, "name") ?? "",
+      childCount: product.childCount ?? 0,
+      ingredients: toIngredients(product),
+    };
+    products.set(product.id, looked);
+    return looked;
+  }
+
+  type Offered = LookedUp & Readonly<{ available: boolean; max: number }>;
+
+  /** Products as they are now, never the kept ones, with their stock. */
+  async function lookUpNow(ids: readonly Id[]): Promise<Map<Id, Offered>> {
+    const wanted = [...new Set(ids)];
+    const chunks = Array.from(
+      { length: Math.ceil(wanted.length / IDS_PER_REQUEST) },
+      (_, index) =>
+        wanted.slice(index * IDS_PER_REQUEST, (index + 1) * IDS_PER_REQUEST),
+    );
+    const answers = await Promise.all(
+      chunks.map((chunk) =>
+        requestOrUnavailable("the products", () =>
+          storeApi.post<{ elements?: SwProduct[] }>(
+            "/product",
+            { ids: chunk, limit: IDS_PER_REQUEST, ...OFFER_CRITERIA },
+            { headers: LOOKUP_HEADERS },
+          ),
+        ),
+      ),
+    );
+    return new Map(
+      answers
+        .flatMap((answer) => answer.elements ?? [])
+        .map((product) => [
+          product.id,
+          {
+            ...keep(product),
+            available: product.available !== false,
+            max: Math.min(
+              product.calculatedMaxPurchase ?? MAX_LINE_QUANTITY,
+              MAX_LINE_QUANTITY,
+            ),
+          },
+        ]),
+    );
+  }
+
   /** The extras a dish offers (its `productList` cross-sellings), kept a while. */
   async function extrasOf(dishId: Id): Promise<ReadonlySet<Id>> {
-    const known = offeredExtras.get(dishId);
-    if (known) return known;
+    return offeredExtras.get(dishId) ?? extrasNow(dishId);
+  }
+
+  async function extrasNow(dishId: Id): Promise<ReadonlySet<Id>> {
     const groups = await requestOrUnavailable("the extras", () =>
       storeApi.post<{ products?: { id: string }[] }[]>(
         `/product/${dishId}/cross-selling`,
@@ -650,7 +718,134 @@ export function createShopwareCart(
     };
   }
 
+  async function lineItem({
+    configuration,
+    quantity,
+  }: CartAddition): Promise<Record<string, unknown>> {
+    if (!isPlainDish(configuration)) {
+      return containerItem(configuration, quantity);
+    }
+    await checkVariant(configuration);
+    return { id: orderedDishId(configuration), quantity, type: PRODUCT };
+  }
+
+  async function checkReorder(
+    lines: readonly OrderLine[],
+  ): Promise<ReorderOffer[]> {
+    if (!lines.length) return [];
+    const found = await lookUpNow(
+      lines.flatMap(({ configuration }) => [
+        configuration.dishId,
+        orderedDishId(configuration),
+        ...configuration.extraIds,
+      ]),
+    );
+    const productOf = (line: OrderLine) =>
+      found.get(orderedDishId(line.configuration));
+    // extras hang at the dish
+    const withExtras = [
+      ...new Set(
+        lines.flatMap((line) => {
+          const product = productOf(line);
+          return product && line.configuration.extraIds.length
+            ? [product.parentId ?? product.id]
+            : [];
+        }),
+      ),
+    ];
+    const extrasByDish = new Map<Id, ReadonlySet<Id>>();
+    for (let at = 0; at < withExtras.length; at += EXTRAS_AT_ONCE) {
+      await Promise.all(
+        withExtras
+          .slice(at, at + EXTRAS_AT_ONCE)
+          .map(async (id) => extrasByDish.set(id, await extrasNow(id))),
+      );
+    }
+
+    return lines.map((line): ReorderOffer => {
+      const { configuration } = line;
+      const product = productOf(line);
+      if (!product) {
+        const dish = found.get(configuration.dishId);
+        return dish
+          ? {
+              problem: "variant_gone",
+              subject: null,
+              dishNumber: dish.available ? dish.number : null,
+            }
+          : { problem: "dish_gone", subject: null, dishNumber: null };
+      }
+      if (product.childCount > 0) {
+        return {
+          problem: "variant_gone",
+          subject: null,
+          dishNumber: product.number,
+        };
+      }
+      if (!product.available || product.max < 1) {
+        return { problem: "dish_sold_out", subject: null, dishNumber: null };
+      }
+      const anew = (problem: ReorderProblem, subject: string) => ({
+        problem,
+        subject,
+        dishNumber: product.number,
+      });
+      const offered = extrasByDish.get(product.parentId ?? product.id);
+      const extras: Offered[] = [];
+      for (const [index, id] of configuration.extraIds.entries()) {
+        const extra = found.get(id);
+        const name = line.extras[index]?.name || extra?.name || "";
+        if (extra && (!extra.available || extra.max < 1)) {
+          return anew("extra_sold_out", name);
+        }
+        if (!extra || !offered?.has(id)) return anew("extra_gone", name);
+        extras.push(extra);
+      }
+      const removed: Id[] = [];
+      for (const name of line.removedIngredients) {
+        const id = product.ingredients.find((entry) => entry.name === name)?.id;
+        if (!id) return anew("ingredient_gone", name);
+        removed.push(id);
+      }
+      return {
+        problem: null,
+        configuration: dishConfiguration({
+          dishId: product.parentId ?? product.id,
+          variantId: product.parentId ? product.id : null,
+          extraIds: configuration.extraIds,
+          removedIngredientIds: removed,
+        }),
+        maxQuantity: Math.min(product.max, ...extras.map(({ max }) => max)),
+      };
+    });
+  }
+
   return {
+    checkReorder,
+
+    addLines: async (session, lines) => {
+      for (const { quantity } of lines) checkQuantity(quantity, 1);
+      // one look for all of them, instead of one for each
+      await lookUp(
+        lines.flatMap(({ configuration }) => [
+          orderedDishId(configuration),
+          ...configuration.extraIds,
+        ]),
+      );
+      const items: Record<string, unknown>[] = [];
+      for (const line of lines) items.push(await lineItem(line));
+      return answer(
+        await write(
+          "the cart lines",
+          session,
+          "POST",
+          "/checkout/cart/line-item",
+          { items },
+        ),
+        session,
+      );
+    },
+
     getCart: async (session) => {
       // a visitor without a token has an empty cart: no request for it
       if (!(await session.read())) return answer({}, session);
@@ -665,10 +860,7 @@ export function createShopwareCart(
     addLine: async (session, configuration, quantity) => {
       checkQuantity(quantity, 1);
       const productId = orderedDishId(configuration);
-      if (isPlainDish(configuration)) await checkVariant(configuration);
-      const item = isPlainDish(configuration)
-        ? { id: productId, quantity, type: PRODUCT }
-        : await containerItem(configuration, quantity);
+      const item = await lineItem({ configuration, quantity });
       const cart = await write(
         "a cart line",
         session,

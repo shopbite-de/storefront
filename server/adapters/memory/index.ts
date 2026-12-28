@@ -70,6 +70,7 @@ export function createMemoryBackend(
     // read on every cart: a behaviour scenario changes it while it runs
     shippingCostsOf: (methodId) => seed.checkout.shippingCosts?.[methodId],
     unknownVoucher: seed.cart?.unknownVoucher,
+    menuNow: seed.cart?.menuNow,
   });
   const accounts: { view?: MemoryAccountsView } = {};
   const ordering = createMemoryOrdering({

@@ -15,9 +15,12 @@ import {
   type DishConfiguration,
   type Id,
   type Money,
+  type OrderLine,
+  type ReorderOffer,
+  type ReorderProblem,
 } from "../../../shared/domain";
 import type { BackendSession, CartPort } from "../../ports";
-import { MAX_LINE_QUANTITY } from "../../ports/CartPort";
+import { MAX_LINE_QUANTITY, type CartAddition } from "../../ports/CartPort";
 import type { MemoryCatalog, MemoryDish } from "./catalog";
 
 /** A voucher of the memory restaurant: a fixed discount (negative). */
@@ -99,6 +102,8 @@ export function createMemoryCart(
     shippingCostsOf?: (methodId: Id) => Money | undefined;
     /** The text for a code it does not know, in the shop's language. */
     unknownVoucher?: (code: string) => string;
+    /** The menu as it is now (the one given without). */
+    menuNow?: () => MemoryCatalog;
   } = {},
 ): MemoryCart {
   const maxCarts = options.maxCarts ?? 10_000;
@@ -106,7 +111,8 @@ export function createMemoryCart(
     options.unknownVoucher ??
     ((code: string) => `Gutscheincode "${code}" existiert nicht.`);
   const carts = new Map<string, StoredCart>();
-  const dishes = new Map(catalog.dishes.map((dish) => [dish.id, dish]));
+  const menu = () => (options.menuNow?.() ?? catalog).dishes;
+  const dishOf = (id: Id) => menu().find((dish) => dish.id === id);
   const currency =
     catalog.dishes[0]?.price.currency ?? vouchers[0]?.amount.currency ?? "EUR";
 
@@ -142,10 +148,10 @@ export function createMemoryCart(
    * dishes): it is that variant of its dish.
    */
   function canonical(configuration: DishConfiguration): DishConfiguration {
-    if (configuration.variantId || dishes.has(configuration.dishId)) {
+    if (configuration.variantId || dishOf(configuration.dishId)) {
       return configuration;
     }
-    const owner = catalog.dishes.find((dish) =>
+    const owner = menu().find((dish) =>
       dish.variants.some((variant) => variant.id === configuration.dishId),
     );
     return owner
@@ -158,7 +164,7 @@ export function createMemoryCart(
   }
 
   function resolve(configuration: DishConfiguration) {
-    const dish = dishes.get(configuration.dishId);
+    const dish = dishOf(configuration.dishId);
     const unavailable = () =>
       new DomainError(
         "dish_unavailable",
@@ -227,10 +233,20 @@ export function createMemoryCart(
     };
   }
 
+  /** A dish that has left the menu leaves the cart too. */
+  const isOffered = (line: StoredLine): boolean => {
+    try {
+      return !!resolve(line.configuration);
+    } catch {
+      return false;
+    }
+  };
+
   function answer(
     stored: StoredCart | null,
     messages: readonly CartMessage[] = [],
   ): Cart {
+    if (stored) stored.lines = stored.lines.filter(isOffered);
     const lines = (stored?.lines ?? []).map(toLine);
     const discounts = (stored?.vouchers ?? []).flatMap((code) => {
       const voucher = vouchers.find((entry) => entry.code === code);
@@ -277,6 +293,84 @@ export function createMemoryCart(
     return line;
   }
 
+  /** What `checkReorder` says to one line of an earlier order. */
+  function offer(line: OrderLine): ReorderOffer {
+    const configuration = canonical(line.configuration);
+    const dish = dishOf(configuration.dishId);
+    if (!dish) return { problem: "dish_gone", subject: null, dishNumber: null };
+    const { variantId } = configuration;
+    const variant = dish.variants.find(({ id }) => id === variantId);
+    if (variantId ? !variant : dish.variants.length > 0) {
+      return {
+        problem: "variant_gone",
+        subject: null,
+        dishNumber: dish.available ? dish.number : null,
+      };
+    }
+    const form = variant ?? dish;
+    const max = form.maxQuantity ?? MAX_LINE_QUANTITY;
+    if (!dish.available || !form.available || max < 1) {
+      return { problem: "dish_sold_out", subject: null, dishNumber: null };
+    }
+    const anew = (problem: ReorderProblem, subject: string) => ({
+      problem,
+      subject,
+      dishNumber: form.number,
+    });
+    const offered = dish.extraGroups.flatMap(({ extras }) => extras);
+    for (const [index, id] of configuration.extraIds.entries()) {
+      const extra = offered.find((entry) => entry.id === id);
+      const name = line.extras[index]?.name || extra?.name || "";
+      if (!extra) return anew("extra_gone", name);
+      if (!extra.available) return anew("extra_sold_out", name);
+    }
+    const ingredients = variant?.ingredients ?? dish.ingredients;
+    const removed: Id[] = [];
+    for (const name of line.removedIngredients) {
+      const id = ingredients.find((entry) => entry.name === name)?.id;
+      if (!id) return anew("ingredient_gone", name);
+      removed.push(id);
+    }
+    return {
+      problem: null,
+      configuration: dishConfiguration({
+        ...configuration,
+        removedIngredientIds: removed,
+      }),
+      maxQuantity: Math.min(max, MAX_LINE_QUANTITY),
+    };
+  }
+
+  function add(stored: StoredCart, addition: CartAddition) {
+    const { configuration, quantity } = addition;
+    const existing = stored.lines.find((line) =>
+      isSameDishConfiguration(line.configuration, configuration),
+    );
+    if (existing) existing.quantity += quantity;
+    else {
+      stored.lines.push({
+        id: lineId(configuration),
+        configuration,
+        quantity,
+      });
+    }
+  }
+
+  async function addLines(
+    session: BackendSession,
+    given: readonly CartAddition[],
+  ): Promise<Cart> {
+    const additions = given.map(({ configuration, quantity }) => {
+      checkQuantity(quantity, 1);
+      const addition = { configuration: canonical(configuration), quantity };
+      resolve(addition.configuration);
+      return addition;
+    });
+    const stored = (await cartOf(session, true))!;
+    for (const addition of additions) add(stored, addition);
+    return answer(stored);
+  }
+
   return {
     cartOf: (token) => answer(carts.get(token) ?? null),
     clear: (token) => {
@@ -319,24 +413,10 @@ export function createMemoryCart(
 
     getCart: async (session) => answer(await cartOf(session, false)),
 
-    addLine: async (session, given, quantity) => {
-      checkQuantity(quantity, 1);
-      const configuration = canonical(given);
-      resolve(configuration);
-      const stored = (await cartOf(session, true))!;
-      const existing = stored.lines.find((line) =>
-        isSameDishConfiguration(line.configuration, configuration),
-      );
-      if (existing) existing.quantity += quantity;
-      else {
-        stored.lines.push({
-          id: lineId(configuration),
-          configuration,
-          quantity,
-        });
-      }
-      return answer(stored);
-    },
+    addLine: (session, configuration, quantity) =>
+      addLines(session, [{ configuration, quantity }]),
+    addLines,
+    checkReorder: async (lines) => lines.map(offer),
 
     changeQuantity: async (session, id, quantity) => {
       checkQuantity(quantity, 0);

@@ -1,4 +1,10 @@
-import type { Cart, DishConfiguration, Id } from "../../shared/domain";
+import type {
+  Cart,
+  DishConfiguration,
+  Id,
+  OrderLine,
+  ReorderOffer,
+} from "../../shared/domain";
 import type { BackendSession } from "./session";
 
 /**
@@ -28,6 +34,23 @@ export interface CartPort {
     configuration: DishConfiguration,
     quantity: number,
   ): Promise<Cart>;
+  /**
+   * Adds several configured dishes in ONE write, so a failure leaves none
+   * or all of them in the cart. A dish the menu does not offer refuses the
+   * whole write like `addLine`; what the backend itself leaves out or
+   * limits while it calculates shows only in the answered cart.
+   */
+  addLines(
+    session: BackendSession,
+    lines: readonly CartAddition[],
+  ): Promise<Cart>;
+  /**
+   * What today's menu says to each line of an earlier order, asked fresh:
+   * the configuration to add, or why the dish cannot be ordered exactly as
+   * it was. Removed ingredients go by their name (`removedIngredients`),
+   * since the line's configuration leaves out those it found no id for.
+   */
+  checkReorder(lines: readonly OrderLine[]): Promise<readonly ReorderOffer[]>;
   /** Sets the quantity of a line; 0 removes it. */
   changeQuantity(
     session: BackendSession,
@@ -43,6 +66,12 @@ export interface CartPort {
   applyVoucher(session: BackendSession, code: string): Promise<Cart>;
   removeVoucher(session: BackendSession, code: string): Promise<Cart>;
 }
+
+/** A configured dish and how many of it. */
+export type CartAddition = Readonly<{
+  configuration: DishConfiguration;
+  quantity: number;
+}>;
 
 /** The most of one cart line (the cart's quantity stepper stops there). */
 export const MAX_LINE_QUANTITY = 100;

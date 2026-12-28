@@ -42,6 +42,7 @@ import {
   messageCode,
   REQUEST_TIMEOUT_MS,
   stringList,
+  variantOf,
   type SwCart,
   type SwCartError,
   type SwLineItem,
@@ -789,6 +790,7 @@ export function createShopwareOrdering(
             main.payload?.productNumber ??
             "",
           name: main.label ?? item.label ?? "",
+          variant: variantOf(main),
           extras: extras.map((extra) => ({
             name: extra.label ?? "",
             unitPrice: money(extra.unitPrice ?? extra.price?.unitPrice),

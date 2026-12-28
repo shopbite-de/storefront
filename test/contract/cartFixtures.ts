@@ -33,7 +33,8 @@ export function memoryCartSeed(scenario: CartScenario): MemorySeed {
         diets: [],
         kitchen: null,
         foodLabels: { allergens: [], additives: [], checked: false },
-        available: true,
+        available: dish.available ?? true,
+        maxQuantity: dish.maxQuantity,
         media: null,
         path: null,
         topSeller: false,
@@ -61,7 +62,8 @@ export function memoryCartSeed(scenario: CartScenario): MemorySeed {
           number: variant.number,
           optionIds: variant.options.map((choice) => `option:${choice.option}`),
           price: euro(variant.price),
-          available: true,
+          available: variant.available ?? true,
+          maxQuantity: variant.maxQuantity,
         })),
         extraGroups: dish.extras.length
           ? [
@@ -73,7 +75,7 @@ export function memoryCartSeed(scenario: CartScenario): MemorySeed {
                   number: extra.number,
                   name: extra.name,
                   price: euro(extra.price),
-                  available: true,
+                  available: extra.available ?? true,
                 })),
               },
             ]
@@ -110,6 +112,8 @@ type FakeProduct = {
   childCount: number;
   options: { group: string; option: string }[];
   ingredients: { id: string; name: string }[];
+  available?: boolean;
+  maxQuantity?: number;
 };
 export type FakeLine = {
   id: string;
@@ -143,6 +147,8 @@ export function fakeShopwareProducts(scenario: CartScenario) {
       childCount: dish.variants.length,
       options: [],
       ingredients: [...dish.ingredients],
+      available: dish.available,
+      maxQuantity: dish.maxQuantity,
     });
     for (const variant of dish.variants) {
       products.set(variant.id, {
@@ -155,6 +161,8 @@ export function fakeShopwareProducts(scenario: CartScenario) {
         childCount: 0,
         options: [...variant.options],
         ingredients: [...dish.ingredients],
+        available: variant.available,
+        maxQuantity: variant.maxQuantity,
       });
     }
     for (const extra of dish.extras) {
@@ -167,6 +175,7 @@ export function fakeShopwareProducts(scenario: CartScenario) {
         childCount: 0,
         options: [],
         ingredients: [],
+        available: extra.available,
       });
     }
   }
@@ -182,6 +191,8 @@ export function productJson(product: FakeProduct): Json {
     name: product.name,
     translated: { name: product.name },
     childCount: product.childCount,
+    available: product.available ?? true,
+    calculatedMaxPurchase: product.maxQuantity ?? 100,
     sortedProperties: product.ingredients.length
       ? [
           {
