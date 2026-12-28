@@ -814,6 +814,39 @@ function orderingSuite(
       expect(isDomainError(unknown, "not_found")).toBe(true);
     });
 
+    it("orders the dishes of an earlier order again as they were (#674)", async () => {
+      const backend = await given();
+      const session = await guestWithCart(backend);
+      const order = await backend.checkout.placeOrder(session, command());
+      const [stored] = (await backend.orders.listOrders(session)).orders;
+      expect(
+        stored!.lines.map((line) => line.variant.map(({ option }) => option)),
+      ).toEqual([[], ["Groß 40 cm"], []]);
+
+      const offers = await backend.cart.checkReorder(stored!.lines);
+      const cart = await backend.cart.addLines(
+        session,
+        offers.map((offer, index) => {
+          if (offer.problem) throw new Error(offer.problem);
+          return {
+            configuration: offer.configuration,
+            quantity: stored!.lines[index]!.quantity,
+          };
+        }),
+      );
+
+      const again = (lines: Order["lines"] | typeof cart.lines) =>
+        lines.map((line) => ({
+          configuration: line.configuration,
+          extras: line.extras.map(({ name }) => name),
+          removed: line.removedIngredients,
+          variant: line.variant,
+          quantity: line.quantity,
+          unitPrice: line.unitPrice,
+        }));
+      expect(again(cart.lines)).toEqual(again(order.lines));
+    });
+
     it("lists the session's orders, newest first", async () => {
       const backend = await given();
       const session = await guestWithCart(backend);

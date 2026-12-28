@@ -86,6 +86,7 @@ const sampleOrder: Order = {
       },
       dishNumber: "LF-4",
       name: "Pizza Margherita",
+      variant: [],
       extras: [{ name: "Extra Käse", unitPrice: eur(150) }],
       removedIngredients: ["Zwiebeln"],
       quantity: 2,

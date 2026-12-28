@@ -28,6 +28,8 @@ export type MemoryVariant = Readonly<{
   price: Money;
   listPrice?: Money | null;
   available: boolean;
+  /** The most one cart line can hold (the port's limit without). */
+  maxQuantity?: number;
   name?: string;
   media?: Media | null;
   ingredients?: readonly Ingredient[];
@@ -50,6 +52,8 @@ export type MemoryDish = Readonly<{
   kitchen: string | null;
   foodLabels: FoodLabels;
   available: boolean;
+  /** The most one cart line can hold (the port's limit without). */
+  maxQuantity?: number;
   media: Media | null;
   path: string | null;
   topSeller: boolean;

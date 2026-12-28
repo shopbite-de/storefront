@@ -1,34 +1,41 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   dishConfiguration,
   isDomainError,
   type Cart,
   type CartLine,
+  type OrderLine,
 } from "../../shared/domain";
 import type { BackendSession } from "../../server/ports";
 import { defineContract } from "./harness";
 
+/** Whether, and how much of it, can be ordered now; without: enough. */
+type Stock = Readonly<{ available?: boolean; maxQuantity?: number }>;
+
 /** A dish of the scenario, prices in euros. */
-export type CartScenarioDish = Readonly<{
-  id: string;
-  number: string;
-  name: string;
-  price: number;
-  ingredients: readonly Readonly<{ id: string; name: string }>[];
-  extras: readonly Readonly<{
+export type CartScenarioDish = Stock &
+  Readonly<{
     id: string;
     number: string;
     name: string;
     price: number;
-  }>[];
-  variants: readonly Readonly<{
-    id: string;
-    number: string;
-    price: number;
-    /** group name → option name */
-    options: readonly Readonly<{ group: string; option: string }>[];
-  }>[];
-}>;
+    ingredients: readonly Readonly<{ id: string; name: string }>[];
+    extras: readonly Readonly<{
+      id: string;
+      number: string;
+      name: string;
+      price: number;
+      available?: boolean;
+    }>[];
+    variants: readonly (Stock &
+      Readonly<{
+        id: string;
+        number: string;
+        price: number;
+        /** group name → option name */
+        options: readonly Readonly<{ group: string; option: string }>[];
+      }>)[];
+  }>;
 
 /** The menu and the vouchers the CartPort suite orders from. */
 export type CartScenario = Readonly<{
@@ -549,6 +556,241 @@ export const cartContract = defineContract<"cart", CartScenario>(
           subjectId: "GIBTSNICHT",
         }),
       );
+    });
+
+    it("adds several dishes in one write and merges them into the cart", async () => {
+      const cart = await given(PIZZERIA);
+      const session = testSession();
+      await cart.addLine(session, dishConfiguration({ dishId: COLA }), 1);
+
+      const answer = await cart.addLines(session, [
+        { configuration: dishConfiguration({ dishId: COLA }), quantity: 2 },
+        {
+          configuration: dishConfiguration({
+            dishId: MARGHERITA,
+            extraIds: [CHEESE, OLIVES],
+            removedIngredientIds: [BASIL],
+          }),
+          quantity: 1,
+        },
+        {
+          configuration: dishConfiguration({
+            dishId: SALAMI,
+            variantId: LARGE,
+          }),
+          quantity: 3,
+        },
+      ]);
+
+      expect(answer.lines.map(summary)).toEqual([
+        { dish: COLA, variant: null, extras: [], removed: [], quantity: 3 },
+        {
+          dish: MARGHERITA,
+          variant: null,
+          extras: ["Extra Käse", "Oliven"],
+          removed: ["Basilikum"],
+          quantity: 1,
+        },
+        { dish: SALAMI, variant: LARGE, extras: [], removed: [], quantity: 3 },
+      ]);
+      expect((await cart.getCart(session)).lines.map(summary)).toEqual(
+        answer.lines.map(summary),
+      );
+    });
+
+    it("adds none of several dishes when one has an extra it does not offer", async () => {
+      const cart = await given(PIZZERIA);
+      const session = testSession();
+      const error = await rejection(() =>
+        cart.addLines(session, [
+          { configuration: dishConfiguration({ dishId: COLA }), quantity: 1 },
+          {
+            configuration: dishConfiguration({
+              dishId: MARGHERITA,
+              extraIds: [COLA],
+            }),
+            quantity: 1,
+          },
+        ]),
+      );
+      expect(isDomainError(error, "invalid_value")).toBe(true);
+      expect((await cart.getCart(session)).lines).toEqual([]);
+    });
+
+    describe("a line of an earlier order (#674)", () => {
+      const GONE = "ffffffffffff4fffbfffffffffffffff";
+      const free = { amountMinor: 0, currency: "EUR" } as const;
+      const ordered = (
+        configuration: Parameters<typeof dishConfiguration>[0],
+        names: { extras?: string[]; removed?: string[] } = {},
+      ): OrderLine => ({
+        id: "line-1",
+        configuration: dishConfiguration(configuration),
+        dishNumber: "1",
+        name: "As it was called then",
+        variant: [],
+        extras: (names.extras ?? []).map((name) => ({ name, unitPrice: free })),
+        removedIngredients: names.removed ?? [],
+        quantity: 1,
+        unitPrice: free,
+        totalPrice: free,
+      });
+      const change = (
+        id: string,
+        changed: (dish: CartScenarioDish) => Partial<CartScenarioDish>,
+      ): CartScenario => ({
+        ...PIZZERIA,
+        dishes: PIZZERIA.dishes.map((dish) =>
+          dish.id === id ? { ...dish, ...changed(dish) } : dish,
+        ),
+      });
+      const check = async (scenario: CartScenario, line: OrderLine) => {
+        const [offer] = await (await given(scenario)).checkReorder([line]);
+        return offer;
+      };
+      const PLAIN = ordered({ dishId: MARGHERITA });
+      const LARGE_SALAMI = ordered(
+        { dishId: SALAMI, variantId: LARGE, extraIds: [CHEESE] },
+        { extras: ["Extra Käse"], removed: ["Tomaten"] },
+      );
+
+      it("is offered with the ids of today, removals by their name", async () => {
+        const cart = await given(PIZZERIA);
+        const offers = await cart.checkReorder([
+          ordered({ dishId: COLA }),
+          ordered(
+            { dishId: MARGHERITA, extraIds: [OLIVES, CHEESE] },
+            { extras: ["Oliven", "Extra Käse"], removed: ["Basilikum"] },
+          ),
+          LARGE_SALAMI,
+        ]);
+        expect(offers).toEqual([
+          {
+            problem: null,
+            configuration: dishConfiguration({ dishId: COLA }),
+            maxQuantity: 100,
+          },
+          {
+            problem: null,
+            configuration: dishConfiguration({
+              dishId: MARGHERITA,
+              extraIds: [OLIVES, CHEESE],
+              removedIngredientIds: [BASIL],
+            }),
+            maxQuantity: 100,
+          },
+          {
+            problem: null,
+            configuration: dishConfiguration({
+              dishId: SALAMI,
+              variantId: LARGE,
+              extraIds: [CHEESE],
+              removedIngredientIds: [TOMATO],
+            }),
+            maxQuantity: 100,
+          },
+        ]);
+      });
+
+      it("asks nothing for an order without dishes", async () => {
+        expect(await (await given(PIZZERIA)).checkReorder([])).toEqual([]);
+      });
+
+      it.each([
+        [
+          "the dish is gone",
+          PIZZERIA,
+          ordered({ dishId: GONE }),
+          { problem: "dish_gone", subject: null, dishNumber: null },
+        ],
+        [
+          "the dish is sold out",
+          change(MARGHERITA, () => ({ available: false })),
+          PLAIN,
+          { problem: "dish_sold_out", subject: null, dishNumber: null },
+        ],
+        [
+          "nothing is left of it",
+          change(MARGHERITA, () => ({ maxQuantity: 0 })),
+          PLAIN,
+          { problem: "dish_sold_out", subject: null, dishNumber: null },
+        ],
+        [
+          "its size is sold out",
+          change(SALAMI, (dish) => ({
+            variants: dish.variants.map((v) => ({ ...v, available: false })),
+          })),
+          LARGE_SALAMI,
+          { problem: "dish_sold_out", subject: null, dishNumber: null },
+        ],
+        [
+          "its size is gone",
+          PIZZERIA,
+          ordered({ dishId: SALAMI, variantId: GONE }),
+          { problem: "variant_gone", subject: null, dishNumber: "22" },
+        ],
+        [
+          "a size has to be chosen now",
+          PIZZERIA,
+          ordered({ dishId: SALAMI }),
+          { problem: "variant_gone", subject: null, dishNumber: "22" },
+        ],
+        [
+          "an extra is gone",
+          PIZZERIA,
+          ordered(
+            { dishId: MARGHERITA, extraIds: [CHEESE, GONE] },
+            { extras: ["Extra Käse", "Trüffel"] },
+          ),
+          { problem: "extra_gone", subject: "Trüffel", dishNumber: "21" },
+        ],
+        [
+          "the dish no longer offers the extra, another one does",
+          PIZZERIA,
+          ordered(
+            { dishId: SALAMI, variantId: LARGE, extraIds: [OLIVES] },
+            { extras: ["Oliven"] },
+          ),
+          { problem: "extra_gone", subject: "Oliven", dishNumber: "22G" },
+        ],
+        [
+          "an extra is sold out",
+          change(MARGHERITA, (dish) => ({
+            extras: dish.extras.map((extra) =>
+              extra.id === OLIVES ? { ...extra, available: false } : extra,
+            ),
+          })),
+          ordered(
+            { dishId: MARGHERITA, extraIds: [CHEESE, OLIVES] },
+            { extras: ["Extra Käse", "Oliven"] },
+          ),
+          { problem: "extra_sold_out", subject: "Oliven", dishNumber: "21" },
+        ],
+        [
+          // its id is missing in the configuration: only the name tells
+          "a removed ingredient is no ingredient any more",
+          PIZZERIA,
+          ordered(
+            { dishId: MARGHERITA, removedIngredientIds: [TOMATO] },
+            { removed: ["Tomaten", "Zwiebeln"] },
+          ),
+          {
+            problem: "ingredient_gone",
+            subject: "Zwiebeln",
+            dishNumber: "21",
+          },
+        ],
+      ] as const)("is not offered: %s", async (_, scenario, line, offer) => {
+        expect(await check(scenario, line)).toEqual(offer);
+      });
+
+      it("says how much of the dish one line can hold", async () => {
+        const few = change(MARGHERITA, () => ({ maxQuantity: 2 }));
+        expect(await check(few, PLAIN)).toMatchObject({
+          problem: null,
+          maxQuantity: 2,
+        });
+      });
     });
 
     it("keeps the carts of two visitors apart", async () => {

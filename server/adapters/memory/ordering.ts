@@ -182,6 +182,7 @@ export function createMemoryOrdering(options: {
         configuration: line.configuration,
         dishNumber: line.dishNumber,
         name: line.name,
+        variant: line.variant,
         extras: line.extras.map(({ name, unitPrice }) => ({ name, unitPrice })),
         removedIngredients: line.removedIngredients,
         quantity: line.quantity,

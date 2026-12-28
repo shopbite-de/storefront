@@ -71,6 +71,8 @@ export type SwProduct = Translated<{
 }> & {
   childCount?: number | null;
   available?: boolean;
+  /** The most one order may hold (its own limit, its stock). */
+  calculatedMaxPurchase?: number;
   calculatedPrice?: SwPrice;
   calculatedCheapestPrice?: SwPrice | null;
   cover?: { media?: SwMedia | null } | null;

@@ -8,7 +8,11 @@ import {
   type SwCart,
 } from "../../../server/adapters/shopware/cart";
 import type { VisitorStoreApi } from "../../../server/adapters/shopware";
-import { dishConfiguration, isDomainError } from "../../../shared/domain";
+import {
+  dishConfiguration,
+  isDomainError,
+  type OrderLine,
+} from "../../../shared/domain";
 import {
   BASIL,
   CHEESE,
@@ -56,6 +60,8 @@ function legacyContainerId(
     : `${baseId}${extrasSeed}`;
   return uuidv5(seed, "b098ef7e-0fa2-4073-b002-7ceec4360fbf");
 }
+
+const NOTHING = { amountMinor: 0, currency: "EUR" } as const;
 
 describe("Shopware cart: container line ids", () => {
   it("are the ids of storefront 2.6.1", () => {
@@ -688,5 +694,75 @@ describe("Shopware cart: answer", () => {
     expect(cart.lines).toEqual([]);
     expect(cart.total).toEqual({ amountMinor: 0, currency: "EUR" });
     expect(cart.shippingMethodId).toBeNull();
+  });
+});
+
+describe("Shopware cart: an earlier order again (#674)", () => {
+  const line = (dishId: string, extraIds: string[] = []): OrderLine => ({
+    id: dishId,
+    configuration: dishConfiguration({ dishId, extraIds }),
+    dishNumber: "1",
+    name: "Dish",
+    variant: [],
+    extras: extraIds.map((name) => ({ name, unitPrice: NOTHING })),
+    removedIngredients: [],
+    quantity: 1,
+    unitPrice: NOTHING,
+    totalPrice: NOTHING,
+  });
+
+  it("writes all dishes in one request, with the lookups of the check", async () => {
+    const { cart, fake } = cartOf();
+    const offers = await cart.checkReorder([
+      line(COLA),
+      line(MARGHERITA, [CHEESE]),
+    ]);
+    await cart.addLines(
+      testSession(),
+      offers.map((offer) => {
+        if (offer.problem) throw new Error(offer.problem);
+        return { configuration: offer.configuration, quantity: 2 };
+      }),
+    );
+    expect(fake.requests.map(({ path }) => path)).toEqual([
+      "/product",
+      `/product/${MARGHERITA}/cross-selling`,
+      "/checkout/cart/line-item",
+    ]);
+    expect(fake.requests.at(-1)!.body!.items).toHaveLength(2);
+  });
+
+  it("asks for the stock now, not for what it kept", async () => {
+    const { cart, fake } = cartOf();
+    await cart.checkReorder([line(COLA)]);
+    await cart.checkReorder([line(COLA)]);
+    expect(fake.requests).toHaveLength(2);
+    expect(fake.requests[0]!.body!.includes).toMatchObject({
+      product: expect.arrayContaining(["available", "calculatedMaxPurchase"]),
+    });
+  });
+
+  it("asks for at most 100 products at a time", async () => {
+    const { cart, fake } = cartOf();
+    const lines = Array.from({ length: 150 }, (_, index) =>
+      line(index.toString(16).padStart(32, "0")),
+    );
+    const offers = await cart.checkReorder(lines);
+    expect(offers.every(({ problem }) => problem === "dish_gone")).toBe(true);
+    expect(
+      fake.requests.map(({ body }) => (body!.ids as string[]).length),
+    ).toEqual([100, 50]);
+  });
+
+  it("does not guess when the menu cannot be read", async () => {
+    const fake = fakeShopwareCart(PIZZERIA, {
+      shopPost: () => {
+        throw httpError(500, "BROKEN");
+      },
+    });
+    const { cart } = cartOf(fake);
+    await expect(cart.checkReorder([line(COLA)])).rejects.toMatchObject({
+      code: "backend_unavailable",
+    });
   });
 });

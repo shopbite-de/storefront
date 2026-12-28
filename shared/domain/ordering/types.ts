@@ -149,11 +149,80 @@ export type OrderLine = Readonly<{
   configuration: DishConfiguration;
   dishNumber: string;
   name: string;
+  /** The chosen variant's options, as on the cart line. */
+  variant: readonly VariantChoice[];
   extras: readonly Readonly<{ name: string; unitPrice: Money }>[];
   removedIngredients: readonly string[];
   quantity: number;
   unitPrice: Money;
   totalPrice: Money;
+}>;
+
+/**
+ * Why a dish of an earlier order cannot be ordered as it was. A dish that
+ * now has variants, or no longer the ordered one, is `variant_gone`: it
+ * has to be chosen anew.
+ */
+export type ReorderProblem =
+  | "dish_gone"
+  | "dish_sold_out"
+  | "variant_gone"
+  | "extra_gone"
+  | "extra_sold_out"
+  | "ingredient_gone";
+
+/** What today's menu says to a line of an earlier order. */
+export type ReorderOffer =
+  | Readonly<{
+      problem: null;
+      /** The ordered configuration in today's ids. */
+      configuration: DishConfiguration;
+      /** The most one cart line of it can hold. */
+      maxQuantity: number;
+    }>
+  | Readonly<{
+      problem: ReorderProblem;
+      /** The extra or ingredient it is about, as it was ordered. */
+      subject: string | null;
+      /** Where the dish can be chosen anew; null when it cannot. */
+      dishNumber: string | null;
+    }>;
+
+/**
+ * A line of an earlier order after "order again" (#674): what of it went
+ * into the cart, and why not all of it.
+ */
+export type ReorderedLine = Readonly<
+  Pick<
+    OrderLine,
+    "id" | "name" | "variant" | "removedIngredients" | "quantity"
+  > & {
+    extras: readonly Readonly<{ name: string }>[];
+    /** How many of `quantity` went into the cart. */
+    added: number;
+    /**
+     * `quantity_limited`: fewer than ordered, more cannot be ordered now;
+     * `unavailable`: the backend did not take it; `too_many_lines`: beyond
+     * what one press repeats.
+     */
+    problem:
+      | ReorderProblem
+      | "quantity_limited"
+      | "unavailable"
+      | "too_many_lines"
+      | null;
+    subject: string | null;
+    dishNumber: string | null;
+    /** For one, when today's price is another than the order's. */
+    price: Readonly<{ before: Money; now: Money }> | null;
+  }
+>;
+
+/** The answer to "order again": the cart and what became of each line. */
+export type Reorder = Readonly<{
+  orderNumber: string;
+  cart: Cart;
+  lines: readonly ReorderedLine[];
 }>;
 
 /** A placed order ("Bestellung"). */
