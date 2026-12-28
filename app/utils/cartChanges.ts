@@ -85,6 +85,26 @@ export function cartRows<Line extends Readonly<{ id: Id }>>(
   return rows;
 }
 
+/**
+ * What is left to tell once the guest has read what is told of this line: a
+ * gone dish gives up its row, so those below it move up with their rows.
+ */
+export function withoutLine(
+  changes: readonly CartChange[],
+  lineId: Id,
+): CartChange[] {
+  const isRead = ({ subjectId }: CartChange) => subjectId === lineId;
+  const row = changes.find((change) => isRead(change) && isGoneDish(change));
+  const from = row?.at ?? Infinity;
+  return changes
+    .filter((change) => !isRead(change))
+    .map((change) =>
+      change.at !== undefined && change.at > from
+        ? { ...change, at: change.at - 1 }
+        : change,
+    );
+}
+
 /** Gives every gone dish the place it had in the rows shown before. */
 function placed(
   changes: readonly CartChange[],

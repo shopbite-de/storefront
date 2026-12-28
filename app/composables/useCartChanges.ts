@@ -32,9 +32,7 @@ export function useCartChanges() {
 
   /** The guest has read what is told of this line. */
   function forget(lineId: Id) {
-    const others = changes.value.filter(
-      ({ subjectId }) => subjectId !== lineId,
-    );
+    const others = withoutLine(changes.value, lineId);
     changes.value = others;
     const known = seenHere ?? storedSeenCart();
     if (known) keep({ ...known, changes: others });

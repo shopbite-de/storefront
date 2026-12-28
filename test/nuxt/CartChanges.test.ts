@@ -288,3 +288,79 @@ describe("an earlier order put into the cart again", () => {
     expect(useCartChanges().changes.value).toHaveLength(1);
   });
 });
+
+/** Every order of the entries. */
+const ordersOf = <T>(entries: readonly T[]): T[][] =>
+  entries.length
+    ? entries.flatMap((entry, index) =>
+        ordersOf(entries.filter((_, at) => at !== index)).map((rest) => [
+          entry,
+          ...rest,
+        ]),
+      )
+    : [[]];
+
+/** The cart holds these; then some of them sell out at once. */
+async function sellOut(gone: string[], of = ["a", "b", "c", "d", "e"]) {
+  localStorage.clear();
+  backend.lines = of.map((id) => pizza(1, id));
+  await useCartData().refresh();
+  backend.lines = of
+    .filter((id) => !gone.includes(id))
+    .map((id) => pizza(1, id));
+  await useCartData().refresh();
+}
+
+describe("messages read one after the other", () => {
+  it.each([["ab"], ["ac"], ["ce"], ["abd"], ["bcd"], ["ace"], ["abcde"]])(
+    "leave the others at the place of their dish, in any order: %s gone",
+    async (ids) => {
+      const gone = [...ids];
+      const { changes, forget } = useCartChanges();
+      for (const order of ordersOf(gone)) {
+        await sellOut(gone);
+        const left = ["a", "b", "c", "d", "e"];
+        for (const id of order) {
+          forget(id);
+          left.splice(left.indexOf(id), 1);
+          expect(
+            cartRows(useCartData().lines.value, changes.value).map(
+              (row) => row.id,
+            ),
+            `after ${id} of ${order.join()}`,
+          ).toEqual(left);
+        }
+      }
+    },
+  );
+
+  it("leave the second one in its place in the cart", async () => {
+    await sellOut(["a", "c"]);
+    const wrapper = await mountCart();
+    const rows = () =>
+      [
+        ...wrapper.get("h3").element.closest(".cart-item")!.parentElement!
+          .children,
+      ]
+        .map((row) => (row.matches(".cart-item") ? "dish" : "gone"))
+        .join();
+    expect(rows()).toBe("gone,dish,gone,dish,dish");
+    await readNext(wrapper);
+    expect(rows()).toBe("dish,gone,dish,dish");
+    wrapper.unmount();
+  });
+});
+
+type Wrapper = Awaited<ReturnType<typeof mountCart>>;
+/** Presses the first "Verstanden", or the one that has the focus. */
+async function readNext(wrapper: Wrapper) {
+  const buttons = wrapper
+    .findAll("button")
+    .filter((button) => button.text() === "Verstanden");
+  const button =
+    buttons.find(({ element }) => element === document.activeElement) ??
+    buttons[0]!;
+  button.element.focus();
+  await button.trigger("click");
+  await nextTick();
+}
