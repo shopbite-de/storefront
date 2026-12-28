@@ -117,6 +117,14 @@ export function containerLineId(
   return uuidv5(seed, CONTAINER_NAMESPACE);
 }
 
+/**
+ * The line item id of a dish's part (the product, an extra). New for every
+ * part: Shopware keeps one order line per line item id, over all dishes of
+ * the order. The product is the part's `referencedId`, by which the plugin
+ * and this adapter find it; an equal dish merges by the id of its container.
+ */
+const partId = () => uuidv4().replaceAll("-", "");
+
 /** Cart messages by the backend's key; prefixes end with `-`. */
 export const MESSAGE_CODES: readonly [string, CartMessageCode][] = [
   ["product-not-found", "dish_unavailable"],
@@ -627,15 +635,16 @@ export function createShopwareCart(
       payload: { productNumber: product.number, without },
       children: [
         {
-          id: uuidv4().replaceAll("-", ""),
+          id: partId(),
           quantity,
           type: PRODUCT,
           referencedId: productId,
         },
         ...extras.map((extra) => ({
-          id: extra.id,
+          id: partId(),
           quantity,
           type: PRODUCT,
+          referencedId: extra.id,
         })),
       ],
     };

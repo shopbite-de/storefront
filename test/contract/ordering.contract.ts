@@ -6,6 +6,7 @@ import {
   timeZone,
   wishedTime,
   type Address,
+  type DishConfiguration,
   type GuestDetails,
   type Order,
   type ShownOrder,
@@ -21,6 +22,7 @@ import {
   COLA,
   LARGE,
   MARGHERITA,
+  OLIVES,
   PIZZERIA,
   SALAMI,
   TOMATO,
@@ -497,6 +499,73 @@ function orderingSuite(
 
       // the cart is empty afterwards
       expect((await backend.cart.getCart(session)).lines).toEqual([]);
+    });
+
+    /** What an order of these dishes, added one after the other, holds. */
+    const orderedDishes = async (
+      extras: CartScenario["dishes"][number]["extras"],
+      configurations: readonly DishConfiguration[],
+    ) => {
+      const backend = await given({
+        ...RESTAURANT,
+        cart: {
+          ...PIZZERIA,
+          dishes: PIZZERIA.dishes.map((dish) =>
+            dish.id === COLA ? dish : { ...dish, extras },
+          ),
+        },
+      });
+      const session = testSession();
+      for (const configuration of configurations) {
+        await backend.cart.addLine(session, configuration, 1);
+      }
+      await backend.checkout.registerGuest(session, GUEST, STOREFRONT_URL);
+      const order = await backend.checkout.placeOrder(session, command());
+      return order.lines.map((line) => [
+        line.name,
+        line.extras.map((extra) => extra.name),
+      ]);
+    };
+
+    it("keeps the extras two dishes share at both dishes", async () => {
+      const [margherita] = PIZZERIA.dishes;
+      expect(
+        await orderedDishes(margherita!.extras, [
+          dishConfiguration({
+            dishId: MARGHERITA,
+            extraIds: [CHEESE, OLIVES],
+          }),
+          dishConfiguration({
+            dishId: SALAMI,
+            variantId: LARGE,
+            extraIds: [CHEESE, OLIVES],
+          }),
+        ]),
+      ).toEqual([
+        ["Pizza Margherita", ["Extra Käse", "Oliven"]],
+        ["Pizza Salami", ["Extra Käse", "Oliven"]],
+      ]);
+    });
+
+    const cola = { id: COLA, number: "80", name: "Cola 0,33 l", price: 3 };
+    const single = dishConfiguration({ dishId: COLA });
+    const withCola = dishConfiguration({
+      dishId: MARGHERITA,
+      extraIds: [COLA],
+    });
+
+    it("keeps an article ordered on its own first and then as an extra", async () => {
+      expect(await orderedDishes([cola], [single, withCola])).toEqual([
+        ["Cola 0,33 l", []],
+        ["Pizza Margherita", ["Cola 0,33 l"]],
+      ]);
+    });
+
+    it("keeps an article ordered as an extra first and then on its own", async () => {
+      expect(await orderedDishes([cola], [withCola, single])).toEqual([
+        ["Pizza Margherita", ["Cola 0,33 l"]],
+        ["Cola 0,33 l", []],
+      ]);
     });
 
     it("delivers to the guest's delivery address", async () => {
