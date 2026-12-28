@@ -6,8 +6,12 @@ import { browserApi } from "./browserApi.mjs";
 const UNMISTAKABLE =
   /-(toreversed|tosorted|tospliced|isdisjointfrom|issubsetof|issupersetof|symmetricdifference)$/;
 
-/** Newer than ES2022, but every supported browser has it. */
-const SUPPORTED = ["es-x/no-array-prototype-findlast-findlastindex"];
+const LEFT_OUT = [
+  // newer than ES2022, but every supported browser has it
+  "es-x/no-array-prototype-findlast-findlastindex",
+  // a static method: browser-support/api reports it
+  "es-x/no-regexp-escape",
+];
 
 /**
  * The methods of built-ins and the regular expression syntax newer than
@@ -17,7 +21,7 @@ const SUPPORTED = ["es-x/no-array-prototype-findlast-findlastindex"];
 const newerThanEs2022 = Object.fromEntries(
   Object.keys(esX.configs["flat/restrict-to-es2022"].rules ?? {})
     .filter((rule) => /-prototype-|-regexp-/.test(rule))
-    .filter((rule) => !SUPPORTED.includes(rule))
+    .filter((rule) => !LEFT_OUT.includes(rule))
     .map((rule) => [
       rule,
       UNMISTAKABLE.test(rule) ? ["error", { aggressive: true }] : "error",
@@ -60,6 +64,9 @@ const esXWithTemplates = {
  * @returns {any}
  */
 export const browserSupport = (browsers) => ({
+  // Without the parser's list of built-ins, which vue-eslint-parser leaves
+  // out of a template's references.
+  languageOptions: { parserOptions: { lib: [] } },
   plugins: {
     "browser-support": { rules: { api: browserApi } },
     "es-x": esXWithTemplates,

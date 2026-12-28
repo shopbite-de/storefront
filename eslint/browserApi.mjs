@@ -5,9 +5,10 @@ import data from "@mdn/browser-compat-data" with { type: "json" };
  * Lint rule `browser-support/api` (#675): a browser API or a built-in that
  * one of the browsers in the option lacks, by MDN's compatibility data.
  * It knows globals (`Temporal`, `requestIdleCallback`), their static
- * members (`URL.canParse`) and the members of the global objects
- * (`navigator.share`). Methods of any other value need its type:
- * see eslint/browserSupport.mjs.
+ * members (`URL.canParse`, `const { canParse } = URL`) and the members of
+ * the global objects (`navigator.share`). Methods of any other value need
+ * its type: see eslint/browserSupport.mjs. In templates it knows the
+ * built-ins, the only globals Vue has there.
  *
  * What checks for the API itself is not reported: `typeof` and an optional
  * chain (`URL.canParse?.(url)`). Behind any other guard, disable the rule
@@ -81,27 +82,49 @@ function memberEntry(name, member) {
   );
 }
 
-/** The name a member expression reads, `a.b` and `a["b"]`. @param {any} node */
+/** The name a member expression or a property has, `a.b`, `a["b"]`. @param {any} node */
 function memberName(node) {
-  if (!node.computed) return node.property.name;
-  return node.property.type === "Literal" ? String(node.property.value) : null;
+  const key = node.property ?? node.key;
+  if (!node.computed && key.type === "Identifier") return key.name;
+  return key.type === "Literal" ? String(key.value) : null;
 }
 
-/** @param {any} node */
-const memberOf = (node) =>
-  node.parent?.type === "MemberExpression" && node.parent.object === node
-    ? node.parent
-    : null;
+/** `node` with the TypeScript around it: `(URL as any)`, `URL!`. @param {any} node */
+function withTypes(node) {
+  while (/^TS(As|Satisfies|NonNull)Expression$/.test(node.parent?.type))
+    node = node.parent;
+  return node;
+}
+
+/** The members read from `node`: `node.a`, `const { a } = node`. @param {any} node @returns {any[]} */
+function membersOf(node) {
+  const value = withTypes(node);
+  const { parent } = value;
+  if (parent?.type === "MemberExpression" && parent.object === value)
+    return [parent];
+  if (
+    parent?.type === "VariableDeclarator" &&
+    parent.init === value &&
+    parent.id.type === "ObjectPattern"
+  )
+    // one with a default value does not rely on the API
+    return parent.id.properties.filter(
+      (/** @type {any} */ { type, value: target }) =>
+        type === "Property" && target.type !== "AssignmentPattern",
+    );
+  return [];
+}
 
 /** Checks for the API instead of relying on it. @param {any} node */
 function isCheck(node) {
-  const { parent } = node;
+  const value = withTypes(node);
+  const { parent } = value;
   if (parent?.type === "UnaryExpression") return parent.operator === "typeof";
   if (parent?.type === "TSTypeQuery") return true;
   return (
     node.type === "MemberExpression" &&
     parent?.optional === true &&
-    (parent.callee === node || parent.object === node)
+    (parent.callee === value || parent.object === value)
   );
 }
 
@@ -141,36 +164,63 @@ export const browserApi = {
       return true;
     }
 
-    /** @param {any} identifier a reference to a global */
-    function checkGlobal(identifier) {
-      let node = identifier;
-      let name = node.name;
-      while (GLOBAL_OBJECTS.has(name)) {
-        node = memberOf(node);
-        name = node && memberName(node);
-        if (!name) return;
+    /** @param {any} node a global, or its member of the global object @param {string} name */
+    function checkGlobal(node, name) {
+      const members = membersOf(node).map((member) => ({
+        member,
+        key: memberName(member),
+      }));
+      if (GLOBAL_OBJECTS.has(name)) {
+        for (const { member, key } of members)
+          if (key) checkGlobal(member, key);
+        return;
       }
       if (check(node, name, globalEntry(name))) return;
-      const member = memberOf(node);
-      const key = member && memberName(member);
-      if (key) check(member, `${name}.${key}`, memberEntry(name, key));
+      for (const { member, key } of members)
+        if (key) check(member, `${name}.${key}`, memberEntry(name, key));
     }
 
-    return {
+    const { scopeManager, parserServices } = context.sourceCode;
+    const { globalScope } = scopeManager;
+
+    const script = {
       "Program:exit"() {
-        const { globalScope } = context.sourceCode.scopeManager;
         const references = [
           ...globalScope.through,
           ...globalScope.variables
             .filter((/** @type {any} */ { defs }) => !defs.length)
             .flatMap((/** @type {any} */ variable) => variable.references),
         ];
-        for (const reference of new Set(references)) {
+        for (const { identifier, isValueReference } of new Set(references)) {
           // a type has no code
-          if (reference.isValueReference !== false)
-            checkGlobal(reference.identifier);
+          if (isValueReference !== false)
+            checkGlobal(identifier, identifier.name);
         }
       },
     };
+    if (!parserServices?.defineTemplateBodyVisitor) return script;
+
+    /** @param {string} name */
+    const isInScript = (name) =>
+      [globalScope, ...globalScope.childScopes].some(
+        (scope) =>
+          (scope === globalScope || scope.type === "module") &&
+          scope.set.get(name)?.defs.length,
+      );
+
+    const template = {
+      /** @param {any} container */
+      VExpressionContainer(container) {
+        for (const { id, variable } of container.references)
+          // `variable`: of a v-for or a slot
+          if (
+            !variable &&
+            Object.hasOwn(builtins, id.name) &&
+            !isInScript(id.name)
+          )
+            checkGlobal(id, id.name);
+      },
+    };
+    return parserServices.defineTemplateBodyVisitor(template, script);
   },
 };

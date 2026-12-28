@@ -39,6 +39,12 @@ describe("lint of the browser code", { timeout: 60_000 }, () => {
     ["navigator.share({ url });", api],
     ["new Intl.DurationFormat(locale);", api],
     ["Object.groupBy(list, key);", api],
+    ["RegExp.escape(value);", api],
+    ["(URL as any).canParse(value);", api],
+    ["URL!.canParse(value);", api],
+    ["const { canParse } = URL;", api],
+    ["const { groupBy: group } = Object;", api],
+    ["const { requestIdleCallback } = window;", api],
     ["/(?<=a)b/.test(value);", lookbehind],
     ["/(?<!a)b/.test(value);", lookbehind],
     ['new RegExp("(?<=a)b");', lookbehind],
@@ -59,6 +65,8 @@ describe("lint of the browser code", { timeout: 60_000 }, () => {
     // checks for the API
     'const canShare = typeof navigator.share === "function";',
     "URL.canParse?.(value);",
+    "(URL as any).canParse?.(value);",
+    "const { canParse = parse } = URL;",
     // not the global
     "const URL = { canParse: String }; URL.canParse(value);",
     "z.union([a, b]); list.map(String).filter(Boolean);",
@@ -67,7 +75,7 @@ describe("lint of the browser code", { timeout: 60_000 }, () => {
     expect(await refusals(code)).toEqual([]);
   });
 
-  it("covers the scripts and templates of components, and shared/", async () => {
+  it("covers the scripts and templates of components", async () => {
     const component = `<script setup lang="ts">
 URL.canParse("");
 </script>
@@ -78,9 +86,46 @@ URL.canParse("");
       ...lookbehind,
       "es-x/no-array-prototype-tosorted",
     ]);
-    expect(await refusals("URL.canParse(v);", "shared/domain/a.ts")).toEqual(
-      api,
+  });
+
+  const inTemplate = (template: string, script = "") =>
+    refusals(
+      `<script setup lang="ts">${script}</script><template>${template}</template>`,
+      "app/components/Example.vue",
     );
+
+  it.each([
+    "<p>{{ Object.groupBy(list, String) }}</p>",
+    "<p>{{ new Intl.DurationFormat('de') }}</p>",
+    "<p>{{ RegExp.escape(x) }}</p>",
+    '<p :title="String(RegExp.escape(x))" />',
+    '<p @click="() => run(RegExp.escape(x))" />',
+    '<p v-for="x in Object.groupBy(list, String)" :key="x" />',
+  ])("refuses in a template: %s", async (template) => {
+    expect(await inTemplate(template)).toEqual(api);
+  });
+
+  it.each([
+    ["<p>{{ Object.keys(list) }}</p>"],
+    ['<p v-for="Intl in list" :key="Intl.DurationFormat" />'],
+    ['<List v-slot="{ Intl }">{{ Intl.DurationFormat }}</List>'],
+    ['<p @click="(RegExp) => RegExp.escape(x)" />'],
+    ["<p>{{ Intl.DurationFormat }}</p>", 'import { Intl } from "./intl";'],
+    ["<p>{{ Intl.DurationFormat }}</p>", "const Intl = useFormats();"],
+    // a prop: Vue gives templates no browser globals
+    ["<p>{{ scheduler }}</p>"],
+  ])("accepts in a template: %s %s", async (template, script) => {
+    expect(await inTemplate(template, script)).toEqual([]);
+  });
+
+  it.each([
+    "shared/domain/example.ts",
+    "i18n/runtime/example.ts",
+    "app/utils/example.js",
+    "app/utils/example.mjs",
+    "shared/domain/example.mts",
+  ])("covers %s", async (filePath) => {
+    expect(await refusals("URL.canParse(v);", filePath)).toEqual(api);
   });
 
   it.each([
