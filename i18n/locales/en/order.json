@@ -21,7 +21,8 @@
         "noneAvailableNow": "No delivery time available at the moment. Please try again later.",
         "noTimeWithoutHours": "Without opening hours we cannot offer a delivery time.",
         "afterOpening": "We are closed at the moment. You order now and we deliver after we open, at the time you choose.",
-        "chosenTime": "Delivery {opening}, {time}"
+        "chosenTime": "Delivery {opening}, {time}",
+        "wishedDayAt": "Requested delivery time: {day}, {time}"
       },
       "pickup": {
         "wishedTime": "Requested pickup time",
@@ -33,7 +34,8 @@
         "noneAvailableNow": "No pickup time available at the moment. Please try again later.",
         "noTimeWithoutHours": "Without opening hours we cannot offer a pickup time.",
         "afterOpening": "We are closed at the moment. You order now and pick up after we open, at the time you choose.",
-        "chosenTime": "Pickup {opening}, {time}"
+        "chosenTime": "Pickup {opening}, {time}",
+        "wishedDayAt": "Requested pickup time: {day}, {time}"
       }
     },
     "deliveryTime": {
@@ -69,6 +71,22 @@
         "noon": "today at lunchtime",
         "afternoon": "this afternoon",
         "evening": "this evening"
+      },
+      "day": {
+        "legend": "Day",
+        "today": "Today",
+        "tomorrow": "Tomorrow, {date}",
+        "choose": "Please choose",
+        "nothingToday": "We are not taking any more orders for today. Please choose another day.",
+        "hint": "You can also order for another day.",
+        "first": "Please choose a day first.",
+        "on": "on {day}",
+        "inTheNightTo": "in the night to {day}",
+        "night": "Night",
+        "morning": "Morning",
+        "noon": "Lunchtime",
+        "afternoon": "Afternoon",
+        "evening": "Evening"
       }
     },
     "cartBar": {
@@ -195,7 +213,8 @@
         "shippingBlocked": "{method} is not available here",
         "noPaymentMethod": "No payment method is available at the moment",
         "placeOrder": "Order with obligation to pay",
-        "chooseTime": "Please choose a time"
+        "chooseTime": "Please choose a time",
+        "chooseDay": "Please choose a day"
       },
       "legal": {
         "text": "By placing your order you accept our {terms} and the {privacy}.",
@@ -206,7 +225,11 @@
         "title": "The time you chose is no longer possible",
         "description": "Your order has not been placed yet. Please choose a new time and then order again.",
         "earliest": "Your order has not been placed yet. The earliest possible time is now {time}. Please check the time and then order again.",
-        "noneLeft": "Your order has not been placed yet. We are not taking any more orders for today."
+        "noneLeft": "Your order has not been placed yet. We are not taking any more orders for today.",
+        "earliestOn": "Your order has not been placed yet. The earliest possible time is now {day}, {time}. Please choose the day and the time and then order again.",
+        "holiday": "Your order has not been placed yet. We are closed on that day. Please choose another day and then order again.",
+        "tooFar": "Your order has not been placed yet. We are not taking orders for that day yet. Please choose another day and then order again.",
+        "closed": "Your order has not been placed yet. We are closed at that time, or it is too soon after we open. Please choose a new time and then order again."
       },
       "noTimeChosen": "No valid time chosen yet",
       "timeChanged": {
@@ -237,7 +260,8 @@
       "taxIncluded": "incl. VAT {rate}%",
       "taxExcluded": "plus VAT {rate}%",
       "dishNumber": "No. {number}",
-      "shippingCosts": "Delivery costs"
+      "shippingCosts": "Delivery costs",
+      "wishedDayTime": "{day}, {time}"
     },
     "progress": {
       "heading": "Your order's progress",

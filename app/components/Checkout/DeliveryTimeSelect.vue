@@ -14,12 +14,15 @@ const emit = defineEmits<{
   (e: "update:modelValue", value: string | null): void;
   /** `preselect`: the time is the earliest one filled in, nobody's choice. */
   (e: "update:valid" | "preselect", value: boolean): void;
+  /** The opening the time is in; null while a day has to be chosen (#694). */
+  (e: "update:opening", key: number | null): void;
   /** The guest chose an opening or a time, not the preselection. */
   (e: "choose"): void;
 }>();
 
 // Lead time and wording follow the selected shipping method (shopbite#6).
 const { fulfillment, leadTime, isMethodKnown } = useShippingLeadTime();
+const { timeZone } = useShopConfig();
 const { t } = useI18n();
 const wording = (key: string, params: Record<string, number | string> = {}) =>
   t(`order.fulfillment.${fulfillment.value}.${key}`, params);
@@ -65,6 +68,14 @@ const {
   opensAgain,
   isForAfterOpening,
   isForLater,
+  isPreorder,
+  needsDay,
+  nextOpening,
+  days,
+  shownDay,
+  openingsOfDay,
+  mostOpenings,
+  describeTime,
 } = useDeliveryTime(now, chosenOpening);
 
 const room = useDeliveryTimeRoom();
@@ -89,7 +100,10 @@ const isValid = computed<boolean>(() => {
  * one opening a day the checkout stays as it was.
  */
 const isLaterToday = computed(
-  () => opensAgain.value && isValid.value && isForLater(selected.value),
+  () =>
+    (opensAgain.value || isPreorder.value) &&
+    isValid.value &&
+    isForLater(selected.value),
 );
 
 watch(
@@ -127,6 +141,12 @@ function clearSelected(): void {
   emit("update:modelValue", null);
 }
 
+watch(
+  () => (shownDay.value === null ? null : chosenOpening.value),
+  (key) => emit("update:opening", key),
+  { flush: "sync" },
+);
+
 /** The shipping method was known, so a change is another method. */
 let wasMethodKnown = false;
 
@@ -159,7 +179,7 @@ watch(shopTimeMoved, startAnew, { flush: "sync" });
 function keepChoice(): void {
   if (chosenOpening.value === null || !selected.value) forgetTime();
   // after midnight today may open once: an older choice must not outlive this
-  else if (opensAgain.value || rememberedTime()) {
+  else if (isPreorder.value || opensAgain.value || rememberedTime()) {
     rememberTime({
       opening: chosenOpening.value,
       time: selected.value,
@@ -169,7 +189,10 @@ function keepChoice(): void {
   }
 }
 
-const dayOf = (key: number) => Math.floor(key / MINUTES_PER_DAY);
+const today = () => {
+  const { date } = restaurantNow(now.value, timeZone.value);
+  return Date.parse(date) / 86_400_000;
+};
 
 /**
  * Takes up the remembered choice, if it is still possible. Of a time that was
@@ -183,7 +206,7 @@ function takeUpRemembered(next: TodayOpening): boolean {
   const opening = openings.value.find((left) => left.key === key);
   const isPossible = isFilledIn
     ? opening !== undefined
-    : openingOf(time)?.key === key;
+    : openingOf(time, key)?.key === key;
   // the lead time that decides is not there yet
   if (!isPossible && !isMethodKnown.value) return false;
   remembered.value = null;
@@ -197,7 +220,10 @@ function takeUpRemembered(next: TodayOpening): boolean {
   }
   // over since then: asked for again, like on an open page. A choice of
   // another day says nothing about this one.
-  if (dayOf(key) !== dayOf(next.key)) return false;
+  const isOtherDay = isPreorder.value
+    ? openingDay(key) < today()
+    : openingDay(key) !== openingDay(next.key);
+  if (isOtherDay) return false;
   chosenOpening.value = key;
   isOpeningPicked = true;
   isAskingAgain.value = true;
@@ -213,7 +239,8 @@ function takeUpRemembered(next: TodayOpening): boolean {
  * instead, unless the opening is possible again (the guest changed the
  * shipping method and back). Only a choice nobody has made yet follows the
  * shipping method when that arrives (a method may have no lead time).
- * The same with one opening a day: the next one may be 16 hours away.
+ * The same with one opening a day: the next one may be 16 hours away. With
+ * orders for later days (#694) nothing is chosen while nothing is left today.
  */
 function followOpenings(): void {
   const isMethodLoaded = !wasMethodKnown && isMethodKnown.value;
@@ -237,7 +264,10 @@ function followOpenings(): void {
     forgetTime();
     return clearSelected();
   }
-  if (!isOpeningPicked) chosenOpening.value = first.key;
+  if (!isOpeningPicked) {
+    chosenOpening.value = nextOpening.value?.key ?? null;
+    if (!nextOpening.value) return clearSelected();
+  }
   if (isMistyped && validate(selected.value) === null) {
     isMistyped = false;
     keepChoice();
@@ -255,15 +285,32 @@ function pickOpening(key: number): void {
   isAskingAgain.value = false;
   isOpeningPicked = true;
   chosenOpening.value = key;
-  isPrefilled.value = true;
+  // the times of a later day stand still: what is filled in is the choice
+  isPrefilled.value = openingDay(key) <= today();
+  isMistyped = false;
   remembered.value = null;
   setSelected(firstSlotTime.value ?? "");
   keepChoice();
   emit("choose");
+  if (isPreorder.value) {
+    announced.value = `${describeTime(selected.value) ?? ""}, ${selected.value}`;
+  }
 }
 
+/** For a screen reader: a new day or opening comes with a new time. */
+const announced = ref("");
+const dayChoice = computed({
+  get: () => (shownDay.value === null ? "" : String(shownDay.value)),
+  set: (day) => {
+    const first = openings.value.find(
+      ({ key }) => String(openingDay(key)) === day,
+    );
+    if (first) pickOpening(first.key);
+  },
+});
+
 const openingOptions = computed(() =>
-  openings.value.map((opening) => ({
+  (isPreorder.value ? openingsOfDay.value : openings.value).map((opening) => ({
     value: String(opening.key),
     ...describeOpening(opening),
   })),
@@ -298,7 +345,10 @@ function handleTimeInput(event: Event): void {
   if (openings.value.length && value) {
     // a new time that was asked for says its opening as well
     if (isAskingAgain.value) {
-      chosenOpening.value = (openingOf(value) ?? openings.value[0]!).key;
+      const left = isPreorder.value ? openingsOfDay.value : openings.value;
+      chosenOpening.value = (
+        left.find(({ key }) => openingOf(value, key)?.key === key) ?? left[0]!
+      ).key;
       isAskingAgain.value = false;
     }
     isOpeningPicked = true;
@@ -361,8 +411,37 @@ const expectedOpening = computed(() => {
         <span class="font-bold text-sb-danger" aria-hidden="true">!</span>
         <span>{{ $t("order.deliveryTime.chooseAgain") }}</span>
       </p>
+      <template v-if="isPreorder && days.length">
+        <CheckoutDaySelect
+          v-model="dayChoice"
+          :options="days"
+          :hint="
+            $t(
+              needsDay
+                ? 'order.deliveryTime.day.nothingToday'
+                : 'order.deliveryTime.day.hint',
+            )
+          "
+        />
+        <!-- the room of the day with the most openings: none moves the page -->
+        <div
+          v-if="mostOpenings > 1"
+          class="grid grid-cols-[minmax(0,1fr)] items-start"
+        >
+          <SbChoiceGroup
+            v-if="openingOptions.length"
+            v-model="openingChoice"
+            class="col-start-1 row-start-1"
+            variant="cards"
+            :legend="$t('order.deliveryTime.opening.legend')"
+            :options="openingOptions"
+          />
+          <CheckoutOpeningsRoom :count="mostOpenings" />
+        </div>
+        <p role="status" class="sr-only">{{ announced }}</p>
+      </template>
       <SbChoiceGroup
-        v-if="openingOptions.length > 1"
+        v-else-if="openingOptions.length > 1"
         v-model="openingChoice"
         variant="cards"
         :legend="$t('order.deliveryTime.opening.legend')"
@@ -431,8 +510,20 @@ const expectedOpening = computed(() => {
         <p v-if="room.isForAfterOpening" class="p-4">
           {{ wording("afterOpening") }}
         </p>
+        <template v-if="room.days">
+          <SbField
+            id="delivery-day-room"
+            :label="$t('order.deliveryTime.day.legend')"
+            :hint="room.days.hint"
+          >
+            <span class="block min-h-[50px]" />
+          </SbField>
+          <div v-if="room.days.mostOpenings > 1" class="grid">
+            <CheckoutOpeningsRoom :count="room.days.mostOpenings" />
+          </div>
+        </template>
         <SbChoiceGroup
-          v-if="room.openings.length > 1"
+          v-else-if="room.openings.length > 1"
           :model-value="expectedOpening.value"
           variant="cards"
           :legend="$t('order.deliveryTime.opening.legend')"

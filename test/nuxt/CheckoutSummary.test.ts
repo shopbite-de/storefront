@@ -3,6 +3,7 @@ import { mountSuspended, mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { defineComponent, h, onMounted, ref } from "vue";
 import Summary from "~/components/Checkout/Summary.vue";
 import { canBePressed } from "../support/buttons";
+import { todayOnly } from "../support/todayOnly";
 
 const { state, mocks } = vi.hoisted(() => ({
   mocks: {
@@ -62,6 +63,7 @@ mockNuxtImport("usePlaceOrder", () => () => ({
 }));
 
 mockNuxtImport("useDeliveryTime", () => () => ({
+  ...todayOnly(),
   wishedTimeFor: (time: string) =>
     state.isTimeOver ? null : { date: "2026-11-21", time },
   opensAgain: ref(state.opensAgain),

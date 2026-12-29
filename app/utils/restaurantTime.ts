@@ -346,6 +346,9 @@ export const READ_AS_TODAY_MINUTES = 35;
 export const openingKey = (date: CalendarDate, span: ServiceSpan) =>
   utcDay(date).getTime() / 60_000 + span.opens;
 
+/** The day an opening began (`TodayOpening.key`), in days on that calendar. */
+export const openingDay = (key: number) => Math.floor(key / MINUTES_PER_DAY);
+
 /**
  * Every opening of today in which an order can still be ready, first the
  * one `wishedTimeWindow` offers (#653). Empty when none is left, on a

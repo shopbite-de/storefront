@@ -12,6 +12,7 @@ import type { Cart, Orderer } from "../../shared/domain";
 import { cart, cartLine } from "../support/cart";
 import { eur } from "../support/dishes";
 import { canBePressed } from "../support/buttons";
+import { todayOnly } from "../support/todayOnly";
 
 /**
  * An order request without an answer (#612): the order button with the real
@@ -72,6 +73,7 @@ mockNuxtImport("useOpeningHoursData", () => () => ({
   hasFailed: ref(false),
 }));
 mockNuxtImport("useDeliveryTime", () => () => ({
+  ...todayOnly(),
   wishedTimeFor: (time: string) => ({ date: "2026-12-22", time }),
   opensAgain: ref(false),
   openings: ref([]),

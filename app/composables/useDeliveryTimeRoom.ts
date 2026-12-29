@@ -13,6 +13,8 @@ export type DeliveryTimeRoom = Readonly<{
     /** The field's hint while this opening is chosen. */
     hint: string;
   }>[];
+  /** The choice of a day (#694), while the restaurant takes such orders. */
+  days?: Readonly<{ hint: string; mostOpenings: number; longest: string }>;
   /** Today has several openings: the time stands above the order button. */
   opensAgain: boolean;
 }>;
@@ -35,6 +37,7 @@ export function prepareDeliveryTimeRoom(): void {
   if (import.meta.client) return;
   const nuxtApp = useNuxtApp();
   const { timeZone } = useShopConfig();
+  const { t } = useI18n();
   const schedule = shallowRef<ServiceSchedule | null>(null);
   const {
     openings,
@@ -43,6 +46,10 @@ export function prepareDeliveryTimeRoom(): void {
     opensAgain,
     isForAfterOpening,
     helperText,
+    isPreorder,
+    needsDay,
+    mostOpenings,
+    longestDescription,
   } = useDeliveryTime(ref(new Date()), undefined, schedule);
 
   onServerPrefetch(async () => {
@@ -58,12 +65,27 @@ export function prepareDeliveryTimeRoom(): void {
     if (!openings.value.length) return;
     const room: DeliveryTimeRoom = {
       isForAfterOpening: isForAfterOpening.value,
-      openings: openings.value.map((opening, index) => ({
+      // of later days only the height counts, the same for each of them
+      openings: (isPreorder.value
+        ? openings.value.slice(0, 1)
+        : openings.value
+      ).map((opening, index) => ({
         value: String(opening.key),
         ...describeOpening(opening),
         hint: index ? describeRange(opening) : helperText.value,
       })),
-      opensAgain: opensAgain.value,
+      ...(isPreorder.value && {
+        days: {
+          hint: t(
+            needsDay.value
+              ? "order.deliveryTime.day.nothingToday"
+              : "order.deliveryTime.day.hint",
+          ),
+          mostOpenings: mostOpenings.value,
+          longest: longestDescription.value,
+        },
+      }),
+      opensAgain: opensAgain.value || isPreorder.value,
     };
     // only now: the state is in the page's payload
     nuxtApp.runWithContext(() => {

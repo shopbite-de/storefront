@@ -38,13 +38,14 @@ import {
 export const MAX_PREORDER_DAYS = 14;
 
 /**
- * An opening in which the guest can wish for a time. All minutes count from
- * today's midnight: 18:00 the day after tomorrow is 2 × 1440 + 1080.
+ * An opening in which the guest can wish for a time. Its minutes count from
+ * the midnight of `date`: that of its own day, and today's for last night's.
  */
 export type OrderOpening = TodayOpening &
   Readonly<{
     /** Days from today to the day it began; -1: last night's. */
     day: number;
+    date: CalendarDate;
     /** The first instant (ms) at which an order in it can be wished for. */
     from: number;
   }>;
@@ -80,20 +81,18 @@ function instantsOf(date: CalendarDate, minutes: number, timeZone: string) {
   };
 }
 
-/** The instant of a wished time in an opening; null when it is not possible. */
+/** The instant of a time in an opening; null when it is not possible. */
 export function instantIn(
   opening: OrderOpening,
   minutes: number,
-  today: CalendarDate,
   timeZone: string,
 ): number | null {
-  const { day, ready, earliest, latest, span, from } = opening;
+  const { date, day, ready, earliest, latest, span, from } = opening;
   const first =
     day > 0 ? earliest : Math.max(span.opens, ready - WISHED_TIME_STEP);
   if (minutes < first || minutes > latest) return null;
-  return (
-    instantsOf(today, minutes, timeZone).times.find((at) => at >= from) ?? null
-  );
+  const { times } = instantsOf(date, minutes, timeZone);
+  return times.find((at) => at >= from) ?? null;
 }
 
 /**
@@ -103,13 +102,12 @@ export function instantIn(
 export function slotIn(
   opening: OrderOpening,
   minutes: number,
-  today: CalendarDate,
   timeZone: string,
 ): number | null {
   const start = Math.max(minutes, opening.earliest);
   let slot = Math.ceil(start / WISHED_TIME_STEP) * WISHED_TIME_STEP;
   for (; slot <= opening.latest; slot += WISHED_TIME_STEP) {
-    if (instantIn(opening, slot, today, timeZone) !== null) return slot;
+    if (instantIn(opening, slot, timeZone) !== null) return slot;
   }
   return null;
 }
@@ -158,6 +156,7 @@ export function orderOpenings(
         kind: "open",
         key: openingKey(today, span),
         day: span.opens < 0 ? -1 : 0,
+        date: today,
         ready: readyToday,
         span,
         earliest: Math.max(readyToday, span.opens),
@@ -170,31 +169,25 @@ export function orderOpenings(
   for (let day = 1; day <= days; day++) {
     const date = shiftDate(today, day);
     if (isHolidayOn(holidays, date)) continue;
-    const midnight = day * MINUTES_PER_DAY;
     for (const span of serviceSpans(openingHours, weekdayOfDate(date))) {
       const { times, instead } = instantsOf(date, span.opens, timeZone);
       const from = (times[0] ?? instead) + lead * MINUTE_MS;
-      const ready = minutesSince(
-        today,
-        restaurantNow(new Date(from), timeZone),
-      );
+      const ready = minutesSince(date, restaurantNow(new Date(from), timeZone));
       openings.push({
         kind: "open",
         key: openingKey(date, span),
         day,
+        date,
         ready,
-        span: {
-          opens: midnight + span.opens,
-          closes: midnight + span.closes,
-        },
-        earliest: Math.max(ready, midnight + span.opens),
-        latest: midnight + lastMinute(span),
+        span,
+        earliest: Math.max(ready, span.opens),
+        latest: lastMinute(span),
         from,
       });
     }
   }
   return openings.filter(
-    (opening) => slotIn(opening, opening.earliest, today, timeZone) !== null,
+    (opening) => slotIn(opening, opening.earliest, timeZone) !== null,
   );
 }
 
@@ -228,7 +221,11 @@ export function decideWish(
     leadMinutes,
     preorderDays,
   )) {
-    const at = instantIn(opening, minutes, now.date, timeZone);
+    const ofItsDay = minutesSince(opening.date, {
+      date: wished.date,
+      minutes: wished.time.minutes,
+    });
+    const at = instantIn(opening, ofItsDay, timeZone);
     if (at !== null) {
       return { at: isoIn(at, timeZone), isForLaterDay: opening.day > 0 };
     }

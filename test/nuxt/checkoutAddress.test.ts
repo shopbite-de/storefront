@@ -12,6 +12,7 @@ import type { Address, Cart, GuestDetails, Orderer } from "../../shared/domain";
 import { cart, cartLine } from "../support/cart";
 import { eur } from "../support/dishes";
 import { canBePressed } from "../support/buttons";
+import { todayOnly } from "../support/todayOnly";
 
 /**
  * The checkout after an address was saved, without a reload: the cart (its
@@ -171,6 +172,7 @@ mockNuxtImport("useOpeningHoursData", () => () => ({
   hasFailed: ref(false),
 }));
 mockNuxtImport("useDeliveryTime", () => () => ({
+  ...todayOnly(),
   wishedTimeFor: (time: string) => ({ date: "2026-12-22", time }),
   opensAgain: ref(false),
   openings: ref([]),

@@ -3,6 +3,7 @@ import { mountSuspended, mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import { defineComponent, h, onMounted, ref } from "vue";
 import Summary from "~/components/Checkout/Summary.vue";
+import { todayOnly } from "../support/todayOnly";
 
 // One-page checkout of a shop with a style preset (#443).
 const { state, mocks } = vi.hoisted(() => ({
@@ -43,6 +44,7 @@ mockNuxtImport("usePlaceOrder", () => () => ({
   placeOrder: mocks.placeOrder,
 }));
 mockNuxtImport("useDeliveryTime", () => () => ({
+  ...todayOnly(),
   wishedTimeFor: (time: string) => ({ date: "2026-11-21", time }),
   opensAgain: ref(false),
   openings: ref([]),
