@@ -231,6 +231,10 @@ _Avoid_: context, context token
 The time zone in which opening hours, holidays and wished times are meant, whatever the visitor's or server's clock says.
 _Avoid_: server time, local time
 
+**Days ahead** (`preorderDays`):
+How many days after today the restaurant takes orders for, on its own calendar; none: only for today. A **later day** is one of them, and a service past midnight belongs to the day it opened.
+_Avoid_: preorder for an order for later today
+
 **Opening hours** ("Öffnungszeiten"):
 The weekly times the restaurant is open and takes orders.
 _Avoid_: business hours, service hours
