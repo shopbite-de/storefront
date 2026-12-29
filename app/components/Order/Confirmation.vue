@@ -29,6 +29,7 @@ const { status, expected, isForLater } = useOrderStatus(
   order,
   timeZone,
 );
+const wishedDay = useWishedDay();
 // for an order hours ahead the kitchen does not start now (#653); before the
 // order has loaded, the page does not know
 const RECEIVED = "order.confirmation.received";
@@ -156,6 +157,7 @@ onMounted(async () => {
         :status="status"
         :fulfillment="order.fulfillment"
         :expected="expected"
+        :day="wishedDay(order)"
         :is-for-later="isForLater"
       />
       <OrderAgain

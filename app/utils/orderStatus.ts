@@ -53,6 +53,14 @@ export const statusPause = (failures: number): number =>
   Math.min(STATUS_LONGEST_PAUSE_MS, STATUS_PAUSE_MS * 2 ** failures);
 
 /**
+ * The same for an order for a later day (#694) until an hour before the
+ * kitchen starts: a page left open for days asks every 5 minutes. A guest who
+ * comes back to it gets the state at once.
+ */
+export const STATUS_LONG_PAUSE_MS = 5 * 60_000;
+export const STATUS_LONG_PAUSE_MINUTES = 60;
+
+/**
  * How long after the time an order is due its pages still ask. An evening
  * in a kitchen lasts four to five hours, and an order for later in it
  * carries its wished time: one that is three hours late is no longer being

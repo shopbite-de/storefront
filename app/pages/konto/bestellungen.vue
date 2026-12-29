@@ -31,13 +31,20 @@ const { getFormattedMoney } = useCommercePrice();
 // the restaurant's clock, on the server and in the browser
 const { timeZone } = useShopConfig();
 const isForLater = useForLater();
+const wishedDay = useWishedDay();
 /** The state, and for an order for later when the guest wants it (#653). */
 function stateOf(order: Order): string {
   const isLater = isForLater(order) && !isFinalStatus(order.status);
   const status = t(orderStatusMessage(order.status, isLater));
   if (!isLater || !order.wishedTime) return status;
   const time = formatClock(order.wishedTime.time.minutes);
-  return `${status} · ${t(`order.fulfillment.${order.fulfillment}.wishedTimeAt`, { time })}`;
+  const day = wishedDay(order);
+  const wished = `order.fulfillment.${order.fulfillment}` as const;
+  return `${status} · ${
+    day
+      ? t(`${wished}.wishedDayAt`, { day, time })
+      : t(`${wished}.wishedTimeAt`, { time })
+  }`;
 }
 </script>
 
