@@ -175,6 +175,38 @@ for (const [name, hoursLater, words] of [
   });
 }
 
+// orders for another day (#694); the restaurant is shared, so only the page
+// hears that it takes them
+for (const [name, hoursLater] of [
+  ["another day", 0],
+  ["no day chosen", 11],
+] as const) {
+  test(`checkout, ${name}`, async ({ page }) => {
+    await addDish(page);
+    if (hoursLater) await letTimePass(page, hoursLater * 3_600_000);
+    await page.route(/\/api\/shop\/config\?.*fresh=1/, async (route) => {
+      const response = await route.fetch();
+      const json = { ...(await response.json()), preorderDays: 7 };
+      const { date } = response.headers();
+      const at = new Date(Date.parse(date!) + hoursLater * 3_600_000);
+      await route.fulfill({
+        response,
+        json,
+        headers: { ...response.headers(), date: at.toUTCString() },
+      });
+    });
+    await gotoHydrated(page, "/bestellung/kasse");
+    const day = page.getByRole("combobox", { name: "Tag" });
+    if (hoursLater) {
+      await expect(day).toHaveValue("");
+    } else {
+      await day.selectOption({ index: 2 });
+      await expect(page.getByRole("radio", { name: /^Abend/ })).toBeVisible();
+    }
+    await expectNoSeriousViolations(page, `checkout-${name}`);
+  });
+}
+
 /** Registers an account of this test's own, which opens the overview. */
 async function becomeCustomer(page: Page) {
   await register(page, {
