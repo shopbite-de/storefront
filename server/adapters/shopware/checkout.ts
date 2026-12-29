@@ -10,7 +10,7 @@ import {
 } from "../../../shared/domain";
 import type { CheckoutPort } from "../../ports";
 import { partlyImplemented } from "../notImplemented";
-import { call, text, type AdapterLog } from "./shop";
+import { call, daysAheadOf, text, type AdapterLog } from "./shop";
 import type { StoreApi } from "./storeApi";
 
 type Schemas = components["schemas"];
@@ -58,12 +58,15 @@ export function toMedia(
  * a lead time (as the storefront always read it); a lead time the domain
  * cannot express is logged and left unknown. Both requests are needed: if
  * either fails, the list fails (`backend_unavailable`) rather than
- * answering methods without names or without lead times.
+ * answering methods without names or without lead times. Only orders for
+ * later days (#694) go by a lead time of a whole day, so it is said only
+ * while the restaurant takes them (`takesLaterDays`).
  */
 export function toShippingMethods(
   methods: readonly Schemas["ShippingMethod"][],
   pluginMethods: readonly PluginMethod[],
   log: AdapterLog,
+  takesLaterDays: boolean,
 ): ShippingMethod[] {
   return methods.flatMap((method) => {
     if (!method.id) return [];
@@ -90,9 +93,10 @@ export function toShippingMethods(
           ? entry.fulfillment
           : "delivery",
         leadTime: lead,
-        ...(entry?.leadTimeMinutes === MINUTES_PER_DAY && {
-          needsWholeDay: true as const,
-        }),
+        ...(takesLaterDays &&
+          entry?.leadTimeMinutes === MINUTES_PER_DAY && {
+            needsWholeDay: true as const,
+          }),
         media: toMedia(method.media),
       },
     ];
@@ -135,6 +139,7 @@ export function createShopwareCheckout(
           methods.elements ?? [],
           config.shippingMethods ?? [],
           logOnce,
+          daysAheadOf(config) !== null,
         ),
       );
     },

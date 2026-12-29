@@ -4,14 +4,11 @@
  * demo shop (`public.shopBite.feature.demoBanner`), where they are tried.
  * An accepted feature leaves this list; `never` while it is empty.
  *
- * - `preorder`: orders for the next days, as many as the restaurant allows
- *   in its backend (#694)
- *
  * The switches are private runtime config: the server decides and tells
  * the app with the data, so a page with the feature off is the same as
  * before the feature.
  */
-export type PreviewFeature = "preorder";
+export type PreviewFeature = never;
 
 type PreviewConfig = Readonly<{
   shopBite?: { feature?: Partial<Record<PreviewFeature, boolean>> };

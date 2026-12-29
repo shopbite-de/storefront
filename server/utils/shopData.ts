@@ -1,9 +1,8 @@
 import type { H3Event } from "h3";
-import { DomainError, type ShopConfig } from "../../shared/domain";
+import { DomainError } from "../../shared/domain";
 import type { Backend } from "../ports";
 import { createBackoff, createResilientLoader, isOutage } from "./backoff";
 import { answerDomain } from "./domainHttp";
-import { isFeatureOn } from "./previewFeature";
 
 /**
  * Restaurant operations behind the BFF (ADR 0001, step 1): what every page
@@ -74,13 +73,7 @@ const { cacheTtl } = useRuntimeConfig().public.shopBite;
 export const shopConfigData = defineBackendData(
   "shop-config",
   cacheTtl.config,
-  async (backend): Promise<ShopConfig> => {
-    const config = await backend.shop.getConfig();
-    // in preview (#694): off, nobody learns of it, neither page nor server
-    if (isFeatureOn("preorder", useRuntimeConfig())) return config;
-    const { preorderDays: _, ...rest } = config;
-    return rest;
-  },
+  (backend) => backend.shop.getConfig(),
 );
 
 export const openingHoursData = defineBackendData(
@@ -105,13 +98,7 @@ export const branchesData = defineBackendData(
 export const shippingMethodsData = defineBackendData(
   "shipping-methods",
   cacheTtl.config,
-  async (backend) => {
-    const methods = await backend.checkout.listShippingMethods();
-    // only orders for later days go by it (#694, in preview)
-    return isFeatureOn("preorder", useRuntimeConfig())
-      ? methods
-      : methods.map(({ needsWholeDay: _, ...method }) => method);
-  },
+  (backend) => backend.checkout.listShippingMethods(),
 );
 
 /** The contact form's required fields (Shopware's settings change rarely). */
