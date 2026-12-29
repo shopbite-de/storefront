@@ -427,6 +427,23 @@ for (const [status, title] of [
   });
 }
 
+// a guest the shop has forgotten hides the order (#700)
+test("order page of a guest, hidden", async ({ page }) => {
+  await mockOrder(page, { isKeptInBrowser: true });
+  await page.route("**/api/account/logout", (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await gotoHydrated(page, `/bestellung/${ORDER_ID}`);
+  const hide = page.getByRole("button", {
+    name: "Auf diesem Gerät nicht mehr anzeigen",
+  });
+  await expect(hide).toBeVisible();
+  await expectNoSeriousViolations(page, "order-kept");
+  await hide.click();
+  await expect(page.getByRole("main").getByRole("status")).toBeFocused();
+  await expectNoSeriousViolations(page, "order-hidden");
+});
+
 test("payment failure", async ({ page }) => {
   await mockOrder(page);
   await gotoHydrated(page, `/bestellung/${ORDER_ID}/fehler`);

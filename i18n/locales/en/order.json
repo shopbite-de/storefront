@@ -360,6 +360,12 @@
         "unavailable": "You cannot order this right now.",
         "too_many_lines": "We add at most {max} different dishes at once."
       }
+    },
+    "forget": {
+      "button": "Stop showing on this device",
+      "failed": "That did not work. Please try again.",
+      "doneTitle": "Your order is no longer shown on this device.",
+      "doneText": "Nothing changes about the order itself."
     }
   }
 }

@@ -30,7 +30,9 @@ export interface OrderPort {
    * An order of the session's customer or guest, or one a guest placed in
    * this browser (`BackendSession.guestOrders`): that one stays readable for
    * a day after it was due, also when the backend has forgotten the guest
-   * (#700). Only this read, nothing else of the guest's. Throws `not_found`.
+   * (#700). Only this read, nothing else of the guest's; the order then says
+   * so (`isKeptInBrowser`). It ends with a login, a new account, a logout and
+   * a guest with another e-mail address. Throws `not_found`.
    */
   getOrder(session: BackendSession, orderId: Id): Promise<Order>;
 }

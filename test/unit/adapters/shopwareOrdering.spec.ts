@@ -844,8 +844,8 @@ describe("a guest's order once Shopware's context has expired", () => {
     vi.useRealTimers();
   });
 
-  async function expired() {
-    const { shopware, sent, fake } = backend();
+  async function expired(requestTimeoutMs?: number) {
+    const { shopware, sent, fake } = backend(undefined, { requestTimeoutMs });
     const session = testSession();
     await shopware.cart.addLine(
       session,
@@ -864,7 +864,7 @@ describe("a guest's order once Shopware's context has expired", () => {
   it("is asked for like Shopware's own storefront does, without the visitor's token", async () => {
     const { shopware, sent, session, order, code } = await expired();
     const read = await shopware.orders.getOrder(session, order.id);
-    expect(read).toEqual(order);
+    expect(read).toEqual({ ...order, isKeptInBrowser: true });
     const [own, proven, ...more] = sent;
     expect(more).toEqual([]);
     expect(own!.contextToken).toBe("token-of-a-new-visitor");
@@ -885,6 +885,20 @@ describe("a guest's order once Shopware's context has expired", () => {
     expect(session.state()).toBe("token-of-a-new-visitor");
     // nothing that opens the order reaches the page
     expect(JSON.stringify(read)).not.toContain(code);
+  });
+
+  it("both requests share the time of one", async () => {
+    const { shopware, fake, session, order } = await expired(200);
+    const answer = fake.visitorApi.send;
+    fake.visitorApi.send = async (request) => {
+      await new Promise((done) => setTimeout(done, 140));
+      return answer(request);
+    };
+    const from = performance.now();
+    await expect(
+      shopware.orders.getOrder(session, order.id),
+    ).rejects.toMatchObject({ code: "backend_unavailable" });
+    expect(performance.now() - from).toBeLessThan(270);
   });
 
   it("asks Shopware once for an order this browser has no proof of", async () => {

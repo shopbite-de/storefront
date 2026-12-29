@@ -194,6 +194,8 @@ export function createShopwareCustomer(
     },
 
     logout: async (session) => {
+      // first: also without a visitor, or when Shopware does not answer
+      await guestOrders.end(session);
       if (!(await session.read())) return;
       try {
         await send(session, "POST", "/account/logout", {});
@@ -203,7 +205,6 @@ export function createShopwareCustomer(
           throw refusal("the logout", error);
         }
       }
-      await guestOrders.end(session);
     },
 
     register: async (session, registration, storefrontUrl) => {

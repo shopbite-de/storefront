@@ -55,7 +55,17 @@ const CANCELLED = "order.confirmation.cancelled";
 const isCancelled = computed(() => status.value === "cancelled");
 const isFinal = computed(() => !!status.value && isFinalStatus(status.value));
 
-const state = ref<"loading" | "ready" | "failed">("loading");
+const state = ref<"loading" | "ready" | "failed" | "forgotten">("loading");
+
+const { isLoggedIn } = useCustomer();
+const forgottenBox = ref<HTMLElement | null>(null);
+/** Nothing of the order stays, and nobody asks for its state any more. */
+async function showForgotten() {
+  order.value = null;
+  state.value = "forgotten";
+  await nextTick();
+  forgottenBox.value?.focus();
+}
 
 onMounted(async () => {
   try {
@@ -151,6 +161,16 @@ onMounted(async () => {
         {{ $t("order.confirmation.reload") }}
       </p>
     </div>
+    <div
+      v-else-if="state === 'forgotten'"
+      ref="forgottenBox"
+      role="status"
+      tabindex="-1"
+      class="rounded-sb-card border border-sb-line bg-sb-surface p-6"
+    >
+      <strong class="block">{{ $t("order.forget.doneTitle") }}</strong>
+      {{ $t("order.forget.doneText") }}
+    </div>
     <template v-else-if="order">
       <OrderStatus
         v-if="status"
@@ -175,6 +195,10 @@ onMounted(async () => {
         </h2>
         <OrderDetail :order="order" :has-status-above="!!status" />
       </section>
+      <OrderForget
+        v-if="order.isKeptInBrowser && !isLoggedIn"
+        @forgotten="showForgotten"
+      />
     </template>
 
     <!-- not before the order, which would push it down -->

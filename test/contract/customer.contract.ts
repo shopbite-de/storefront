@@ -853,6 +853,13 @@ function customerSuite(
         },
       ],
       [
+        "a logout without a visitor at the backend",
+        async (backend, session) => {
+          await session.write(undefined);
+          await backend.customer.logout(session);
+        },
+      ],
+      [
         "a login",
         async (backend, session) => {
           await customer(backend);

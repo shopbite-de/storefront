@@ -303,6 +303,11 @@ export type Order = Readonly<{
   email: string;
   /** The guest's note to the restaurant, without the wished time. */
   note: string | null;
+  /**
+   * Only this browser opens it still: the shop no longer knows the guest
+   * who ordered (#700).
+   */
+  isKeptInBrowser?: true;
 }>;
 
 /** A cart line as far as it says what is ordered. */

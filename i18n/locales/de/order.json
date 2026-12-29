@@ -360,6 +360,12 @@
         "unavailable": "Das können Sie gerade nicht bestellen.",
         "too_many_lines": "Wir übernehmen höchstens {max} verschiedene Gerichte auf einmal."
       }
+    },
+    "forget": {
+      "button": "Auf diesem Gerät nicht mehr anzeigen",
+      "failed": "Das hat nicht geklappt. Bitte versuchen Sie es noch einmal.",
+      "doneTitle": "Ihre Bestellung wird auf diesem Gerät nicht mehr angezeigt.",
+      "doneText": "An der Bestellung selbst ändert sich nichts."
     }
   }
 }
