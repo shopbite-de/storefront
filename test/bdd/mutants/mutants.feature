@@ -1565,3 +1565,18 @@ Feature: Mutants of the behaviour scenarios
     And I choose the day in 2 days with the keyboard
     And a notice pushes the page down
     Then neither the choice of the day nor the time field moved
+
+  # --- another-day.feature: the order's page on a later day (#700)
+
+  @fail
+  Scenario: M196 another browser shut out, said of the browser that ordered
+    Given the restaurant takes orders up to 3 days ahead
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose the day in 2 days with the keyboard
+    And I place the order
+    Then my order is confirmed
+    When I do not visit the shop for more than a day
+    And I open the page of my order
+    Then I can no longer open the page of my order

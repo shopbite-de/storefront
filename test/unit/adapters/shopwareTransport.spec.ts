@@ -52,6 +52,7 @@ const config = (
 const session = (token?: string): BackendSession => ({
   read: async () => token,
   write: async () => undefined,
+  guestOrders: { read: async () => undefined, write: async () => undefined },
   forwardedFor: "203.0.113.7",
 });
 

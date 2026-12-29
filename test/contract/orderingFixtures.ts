@@ -23,7 +23,7 @@ export function memoryOrderingSeed(scenario: OrderingScenario): MemorySeed {
       config: {
         ...seed.shop.config,
         acceptsOrders: !scenario.orderingClosed,
-        preorderDays: 7,
+        preorderDays: 14,
       },
       openingHours: {
         intervals: ([1, 2, 3, 4, 5, 6, 7] as Weekday[]).map((weekday) => ({
@@ -97,7 +97,8 @@ const laterDay = (moment: unknown): string | null =>
  * (`/account/register` replaces the token and keeps the cart), the
  * customer and its addresses, `/checkout/order` (403 without customer,
  * `CHECKOUT__CART_EMPTY`, the plugin's `shopbite-ordering-paused`; one
- * line per line item id), the customer's orders, the payment.
+ * line per line item id), the customer's orders, a guest's order by deep
+ * link code, e-mail and postal code without a customer, the payment.
  */
 export function fakeShopwareOrdering(
   scenario: OrderingScenario,
@@ -239,6 +240,7 @@ export function fakeShopwareOrdering(
       orderNumber: String(numbers++),
       orderDateTime: PLACED_AT,
       createdAt: PLACED_AT,
+      deepLinkCode: `deep-link-code-${id}`,
       customerComment: comment,
       // the plugin writes it for a later day only, answered in UTC
       customFields:
@@ -404,10 +406,30 @@ export function fakeShopwareOrdering(
         return { data: json };
       }
       if (method === "POST" && path === "/order") {
-        if (!customer) throw httpError(403, "CHECKOUT__CUSTOMER_NOT_LOGGED_IN");
         const criteria = body as Json;
-        const own = orders
-          .filter((entry) => entry.owner === customer.id)
+        const link = (
+          criteria.filter as { field: string; value: string }[] | undefined
+        )?.find((filter) => filter.field === "deepLinkCode");
+        if (!customer && !link)
+          throw httpError(403, "CHECKOUT__CUSTOMER_NOT_LOGGED_IN");
+        const linked = orders.filter(
+          ({ json }) => !link || json.deepLinkCode === link.value,
+        );
+        if (!customer) {
+          // `OrderRoute::checkGuestAuth`: the e-mail and the postal code of
+          // this order, and only a guest's
+          const [found] = linked;
+          if (!found || !criteria.email || !criteria.zipcode)
+            throw httpError(403, "CHECKOUT__GUEST_NOT_AUTHENTICATED");
+          const [billing] = found.json.addresses as Json[];
+          if (
+            criteria.email !== (found.json.orderCustomer as Json).email ||
+            criteria.zipcode !== billing!.zipcode
+          )
+            throw httpError(403, "CHECKOUT__GUEST_WRONG_CREDENTIALS");
+        }
+        const own = linked
+          .filter((entry) => !customer || entry.owner === customer.id)
           .map((entry) => entry.json)
           .reverse();
         const wanted = criteria.ids

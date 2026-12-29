@@ -8,6 +8,7 @@ import {
   type DomainErrorCode,
 } from "../../../shared/domain";
 import type { BackendSession, CustomerPort } from "../../ports";
+import { guestOrders } from "../guestOrders";
 import {
   ADDRESS_ASSOCIATIONS,
   causeOf,
@@ -188,6 +189,7 @@ export function createShopwareCustomer(
       await ask("the login", () =>
         send(session, "POST", "/account/login", { email, password }),
       );
+      await guestOrders.end(session);
       return currentCustomer(session, "the login");
     },
 
@@ -197,9 +199,11 @@ export function createShopwareCustomer(
         await send(session, "POST", "/account/logout", {});
       } catch (error) {
         // a session without a customer is logged out already
-        if (statusOf(error) === 401 || statusOf(error) === 403) return;
-        throw refusal("the logout", error);
+        if (statusOf(error) !== 401 && statusOf(error) !== 403) {
+          throw refusal("the logout", error);
+        }
       }
+      await guestOrders.end(session);
     },
 
     register: async (session, registration, storefrontUrl) => {
@@ -251,6 +255,7 @@ export function createShopwareCustomer(
           confirmationRequired,
         });
       }
+      await guestOrders.end(session);
       return deepFreeze({
         customer: await currentCustomer(session, "the registration"),
         confirmationRequired,
@@ -264,6 +269,7 @@ export function createShopwareCustomer(
       await ask("the confirmation", () =>
         send(session, "POST", "/account/register-confirm", { em, hash }),
       );
+      await guestOrders.end(session);
       return currentCustomer(session, "the confirmation");
     },
 

@@ -101,18 +101,22 @@ export const PIZZERIA: CartScenario = {
   vouchers: [{ code: "WILLKOMMEN", name: "Willkommensrabatt", amount: -2 }],
 };
 
-/** A visitor's session as the BFF hands it to the adapter. */
-export function testSession(initial?: string): BackendSession & {
-  state: () => string | undefined;
-} {
+function testState(initial?: string) {
   let state = initial;
   return {
     read: async () => state,
-    write: async (next) => {
+    write: async (next: string | undefined) => {
       state = next;
     },
     state: () => state,
   };
+}
+
+/** A visitor's session as the BFF hands it to the adapter. */
+export function testSession(initial?: string): BackendSession & {
+  state: () => string | undefined;
+} {
+  return { ...testState(initial), guestOrders: testState() };
 }
 
 const euros = (value: { amountMinor: number }) => value.amountMinor / 100;

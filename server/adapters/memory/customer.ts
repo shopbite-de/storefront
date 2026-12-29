@@ -16,6 +16,7 @@ import {
   type Salutation,
 } from "../../../shared/domain";
 import type { AccountAddress, BackendSession, CustomerPort } from "../../ports";
+import { guestOrders } from "../guestOrders";
 import type { MemoryCart } from "./cart";
 import type { MemoryAccountsView } from "./ordering";
 import {
@@ -173,6 +174,7 @@ export function createMemoryCustomer(options: {
       sessions.set(next, loggedIn.id);
     }
     await session.write(next);
+    await guestOrders.end(session);
     return next;
   }
 

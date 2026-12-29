@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { BackendSession } from "../ports";
+import type { SessionState } from "../ports";
 import type { Sealer } from "./seal";
 
 /** The cookies of one request and its answer. */
@@ -80,6 +80,13 @@ export interface SessionRegistry {
   newestSince(sid: string): number | undefined;
   /** Notes a version at `at` (ms); an older one never replaces a newer one. */
   note(sid: string, ver: number, at: number): void;
+  /**
+   * A state was forgotten with this version (a logout): an older cookie of
+   * the session, wherever it was kept, no longer has it in this process.
+   */
+  forget(sid: string, name: string, ver: number): void;
+  /** Whether a cookie of this version still has the state. */
+  has(sid: string, name: string, ver: number): boolean;
   exclusive<T>(sid: string, task: () => Promise<T>): Promise<T>;
   size(): number;
 }
@@ -87,7 +94,10 @@ export interface SessionRegistry {
 export function createSessionRegistry(options: {
   maxEntries: number;
 }): SessionRegistry {
-  const versions = new Map<string, { ver: number; at: number }>();
+  const versions = new Map<
+    string,
+    { ver: number; at: number; forgotten?: Record<string, number> }
+  >();
   const locks = new Map<string, Promise<unknown>>();
   return {
     newest: (sid) => versions.get(sid)?.ver,
@@ -95,11 +105,19 @@ export function createSessionRegistry(options: {
     note: (sid, ver, at) => {
       const known = versions.get(sid);
       versions.delete(sid);
-      versions.set(sid, known && known.ver >= ver ? known : { ver, at });
+      versions.set(
+        sid,
+        known && known.ver >= ver ? known : { ...known, ver, at },
+      );
       while (versions.size > options.maxEntries) {
         versions.delete(versions.keys().next().value!);
       }
     },
+    forget: (sid, name, ver) => {
+      const known = versions.get(sid);
+      if (known) known.forgotten = { ...known.forgotten, [name]: ver };
+    },
+    has: (sid, name, ver) => ver >= (versions.get(sid)?.forgotten?.[name] ?? 0),
     exclusive: <T>(sid: string, task: () => Promise<T>): Promise<T> => {
       const before = locks.get(sid) ?? Promise.resolve();
       const run = before.then(task, task);
@@ -136,10 +154,12 @@ export function createSessionRegistry(options: {
  *   route still bringing the older cookie later takes it up again
  *   (`isStale()` seals it under a newer version and answers false), so a
  *   browser that never got the newer cookie is not shut out for good.
+ * - A state forgotten here (logout) is gone from older copies of the
+ *   cookie too, as long as this process runs.
  * - An expired, foreign or malformed cookie is a new visitor.
  */
 export interface VisitorSession {
-  scope(adapter: string, options: ScopeOptions): BackendSession;
+  scope(adapter: string, options: ScopeOptions): SessionState;
   /** Runs `task` after the other exclusive tasks of this visitor. */
   exclusive<T>(task: () => Promise<T>): Promise<T>;
   /**
@@ -201,9 +221,17 @@ export function createVisitorSession(options: {
     loaded ??= (async () => {
       const value = cookies.get(cookieName);
       if (!value || value.length > MAX_COOKIE) return null;
-      const payload = sealer.unseal(value);
-      if (!isPayload(payload, now())) return null;
-      if (now() - payload.t > maxAgeSeconds * 1000) return null;
+      const sealed = sealer.unseal(value);
+      if (!isPayload(sealed, now())) return null;
+      if (now() - sealed.t > maxAgeSeconds * 1000) return null;
+      const payload: Payload = {
+        ...sealed,
+        s: Object.fromEntries(
+          Object.entries(sealed.s).filter(([name]) =>
+            registry.has(sealed.sid, name, sealed.ver),
+          ),
+        ),
+      };
       if (outdated(payload)) {
         stale = true;
       } else {
@@ -241,7 +269,7 @@ export function createVisitorSession(options: {
   function scope(
     adapter: string,
     { create, extend }: ScopeOptions,
-  ): BackendSession {
+  ): SessionState {
     return {
       read: async () => {
         await load(extend);
@@ -274,6 +302,7 @@ export function createVisitorSession(options: {
             s: states,
           };
           registry.note(next.sid, next.ver, now());
+          if (state === undefined) registry.forget(next.sid, adapter, next.ver);
           if (Object.keys(states).length === 0) {
             cookies.remove(cookieName);
             current = null;

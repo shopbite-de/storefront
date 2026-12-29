@@ -266,3 +266,69 @@ When("my session ends", async ({ page }) => {
 Then("the page has asked once since then", async ({ page }) => {
   expect(askedSince(page), "requests").toBe(1);
 });
+
+/** The order's own page, from its confirmation. */
+const orderPageOf = (page: Page) =>
+  new URL(page.url()).pathname.replace(/\/erfolg\/?$/, "");
+
+const orderPages = new WeakMap<Page, string>();
+
+When(
+  "I do not visit the shop for more than a day",
+  async ({ page, backend }) => {
+    orderPages.set(page, orderPageOf(page));
+    // no tab is open that asks for the order meanwhile
+    await page.goto("about:blank");
+    await backend.forgetVisitors();
+  },
+);
+
+When("I open the page of my order", async ({ page }) => {
+  await page.goto(orderPages.get(page)!);
+});
+
+/** The page says that it could not load the order, and shows nothing of it. */
+async function expectClosed(page: Page, path: string, email: string) {
+  await page.goto(path);
+  const main = page.getByRole("main");
+  await expect(
+    main.getByText("Die Bestellung konnte nicht geladen werden."),
+  ).toBeVisible();
+  await expect(main).not.toContainText(email);
+  const answer = await page.request.get(path.replace(/.*\//, "/api/orders/"));
+  expect(answer.status()).toBe(404);
+}
+
+Then(
+  "another browser cannot open the page of my order",
+  async ({ page, browser, world, baseURL }) => {
+    const context = await browser.newContext({ baseURL });
+    try {
+      const path = orderPageOf(page);
+      await expectClosed(await context.newPage(), path, world.email);
+    } finally {
+      await context.close();
+    }
+  },
+);
+
+When("I log out as a guest", async ({ page }) => {
+  // only the phone's menu offers it to a guest
+  await page.setViewportSize(SCREENS.phone);
+  await waitForHydration(page);
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: "Menü öffnen", exact: true })
+    .click();
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes("/api/account/logout")),
+    page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Abmelden", exact: true })
+      .click(),
+  ]);
+});
+
+Then("I can no longer open the page of my order", async ({ page, world }) => {
+  await expectClosed(page, orderPageOf(page), world.email);
+});

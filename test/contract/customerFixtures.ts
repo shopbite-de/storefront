@@ -220,9 +220,11 @@ export function fakeShopwareAccounts(
       }
 
       if (method === "POST" && path === "/account/logout") {
-        if (!account)
+        if (!fake().customers.has(token))
           throw httpError(403, "FRAMEWORK__ROUTING_CUSTOMER_NOT_LOGGED_IN");
-        carts.set(saved(account), merged(carts, [saved(account), token]));
+        // a guest's cart goes with the guest
+        if (account)
+          carts.set(saved(account), merged(carts, [saved(account), token]));
         return {
           data: { redirectUrl: null },
           contextToken: rotate(token, carts, undefined, false),

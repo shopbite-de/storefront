@@ -3,6 +3,7 @@ import { germanWords } from "../../support/germanText.mjs";
 import { resolveShopLocale } from "../../../i18n/shopLocale";
 import { createMemoryBackend } from "../../../server/adapters/memory";
 import { demoSeed } from "../../../server/adapters/memory/seed";
+import { testSession } from "../../contract/cart.contract";
 
 /**
  * The demo restaurant's shop setup follows the shop's locale (ADR 0002);
@@ -53,14 +54,7 @@ describe("the memory demo restaurant in English", () => {
 
   it("refuses an unknown voucher in English", async () => {
     const { cart } = createMemoryBackend(english());
-    let state: string | undefined;
-    const session = {
-      read: async () => state,
-      write: async (next: string | undefined) => {
-        state = next;
-      },
-    };
-    const refused = await cart.applyVoucher(session, "NOPE");
+    const refused = await cart.applyVoucher(testSession(), "NOPE");
     const [message] = refused.messages;
     expect(message).toMatchObject({
       code: "voucher_invalid",

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   dishConfiguration,
   isDomainError,
@@ -13,7 +13,9 @@ import type {
 } from "../../server/ports";
 import { COLA, MARGHERITA, SALAMI, LARGE, testSession } from "./cart.contract";
 import {
+  command,
   GUEST,
+  ORDERED_AT,
   RESTAURANT,
   STOREFRONT_URL,
   WISHED,
@@ -816,6 +818,89 @@ function customerSuite(
       expect((await backend.orders.listOrders(other, 1, 10)).orders).toEqual(
         [],
       );
+    });
+  });
+
+  // the proof of a guest's order (#700) is the guest's alone: whoever logs in
+  // or out in this browser afterwards has none
+  describe("a guest's order", () => {
+    async function guestOrder() {
+      const { backend, mails } = given();
+      const session = testSession();
+      await backend.cart.addLine(
+        session,
+        dishConfiguration({ dishId: COLA }),
+        1,
+      );
+      await backend.checkout.registerGuest(session, GUEST, STOREFRONT_URL);
+      vi.useFakeTimers({ toFake: ["Date"], now: ORDERED_AT });
+      const order = await backend.checkout.placeOrder(session, command());
+      return { backend, mails, session, order };
+    }
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each<
+      [string, (backend: Backend, s: BackendSession) => Promise<unknown>]
+    >([
+      ["a logout", (backend, session) => backend.customer.logout(session)],
+      [
+        "a logout after the backend has forgotten the guest",
+        async (backend, session) => {
+          await session.write("a-visitor-the-backend-does-not-know");
+          await backend.customer.logout(session);
+        },
+      ],
+      [
+        "a login",
+        async (backend, session) => {
+          await customer(backend);
+          await backend.customer.login(session, REGISTRATION.email, PASSWORD);
+        },
+      ],
+      [
+        "a new account",
+        (backend, session) =>
+          backend.customer.register(session, REGISTRATION, STOREFRONT_URL),
+      ],
+    ])("is closed by %s", async (_, act) => {
+      const { backend, session, order } = await guestOrder();
+      expect((await backend.orders.getOrder(session, order.id)).id).toBe(
+        order.id,
+      );
+      await act(backend, session);
+      const read = () => backend.orders.getOrder(session, order.id);
+      expect(await code(read)).toBe("not_found");
+      expect(await session.guestOrders.read()).toBeUndefined();
+      await session.write("a-visitor-the-backend-does-not-know");
+      expect(await code(read)).toBe("not_found");
+    });
+
+    it("stays open when a login is refused", async () => {
+      const { backend, session, order } = await guestOrder();
+      expect(
+        await code(() =>
+          backend.customer.login(session, REGISTRATION.email, "falsch"),
+        ),
+      ).toBe("invalid_credentials");
+      await session.write("a-visitor-the-backend-does-not-know");
+      expect((await backend.orders.getOrder(session, order.id)).id).toBe(
+        order.id,
+      );
+    });
+
+    it("keeps no proof of a customer's order", async () => {
+      const { backend } = given();
+      const session = await customer(backend);
+      await backend.cart.addLine(
+        session,
+        dishConfiguration({ dishId: COLA }),
+        1,
+      );
+      const order = await backend.checkout.placeOrder(session, command());
+      await backend.orders.getOrder(session, order.id);
+      expect(await session.guestOrders.read()).toBeUndefined();
     });
   });
 
