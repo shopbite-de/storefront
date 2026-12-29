@@ -18,7 +18,9 @@ const orderAgain = createOrderAgain();
  * dish). The browser sends the same attempt id again when it got no
  * answer, and nothing is added twice (`server/utils/orderAgain.ts`). For
  * the cart it is one change of the guest's (`cartRevision.ts`). 404
- * for another visitor's order, 401 when nobody is logged in.
+ * for an order this visitor cannot open, 401 when the shop knows no
+ * customer or guest of the session either. A guest who can still open the
+ * order may repeat it; the pages offer it in the account only.
  */
 type Answer = Reorder & Readonly<{ cart: CartAnswer }>;
 

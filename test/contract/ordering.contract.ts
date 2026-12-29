@@ -872,8 +872,13 @@ function orderingSuite(
 
       it("stays readable in the browser it was placed in, and only there", async () => {
         const { backend, session, order } = await placed();
-        await forget(session);
+        // while the backend knows the guest, it is an order like any other
         expect(await backend.orders.getOrder(session, order.id)).toEqual(order);
+        await forget(session);
+        expect(await backend.orders.getOrder(session, order.id)).toEqual({
+          ...order,
+          isKeptInBrowser: true,
+        });
         // the id alone, with and without a session
         const other = testSession();
         expect(await isHidden(backend, other, order.id)).toBe(true);
@@ -934,11 +939,28 @@ function orderingSuite(
         expect(await isHidden(backend, session, order.id)).toBe(true);
       });
 
-      it("stays readable after a second order as another guest", async () => {
+      it.each([
+        ["at once", false],
+        ["after the backend has forgotten the first guest", true],
+      ])("ends when another guest orders here, %s", async (_, isLater) => {
         const { backend, session, order } = await placed();
+        if (isLater) await forget(session);
         await backend.checkout.registerGuest(
           session,
           { ...GUEST, email: "erika@example.com" },
+          STOREFRONT_URL,
+        );
+        expect(await isHidden(backend, session, order.id)).toBe(true);
+        await forget(session);
+        expect(await isHidden(backend, session, order.id)).toBe(true);
+      });
+
+      it("stays readable when the same guest orders again, however the address is written", async () => {
+        const { backend, session, order } = await placed();
+        await forget(session);
+        await backend.checkout.registerGuest(
+          session,
+          { ...GUEST, email: ` ${GUEST.email.toUpperCase()} ` },
           STOREFRONT_URL,
         );
         expect((await backend.orders.getOrder(session, order.id)).id).toBe(
@@ -946,11 +968,48 @@ function orderingSuite(
         );
       });
 
-      it("keeps what the cookie has room for: the orders due last", async () => {
+      it("a new order always has its proof; those wished the latest make room", async () => {
+        const inDays = (days: number) => {
+          const at = new Date(Date.now() + days * DAY_MS);
+          const wished = zonedDateTime(at, timeZone("Europe/Berlin"));
+          return command({
+            wishedTime: wishedTime(wished.date, wished.time),
+            wishedAt: { at: at.toISOString(), isForLaterDay: true },
+          });
+        };
+        const { backend, session, order } = await placed(inDays(14));
+        const ids = [order.id];
+        const place = async (orderCommand: ReturnType<typeof command>) => {
+          await backend.cart.addLine(
+            session,
+            dishConfiguration({ dishId: COLA }),
+            1,
+          );
+          ids.push(
+            (await backend.checkout.placeOrder(session, orderCommand)).id,
+          );
+        };
+        // the cookie is full: the next due stay, those far ahead go
+        for (let days = 13; days >= 2; days--) await place(inDays(days));
+        await place(inDays(14));
+        await forget(session);
+        const shown = (id: string) =>
+          backend.orders.getOrder(session, id).then(
+            () => true,
+            () => false,
+          );
+        expect(await shown(ids[13]!)).toBe(true); // the new one, due last
+        expect(await shown(ids[12]!)).toBe(true); // due first
+        expect(await shown(ids[0]!)).toBe(false);
+        expect(await shown(ids[1]!)).toBe(false);
+      });
+
+      it("keeps what the cookie has room for: orders already over go first", async () => {
         const { backend, session, order } = await placed();
         const ids = [order.id];
         for (let i = 0; i < 20; i++) {
-          vi.setSystemTime(Date.now() + 60_000);
+          // the first one is over by the second round, and still readable
+          vi.setSystemTime(Date.now() + (i ? 60_000 : 1.5 * DAY_MS));
           await backend.cart.addLine(
             session,
             dishConfiguration({ dishId: COLA }),

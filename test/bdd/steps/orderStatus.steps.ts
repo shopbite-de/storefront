@@ -329,6 +329,38 @@ When("I log out as a guest", async ({ page }) => {
   ]);
 });
 
+const HIDE = "Auf diesem Gerät nicht mehr anzeigen";
+const HIDDEN = "Ihre Bestellung wird auf diesem Gerät nicht mehr angezeigt.";
+
+Then("the page does not offer to hide my order", async ({ page }) => {
+  // the page has loaded: the order is there
+  await expect(
+    page.getByRole("region", { name: "Ihre Bestellung", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: HIDE })).toHaveCount(0);
+});
+
+When("I hide my order on this device with the keyboard", async ({ page }) => {
+  orderPages.set(page, orderPageOf(page));
+  await waitForHydration(page);
+  await page.getByRole("button", { name: HIDE, exact: true }).focus();
+  await page.keyboard.press("Enter");
+});
+
+Then(
+  "I am told that my order is no longer shown here",
+  async ({ page, world }) => {
+    const told = page.getByRole("main").getByRole("status");
+    await expect(told).toContainText(HIDDEN);
+    // read out, and the keyboard goes on from here
+    await expect(told).toBeFocused();
+    await expect(page.getByRole("main")).not.toContainText(world.email);
+    await expect(
+      page.getByRole("region", { name: "Stand Ihrer Bestellung" }),
+    ).toHaveCount(0);
+  },
+);
+
 Then("I can no longer open the page of my order", async ({ page, world }) => {
   await expectClosed(page, orderPageOf(page), world.email);
 });

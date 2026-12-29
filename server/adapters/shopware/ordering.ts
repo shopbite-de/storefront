@@ -1072,6 +1072,7 @@ export function createShopwareOrdering(
   async function provenOrder(
     session: BackendSession,
     orderId: Id,
+    ms: number,
   ): Promise<SwOrder | undefined> {
     const secret = await guestOrders.secretOf(session, orderId);
     if (!secret) return undefined;
@@ -1095,9 +1096,9 @@ export function createShopwareOrdering(
             ...(session.forwardedFor && {
               forwardedFor: session.forwardedFor,
             }),
-            timeoutMs,
+            timeoutMs: ms,
           }),
-          timeoutMs,
+          ms,
         ),
       // the restaurant changed the address, or the order is gone
       { 400: "not_found", 403: "not_found" },
@@ -1110,12 +1111,21 @@ export function createShopwareOrdering(
     orderId: Id,
   ): Promise<Order> {
     const token = await session.read();
+    // both requests within the time of one
+    const until = performance.now() + timeoutMs;
     const own = await ownOrder(session, orderId);
-    // also when the answer of the placement was lost on its way
-    if (own) await keepProof(session, own);
-    const order = own ?? (await provenOrder(session, orderId));
-    if (!order) throw fail("not_found", "There is no such order.");
-    return toOrder(order, [token]);
+    if (own) {
+      // also when the answer of the placement was lost on its way
+      await keepProof(session, own);
+      return toOrder(own, [token]);
+    }
+    const left = Math.max(1, until - performance.now());
+    const proven = await provenOrder(session, orderId, left);
+    if (!proven) throw fail("not_found", "There is no such order.");
+    return deepFreeze({
+      ...(await toOrder(proven, [token])),
+      isKeptInBrowser: true as const,
+    });
   }
 
   /**
@@ -1263,7 +1273,7 @@ export function createShopwareOrdering(
           causeOf(error),
         );
       }
-      await guestOrders.begin(session);
+      await guestOrders.begin(session, guest.email);
       const orderer = await readOrderer(session);
       if (!orderer) {
         throw fail("backend_unavailable", "Shopware did not keep the guest.");

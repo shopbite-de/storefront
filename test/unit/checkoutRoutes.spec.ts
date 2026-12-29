@@ -912,6 +912,22 @@ describe("a guest's order after the backend has forgotten the guest (#700)", () 
     await isNotFound(copy, id);
   });
 
+  it("ends for good when another guest gives their details here", async () => {
+    const { forget } = await forgetful();
+    const { client, id } = await placed();
+    const copy = copyOf(client);
+    const other = await send(client, {
+      method: "POST",
+      path: "/api/checkout/guest",
+      body: { ...GUEST, email: "erika@example.com" },
+    });
+    expect(other.error).toBeUndefined();
+    await isNotFound(client, id);
+    forget();
+    await isNotFound(client, id);
+    await isNotFound(copy, id);
+  });
+
   it("is only read: its payment and the guest stay closed", async () => {
     const { forget } = await forgetful();
     const { client, id } = await placed();

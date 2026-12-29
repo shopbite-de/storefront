@@ -108,9 +108,14 @@ export function createMemoryOrdering(options: {
   const accountOf = (token: string | undefined) =>
     token ? options.accounts?.()?.ordererOf(token) : undefined;
 
-  /** Whose orders a session sees: the customer's, else the session's. */
+  /**
+   * Whose orders a session sees: the customer's, else its guest's. Who gives
+   * their details again is a new guest, as in Shopware.
+   */
   const ownerOf = (token: string | undefined) =>
-    token ? (accountOf(token)?.owner ?? token) : undefined;
+    token
+      ? (accountOf(token)?.owner ?? orderers.get(token)?.customer.id ?? token)
+      : undefined;
 
   /** The session's customer, else its guest. */
   const storedOrdererOf = (token: string | undefined) =>
@@ -266,7 +271,7 @@ export function createMemoryOrdering(options: {
         billing,
         delivery,
       });
-      await guestOrders.begin(session);
+      await guestOrders.begin(session, guest.email);
       return ordererOf(token)!;
     },
 
@@ -373,13 +378,14 @@ export function createMemoryOrdering(options: {
 
   const orderPort: OrderPort = {
     getOrder: async (session, orderId) => {
+      const owner = ownerOf(await session.read());
       const secret = await guestOrders.secretOf(session, orderId);
-      const proven =
-        secret &&
-        orders.find(
-          ({ order, code }) => order.id === orderId && code === secret[0],
-        );
-      return (proven ?? orderOf(await session.read(), orderId)).order;
+      const found = orders.find(({ order }) => order.id === orderId);
+      if (found && found.owner === owner) return found.order;
+      if (found && secret && found.code === secret[0]) {
+        return deepFreeze({ ...found.order, isKeptInBrowser: true as const });
+      }
+      throw notFound("order", orderId);
     },
 
     listOrders: async (session, page = 1, limit = 10) => {

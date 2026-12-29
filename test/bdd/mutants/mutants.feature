@@ -1580,3 +1580,29 @@ Feature: Mutants of the behaviour scenarios
     When I do not visit the shop for more than a day
     And I open the page of my order
     Then I can no longer open the page of my order
+
+  @fail
+  Scenario: M197 an order that can be hidden, said to offer nothing
+    Given the restaurant takes orders up to 3 days ahead
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose the day in 2 days with the keyboard
+    And I place the order
+    Then my order is confirmed
+    When I do not visit the shop for more than a day
+    And I open the page of my order
+    Then the page does not offer to hide my order
+
+  @fail
+  Scenario: M198 an order that is shown, said to be hidden
+    Given the restaurant takes orders up to 3 days ahead
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose the day in 2 days with the keyboard
+    And I place the order
+    Then my order is confirmed
+    When I do not visit the shop for more than a day
+    And I open the page of my order
+    Then I am told that my order is no longer shown here

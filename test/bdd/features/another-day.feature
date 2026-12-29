@@ -52,8 +52,24 @@ Feature: An order for another day
     And I choose the day in 2 days with the keyboard
     And I place the order
     Then my order is confirmed
+    And the page does not offer to hide my order
     When I log out as a guest
     Then I can no longer open the page of my order
+
+  # the header offers no logout to a guest the backend has forgotten
+  Scenario: A guest hides the order on a shared device
+    Given the restaurant takes orders up to 3 days ahead
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose the day in 2 days with the keyboard
+    And I place the order
+    Then my order is confirmed
+    When I do not visit the shop for more than a day
+    And I open the page of my order
+    Then my order is "Erhalten"
+    When I hide my order on this device with the keyboard
+    Then I am told that my order is no longer shown here
+    And I can no longer open the page of my order
 
   Scenario: A guest picks up an order on another day
     Given the restaurant takes orders up to 3 days ahead
