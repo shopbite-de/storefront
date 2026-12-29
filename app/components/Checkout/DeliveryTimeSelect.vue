@@ -112,9 +112,13 @@ const isLaterToday = computed(
     isValid.value && (isForLater(selected.value) || isBeforeOnlyOpening.value),
 );
 
-/** The line below the time; empty while the method is not known. */
+/**
+ * The line below the time; empty while the method is not known, and before
+ * the only opening without a possible time: the minutes would be wrong.
+ */
 const leadTimeLine = computed(() => {
   if (leadTime.value === null) return "";
+  if (isBeforeOnlyOpening.value && !isValid.value) return "";
   return isLaterToday.value
     ? wording("laterHint", { time: selected.value })
     : wording("leadTimeHint", { minutes: leadTime.value });

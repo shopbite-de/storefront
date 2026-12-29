@@ -59,10 +59,19 @@ mockNuxtImport("useServiceSchedule", () => () => ({
   schedule: ref(schedule.current),
 }));
 
+const mounted: { unmount: () => void }[] = [];
+
 async function mountSelect() {
   lead.current = null;
-  return await mountSuspended(DeliveryTimeSelect);
+  const wrapper = await mountSuspended(DeliveryTimeSelect);
+  mounted.push(wrapper);
+  return wrapper;
 }
+
+// they share the shop's configuration: each one left would follow a change
+afterEach(() => {
+  for (const wrapper of mounted.splice(0)) wrapper.unmount();
+});
 
 /** What the guest reads, without the texts that only keep their room. */
 function visible(wrapper: Awaited<ReturnType<typeof mountSelect>>): string {
@@ -982,6 +991,7 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
     const wrapper = await mountSuspended(DeliveryTimeSelect, {
       props: { clock: new Date() },
     });
+    mounted.push(wrapper);
     setTime("14:05");
     await wrapper.setProps({ clock: new Date() });
     await nextTick();
@@ -1031,6 +1041,8 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
    * | several        | none, or not possible      | in about 30 minutes   |
    * | one            | the same, and before it    | the same (#702)       |
    * |                | opens: any                 | at about that time    |
+   * | one            | none, or not possible,     | empty (#702)          |
+   * |                | before it opens            |                       |
    */
   describe("the line below the time", () => {
     const IN_30 = "Lieferzeit ca. 30 Minuten, zu Stoßzeiten";
@@ -1221,7 +1233,6 @@ describe("DeliveryTimeSelect with one opening a day", () => {
     ["open", "11:00", "delivery", null, "Lieferzeit ca. 30 Minuten"],
     ["open", "11:00", "pickup", null, "Abholbereit in ca. 15 Minuten"],
     ["open", "12:00", "delivery", "19:15", "Lieferung ca. 19:15 Uhr"],
-    ["not possible", "09:00", "delivery", "10:00", "Lieferzeit ca. 30 Min"],
   ] as const)(
     "%s, at %s for %s at %s: %s",
     async (_, now, fulfillment, time, line) => {
@@ -1233,6 +1244,37 @@ describe("DeliveryTimeSelect with one opening a day", () => {
       if (time) await wrapper.get("input").setValue(time);
       expect(visible(wrapper)).toContain(line);
       expect(visible(wrapper).match(/ ca\. /g)).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ["delivery", "10:00"],
+    ["pickup", "10:00"],
+    ["delivery", ""],
+    ["pickup", ""],
+  ] as const)(
+    "promises nothing before the opening for %s at '%s'",
+    async (fulfillment, time) => {
+      schedule.current = DAILY;
+      setTime("19T09:00");
+      lead.fulfillment = fulfillment;
+      lead.leadTime = fulfillment === "pickup" ? 15 : 30;
+      const wrapper = await mountSelect();
+      const field = wrapper.get("input");
+      // this DOM empties a field with a time out of its range, no browser does
+      Object.defineProperty(field.element, "value", {
+        value: time,
+        writable: true,
+      });
+      await field.trigger("input");
+      expect(visible(wrapper).includes("Frühestens ab 11:00")).toBe(!!time);
+      expect(visible(wrapper)).not.toContain(" ca. ");
+      // the line keeps its room
+      expect(
+        wrapper
+          .findAll(".invisible")
+          .some((kept) => / ca\. /.test(kept.text())),
+      ).toBe(true);
     },
   );
 

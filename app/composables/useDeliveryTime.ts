@@ -350,13 +350,13 @@ export function useDeliveryTime(
 
   /**
    * What `helperText` becomes on an open page once the first possible time
-   * lies after the opening: its line keeps that room (#702).
+   * lies after the opening: its line keeps that room (#702). Not with several
+   * openings: the hint of a later one is short, and choosing it would give the
+   * room back.
    */
   const nextHelperText = computed<string | null>(() => {
     const current = open.value;
-    if (!current || isPreorder.value || current !== openings.value[0]) {
-      return null;
-    }
+    if (!current || isPreorder.value || opensAgain.value) return null;
     const { ready, span } = current;
     if (ready > span.opens) return null;
     const from = formatClock(span.opens);
