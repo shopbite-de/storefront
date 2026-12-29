@@ -1556,3 +1556,12 @@ Feature: Mutants of the behaviour scenarios
     And I choose the day in 2 days with the keyboard
     And I reload the checkout
     Then I am asked for another day than the one I chose
+
+  @fail
+  Scenario: M195 a time field that moved when the day was chosen
+    Given the restaurant takes orders up to 3 days ahead
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I choose the day in 2 days with the keyboard
+    And a notice pushes the page down
+    Then neither the choice of the day nor the time field moved

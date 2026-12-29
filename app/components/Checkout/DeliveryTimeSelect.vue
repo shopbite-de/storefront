@@ -511,14 +511,10 @@ const expectedOpening = computed(() => {
           :options="days"
           :is-today-over="needsDay"
         />
-        <!-- the room of the day with the most openings: none moves the page;
-             without a day it is below, not a gap above the time -->
+        <!-- the room of the day with the most openings: none moves the page -->
         <div
           v-if="mostOpenings > 1"
-          :class="[
-            'grid grid-cols-[minmax(0,1fr)] items-start',
-            !openingOptions.length && 'order-last',
-          ]"
+          class="grid grid-cols-[minmax(0,1fr)] items-start"
         >
           <SbChoiceGroup
             v-if="openingOptions.length"
@@ -528,6 +524,12 @@ const expectedOpening = computed(() => {
             :legend="$t('order.deliveryTime.opening.legend')"
             :options="openingOptions"
           />
+          <p
+            v-else
+            class="col-start-1 row-start-1 flex items-center justify-center self-stretch rounded-sb-control border-[1.5px] border-dashed border-sb-line p-4 text-center text-sm text-sb-ink-muted"
+          >
+            {{ $t("order.deliveryTime.day.timesHere") }}
+          </p>
           <CheckoutOpeningsRoom :count="mostOpenings" />
         </div>
         <p role="status" class="sr-only">{{ announced }}</p>
