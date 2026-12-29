@@ -81,6 +81,8 @@ export interface Backend {
    * Shopware whose ShopBite plugin does not say so starts it with any.
    */
   namesMainVariant(): Promise<boolean>;
+  /** Whether the restaurant can take orders for later days (plugin 1.17.0). */
+  takesPreorders(): Promise<boolean>;
   /** During a scenario: what "Lieferung" costs; "Abholung" is free. */
   setDeliveryCosts(amount: number): Promise<void>;
   /**
@@ -240,6 +242,7 @@ function memoryBackend(request: APIRequestContext): Backend {
     setStock: (name, left) => send("PATCH", { stock: { [name]: left } }),
     makeFree: (freeExtra) => send("POST", { freeExtra }),
     namesMainVariant: async () => true,
+    takesPreorders: async () => true,
     setDeliveryCosts: (deliveryCosts) => send("PATCH", { deliveryCosts }),
     failSearch: (searchFails) => send("PATCH", { searchFails }),
     answerSectionDishes: (sectionDishes) => send("PATCH", { sectionDishes }),
@@ -642,6 +645,20 @@ function shopwareBackend(request: APIRequestContext): Backend {
       }
       const { product } = await response.json();
       return "shopbiteMainVariant" in (product.extensions ?? {});
+    },
+    async takesPreorders() {
+      const response = await request.get(
+        `${shopware}/store-api/shopbite/config`,
+        {
+          headers: {
+            "sw-access-key": process.env.NUXT_SHOPWARE_ACCESS_TOKEN ?? "",
+          },
+        },
+      );
+      if (!response.ok()) {
+        throw new Error(`Store API config: HTTP ${response.status()}`);
+      }
+      return "preorderDays" in (await response.json());
     },
     setDeliveryCosts: putDeliveryCosts,
     async failSearch() {
