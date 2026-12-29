@@ -252,12 +252,19 @@ jobs:
           retention-days: 14
 
   e2e-test:
-    name: Behaviour tests (memory)
+    name: Behaviour tests (memory), part ${{ matrix.part }}
     # the Gherkin features of test/bdd against the in-memory backend: no
-    # Shopware, no secrets (the Shopware run: bdd-shopware.yaml)
+    # Shopware, no secrets (the Shopware run: bdd-shopware.yaml). All
+    # scenarios of a server share its one backend, so each part has a server
+    # of its own and one worker. A part is a run of consecutive scenarios;
+    # for more or fewer parts change only the list (1, 2, 3, ...)
     needs: [setup]
-    timeout-minutes: 30
+    timeout-minutes: 20
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v7
 
@@ -280,7 +287,8 @@ jobs:
           key: workspace-${{ runner.os }}-${{ github.sha }}
 
       # a build of its own with the scenario seam; the cached production
-      # build stays without it
+      # build stays without it. Per part: a job that builds once for all of
+      # them starts later than this step ends
       - name: Build with test seams
         env:
           NODE_OPTIONS: "--max_old_space_size=4096"
@@ -292,21 +300,42 @@ jobs:
 
       # playwright.config.ts starts .output/server/index.mjs (webServer)
       - name: Behaviour tests
-        run: pnpm test:bdd --reporter=list,html
+        run: pnpm test:bdd --reporter=list,html --shard=${{ matrix.part }}/${{ strategy.job-total }}
 
       # the same German build: no message key, no unfilled placeholder,
-      # messages without request or compiler (ADR 0002, test/i18n)
+      # messages without request or compiler (ADR 0002, test/i18n). Once, in
+      # the last part, which has the quickest scenarios
       - name: German messages
+        if: matrix.part == strategy.job-total
         run: pnpm test:i18n:de --reporter=list
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: bdd-memory-report
+          name: bdd-memory-report-${{ matrix.part }}
           path: |
             playwright-report/
             test-results/
           retention-days: 14
+
+  e2e-result:
+    name: Behaviour tests (memory)
+    # one check for all parts. It always runs: GitHub counts a skipped check
+    # as passed, so it fails unless every part has run and passed
+    needs: [e2e-test]
+    if: ${{ always() }}
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every part passed
+        env:
+          RESULT: ${{ needs.e2e-test.result }}
+        run: |
+          echo "All parts together: $RESULT"
+          if [ "$RESULT" != success ]; then
+            echo "::error::A part of the behaviour tests failed, was cancelled or did not run ($RESULT)"
+            exit 1
+          fi
 
   english:
     name: English shop (memory)
