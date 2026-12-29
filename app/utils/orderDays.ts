@@ -22,6 +22,7 @@ import {
   MINUTES_PER_DAY,
   minutesSince,
   openingKey,
+  READ_AS_TODAY_MINUTES,
   readyMinutes,
   restaurantNow,
   servicePeriodsOn,
@@ -113,6 +114,23 @@ export function slotIn(
   return null;
 }
 
+/**
+ * Today's opening ends before a time of the coming night that its comment,
+ * which has no date, could not tell from one of last night (`openingsToday`).
+ * An order for a later day carries its date.
+ */
+function readableToday(span: ServiceSpan, now: number): ServiceSpan {
+  const last = now + MINUTES_PER_DAY - READ_AS_TODAY_MINUTES;
+  if (span.closes <= Math.max(last, MINUTES_PER_DAY)) return span;
+  return {
+    ...span,
+    closes: Math.max(
+      last - (last % WISHED_TIME_STEP),
+      MINUTES_PER_DAY - WISHED_TIME_STEP,
+    ),
+  };
+}
+
 /** Up to 24:00 an opening ends at 23:55: 00:00 would read as its morning. */
 const lastMinute = ({ closes }: ServiceSpan) =>
   closes === MINUTES_PER_DAY ? closes - WISHED_TIME_STEP : closes;
@@ -128,22 +146,25 @@ export function orderOpenings(
   preorderDays: number,
 ): readonly OrderOpening[] {
   const { timeZone, holidays, openingHours } = schedule;
-  const { date: today } = restaurantNow(instant, timeZone);
+  const { date: today, minutes } = restaurantNow(instant, timeZone);
   const lead = leadMinutes ?? DEFAULT_LEAD_MINUTES;
   const minute = Math.floor(instant.getTime() / MINUTE_MS) * MINUTE_MS;
   const readyToday = readyMinutes(instant, timeZone, leadMinutes);
 
   const openings = servicePeriodsOn(schedule, today).map(
-    (span): OrderOpening => ({
-      kind: "open",
-      key: openingKey(today, span),
-      day: span.opens < 0 ? -1 : 0,
-      ready: readyToday,
-      span,
-      earliest: Math.max(readyToday, span.opens),
-      latest: lastMinute(span),
-      from: minute + (lead - WISHED_TIME_STEP) * MINUTE_MS,
-    }),
+    (whole): OrderOpening => {
+      const span = readableToday(whole, minutes);
+      return {
+        kind: "open",
+        key: openingKey(today, span),
+        day: span.opens < 0 ? -1 : 0,
+        ready: readyToday,
+        span,
+        earliest: Math.max(readyToday, span.opens),
+        latest: lastMinute(span),
+        from: minute + (lead - WISHED_TIME_STEP) * MINUTE_MS,
+      };
+    },
   );
   const days = Math.min(preorderDays, MAX_PREORDER_DAYS);
   for (let day = 1; day <= days; day++) {

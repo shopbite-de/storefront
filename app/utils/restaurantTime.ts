@@ -340,7 +340,7 @@ export type TodayOpening = Extract<WishedTimeWindow, { kind: "open" }> &
  * (`readComment` of the Shopware adapter: more than 30 minutes before is
  * tomorrow's), rounded up to the grid.
  */
-const READ_AS_TODAY_MINUTES = 35;
+export const READ_AS_TODAY_MINUTES = 35;
 
 /** The start of an opening on the restaurant's calendar (`TodayOpening.key`). */
 export const openingKey = (date: CalendarDate, span: ServiceSpan) =>

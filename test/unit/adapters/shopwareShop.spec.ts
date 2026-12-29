@@ -46,6 +46,27 @@ const row = (
 });
 
 describe("Shopware ShopPort adapter (anti-corruption)", () => {
+  it.each([
+    [undefined, undefined],
+    [null, undefined],
+    [0, undefined],
+    [-1, undefined],
+    [2.5, undefined],
+    ["3", undefined],
+    [1, 1],
+    [14, 14],
+    [99, 14],
+  ])("reads the days ahead %s as %s (#694)", async (stored, days) => {
+    const config = await shopOf({
+      storeApi: answering({
+        "/shopbite/config": { isCheckoutEnabled: true, preorderDays: stored },
+        "/context": {},
+      }),
+    }).getConfig();
+    expect(config.preorderDays).toBe(days);
+    expect("preorderDays" in config).toBe(days !== undefined);
+  });
+
   it("reports an unreachable Shopware as backend_unavailable with the cause", async () => {
     const cause = Object.assign(new Error("[GET] fetch failed"), {
       name: "FetchError",

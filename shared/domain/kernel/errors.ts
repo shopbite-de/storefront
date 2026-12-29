@@ -15,7 +15,10 @@ export const DOMAIN_ERROR_CODES = [
   "backend_unavailable",
   /** The restaurant does not accept orders right now (checkout switch). */
   "ordering_closed",
-  /** The wished time is outside the ordering window. */
+  /**
+   * The wished time is outside the ordering window; with orders for later
+   * days (#694) `details.reason` says why (`WishRefusal`).
+   */
   "outside_ordering_window",
   /** The cart holds nothing to order. */
   "cart_empty",

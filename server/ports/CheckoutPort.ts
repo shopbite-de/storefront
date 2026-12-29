@@ -18,6 +18,13 @@ export type PlaceOrderCommand = Readonly<{
    * checked it against the ordering window.
    */
   wishedTime: WishedTime;
+  /**
+   * The same as one moment (ISO 8601 with offset), while the restaurant
+   * takes orders for later days (#694): the backend checks it too, and it
+   * is the only thing that tells the first pass of a doubled hour from the
+   * second. Missing: today, as before.
+   */
+  wishedAt?: Readonly<{ at: string; isForLaterDay: boolean }>;
   /** Of the selected shipping method: how the wished time is meant. */
   fulfillment: Fulfillment;
   /** The guest's note to the restaurant. */
@@ -36,7 +43,8 @@ export type PaymentRedirect = Readonly<{ redirectUrl: string | null }>;
  * Shopware: shipping/payment methods of the sales channel and the
  * context, guest customers (`/account/register` with `guest`),
  * `/checkout/order`, `/handle-payment`; the wished time travels in the
- * order's customer comment ("Wunschlieferzeit: 18:40"). Sylius: shipping
+ * order's customer comment ("Wunschlieferzeit: 18:40") and, with orders for later days, as the
+ * plugin's `shopbiteWishedAt`. Sylius: shipping
  * and payment method selection of the order, the order's customer and
  * addresses, checkout complete.
  */
@@ -103,7 +111,8 @@ export interface CheckoutPort {
    * up before placing again). `cart_empty`, `ordering_closed`,
    * `shipping_method_blocked`, `payment_method_blocked`,
    * `dish_unavailable`, `unauthenticated` (no guest or customer),
-   * `validation_failed` for other refusals.
+   * `validation_failed` for other refusals. `outside_ordering_window` with
+   * `details.reason` when the backend refuses `wishedAt`.
    */
   placeOrder(
     session: BackendSession,

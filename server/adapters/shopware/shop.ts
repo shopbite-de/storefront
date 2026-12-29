@@ -17,6 +17,7 @@ import {
   type Weekday,
   type WeeklyOpeningInterval,
 } from "../../../shared/domain";
+import { MAX_PREORDER_DAYS } from "../../../app/utils/orderDays";
 import type { ShopPort } from "../../ports";
 import { priceFormatReader, type PriceFormat } from "./catalog";
 import type { StoreApi } from "./storeApi";
@@ -66,8 +67,14 @@ export function toShopConfig(
   const street = text(config.addressStreet);
   const postalCode = text(config.addressPostalCode);
   const city = text(config.addressCity);
+  // plugin 1.17 and newer
+  const days: unknown = config.preorderDays;
   return {
     acceptsOrders: config.isCheckoutEnabled === true,
+    ...(Number.isInteger(days) &&
+      (days as number) > 0 && {
+        preorderDays: Math.min(days as number, MAX_PREORDER_DAYS),
+      }),
     timeZone,
     telephone: text(config.telephone),
     address: street && postalCode && city ? { street, postalCode, city } : null,

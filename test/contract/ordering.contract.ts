@@ -4,6 +4,7 @@ import {
   isDomainError,
   openingInterval,
   timeZone,
+  zonedDateTime,
   wishedTime,
   type Address,
   type DishConfiguration,
@@ -422,6 +423,28 @@ function orderingSuite(
   });
 
   describe("placing an order", () => {
+    it("knows the day of an order for a later day (#694)", async () => {
+      const backend = await given();
+      const session = await guestWithCart(backend);
+      const at = new Date(Date.now() + 3 * 86_400_000);
+      at.setUTCHours(17, 30, 0, 0);
+      const { date, time } = zonedDateTime(at, timeZone("Europe/Berlin"));
+      const order = await backend.checkout.placeOrder(
+        session,
+        command({
+          wishedTime: wishedTime(date, time),
+          wishedAt: { at: at.toISOString(), isForLaterDay: true },
+          note: "Bitte klingeln",
+        }),
+      );
+      expect(order).toMatchObject({
+        wishedTime: { date, time },
+        isForLaterDay: true,
+        note: "Bitte klingeln",
+      });
+      expect(await backend.orders.getOrder(session, order.id)).toEqual(order);
+    });
+
     it("places the cart with its dish configurations, prices and wished time", async () => {
       const backend = await given();
       const session = await guestWithCart(backend);

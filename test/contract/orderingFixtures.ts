@@ -3,7 +3,7 @@ import {
   type MemorySeed,
 } from "../../server/adapters/memory";
 import { createShopwareBackend } from "../../server/adapters/shopware";
-import { leadTime } from "../../shared/domain";
+import { leadTime, openingInterval, type Weekday } from "../../shared/domain";
 import {
   fakeShopwareCart,
   httpError,
@@ -23,7 +23,15 @@ export function memoryOrderingSeed(scenario: OrderingScenario): MemorySeed {
       config: {
         ...seed.shop.config,
         acceptsOrders: !scenario.orderingClosed,
+        preorderDays: 7,
       },
+      openingHours: {
+        intervals: ([1, 2, 3, 4, 5, 6, 7] as Weekday[]).map((weekday) => ({
+          weekday,
+          interval: openingInterval("11:00", "22:00"),
+        })),
+      },
+      holidays: [],
     },
     checkout: {
       shippingMethods: scenario.shippingMethods.map((method) => ({
@@ -76,6 +84,12 @@ export type FakeCustomer = {
   salutationId?: string;
 };
 type Selection = { shippingMethodId: string; paymentMethodId: string };
+
+/** A moment on another day than the fake orders'. */
+const laterDay = (moment: unknown): string | null =>
+  typeof moment === "string" && moment.slice(0, 10) !== PLACED_AT.slice(0, 10)
+    ? moment
+    : null;
 
 /**
  * A fake of the Store API with the ShopBite plugin for the ordering
@@ -174,6 +188,7 @@ export function fakeShopwareOrdering(
     customer: FakeCustomer,
     cart: Json,
     comment: string,
+    wishedAt: string | null,
   ): Json {
     const selection = selectionOf(token);
     const method = shipping(selection.shippingMethodId)!;
@@ -225,6 +240,11 @@ export function fakeShopwareOrdering(
       orderDateTime: PLACED_AT,
       createdAt: PLACED_AT,
       customerComment: comment,
+      // the plugin writes it for a later day only, answered in UTC
+      customFields:
+        wishedAt === null
+          ? null
+          : { shopbite_wished_at: new Date(wishedAt).toISOString() },
       amountTotal: price.totalPrice,
       shippingTotal: 0,
       positionPrice: price.positionPrice,
@@ -377,6 +397,7 @@ export function fakeShopwareOrdering(
           customer,
           cart(),
           (body as Json).customerComment as string,
+          laterDay((body as Json).shopbiteWishedAt),
         );
         orders.push({ owner: customer.id, json });
         lines.splice(0, lines.length);

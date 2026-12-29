@@ -19,13 +19,32 @@ const placement = createOrderPlacement();
  * note?, shown? }` answers `PlacedOrder` (the order, a payment redirect or
  * `paymentFailed`). The restaurant's switch is asked fresh, the cart must
  * have the total, lines and methods the page showed (`shown`), the wished
- * time must lie in the ordering window of the selected shipping method,
+ * time must lie in the ordering window of the selected shipping method
+ * (with orders for later days, #694, by hours, holidays and lead times asked
+ * fresh as well, so a refusal never reaches the backend),
  * and an attempt is placed at most once (`server/utils/orderPlacement.ts`):
  * the browser sends the same attempt id again when it retries.
  */
 export default defineEventHandler(async (event) => {
+  // once per press: whether it takes orders, and for which days
+  let config: ReturnType<typeof shopConfigData.fresh> | undefined;
+  const liveConfig = () => (config ??= shopConfigData.fresh());
   const gates: PlacementGates = {
-    acceptsOrders: async () => (await shopConfigData.fresh()).acceptsOrders,
+    acceptsOrders: async () => (await liveConfig()).acceptsOrders,
+    preorder: async () => {
+      const { preorderDays: days, timeZone } = await liveConfig();
+      if (!days) return null;
+      const [openingHours, holidays, shippingMethods] = await Promise.all([
+        openingHoursData.fresh(),
+        holidaysData.fresh(),
+        shippingMethodsData.fresh(),
+      ]);
+      return {
+        days,
+        schedule: { timeZone, openingHours, holidays },
+        shippingMethods,
+      };
+    },
     schedule: async () => {
       const [config, openingHours, holidays] = await Promise.all([
         shopConfigData.cached(),

@@ -53,6 +53,8 @@ export function createMemoryOrdering(options: {
   cart: MemoryCart;
   /** The checkout switch of the shop. */
   acceptsOrders: () => boolean;
+  /** Refuses a wished moment (#694) by the shop's rules as they are now. */
+  checkMoment?: (at: Date, shippingMethodId: Id | null) => void;
   /** At most this many sessions keep their checkout (oldest first out). */
   maxSessions?: number;
   /** The shop's country, for an address entered without one. */
@@ -175,6 +177,7 @@ export function createMemoryOrdering(options: {
       paymentStatus: "open",
       fulfillment: shipping.fulfillment,
       wishedTime: command.wishedTime,
+      ...(command.wishedAt?.isForLaterDay && { isForLaterDay: true as const }),
       shippingMethod: { id: shipping.id, name: shipping.name },
       paymentMethod: { id: payment.id, name: payment.name },
       lines: cart.lines.map((line, index) => ({
@@ -313,11 +316,18 @@ export function createMemoryOrdering(options: {
           "The restaurant does not take orders now.",
         );
       }
+      const selection = selectionOf(token);
+      if (command.wishedAt) {
+        options.checkMoment?.(
+          new Date(command.wishedAt.at),
+          selection.shippingMethodId,
+        );
+      }
       // changed by this very request: the guest has not seen it
       if (cart.messages.length) {
         throw new DomainError("dish_unavailable", "The cart has changed.");
       }
-      const order = toOrder(cart, orderer, selectionOf(token), command);
+      const order = toOrder(cart, orderer, selection, command);
       orders.push({ owner: ownerOf(token)!, order });
       options.cart.clear(token);
       return order;

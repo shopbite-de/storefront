@@ -2,6 +2,7 @@ import type { components } from "../../../api-types/storeApiTypes";
 import {
   deepFreeze,
   leadTime,
+  MINUTES_PER_DAY,
   type Fulfillment,
   type LeadTime,
   type Media,
@@ -89,6 +90,9 @@ export function toShippingMethods(
           ? entry.fulfillment
           : "delivery",
         leadTime: lead,
+        ...(entry?.leadTimeMinutes === MINUTES_PER_DAY && {
+          needsWholeDay: true as const,
+        }),
         media: toMedia(method.media),
       },
     ];

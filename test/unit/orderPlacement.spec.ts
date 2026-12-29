@@ -1,5 +1,5 @@
 import { shownLines } from "../../app/utils/shownLines";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createMemoryBackend, demoSeed } from "../../server/adapters/memory";
 import type { Backend } from "../../server/ports";
 import {
@@ -626,5 +626,125 @@ describe("the wished time in a later opening of today (#653)", () => {
       date: "2026-11-21",
       time: { minutes: 1155 },
     });
+  });
+});
+
+/**
+ * With orders for later days (#694) the server decides by hours, holidays
+ * and lead times as they are at the press, before the backend is asked.
+ *
+ * | the wish at the press            | answer                              |
+ * | -------------------------------- | ----------------------------------- |
+ * | today or a later day, possible   | the order, sent as one moment       |
+ * | a holiday entered meanwhile      | refused: holiday                    |
+ * | outside the openings             | refused: closed                     |
+ * | beyond the days ahead            | refused: too_far                    |
+ * | over, or too early for the lead  | refused: past, too_soon             |
+ * | the restaurant paused            | ordering_closed                     |
+ * | the same attempt again           | the order placed first, unchecked   |
+ */
+describe("an order for a later day (#694)", () => {
+  const noon = new Date("2026-11-21T12:00:00+01:00");
+
+  async function press(
+    date: string,
+    time: string,
+    change: Partial<ServiceSchedule> = {},
+    overrides: Partial<PlacementGates> = {},
+  ) {
+    const backend = createMemoryBackend();
+    const session = await guestWithMargherita(backend);
+    const placeOrder = vi.fn(backend.checkout.placeOrder);
+    // the memory shop has its own hours and clock: not what is tested here
+    placeOrder.mockImplementation((visitor, { wishedAt: _, ...command }) =>
+      backend.checkout.placeOrder(visitor, command),
+    );
+    const placement = createOrderPlacement({ now: () => noon });
+    const args = {
+      backend: {
+        ...backend,
+        checkout: { ...backend.checkout, placeOrder },
+      },
+      session,
+      visitorKey: "visitor",
+      input: { ...input(), wishedTime: wishedTime(date, time) },
+      gates: gates({
+        // the cached values must not decide
+        schedule: () => Promise.reject(new Error("cached")),
+        shippingMethods: () => Promise.reject(new Error("cached")),
+        preorder: async () => ({
+          days: 7,
+          schedule: { ...allDay, ...change },
+          shippingMethods: demoSeed().checkout.shippingMethods,
+        }),
+        ...overrides,
+      }),
+      urls: () => ({ success: "", failure: "" }),
+    };
+    const outcome = await placement.place(args).catch((error) => error);
+    return { outcome, placeOrder, again: () => placement.place(args) };
+  }
+
+  it.each([
+    ["2026-11-21", "12:30", "2026-11-21T12:30:00+01:00", false],
+    ["2026-11-22", "18:30", "2026-11-22T18:30:00+01:00", true],
+    ["2026-11-28", "22:00", "2026-11-28T22:00:00+01:00", true],
+  ])("sends %s %s as one moment", async (date, time, at, isForLaterDay) => {
+    const { outcome, placeOrder, again } = await press(date, time);
+    expect(placeOrder.mock.calls[0]![1].wishedAt).toEqual({
+      at,
+      isForLaterDay,
+    });
+    // a lost answer, sent again
+    expect(await again()).toEqual(outcome);
+    expect(placeOrder).toHaveBeenCalledOnce();
+  });
+
+  const HOLIDAY = [{ id: "h", firstDay: "2026-11-22", lastDay: "2026-11-22" }];
+  it.each([
+    ["2026-11-22", "18:30", { holidays: HOLIDAY }, "holiday"],
+    ["2026-11-22", "22:30", {}, "closed"],
+    ["2026-11-22", "11:15", {}, "closed"],
+    ["2026-11-29", "18:30", {}, "too_far"],
+    ["2026-11-21", "11:30", {}, "past"],
+    ["2026-11-21", "12:15", {}, "too_soon"],
+  ])(
+    "refuses %s %s without a call to the backend",
+    async (date, time, change, reason) => {
+      const { outcome, placeOrder } = await press(date, time, change);
+      expect(isDomainError(outcome, "outside_ordering_window")).toBe(true);
+      expect((outcome as DomainError).details).toEqual({ reason });
+      expect(placeOrder).not.toHaveBeenCalled();
+    },
+  );
+
+  it("is refused while the restaurant has paused", async () => {
+    const { outcome, placeOrder } = await press(
+      "2026-11-22",
+      "18:30",
+      {},
+      { acceptsOrders: async () => false },
+    );
+    expect(isDomainError(outcome, "ordering_closed")).toBe(true);
+    expect(placeOrder).not.toHaveBeenCalled();
+  });
+
+  it("goes the way of before without days ahead", async () => {
+    const { outcome, placeOrder } = await press(
+      "2026-11-21",
+      "12:30",
+      {},
+      {
+        preorder: async () => null,
+        schedule: async () => allDay,
+        shippingMethods: async () => demoSeed().checkout.shippingMethods,
+      },
+    );
+    expect(outcome).toHaveProperty("order");
+    expect(Object.keys(placeOrder.mock.calls[0]![1]).sort()).toEqual([
+      "fulfillment",
+      "note",
+      "wishedTime",
+    ]);
   });
 });

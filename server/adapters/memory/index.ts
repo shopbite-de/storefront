@@ -7,10 +7,14 @@
  */
 import {
   deepFreeze,
+  DomainError,
   sortOpeningHours,
   timeZone,
+  zonedDateTime,
   type CheckoutSelection,
 } from "../../../shared/domain";
+import { kitchenMinutes } from "../../../app/utils/leadTime";
+import { decideWish } from "../../../app/utils/orderDays";
 import type { Backend, CheckoutPort, ShopPort } from "../../ports";
 import { createMemoryCart } from "./cart";
 import { createMemoryCatalog } from "./catalog";
@@ -79,6 +83,28 @@ export function createMemoryBackend(
     paymentMethods: seed.checkout.paymentMethods ?? [],
     cart,
     acceptsOrders: () => seed.shop.config.acceptsOrders,
+    checkMoment: (at, methodId) => {
+      const { config, openingHours, holidays } = seed.shop;
+      const decision = decideWish(
+        zonedDateTime(at, config.timeZone),
+        new Date(),
+        { timeZone: config.timeZone, openingHours, holidays },
+        kitchenMinutes(shippingMethods, methodId),
+        config.preorderDays ?? 0,
+      );
+      const reason =
+        "refusal" in decision
+          ? decision.refusal
+          : // the other pass of an hour that comes twice
+            Date.parse(decision.at) !== at.getTime() && "closed";
+      if (reason) {
+        throw new DomainError(
+          "outside_ordering_window",
+          "The restaurant takes no order for this moment.",
+          { reason },
+        );
+      }
+    },
     accounts: () => accounts.view,
   });
   selection.of = ordering.selectionOf;

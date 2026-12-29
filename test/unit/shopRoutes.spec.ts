@@ -91,6 +91,41 @@ async function load(path: string, backend: Backend) {
   return { handler, stubs };
 }
 
+describe("the days ahead in the configuration (#694, in preview)", () => {
+  const answer = async (feature: object, banner = false) => {
+    const { backend } = backendWith("shop", "getConfig", async () => ({
+      acceptsOrders: true,
+      preorderDays: 7,
+    }));
+    const { handler } = await load("../../server/api/shop/config.get", backend);
+    const config = useRuntimeConfig();
+    vi.stubGlobal("useRuntimeConfig", () => ({
+      ...config,
+      shopBite: { feature },
+      public: {
+        ...config.public,
+        shopBite: {
+          ...config.public.shopBite,
+          feature: { demoBanner: banner },
+        },
+      },
+    }));
+    return [await handler({}), await handler({ query: { fresh: "1" } })];
+  };
+
+  it("are named only while the feature is on", async () => {
+    const [off, on] = [
+      { acceptsOrders: true },
+      { acceptsOrders: true, preorderDays: 7 },
+    ];
+    expect(await answer({ preorder: false })).toEqual([off, off]);
+    vi.resetModules();
+    expect(await answer({ preorder: true })).toEqual([on, on]);
+    vi.resetModules();
+    expect(await answer({}, true)).toEqual([on, on]);
+  });
+});
+
 describe.each(ROUTES)("$path", ({ path, name, ttl, port, method }) => {
   it("answers the domain value of the port", async () => {
     const { backend, expected } = backendWith(port, method);
