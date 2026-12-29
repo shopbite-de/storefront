@@ -93,6 +93,38 @@ Feature: An order for another day
     Then I am told the restaurant takes no orders right now
     And no order is placed
 
+  Scenario Outline: The restaurant takes orders for today only once I have chosen another day
+    Given the restaurant takes orders up to 3 days ahead
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose the day in 2 days with the keyboard
+    And the restaurant takes orders for today only
+    And I <look again>
+    Then I am asked for a time of today instead of the other day
+    When I wish to get my order an hour after the earliest time
+    Then I read that my order is for today
+    When I place the order
+    Then my order is confirmed
+    And the restaurant has my order for today
+
+    Examples:
+      | look again                      |
+      | reload the checkout             |
+      | wait for the checkout to notice |
+
+  Scenario: The restaurant takes fewer days ahead than the one I have chosen
+    Given the restaurant takes orders up to 3 days ahead
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose the day in 2 days with the keyboard
+    And the restaurant takes orders up to 1 day ahead by now
+    And I place the order
+    Then I am told that the day is too far ahead
+    And no order is placed
+    And the order button asks for a day
+    When I reload the checkout
+    Then I am asked for another day than the one I chose
+
   Scenario: Only the days ahead the restaurant takes are offered
     Given the restaurant takes orders up to 2 days ahead
     And the restaurant has a day off in 1 day
