@@ -1606,3 +1606,14 @@ Feature: Mutants of the behaviour scenarios
     When I do not visit the shop for more than a day
     And I open the page of my order
     Then I am told that my order is no longer shown here
+
+  # --- later-today.feature: before the only opening of the day (#702)
+
+  @fail
+  Scenario: M199 a page that moved said to stand still
+    Given the restaurant opens only for dinner today
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I see where my details are asked for
+    And a notice pushes the page down
+    Then my details are asked for at the same place

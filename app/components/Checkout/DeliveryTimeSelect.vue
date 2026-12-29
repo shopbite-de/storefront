@@ -62,6 +62,7 @@ const {
   isClosedToday,
   isHoliday,
   helperText,
+  nextHelperText,
   firstSlotTime,
   isWithinWindow,
   slotFor,
@@ -72,6 +73,7 @@ const {
   opensAgain,
   isForAfterOpening,
   isForLater,
+  isBeforeOnlyOpening,
   isPreorder,
   needsDay,
   nextOpening,
@@ -102,14 +104,29 @@ const isValid = computed<boolean>(() => {
 });
 
 /**
- * "Ready in about 15 minutes" is wrong for an order hours ahead (#687). With
- * one opening a day the checkout stays as it was.
+ * "Ready in about 15 minutes" is wrong for an order hours ahead (#687), and
+ * for any order before the only opening of the day (#702).
  */
 const isLaterToday = computed(
   () =>
-    (opensAgain.value || isPreorder.value) &&
-    isValid.value &&
-    isForLater(selected.value),
+    isValid.value && (isForLater(selected.value) || isBeforeOnlyOpening.value),
+);
+
+/** The line below the time; empty while the method is not known. */
+const leadTimeLine = computed(() => {
+  if (leadTime.value === null) return "";
+  return isLaterToday.value
+    ? wording("laterHint", { time: selected.value })
+    : wording("leadTimeHint", { minutes: leadTime.value });
+});
+/** All it may become, also with the other method: its room (#702). */
+const leadTimeLines = computed(() =>
+  (["delivery", "pickup"] as const).flatMap((way) => [
+    t(`order.fulfillment.${way}.leadTimeHint`, {
+      minutes: leadTime.value ?? 30,
+    }),
+    t(`order.fulfillment.${way}.laterHint`, { time: "00:00" }),
+  ]),
 );
 
 watch(
@@ -576,7 +593,6 @@ const expectedOpening = computed(() => {
       />
       <SbField
         id="delivery-time"
-        v-slot="{ id, describedBy, invalid }"
         :label="wording('wishedTime')"
         :hint="
           validationError
@@ -587,41 +603,35 @@ const expectedOpening = computed(() => {
         "
         :error="validationError ?? undefined"
       >
-        <ClientOnly>
-          <input
-            :id="id"
-            type="time"
-            :min="minTime ?? undefined"
-            :max="maxTime ?? undefined"
-            step="300"
-            :value="selected"
-            :disabled="isClosedToday || isDayMissing"
-            :aria-describedby="describedBy"
-            :aria-invalid="invalid || undefined"
-            class="min-h-[50px] w-full max-w-48 rounded-sb-control border-[1.5px] border-sb-control bg-sb-surface px-3.5 font-body text-lg font-semibold text-sb-ink tabular-nums focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-sb-focus disabled:opacity-60 aria-invalid:border-sb-danger"
-            @input="handleTimeInput"
-          />
-        </ClientOnly>
+        <template v-if="nextHelperText" #hint>
+          <OrderSteadyText tag="span" :texts="[nextHelperText]">{{
+            helperText
+          }}</OrderSteadyText>
+        </template>
+        <template #default="{ id, describedBy, invalid }">
+          <ClientOnly>
+            <input
+              :id="id"
+              type="time"
+              :min="minTime ?? undefined"
+              :max="maxTime ?? undefined"
+              step="300"
+              :value="selected"
+              :disabled="isClosedToday || isDayMissing"
+              :aria-describedby="describedBy"
+              :aria-invalid="invalid || undefined"
+              class="min-h-[50px] w-full max-w-48 rounded-sb-control border-[1.5px] border-sb-control bg-sb-surface px-3.5 font-body text-lg font-semibold text-sb-ink tabular-nums focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-sb-focus disabled:opacity-60 aria-invalid:border-sb-danger"
+              @input="handleTimeInput"
+            />
+          </ClientOnly>
+        </template>
       </SbField>
       <OrderSteadyText
-        v-if="isLaterToday && leadTime !== null"
+        v-if="leadTime !== null || !isMethodKnown"
         class="text-sm text-sb-ink-muted"
+        :texts="leadTimeLines"
+        >{{ leadTimeLine }}</OrderSteadyText
       >
-        {{ wording("laterHint", { time: selected }) }}
-        <template #reserve>{{
-          wording("leadTimeHint", { minutes: leadTime })
-        }}</template>
-      </OrderSteadyText>
-      <p v-else-if="leadTime !== null" class="text-sm text-sb-ink-muted">
-        {{ wording("leadTimeHint", { minutes: leadTime }) }}
-      </p>
-      <p
-        v-else-if="!isMethodKnown"
-        aria-hidden="true"
-        class="invisible text-sm"
-      >
-        {{ wording("leadTimeHint", { minutes: 30 }) }}
-      </p>
     </template>
     <!-- the room of the form above, so nothing below moves when it arrives -->
     <div
@@ -669,9 +679,7 @@ const expectedOpening = computed(() => {
         >
           <span class="block min-h-[50px]" />
         </SbField>
-        <p class="text-sm">
-          {{ wording("leadTimeHint", { minutes: leadTime ?? 30 }) }}
-        </p>
+        <OrderSteadyText class="text-sm" :texts="leadTimeLines" />
       </div>
     </div>
     <p v-else class="text-sm text-sb-ink-muted" aria-busy="true">
