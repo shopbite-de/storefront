@@ -513,6 +513,16 @@ Then(
   },
 );
 
+Then("the earliest time is filled in", async ({ page }) => {
+  await expect(async () => {
+    const { earliest } = await timeWindow(page);
+    // on the grid of 5 minutes
+    expect(minutes(await timeField(page).inputValue())).toBe(
+      Math.ceil(earliest / 5) * 5,
+    );
+  }).toPass({ timeout: 10_000 });
+});
+
 async function enterGuestDetails(page: Page, world: World) {
   const details = page.getByRole("region", { name: /Ihre Angaben/ });
   for (const [label, value] of [

@@ -1379,3 +1379,14 @@ Feature: Mutants of the behaviour scenarios
     And I go on with the keyboard to the footer
     And a notice covers the page
     Then nothing covers the link with the focus
+
+  # --- the time after a reload
+
+  @fail
+  Scenario: M176 the earliest time filled in for a guest who typed a later one
+    Given the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I wish to get my order at "13:55"
+    And I reload the checkout
+    Then the earliest time is filled in

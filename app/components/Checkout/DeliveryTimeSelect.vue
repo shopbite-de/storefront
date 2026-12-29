@@ -141,6 +141,8 @@ const remembered = shallowRef<RememberedTime | null>(null);
 let rememberedAtFirst: RememberedTime | null = null;
 /** The guest chose an opening or a time on this page. */
 let hasChosen = false;
+/** The guest typed a time that is not possible, and reads why at the field. */
+let isMistyped = false;
 
 /**
  * The shop's time is another than this device's (#682), and what is filled in
@@ -164,21 +166,29 @@ function keepChoice(): void {
   if (chosenOpening.value === null || !selected.value) forgetTime();
   // after midnight today may open once: an older choice must not outlive this
   else if (opensAgain.value || rememberedTime()) {
-    rememberTime({ opening: chosenOpening.value, time: selected.value });
+    rememberTime({
+      opening: chosenOpening.value,
+      time: selected.value,
+      isFilledIn: isPrefilled.value,
+    });
   }
 }
 
 const dayOf = (key: number) => Math.floor(key / MINUTES_PER_DAY);
 
 /**
- * Takes up the remembered choice, if it is still possible. Returns whether
- * the time is settled with it.
+ * Takes up the remembered choice, if it is still possible. Of a time that was
+ * only filled in that is the opening: its earliest time follows the clock and
+ * the shipping method as before the reload (#692). Returns whether the time is
+ * settled with it.
  */
 function takeUpRemembered(next: TodayOpening): boolean {
   if (!remembered.value) return false;
-  const { opening: key, time } = remembered.value;
+  const { opening: key, time, isFilledIn } = remembered.value;
   const opening = openings.value.find((left) => left.key === key);
-  const isPossible = openingOf(time)?.key === key;
+  const isPossible = isFilledIn
+    ? opening !== undefined
+    : openingOf(time)?.key === key;
   // the lead time that decides is not there yet
   if (!isPossible && !isMethodKnown.value) return false;
   remembered.value = null;
@@ -186,8 +196,8 @@ function takeUpRemembered(next: TodayOpening): boolean {
   if (opening) {
     chosenOpening.value = key;
     isOpeningPicked = true;
-    isPrefilled.value = !isPossible;
-    setSelected(isPossible ? time : (firstSlotTime.value ?? ""));
+    isPrefilled.value = isFilledIn || !isPossible;
+    setSelected(isPrefilled.value ? (firstSlotTime.value ?? "") : time);
     return false;
   }
   // over since then: asked for again, like on an open page. A choice of
@@ -196,6 +206,7 @@ function takeUpRemembered(next: TodayOpening): boolean {
   chosenOpening.value = key;
   isOpeningPicked = true;
   isAskingAgain.value = true;
+  isPrefilled.value = isFilledIn;
   formerTime = time;
   clearSelected();
   return true;
@@ -232,10 +243,11 @@ function followOpenings(): void {
     return clearSelected();
   }
   if (!isOpeningPicked) chosenOpening.value = first.key;
+  isMistyped &&= validate(selected.value) !== null;
   if (!selected.value || isPrefilled.value) {
     setSelected(firstSlotTime.value ?? "");
     isPrefilled.value = true;
-  } else if (!isWithinWindow(selected.value)) {
+  } else if (!isMistyped && !isWithinWindow(selected.value)) {
     setSelected(slotFor(selected.value) ?? "");
   }
 }
@@ -295,6 +307,7 @@ function handleTimeInput(event: Event): void {
   }
   remembered.value = null;
   selected.value = value;
+  isMistyped = validate(value) !== null;
   emit("update:modelValue", value || null);
   keepChoice();
   emit("choose");

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mountSuspended, mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { nextTick, ref, type Ref } from "vue";
 import DeliveryTimeSelect from "~/components/Checkout/DeliveryTimeSelect.vue";
+import { shopTimeMoved } from "~/utils/shopClock";
 
 // The time field follows the selected shipping method (shopbite#6):
 // lead time and wording of delivery or pickup.
@@ -588,6 +589,336 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
       const wrapper = await at("12:00");
       await input(wrapper).setValue("13:00");
       expect(sessionStorage).toHaveLength(0);
+    });
+  });
+
+  /**
+   * What a reload leaves of the time (#692). Kept for the tab: the opening the
+   * guest chose, the time in it, and whether the page filled that in.
+   *
+   * | event                    | nobody chose    | opening chosen,  | time typed         |
+   * |                          |                 | time filled in   |                    |
+   * | ------------------------ | --------------- | ---------------- | ------------------ |
+   * | reload                   | the earliest of | the earliest in  | the typed one      |
+   * |                          | the first       | that opening     |                    |
+   * | then another method      | its earliest    | its earliest     | the typed one      |
+   * | then the clock moves on  | the earliest    | the earliest     | the typed one      |
+   * | the clock passes the     | the earliest    | the earliest     | the opening's      |
+   * | time, then a reload      |                 |                  | earliest, forgotten |
+   * | its opening ends on the  | asks            | asks             | asks               |
+   * | reloaded page            |                 |                  |                    |
+   * | its opening ends, then a | the next        | asks, forgotten  | asks, forgotten    |
+   * | reload                   | opening's       |                  |                    |
+   * | ... and another method   | that one's      | its earliest     | the typed one      |
+   * | makes it possible again  | earliest        |                  |                    |
+   * | reload on another day    | the earliest    | the earliest of  | the earliest of    |
+   * |                          |                 | the first        | the first          |
+   * | the shop's time is not   | the earliest    | the earliest in  | the typed one      |
+   * | the device's             |                 | that opening     |                    |
+   * | order refused for the    | follows at once | follows at once  | stays              |
+   * | cart (1)                 |                 |                  |                    |
+   * | order refused for the    | the earliest    | the earliest     | the earliest       |
+   * | time (1)                 |                 |                  |                    |
+   * | order placed (1)         | nothing kept    | forgotten        | forgotten          |
+   * | value of an older        | -               | as typed         | the typed one      |
+   * | version                  |                 |                  |                    |
+   * | storage blocked, reload  | the earliest    | as nobody chose  | as nobody chose    |
+   * | another tab              | has a storage of its own: knows nothing of it |        |
+   *
+   * (1) in CheckoutTimeOver.test.ts.
+   *
+   * An older version did not keep whether the time was filled in. Such a value
+   * counts as typed: at worst the next press is refused for the time and the
+   * one after orders, while the other way round a time the guest typed would
+   * be another one without a word.
+   */
+  describe("a time after a reload (#692)", () => {
+    const KEY = "shopbite-wished-time";
+    const DAY = Date.UTC(2026, 10, 19) / 60_000;
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    const pick = async (wrapper: Select, index: number) => {
+      await radios(wrapper)[index]!.trigger("click");
+      await nextTick();
+    };
+    const value = (wrapper: Select) => input(wrapper).element.value;
+
+    /** What the guest did before the reload, at 12:00. */
+    const BEFORE = {
+      nothing: async () => {},
+      opening: async (wrapper: Select) => {
+        await pick(wrapper, 1);
+        await pick(wrapper, 0);
+      },
+      typed: async (wrapper: Select) => {
+        await input(wrapper).setValue("13:00");
+      },
+      older: async () => {
+        sessionStorage.setItem(
+          KEY,
+          JSON.stringify({ opening: DAY + 690, time: "13:00" }),
+        );
+      },
+    };
+    const reloadedAt = async (time: string, state: keyof typeof BEFORE) => {
+      const first = await at("12:00");
+      await BEFORE[state](first);
+      first.unmount();
+      return at(time);
+    };
+    const pickup = () => switchTo("pickup", 15);
+
+    const ASKS = "";
+    type Row = [
+      event: string,
+      reload: string,
+      then: () => Promise<void>,
+      ...Record<"nothing" | "opening" | "typed", string>[],
+    ];
+    const row = (nothing: string, opening: string, typed: string) => ({
+      nothing,
+      opening,
+      typed,
+    });
+    const ROWS: Row[] = [
+      ["reload", "12:00", async () => {}, row("12:30", "12:30", "13:00")],
+      ["another method", "12:00", pickup, row("12:15", "12:15", "13:00")],
+      [
+        "the clock moves on",
+        "12:00",
+        () => until("12:12"),
+        row("12:45", "12:45", "13:00"),
+      ],
+      [
+        "both",
+        "12:12",
+        async () => {
+          await pickup();
+          await until("12:20");
+        },
+        row("12:40", "12:40", "13:00"),
+      ],
+      [
+        "the clock had passed the time",
+        "12:40",
+        async () => {},
+        row("13:10", "13:10", "13:10"),
+      ],
+      [
+        "its opening ends after it",
+        "12:40",
+        () => until("14:05"),
+        row(ASKS, ASKS, ASKS),
+      ],
+      [
+        "its opening had ended",
+        "14:05",
+        async () => {},
+        row("17:30", ASKS, ASKS),
+      ],
+      [
+        "the shop's time is another than the device's",
+        "12:00",
+        async () => {
+          setTime("12:12");
+          shopTimeMoved.value++;
+          await nextTick();
+        },
+        row("12:45", "12:45", "13:00"),
+      ],
+    ];
+    const STATES = ["nothing", "opening", "typed", "older"] as const;
+
+    it.each(
+      ROWS.flatMap(([event, reload, then, expected]) =>
+        STATES.map(
+          (state) =>
+            [
+              state,
+              event,
+              reload,
+              then,
+              // read as typed
+              expected![state === "older" ? "typed" : state],
+            ] as const,
+        ),
+      ),
+    )("%s: %s", async (state, _, reload, then, expected) => {
+      const wrapper = await reloadedAt(reload, state);
+      await then();
+      expect(value(wrapper)).toBe(expected);
+      expect(asks(wrapper)).toBe(expected === ASKS);
+      expect(isValid(wrapper)).toBe(expected !== ASKS);
+      if (expected === ASKS) expect(sessionStorage).toHaveLength(0);
+    });
+
+    it.each(STATES)("%s: a second reload changes nothing", async (state) => {
+      (await reloadedAt("12:00", state)).unmount();
+      const wrapper = await at("12:12");
+      await pickup();
+      const isTyped = state === "typed" || state === "older";
+      expect(value(wrapper)).toBe(isTyped ? "13:00" : "12:30");
+    });
+
+    it.each(STATES)("%s: another day knows nothing of it", async (state) => {
+      (await reloadedAt("12:00", state)).unmount();
+      vi.setSystemTime(new Date("2026-11-20T12:00:20+01:00"));
+      const wrapper = await mountSelect();
+      expect(value(wrapper)).toBe("12:30");
+      expect(asks(wrapper)).toBe(false);
+    });
+
+    it("keeps the evening, and its earliest time follows", async () => {
+      const first = await at("12:00");
+      await pick(first, 1);
+      first.unmount();
+      const wrapper = await at("12:20");
+      expect(chosen(wrapper)).toEqual([DINNER]);
+      expect(value(wrapper)).toBe("17:30");
+      await until("17:12");
+      expect(value(wrapper)).toBe("17:45");
+      wrapper.unmount();
+      // passed as well: still that opening's earliest, and still kept
+      const again = await at("17:20");
+      expect(value(again)).toBe("17:50");
+      expect(sessionStorage).toHaveLength(1);
+    });
+
+    it("tells the page whether somebody chose the time", async () => {
+      const preselected = async (state: keyof typeof BEFORE) =>
+        (await reloadedAt("12:00", state)).emitted("preselect")!.at(-1);
+      expect(await preselected("opening")).toEqual([true]);
+      expect(await preselected("typed")).toEqual([false]);
+      expect(await preselected("older")).toEqual([false]);
+    });
+
+    it("is typed once the guest types after picking the opening", async () => {
+      const first = await reloadedAt("12:00", "opening");
+      await input(first).setValue("12:30");
+      first.unmount();
+      const wrapper = await at("12:00");
+      await pickup();
+      expect(value(wrapper)).toBe("12:30");
+    });
+
+    it("is filled in once the guest picks an opening after typing", async () => {
+      const first = await reloadedAt("12:00", "typed");
+      await BEFORE.opening(first);
+      first.unmount();
+      const wrapper = await at("12:00");
+      await pickup();
+      expect(value(wrapper)).toBe("12:15");
+    });
+
+    it.each([
+      ["filled in", "14:25"],
+      ["typed", "14:30"],
+      ["of an older version", "14:30"],
+    ])(
+      "comes back with a method that makes it possible again: %s",
+      async (kind, expected) => {
+        lead.fulfillment = "pickup";
+        lead.leadTime = 15;
+        const first = await at("14:03");
+        await pick(first, 1);
+        await pick(first, 0);
+        expect(value(first)).toBe("14:20");
+        if (kind === "typed") await input(first).setValue("14:30");
+        first.unmount();
+        if (kind === "of an older version") {
+          sessionStorage.setItem(
+            KEY,
+            JSON.stringify({ opening: DAY + 690, time: "14:30" }),
+          );
+        }
+        lead.fulfillment = "delivery";
+        lead.leadTime = 30;
+        const wrapper = await at("14:06");
+        expect(asks(wrapper)).toBe(true);
+        await pickup();
+        expect(asks(wrapper)).toBe(false);
+        expect(value(wrapper)).toBe(expected);
+        // and is kept again as what it is
+        wrapper.unmount();
+        lead.fulfillment = "pickup";
+        lead.leadTime = 15;
+        expect(value(await at("14:06"))).toBe(expected);
+      },
+    );
+
+    it.each(["opening", "typed"] as const)(
+      "starts anew without a storage: %s",
+      async (state) => {
+        const blocked = () => {
+          throw new DOMException("blocked", "SecurityError");
+        };
+        vi.stubGlobal("sessionStorage", {
+          getItem: blocked,
+          setItem: blocked,
+          removeItem: blocked,
+        });
+        const wrapper = await reloadedAt("12:00", state);
+        expect(value(wrapper)).toBe("12:30");
+        expect(isValid(wrapper)).toBe(true);
+      },
+    );
+
+    it.each(['"yes"', "1", "null", "{}"])(
+      "counts as typed with %s for filled in",
+      async (isFilledIn) => {
+        sessionStorage.setItem(
+          KEY,
+          `{"opening":${DAY + 690},"time":"13:00","isFilledIn":${isFilledIn}}`,
+        );
+        expect(value(await at("12:00"))).toBe("13:00");
+      },
+    );
+  });
+
+  /**
+   * A time outside the opening shows its error and stays as the guest typed
+   * it (#692): moved into the opening, the button would order a time nobody
+   * chose. One that was possible still moves on when it is over.
+   */
+  describe("a typed time that is not possible", () => {
+    /** This DOM empties a field with a time out of its range, no browser does. */
+    const type = async (wrapper: Select, time: string) => {
+      const { element } = input(wrapper);
+      Object.defineProperty(element, "value", { value: time, writable: true });
+      await input(wrapper).trigger("input");
+    };
+
+    it.each([
+      ["another method", () => switchTo("pickup", 15)],
+      ["the clock", () => until("12:12")],
+    ])("stays with its error after %s", async (_, change) => {
+      for (const time of ["16:00", "12:05", "12:58"]) {
+        const wrapper = await at("12:00");
+        await type(wrapper, time);
+        expect(isValid(wrapper)).toBe(false);
+        await change();
+        expect(input(wrapper).element.value).toBe(time);
+        expect(isValid(wrapper)).toBe(false);
+        expect(input(wrapper).attributes("aria-invalid")).toBe("true");
+        wrapper.unmount();
+        sessionStorage.clear();
+        lead.fulfillment = "delivery";
+        lead.leadTime = 30;
+      }
+    });
+
+    it("counts as possible once a method makes it so", async () => {
+      const wrapper = await at("12:00");
+      await type(wrapper, "12:20");
+      expect(isValid(wrapper)).toBe(false);
+      await switchTo("pickup", 15);
+      expect(input(wrapper).element.value).toBe("12:20");
+      expect(isValid(wrapper)).toBe(true);
+      await switchTo("delivery", 30);
+      expect(input(wrapper).element.value).toBe("12:30");
     });
   });
 
