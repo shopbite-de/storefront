@@ -110,6 +110,8 @@ const TWICE = open([690, 870], [1050, 1380]);
 /** 17:00 to 01:00, split at midnight as the domain keeps it. */
 const NIGHT = open([0, 60], [1020, 1440]);
 
+const HOLIDAY = { id: "h", firstDay: "2026-11-19", lastDay: "2026-11-19" };
+
 /** On 19 November, or `20T00:32` on the day after. */
 const setTime = (time: string) =>
   vi.setSystemTime(
@@ -504,10 +506,75 @@ describe("the press on a checkout from the background (#653)", () => {
       await pass("21:40");
       expect(isAsked(page)).toBe(false);
       expect(label(page)).toContain(CLOSED);
-      // and with one opening a wrong time reads as before
-      const other = await checkoutAt("12:00");
-      await field(other).setValue("23:00");
-      expect(label(other)).toContain(CLOSED);
+    });
+  });
+
+  /**
+   * The button without a valid time (#692): "closed" only when it is.
+   *
+   * | the shop                  | the time                | the button      |
+   * | ------------------------- | ----------------------- | --------------- |
+   * | an opening is left        | typed, not possible     | choose a time   |
+   * | the same, another method  | the same                | choose a time   |
+   * | an opening is left        | the field was emptied   | choose a time   |
+   * | the last one has ended    | none, or a typed one    | closed          |
+   * | a holiday, a day off      | none                    | closed          |
+   */
+  describe("the button without a valid time", () => {
+    /** This DOM empties a field with a time out of its range, no browser does. */
+    const type = async (page: Checkout, time: string) => {
+      Object.defineProperty(field(page).element, "value", {
+        value: time,
+        writable: true,
+      });
+      await field(page).trigger("input");
+    };
+    const says = (page: Checkout, text: string) => {
+      expect(label(page)).toContain(text);
+      expect(label(page)).not.toContain(text === ASKED ? CLOSED : ASKED);
+      expect(label(page)).not.toContain("Zahlungspflichtig bestellen");
+    };
+
+    it.each([
+      ["one opening", ONCE, "23:00"],
+      ["one opening, too early", ONCE, "12:05"],
+      ["two openings", TWICE, "16:00"],
+      ["one opening, emptied", ONCE, ""],
+    ])("asks for a time while open: %s", async (_, schedule, time) => {
+      state.schedule = schedule;
+      const page = await checkoutAt("12:00");
+      await type(page, time);
+      says(page, ASKED);
+    });
+
+    it("still asks after another method, until the time is possible", async () => {
+      state.schedule = ONCE;
+      const page = await checkoutAt("12:00");
+      await type(page, "23:00");
+      switchTo("pickup", 15);
+      await flushPromises();
+      expect(field(page).element.value).toBe("23:00");
+      says(page, ASKED);
+      await type(page, "13:00");
+      expect(label(page)).toContain("Zahlungspflichtig bestellen");
+    });
+
+    it("says closed once the last opening ends with a wrong time", async () => {
+      state.schedule = ONCE;
+      const page = await checkoutAt("21:20");
+      await type(page, "23:00");
+      says(page, ASKED);
+      await pass("21:50");
+      says(page, CLOSED);
+    });
+
+    it.each([
+      ["after the last opening", ONCE, "22:30"],
+      ["on a day off", { ...ONCE, openingHours: { intervals: [] } }, "12:00"],
+      ["on a holiday", { ...ONCE, holidays: [HOLIDAY] }, "12:00"],
+    ])("says closed %s", async (_, schedule, now) => {
+      state.schedule = schedule;
+      says(await checkoutAt(now), CLOSED);
     });
   });
 
