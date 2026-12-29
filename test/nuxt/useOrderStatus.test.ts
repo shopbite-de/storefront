@@ -16,6 +16,10 @@ import type { Order, OrderStatus } from "../../shared/domain";
  * | open, in_progress   | visible     | ok                   | its state      | 15 s after the answer           |
  * | open, in_progress   | visible     | running (slow)       | last known     | none before it ends (30 s most) |
  * | open, in_progress   | visible     | failed 1, 2, 3 …     | last known     | after 30, 60, 60 … s            |
+ * | the same, for a     | visible     | ok, failed           | last known     | 5 minutes after the answer;     |
+ * | later day (#694),   |             |                      |                | the usual pauses from an hour   |
+ * | kitchen > 60 min    |             |                      |                | before the kitchen starts       |
+ * | away                | coming back | any                  | last known     | at once, as above               |
  * | any                 | any         | 404, session ended   | last known     | never                           |
  * | any                 | any         | older than a newer   | the newer      | as the newer says               |
  * | open, in_progress   | hidden      | any                  | last known     | none                            |
@@ -941,5 +945,48 @@ describe("on a device with a wrong clock (#685)", () => {
     expect(fetched).toHaveBeenCalledTimes(1);
     await pass(30_000);
     expect(fetched).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("an order for a later day (#694)", () => {
+  const MINUTE = 60_000;
+  const later = (minutes: number, date = "2026-11-23") =>
+    orderOf("open", {
+      wishedTime: { date, time: { minutes } },
+      isForLaterDay: true,
+    } as Partial<Order>);
+  // Monday 18:30; the page is opened on Saturday 18:00
+
+  it("is asked for every 5 minutes, at once for a guest who returns", async () => {
+    fetched.mockImplementation(async () => later(1110));
+    await followed(later(1110));
+    await pass(5 * MINUTE - 1);
+    expect(fetched).not.toHaveBeenCalled();
+    await pass(1);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    fetched.mockRejectedValueOnce(failure(503));
+    await pass(5 * MINUTE);
+    expect(fetched).toHaveBeenCalledTimes(2);
+    await pass(5 * MINUTE);
+    expect(fetched).toHaveBeenCalledTimes(3);
+    show("hidden");
+    await pass(MINUTE);
+    show("visible");
+    await flushPromises();
+    expect(fetched).toHaveBeenCalledTimes(4);
+  });
+
+  it("is followed as usual from an hour before the kitchen starts", async () => {
+    // past midnight: 01:00 on Sunday, the kitchen starts at 00:00
+    const order = later(60, "2026-11-22");
+    fetched.mockImplementation(async () => order);
+    await followed(order);
+    await pass(4 * 60 * MINUTE);
+    const slow = fetched.mock.calls.length;
+    expect(slow).toBeLessThanOrEqual(48);
+    await pass(65 * MINUTE);
+    fetched.mockClear();
+    await pass(MINUTE);
+    expect(fetched.mock.calls.length).toBeGreaterThanOrEqual(3);
   });
 });

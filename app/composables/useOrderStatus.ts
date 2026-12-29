@@ -14,7 +14,8 @@ import { SHIPPING_METHODS_KEY } from "./useShippingMethods";
  *
  * - one request at a time: the next is planned when the last has ended, by
  *   its answer or after `READ_LIMIT_MS`; an answer given up is dropped
- * - 15 s after an answer, 30 and then 60 s after failures in a row
+ * - 15 s after an answer, 30 and then 60 s after failures in a row; 5
+ *   minutes while an order for a later day (#694) is far away
  * - a hidden page asks nothing; back again (a tab, or the browser's back
  *   button) it asks at once, but never within 15 s of the last request. A
  *   request still running after that time is given up for it: its
@@ -107,6 +108,12 @@ export function useOrderStatus(
       );
   }
 
+  const pauseNow = () =>
+    order.value?.isForLaterDay &&
+    minutesToKitchen.value > STATUS_LONG_PAUSE_MINUTES
+      ? STATUS_LONG_PAUSE_MS
+      : statusPause(failures);
+
   function mayAsk(): boolean {
     if (isOver || running || !status.value || !order.value) return false;
     if (isFinalStatus(status.value)) return false;
@@ -160,7 +167,7 @@ export function useOrderStatus(
       const code = domainErrorCode(error);
       isOver = code === "not_found" || code === "unauthenticated";
     }
-    plan(statusPause(failures));
+    plan(pauseNow());
   }
 
   function giveUp() {
@@ -209,7 +216,7 @@ export function useOrderStatus(
       window.addEventListener("pageshow", followRestore);
       // the browser may keep the page and freeze its request with it
       window.addEventListener("pagehide", giveUp);
-      plan(STATUS_PAUSE_MS);
+      plan(pauseNow());
     },
     { flush: "sync" },
   );

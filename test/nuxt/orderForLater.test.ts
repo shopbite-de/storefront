@@ -196,6 +196,71 @@ describe("the account's list of orders", () => {
   });
 });
 
+/**
+ * An order for a later day (#694), placed on Saturday 21 November for
+ * Tuesday 24 November, 18:30. The same words in the list, on the order's own
+ * page and among its facts.
+ *
+ * | the page is open              | the wished time           | the state     |
+ * | ----------------------------- | ------------------------- | ------------- |
+ * | before that day               | Dienstag, 24. November,   | Erhalten      |
+ * |                               | 18:30 Uhr                 |               |
+ * | on that day, over midnight    | 18:30 Uhr                 | until 17:45   |
+ * |                               |                           | Erhalten      |
+ * | after that day                | with the day again        | as it is      |
+ * | the device is in another zone | the restaurant's day      | the same      |
+ */
+describe("an order for a later day (#694)", () => {
+  const later = (status: OrderStatus = "in_progress") =>
+    ({
+      ...orderOf(status, 1110),
+      wishedTime: { date: "2026-11-24", time: { minutes: 1110 } },
+      isForLaterDay: true,
+    }) as Order;
+  const DAY = "Dienstag, 24. November, 18:30 Uhr";
+  const pass = async (instant: string) => {
+    vi.setSystemTime(new Date(instant));
+    vi.advanceTimersByTime(60_000);
+    await flushPromises();
+  };
+
+  it("has its day in the list, except on that day", async () => {
+    const page = await listOf(later());
+    expect(state(page)).toBe(`Erhalten · Wunschabholzeit: ${DAY}`);
+    await pass("2026-11-24T00:01:00+01:00");
+    expect(state(page)).toBe("Erhalten · Wunschabholzeit: 18:30 Uhr");
+    await pass("2026-11-24T17:50:00+01:00");
+    expect(state(page)).toBe("In Bearbeitung");
+  });
+
+  it("goes by the restaurant's day, not the device's", async () => {
+    // still Monday in Berlin, Tuesday in Asia; and the other way round
+    vi.setSystemTime(new Date("2026-11-23T23:30:00+01:00"));
+    expect(state(await listOf(later()))).toContain(DAY);
+    vi.setSystemTime(new Date("2026-11-24T00:30:00+01:00"));
+    expect(state(await listOf(later()))).not.toContain("Dienstag");
+  });
+
+  it("has it on the order's own page", async () => {
+    mocks.order.mockReturnValue(later());
+    const page = await mountSuspended(OrderConfirmation, {
+      props: { orderId: "order-1", kind: "success" },
+    });
+    await vi.waitFor(() =>
+      expect(page.find('[role="status"][aria-atomic]').exists()).toBe(true),
+    );
+    const box = page.get('[aria-labelledby="bestellung-stand"]');
+    expect(box.text()).toContain(`Wunschabholzeit: ${DAY}`);
+    expect(box.get('[role="status"]').text()).toContain("Erhalten");
+    const facts = page.get('[aria-labelledby="bestellung-details"]');
+    expect(facts.text()).toContain(DAY);
+    await pass("2026-11-24T00:01:00+01:00");
+    expect(box.text()).toContain("Wunschabholzeit: 18:30 Uhr");
+    await pass("2026-11-25T09:00:00+01:00");
+    expect(box.text()).toContain(DAY);
+  });
+});
+
 describe("the facts of an order without its state above", () => {
   it.each([
     ["for later", 1260, "Erhalten"],

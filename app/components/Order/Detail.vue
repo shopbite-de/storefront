@@ -16,12 +16,16 @@ const props = defineProps<{
 const { getFormattedMoney } = useCommercePrice();
 const { t } = useI18n();
 const isForLater = useForLater();
+const wishedDay = useWishedDay();
 
 // The checkout's wished time ("Wunschlieferzeit"/"Wunschabholzeit" in the
 // order); another note of the guest where there is none.
 const wishedTime = computed(() => {
   const wished = props.order.wishedTime;
-  return wished ? formatClock(wished.time.minutes) : (props.order.note ?? "");
+  if (!wished) return props.order.note ?? "";
+  const time = formatClock(wished.time.minutes);
+  const day = wishedDay(props.order);
+  return day ? t("order.detail.wishedDayTime", { day, time }) : time;
 });
 
 // Restaurants sell gross prices; net orders (B2B) list the tax on top.

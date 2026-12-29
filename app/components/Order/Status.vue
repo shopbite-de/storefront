@@ -15,6 +15,8 @@ const props = defineProps<{
    * its room.
    */
   expected: { time: string; isApproximate: boolean; isOver: boolean } | null;
+  /** The day of the wished time, when it is not today (#694). */
+  day?: string | null;
   /**
    * The kitchen need not start yet: the receipt is printed, but nobody cooks
    * (#653). The words are those of an order that was received.
@@ -102,12 +104,17 @@ const EXPECTED = {
       ]"
     >
       {{
-        $t(
-          EXPECTED[fulfillment][
-            expected.isApproximate ? "approximate" : "wished"
-          ],
-          { time: expected.time },
-        )
+        day
+          ? $t(`order.fulfillment.${fulfillment}.wishedDayAt`, {
+              day,
+              time: expected.time,
+            })
+          : $t(
+              EXPECTED[fulfillment][
+                expected.isApproximate ? "approximate" : "wished"
+              ],
+              { time: expected.time },
+            )
       }}
     </p>
   </section>
