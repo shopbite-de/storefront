@@ -51,6 +51,8 @@ export function useDeliveryTime(
   const { data: config } = useNuxtData<ShopConfig>(SHOP_CONFIG_KEY);
   const preorderDays = computed(() => config.value?.preorderDays ?? 0);
   const isPreorder = computed(() => preorderDays.value > 0);
+  /** Hours, holidays and configuration are there: a failed request empties them. */
+  const isKnown = computed(() => Boolean(schedule.value && config.value));
   const openings = computed<readonly (TodayOpening | OrderOpening)[]>(() => {
     if (!schedule.value) return [];
     return isPreorder.value
@@ -468,6 +470,7 @@ export function useDeliveryTime(
     earliestDay,
     isPreorder,
     preorderDays,
+    isKnown,
     daysAhead,
     dayOf,
     needsDay,

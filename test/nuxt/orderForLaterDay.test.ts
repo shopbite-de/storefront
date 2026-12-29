@@ -1,7 +1,7 @@
 import { flushPromises } from "@vue/test-utils";
 import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ref, type Ref } from "vue";
+import { reactive, ref, type Ref } from "vue";
 import { forgetShopTime, noteShopTime, readClocks } from "~/utils/shopClock";
 import DeliveryTimeSelect from "~/components/Checkout/DeliveryTimeSelect.vue";
 import Summary from "~/components/Checkout/Summary.vue";
@@ -66,10 +66,27 @@ import { eur } from "../support/dishes";
  * | "today" is another day (a      | was the choice, not that date            |
  * | wrong device clock)            |                                          |
  * | the answer was lost            | "not confirmed", the choice stays        |
- * | refused, and then the choice   | the message about the time goes          |
- * | is possible again              |                                          |
- * | refused, no day has a time     | told that its day is gone, by its name   |
  * | F no days ahead                | no choice of a day, the page as it was   |
+ *
+ * G: the message at the button after a refusal, by what the page knows then.
+ * "Knows": hours, holidays, configuration and methods are loaded, and the
+ * shipping method is the one of the press. The guest's next choice or press
+ * always takes it back.
+ *
+ * | what the page knows            | it says       | possible again, it   |
+ * | ------------------------------ | ------------- | -------------------- |
+ * | not all (a request failed)     | the server's reason, else "choose a  |
+ * |                                | new time"     | is judged once known |
+ * | the time is not possible,      | the reason    | goes                 |
+ * | other days are                 |               |                      |
+ * | the same, no day is            | the lost day  | goes                 |
+ * | nothing wrong with the time    | the reason    | stays                |
+ * | and after any of these:                                               |
+ * | a request fails, and works     | the reason    | as before            |
+ * | another method, and back       | the reason, or the lost day while no |
+ * |                                | day is left   | as before            |
+ * | the last other days go         | the lost day, as the time field      |
+ * | no days ahead any more         | "only today", as the time field      |
  *
  * Two tabs do not share the choice (sessionStorage); the cart they share is
  * ordered once (`orderPlacement.spec.ts`).
@@ -83,6 +100,7 @@ const { state, mocks } = vi.hoisted(() => ({
     placeOrder: vi.fn(),
     checkAcceptsOrders: vi.fn(),
     refreshShopData: vi.fn(),
+    refreshNuxtData: vi.fn(),
   },
 }));
 
@@ -90,6 +108,7 @@ mockNuxtImport("useServiceSchedule", () => () => ({
   schedule: state.schedule,
 }));
 mockNuxtImport("refreshShopData", () => mocks.refreshShopData);
+mockNuxtImport("refreshNuxtData", () => mocks.refreshNuxtData);
 mockNuxtImport("useOpeningHoursData", () => () => ({
   isLoaded: ref(true),
   isLoading: ref(false),
@@ -124,7 +143,7 @@ mockNuxtImport("useCartData", () => () => ({
 }));
 mockNuxtImport("useCustomer", () => () => ({ isLoggedIn: ref(false) }));
 mockNuxtImport("useShopConfig", () => () => ({
-  acceptsOrders: computed(() => shop().acceptsOrders),
+  acceptsOrders: computed(() => config().value?.acceptsOrders ?? false),
   timeZone: ref("Europe/Berlin"),
   refresh: vi.fn(),
   checkAcceptsOrders: mocks.checkAcceptsOrders,
@@ -284,6 +303,7 @@ describe("the checkout with orders for later days (#694)", () => {
     mocks.placeOrder.mockReset().mockResolvedValue({ order: { id: "1" } });
     mocks.checkAcceptsOrders.mockReset().mockResolvedValue(true);
     mocks.refreshShopData.mockReset().mockResolvedValue(undefined);
+    mocks.refreshNuxtData.mockReset().mockResolvedValue(undefined);
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
   });
@@ -913,6 +933,196 @@ describe("the checkout with orders for later days (#694)", () => {
       expect(page.text()).toContain("Bestellung nicht bestätigt");
       expect(shown()).toEqual([SATURDAY, "12:00", ORDERS]);
     });
+  });
+
+  describe("G: the message after a refusal (#698)", () => {
+    const REASONS = [
+      ["closed", "Zu dieser Zeit haben wir geschlossen"],
+      ["holiday", "An diesem Tag haben wir geschlossen."],
+      ["too_far", "Für diesen Tag nehmen wir noch keine Bestellungen an."],
+      ["past", "Bitte wählen Sie eine neue Zeit"],
+    ] as const;
+    const GONE = "Der gewählte Tag (Samstag, 21. November) ist nicht mehr";
+    const ONLY = "Bestellungen für einen anderen Tag sind nicht mehr möglich";
+    const FREE = { id: "h", firstDay: "2026-11-19", lastDay: "2026-11-30" };
+    const setSchedule = async (schedule: unknown) => {
+      state.schedule!.value = schedule;
+      await flushPromises();
+    };
+    const setConfig = async (value: Shop | null) => {
+      config().value = value as Shop;
+      await flushPromises();
+    };
+    const TAKES = { acceptsOrders: true, preorderDays: 7 };
+    const told = () =>
+      page
+        .get(".checkout-answer")
+        .findAll('[role="alert"]')
+        .map((one) => one.text())
+        .join();
+    /** The press the server refuses; `learn`: what the page loads then. */
+    const refused = async (reason: string, learn?: () => Promise<void>) => {
+      refuse("outside_ordering_window", reason);
+      if (learn) mocks.refreshShopData.mockImplementationOnce(learn);
+      await press();
+      await flushPromises();
+      expect(told()).toContain("wurde noch nicht aufgegeben");
+    };
+    beforeEach(async () => {
+      await openedAt("19T12:00");
+      await pickDay(SATURDAY);
+    });
+
+    it.each(REASONS)(
+      "says the server's reason while the hours are not loaded: %s",
+      async (reason, words) => {
+        await refused(reason, () => setSchedule(null));
+        expect(told()).toContain(words);
+        expect(told()).not.toContain(GONE);
+      },
+    );
+
+    it.each(REASONS)(
+      "says the server's reason while the configuration is missing: %s",
+      async (reason, words) => {
+        await refused(reason, () => setConfig(null));
+        expect(told()).toContain(words);
+        expect(told()).not.toContain(ONLY);
+      },
+    );
+
+    it("names the lost day once the hours are there and say so", async () => {
+      await refused("holiday", () => setSchedule(null));
+      await setSchedule({ ...scheduled(HOURS), holidays: [FREE] });
+      expect(told()).toContain(GONE);
+      await setSchedule(scheduled(HOURS));
+      expect(shown()).toEqual([SATURDAY, "12:00", ORDERS]);
+      expect(told()).toBe("");
+    });
+
+    it("stays when the hours are there and say nothing", async () => {
+      await refused("closed", () => setSchedule(null));
+      await setSchedule(scheduled(HOURS));
+      expect(shown()).toEqual([SATURDAY, "12:00", ORDERS]);
+      expect(told()).toContain(REASONS[0][1]);
+    });
+
+    it.each(REASONS.slice(0, 3))(
+      "stays when the configuration is missing for one poll: %s",
+      async (reason, words) => {
+        await refused(reason);
+        await setConfig(null);
+        expect(told()).toContain(words);
+        await setConfig(TAKES);
+        expect(shown()).toEqual([SATURDAY, "12:00", ORDERS]);
+        expect(told()).toContain(words);
+      },
+    );
+
+    it("stays when the hours are missing for a while", async () => {
+      await refused("closed");
+      await setSchedule(null);
+      expect(told()).toContain(REASONS[0][1]);
+      await setSchedule(scheduled(HOURS));
+      expect(told()).toContain(REASONS[0][1]);
+    });
+
+    it.each([400, 1440])(
+      "stays when the method is switched away and back: %i minutes",
+      async (minutes) => {
+        await refused("closed");
+        await switchTo(minutes);
+        expect(button()).not.toBe(ORDERS);
+        if (minutes === 1440) expect(told()).toContain(GONE);
+        await switchTo(30);
+        expect(shown()).toEqual([SATURDAY, "12:00", ORDERS]);
+        expect(told()).toContain(REASONS[0][1]);
+      },
+    );
+
+    it("goes by the method of the press when the hours come later", async () => {
+      await refused("closed", () => setSchedule(null));
+      const selected = reactive(METHODS);
+      selected.shippingMethodId = "sm2";
+      await switchTo(400);
+      await setSchedule(scheduled(HOURS));
+      selected.shippingMethodId = "sm1";
+      await switchTo(30);
+      expect(shown()).toEqual([SATURDAY, "12:00", ORDERS]);
+      expect(told()).toContain(REASONS[0][1]);
+    });
+
+    it("goes when the holiday does, whatever failed meanwhile", async () => {
+      const holiday = scheduled(HOURS, "2026-11-21");
+      await refused("holiday", () => setSchedule(holiday));
+      await setConfig(null);
+      await setConfig(TAKES);
+      await switchTo(400);
+      await switchTo(30);
+      expect(told()).toContain(REASONS[1][1]);
+      await setSchedule(scheduled(HOURS));
+      expect(shown()).toEqual([SATURDAY, "12:00", ORDERS]);
+      expect(told()).toBe("");
+    });
+
+    it("names the lost day, as the time field does, when the last other days go", async () => {
+      const holiday = scheduled(HOURS, "2026-11-21");
+      await refused("holiday", () => setSchedule(holiday));
+      expect(told()).toContain("Bitte wählen Sie einen anderen Tag");
+      await setSchedule({ ...scheduled(HOURS), holidays: [FREE] });
+      expect(alerts()).toEqual([
+        expect.stringContaining(GONE),
+        expect.stringContaining(GONE),
+      ]);
+      expect(told()).not.toContain("Bitte wählen Sie einen anderen Tag");
+      // and asks again when there are other days again
+      await setSchedule(holiday);
+      expect(told()).toContain(REASONS[1][1]);
+    });
+
+    it("says that only today is left, as the time field does", async () => {
+      await refused("holiday", () =>
+        setSchedule(scheduled(HOURS, "2026-11-21")),
+      );
+      await setConfig({ acceptsOrders: true });
+      expect(told()).toContain(ONLY);
+    });
+
+    it("leaves the message alone in a shop without days ahead", async () => {
+      page.unmount();
+      sessionStorage.clear();
+      delete shop().preorderDays;
+      await openedAt("19T12:00");
+      mocks.checkAcceptsOrders.mockImplementationOnce(async () => {
+        await switchTo(400);
+        return true;
+      });
+      await press();
+      const words = told();
+      expect(words).toContain("wurde noch nicht aufgegeben");
+      await switchTo(30);
+      expect(button()).toBe(ORDERS);
+      expect(told()).not.toBe("");
+    });
+  });
+
+  it("loads the methods again when days ahead come, not without (#698)", async () => {
+    delete shop().preorderDays;
+    await openedAt("19T12:00");
+    const poll = async (preorderDays?: number) => {
+      config().value = {
+        acceptsOrders: true,
+        ...(preorderDays && { preorderDays }),
+      };
+      await flushPromises();
+    };
+    await poll();
+    expect(mocks.refreshNuxtData).not.toHaveBeenCalled();
+    await poll(5);
+    expect(mocks.refreshNuxtData.mock.calls).toEqual([["shipping-methods"]]);
+    await poll(3);
+    await poll();
+    expect(mocks.refreshNuxtData).toHaveBeenCalledOnce();
   });
 
   it("puts nothing but its own attributes into the page (#698)", async () => {

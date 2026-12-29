@@ -4,6 +4,7 @@ import { ref } from "vue";
 export const todayOnly = () => ({
   isPreorder: ref(false),
   preorderDays: ref(0),
+  isKnown: ref(true),
   daysAhead: () => 0,
   earliestDay: ref(null),
   longestDescription: ref(""),
