@@ -166,8 +166,8 @@ Feature: An order for another day
   @memory-only
   Scenario: Choosing the first day moves nothing either
     Given the restaurant takes orders up to 3 days ahead
-    And the restaurant serves lunch now and dinner later
     And the restaurant has a day off today
+    And the restaurant serves lunch now and dinner later
     When I open the checkout on a phone with a slow connection
     Then I am asked for a day, and none is chosen
     When I choose the day in 2 days with the keyboard
