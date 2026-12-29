@@ -91,6 +91,7 @@
         "chooseAnother": "Please choose another day.",
         "ask": "The time you chose is no longer possible. Please choose a day.",
         "askForAnother": "The day you chose is no longer possible. Please choose another one.",
+        "gone": "The day you chose ({day}) is no longer possible, and at the moment no other day is either.",
         "askForToday": "Orders for another day are no longer possible. Please choose a time for today.",
         "noOther": "Orders for another day are no longer possible.",
         "isForToday": "You are ordering for today.",
@@ -238,6 +239,7 @@
         "holiday": "Your order has not been placed yet. We are closed on that day. Please choose another day and then order again.",
         "tooFar": "Your order has not been placed yet. We are not taking orders for that day yet. Please choose another day and then order again.",
         "closed": "Your order has not been placed yet. We are closed at that time, or it is too soon after we open. Please choose a new time and then order again.",
+        "dayGone": "Your order has not been placed yet. The day you chose ({day}) is no longer possible, and at the moment no other day is either.",
         "onlyToday": "Your order has not been placed yet. Orders for another day are no longer possible. The earliest possible time is now today, {time}. Please choose a time for today and then order again.",
         "onlyTodayNoneLeft": "Your order has not been placed yet. Orders for another day are no longer possible, and we are not taking any more orders for today."
       },

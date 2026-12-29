@@ -167,6 +167,9 @@ export function useDeliveryTime(
   }
 
   const dayName = (date: string) => longDay(date, shopLocale.language);
+  /** "Samstag, 2. Januar": the day an opening began, also one that is gone. */
+  const dayOf = (key: number) =>
+    dayName(new Date(openingDay(key) * 86_400_000).toISOString().slice(0, 10));
 
   /**
    * "am Samstag, 2. Januar"; a time after midnight is on the next day, in
@@ -466,6 +469,7 @@ export function useDeliveryTime(
     isPreorder,
     preorderDays,
     daysAhead,
+    dayOf,
     needsDay,
     nextOpening,
     days,
