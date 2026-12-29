@@ -423,10 +423,14 @@ const expectedOpening = computed(() => {
             )
           "
         />
-        <!-- the room of the day with the most openings: none moves the page -->
+        <!-- the room of the day with the most openings: none moves the page;
+             without a day it is below, not a gap above the time -->
         <div
           v-if="mostOpenings > 1"
-          class="grid grid-cols-[minmax(0,1fr)] items-start"
+          :class="[
+            'grid grid-cols-[minmax(0,1fr)] items-start',
+            !openingOptions.length && 'order-last',
+          ]"
         >
           <SbChoiceGroup
             v-if="openingOptions.length"

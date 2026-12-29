@@ -387,6 +387,37 @@ test("a guest chooses between lunch and dinner", async ({ page, request }) => {
   await expectEnglish(page);
 });
 
+test("a guest orders for another day", async ({ page, request }) => {
+  const asked = await request.patch("/api/_test/scenario", {
+    data: { preorderDays: 3, daysOff: [0] },
+  });
+  expect(asked.ok()).toBe(true);
+  await gotoHydrated(page, "/Menu/");
+  await dishCard(page, "Spaghetti Bolognese").getByRole("link").click();
+  await Promise.all([
+    cartWritten(page),
+    page
+      .getByRole("dialog", { name: /Spaghetti Bolognese$/ })
+      .getByRole("button", { name: /^Add to basket/ })
+      .click(),
+  ]);
+  await gotoHydrated(page, "/order/checkout");
+  const when = page.getByRole("region", { name: /When\?/ });
+  await expect(when).toContainText(
+    "We are not taking any more orders for today. Please choose another day.",
+  );
+  await expectEnglish(page);
+  const day = when.getByRole("combobox", { name: "Day" });
+  await day.selectOption({ index: 1 });
+  await expect(day.locator("option:checked")).toHaveText(
+    /^Tomorrow, [A-Z][a-z]+day/,
+  );
+  await expect(page.locator("#kasse-gewaehlte-zeit")).toHaveText(
+    /^Delivery on [A-Z][a-z]+day.*, \d\d:\d\d$/,
+  );
+  await expectEnglish(page);
+});
+
 test("a customer orders an earlier order again", async ({ page, request }) => {
   await gotoHydrated(page, "/register");
   const form = page.getByRole("main");

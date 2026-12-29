@@ -22,6 +22,7 @@ const options = computed(() =>
   <SbChoiceGroup
     aria-hidden="true"
     inert
+    model-value="0"
     class="invisible col-start-1 row-start-1"
     variant="cards"
     :legend="$t('order.deliveryTime.opening.legend')"
