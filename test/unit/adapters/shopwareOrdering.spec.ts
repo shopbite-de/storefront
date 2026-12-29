@@ -11,6 +11,7 @@ import {
 import {
   dishConfiguration,
   isDomainError,
+  type DomainError,
   timeZone,
   wishedTime,
 } from "../../../shared/domain";
@@ -381,6 +382,73 @@ describe("Shopware ordering adapter", () => {
     }
   });
 
+  /** A guest's order for a moment that the plugin refuses. */
+  async function refusedMoment(answer: string[], inCart: string[]) {
+    const { shopware, sent } = backend((request) => {
+      if (request.path === "/checkout/order") {
+        const error = httpError(400, "CHECKOUT__CART_INVALID");
+        Object.assign(error.data.errors[0]!, {
+          detail: `The cart is invalid, got ${answer.length} error(s): ${answer.join()}`,
+          meta: { parameters: { errors: answer } },
+        });
+        return Promise.reject(error);
+      }
+      if (request.path === "/checkout/cart" && request.method === "GET") {
+        return Promise.resolve({
+          lineItems: [],
+          errors: Object.fromEntries(
+            inCart.map((key) => [key, { key, messageKey: key, level: 20 }]),
+          ),
+        });
+      }
+      return undefined;
+    });
+    const error = await rejection(async () =>
+      shopware.checkout.placeOrder(await guestWithCola(shopware), {
+        wishedTime: WISHED,
+        wishedAt: { at: "2026-11-21T18:40:00+01:00", isForLaterDay: false },
+        fulfillment: "delivery",
+        note: null,
+      }),
+    );
+    expect(bodiesOf(sent, "/checkout/order")).toEqual([
+      {
+        customerComment: "Wunschlieferzeit: 18:40",
+        shopbiteWishedAt: "2026-11-21T18:40:00+01:00",
+      },
+    ]);
+    const { code, details } = error as DomainError;
+    return [code, details.reason];
+  }
+
+  it("names why the plugin refuses a moment (#694)", async () => {
+    const closed = "shopbite-ordering-closed";
+    const cases: [string, string, string | undefined][] = [
+      ["wish-past", "outside_ordering_window", "past"],
+      ["wish-too-soon", "outside_ordering_window", "too_soon"],
+      ["wish-too-far", "outside_ordering_window", "too_far"],
+      ["wish-holiday", "outside_ordering_window", "holiday"],
+      ["wish-closed", "outside_ordering_window", "closed"],
+      ["wish-unreadable", "validation_failed", undefined],
+      ["paused", "ordering_closed", undefined],
+    ];
+    for (const [key, code, reason] of cases) {
+      expect(
+        await refusedMoment([`shopbite-ordering-${key}`], [closed]),
+        key,
+      ).toEqual([code, reason]);
+    }
+  });
+
+  it("does not take the closed shop for the reason (#694)", async () => {
+    expect(
+      await refusedMoment(
+        ["shipping-method-blocked"],
+        ["shopbite-ordering-closed", "shipping-method-blocked"],
+      ),
+    ).toEqual(["shipping_method_blocked", undefined]);
+  });
+
   // Shopware answers an invalid cart with HTTP 500 and the code
   // CHECKOUT__CART_INVALID: a refusal, not an outage (an outage makes the
   // storefront look for an order that was never placed)
@@ -616,6 +684,72 @@ describe("the wished time in the customer comment", () => {
         note: "Bitte klingeln",
       }),
     ).toBe("Wunschabholzeit: 18:40\nBitte klingeln");
+  });
+
+  /**
+   * Orders for later days (#694).
+   *
+   * | the order is for | comment                          | request also    |
+   * | ---------------- | -------------------------------- | --------------- |
+   * | today, off       | time, note                       | nothing         |
+   * | today, on        | the same, byte for byte          | the moment      |
+   * | a later day      | time, day in a line of its own,  | the moment      |
+   * |                  | note                             |                 |
+   */
+  it("names a later day in a line of its own", () => {
+    const wished = wishedTime("2027-01-02", "18:30");
+    const later = {
+      wishedTime: wished,
+      wishedAt: { at: "2027-01-02T18:30:00+01:00", isForLaterDay: true },
+      fulfillment: "delivery" as const,
+    };
+    expect(orderComment({ ...later, note: null })).toBe(
+      "Wunschlieferzeit: 18:30\nWunschtag: Samstag, 02.01.2027",
+    );
+    expect(orderComment({ ...later, note: "Bitte klingeln\nDanke" })).toBe(
+      "Wunschlieferzeit: 18:30\nWunschtag: Samstag, 02.01.2027\nBitte klingeln\nDanke",
+    );
+    // the backoffice's reader of the comment: the first line is the time
+    expect(
+      /^Wunsch(?:liefer|abhol)?zeit:\s*([^\n]+)\n?/i.exec(
+        orderComment({ ...later, note: null }),
+      )?.[1],
+    ).toBe("18:30");
+    expect(
+      orderComment({
+        ...later,
+        wishedAt: { ...later.wishedAt, isForLaterDay: false },
+        note: "Bitte klingeln",
+      }),
+    ).toBe("Wunschlieferzeit: 18:30\nBitte klingeln");
+  });
+
+  it("reads the day from the plugin's field, never from the comment", () => {
+    const comment =
+      "Wunschlieferzeit: 00:30\nWunschtag: Samstag, 02.01.2027\nBitte klingeln";
+    const placed = "2026-12-29T16:00:00Z";
+    expect(
+      readComment(comment, placed, berlin, "2027-01-01T23:30:00.000+00:00"),
+    ).toEqual({
+      wishedTime: wishedTime("2027-01-02", "00:30"),
+      note: "Bitte klingeln",
+      isForLaterDay: true,
+    });
+    // a note of the guest's own
+    expect(
+      readComment(
+        "Wunschlieferzeit: 18:30\nWunschtag: morgen",
+        placed,
+        berlin,
+        undefined,
+      ),
+    ).toEqual({
+      wishedTime: wishedTime("2026-12-29", "18:30"),
+      note: "Wunschtag: morgen",
+    });
+    expect(
+      readComment("Wunschlieferzeit: 18:30", placed, berlin, "nonsense"),
+    ).toEqual({ wishedTime: wishedTime("2026-12-29", "18:30"), note: null });
   });
 
   it("reads every word the storefront ever wrote", () => {

@@ -5373,6 +5373,8 @@ export type Schemas = {
     isCheckoutEnabled: boolean;
     /** Root category of the menu: the configured menu category, else the navigation category of the sales channel */
     menuCategoryId: string;
+    /** For how many days after today the shop takes orders: 0 = only for today, 1 = today and tomorrow. Another day is wished for with shopbiteWishedAt in the request that places the order (/checkout/order). Plugin 1.17 and newer. */
+    preorderDays?: number;
     /** The active shipping methods of the sales channel with fulfillment and lead time (fulfillment: shipping method custom field shopbite_fulfillment, without a value delivery; lead time: the maximum of the shipping method's delivery time in minutes, clamped to 1..1440, without one 30 minutes) */
     shippingMethods: {
       /** @enum {string} */

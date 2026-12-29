@@ -42,6 +42,11 @@ export type PostalAddress = Readonly<{
 export type ShopConfig = Readonly<{
   /** The checkout switch: the restaurant takes online orders now. */
   acceptsOrders: boolean;
+  /**
+   * How many days ahead of today a guest may order (1 to 14, #694); missing
+   * while the restaurant takes orders for today only.
+   */
+  preorderDays?: number;
   /** IANA time zone of opening hours, holidays and wished times. */
   timeZone: TimeZone;
   telephone: string | null;

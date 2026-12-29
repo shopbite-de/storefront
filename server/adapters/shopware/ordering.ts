@@ -5,7 +5,9 @@ import {
   DomainError,
   formatTimeOfDay,
   isDomainError,
+  isOnWishedTimeGrid,
   moneyFromDecimal,
+  weekdayOf,
   wishedTime,
   zonedDateTime,
   type Address,
@@ -33,6 +35,7 @@ import type {
   OrderPort,
   PlaceOrderCommand,
 } from "../../ports";
+import type { WishRefusal } from "../../../app/utils/orderDays";
 import {
   deadline,
   keptFor,
@@ -126,6 +129,7 @@ export type SwOrder = {
   orderDateTime?: string;
   createdAt?: string;
   customerComment?: string | null;
+  customFields?: Record<string, unknown> | null;
   amountTotal?: number;
   shippingTotal?: number;
   positionPrice?: number;
@@ -206,25 +210,76 @@ const WISHED_TIME_WORD: Readonly<Record<Fulfillment, string>> = {
 const WISHED_TIME_COMMENT =
   /^Wunsch(?:liefer|abhol)?zeit:\s*(\d{1,2}):(\d{2})\s*(?:\n|$)/;
 
-/** The customer comment of an order: the wished time, then the note. */
-export function orderComment(command: PlaceOrderCommand): string {
-  const line = `${WISHED_TIME_WORD[command.fulfillment]}: ${formatTimeOfDay(command.wishedTime.time)}`;
-  return command.note ? `${line}\n${command.note}` : line;
+/** German in every language, like the words above: the restaurant reads it. */
+const WEEKDAYS = [
+  "Montag",
+  "Dienstag",
+  "Mittwoch",
+  "Donnerstag",
+  "Freitag",
+  "Samstag",
+  "Sonntag",
+] as const;
+
+/** "Wunschtag: Samstag, 02.01.2027" */
+function wishedDayLine(date: string): string {
+  const [year, month, day] = date.split("-");
+  return `Wunschtag: ${WEEKDAYS[weekdayOf(date) - 1]}, ${day}.${month}.${year}`;
 }
+const WISHED_DAY_COMMENT = /^Wunschtag:[^\n]*(?:\n|$)/;
+
+/**
+ * The customer comment of an order: the wished time, for a later day (#694)
+ * the day, then the note. The day has a line of its own, because readers of
+ * the comment take the whole first one as the time.
+ */
+export function orderComment(command: PlaceOrderCommand): string {
+  const { wishedTime: wished, wishedAt, fulfillment, note } = command;
+  return [
+    `${WISHED_TIME_WORD[fulfillment]}: ${formatTimeOfDay(wished.time)}`,
+    ...(wishedAt?.isForLaterDay ? [wishedDayLine(wished.date)] : []),
+    ...(note ? [note] : []),
+  ].join("\n");
+}
+
+/** The plugin (1.17) writes it on orders for a later day only. */
+const WISHED_AT_FIELD = "shopbite_wished_at";
 
 /**
  * The wished time and the note of a customer comment. The comment holds
  * the time only: its service date is the order's date in the restaurant's
  * time zone, or the next day for a time well before the order was placed
- * (an order at 23:50 for 00:20).
+ * (an order at 23:50 for 00:20). An order for a later day has its moment in
+ * a custom field (`wishedAt`), which only the plugin writes; its day in the
+ * comment is for people.
  */
 export function readComment(
   comment: string | null | undefined,
   placedAt: string | undefined,
   zone: TimeZone,
-): { wishedTime: WishedTime | null; note: string | null } {
+  wishedAt?: unknown,
+): {
+  wishedTime: WishedTime | null;
+  note: string | null;
+  isForLaterDay?: true;
+} {
   const value = comment?.trim() ?? "";
   const match = WISHED_TIME_COMMENT.exec(value);
+  const later = typeof wishedAt === "string" ? Date.parse(wishedAt) : NaN;
+  if (!Number.isNaN(later)) {
+    const { date, time } = zonedDateTime(new Date(later), zone);
+    const rest = value
+      .slice(match?.[0].length ?? 0)
+      .replace(WISHED_DAY_COMMENT, "")
+      .trim();
+    if (isOnWishedTimeGrid(time)) {
+      return {
+        wishedTime: wishedTime(date, time),
+        note: rest || null,
+        isForLaterDay: true,
+      };
+    }
+  }
   const instant = placedAt ? new Date(placedAt) : undefined;
   if (!match || !instant || Number.isNaN(instant.getTime())) {
     return { wishedTime: null, note: value || null };
@@ -313,6 +368,26 @@ const REFUSALS: readonly [string, DomainErrorCode][] = [
   ["shipping_method_blocked", "shipping_method_blocked"],
   ["payment_method_blocked", "payment_method_blocked"],
   ["dish_unavailable", "dish_unavailable"],
+];
+
+/** The plugin's refusals of a wished moment (#694). */
+const WISH_REFUSALS: Readonly<Record<string, WishRefusal>> = {
+  "shopbite-ordering-wish-past": "past",
+  "shopbite-ordering-wish-too-soon": "too_soon",
+  "shopbite-ordering-wish-too-far": "too_far",
+  "shopbite-ordering-wish-holiday": "holiday",
+  "shopbite-ordering-wish-closed": "closed",
+};
+/** What the cart says of the shop now, whatever moment is wished for. */
+const CLOSED_NOW = ["shopbite-ordering-closed", "shopbite-ordering-holiday"];
+
+/** The plugin's keys in Shopware's answer to a refused order. */
+const orderingKeys = (error: unknown): string[] => [
+  ...new Set(
+    JSON.stringify(
+      (error as { data?: { errors?: unknown } } | null)?.data?.errors ?? [],
+    ).match(/shopbite-ordering-[a-z]+(?:-[a-z]+)*/g),
+  ),
 ];
 
 export const fail = (code: DomainErrorCode, message: string, cause?: unknown) =>
@@ -861,10 +936,15 @@ export function createShopwareOrdering(
         : await toAddress(delivery.shippingOrderAddress);
     const placedAt =
       order.orderDateTime ?? order.createdAt ?? new Date().toISOString();
-    const { wishedTime: wished, note } = readComment(
+    const {
+      wishedTime: wished,
+      note,
+      isForLaterDay,
+    } = readComment(
       order.customerComment,
       placedAt,
       options.timeZone,
+      order.customFields?.[WISHED_AT_FIELD],
     );
     const taxStatus = order.taxStatus ?? order.price?.taxStatus;
     return deepFreeze({
@@ -878,6 +958,7 @@ export function createShopwareOrdering(
         "open",
       fulfillment,
       wishedTime: wished,
+      ...(isForLaterDay && { isForLaterDay }),
       shippingMethod: {
         id: method?.id ?? delivery?.shippingMethodId ?? "",
         name: translatedName(method),
@@ -941,16 +1022,50 @@ export function createShopwareOrdering(
     return toOrder(order, [token]);
   }
 
-  /** Why Shopware refuses to place the cart, from its errors. */
+  /**
+   * Why Shopware refuses to place the cart, from its errors. A refused
+   * moment is only in the answer. With a moment the cart's "closed" is no
+   * reason: it speaks of now.
+   */
   async function refusal(
     session: BackendSession,
     cause: unknown,
+    hasMoment: boolean,
   ): Promise<DomainError> {
+    if (hasMoment) {
+      const keys = orderingKeys(cause);
+      const reason = keys.map((key) => WISH_REFUSALS[key]).find(Boolean);
+      if (reason) {
+        return new DomainError(
+          "outside_ordering_window",
+          "Shopware refused the wished time.",
+          { reason },
+          { cause: causeOf(cause) },
+        );
+      }
+      if (keys.includes("shopbite-ordering-paused")) {
+        return fail(
+          "ordering_closed",
+          "Shopware refused the order.",
+          causeOf(cause),
+        );
+      }
+      if (keys.length) {
+        options.log("[shopware][checkout] a refusal of the wished time", {
+          keys,
+        });
+      }
+    }
     let errors: SwCartError[] = [];
     try {
       const cart = await send<SwCart>(session, "GET", "/checkout/cart");
       errors = Object.values(cart.errors ?? {}).filter(
-        (error) => (error.level ?? 0) >= 20,
+        (error) =>
+          (error.level ?? 0) >= 20 &&
+          !(
+            hasMoment &&
+            CLOSED_NOW.includes(error.messageKey ?? error.key ?? "")
+          ),
       );
     } catch {
       // the order was refused either way
@@ -1108,7 +1223,10 @@ export function createShopwareOrdering(
           session,
           "POST",
           "/checkout/order",
-          { customerComment: orderComment(command) },
+          {
+            customerComment: orderComment(command),
+            ...(command.wishedAt && { shopbiteWishedAt: command.wishedAt.at }),
+          },
           orderTimeoutMs,
         );
       } catch (error) {
@@ -1130,7 +1248,7 @@ export function createShopwareOrdering(
         }
         // Shopware answers an invalid cart with HTTP 500: the code tells
         if (status === 400 || codes.includes("CHECKOUT__CART_INVALID")) {
-          throw await refusal(session, error);
+          throw await refusal(session, error, command.wishedAt !== undefined);
         }
         throw fail(
           "backend_unavailable",

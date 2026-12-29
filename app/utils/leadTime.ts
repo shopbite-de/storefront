@@ -34,6 +34,18 @@ export function shippingLeadTime(
 }
 
 /**
+ * The minutes orders for later days (#694) go by: those of the method, or a
+ * whole day, which its lead time leaves out as unknown.
+ */
+export function kitchenMinutes(
+  methods: Methods,
+  methodId: string | null | undefined,
+): number | null {
+  const method = methods?.find((candidate) => candidate.id === methodId);
+  return method?.needsWholeDay ? 1440 : (method?.leadTime?.minutes ?? null);
+}
+
+/**
  * Lead time of the first shipping method of a fulfillment, for texts that
  * are not about a selected method (home page, llms.txt); `null` when the
  * shop has no such method or it has no lead time.

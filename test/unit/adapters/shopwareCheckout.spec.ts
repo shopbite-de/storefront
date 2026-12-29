@@ -140,7 +140,12 @@ describe("Shopware CheckoutPort adapter (anti-corruption)", () => {
       log,
     );
     const [method] = await checkout.listShippingMethods();
-    expect(method).toMatchObject({ fulfillment: "pickup", leadTime: null });
+    expect(method).toMatchObject({
+      fulfillment: "pickup",
+      leadTime: null,
+      // orders for later days go by it (#694)
+      needsWholeDay: true,
+    });
     expect(log).toHaveBeenCalledOnce();
   });
 

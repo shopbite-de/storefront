@@ -1,8 +1,9 @@
 import type { H3Event } from "h3";
-import { DomainError } from "../../shared/domain";
+import { DomainError, type ShopConfig } from "../../shared/domain";
 import type { Backend } from "../ports";
 import { createBackoff, createResilientLoader, isOutage } from "./backoff";
 import { answerDomain } from "./domainHttp";
+import { isFeatureOn } from "./previewFeature";
 
 /**
  * Restaurant operations behind the BFF (ADR 0001, step 1): what every page
@@ -73,7 +74,13 @@ const { cacheTtl } = useRuntimeConfig().public.shopBite;
 export const shopConfigData = defineBackendData(
   "shop-config",
   cacheTtl.config,
-  (backend) => backend.shop.getConfig(),
+  async (backend): Promise<ShopConfig> => {
+    const config = await backend.shop.getConfig();
+    // in preview (#694): off, nobody learns of it, neither page nor server
+    if (isFeatureOn("preorder", useRuntimeConfig())) return config;
+    const { preorderDays: _, ...rest } = config;
+    return rest;
+  },
 );
 
 export const openingHoursData = defineBackendData(

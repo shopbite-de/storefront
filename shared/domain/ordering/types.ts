@@ -14,6 +14,11 @@ export type ShippingMethod = Readonly<{
   fulfillment: Fulfillment;
   /** Unknown lead time: the storefront assumes its default. */
   leadTime: LeadTime | null;
+  /**
+   * The backend's lead time is a whole day, which `LeadTime` does not hold:
+   * no opening of today or of a later day is long enough for it.
+   */
+  needsWholeDay?: true;
   media: Media | null;
 }>;
 
@@ -278,6 +283,8 @@ export type Order = Readonly<{
   paymentStatus: PaymentStatus;
   fulfillment: Fulfillment;
   wishedTime: WishedTime | null;
+  /** Placed for a later day than its own (#694). */
+  isForLaterDay?: true;
   shippingMethod: Readonly<{ id: Id; name: string }>;
   paymentMethod: Readonly<{ id: Id; name: string }>;
   lines: readonly OrderLine[];

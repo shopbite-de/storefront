@@ -17,7 +17,8 @@ import {
   shiftDate,
   takesTime,
 } from "../../app/utils/restaurantTime";
-import { shippingLeadTime } from "../../app/utils/leadTime";
+import { decideWish, type WishRefusal } from "../../app/utils/orderDays";
+import { kitchenMinutes, shippingLeadTime } from "../../app/utils/leadTime";
 import { isSameMoney } from "../../app/utils/money";
 import { isSameLines, shownLines } from "../../app/utils/shownLines";
 import type { Backend, BackendSession } from "../ports";
@@ -30,13 +31,37 @@ export type PlacementGates = Readonly<{
   /** Time zone, opening hours and holidays of the ordering window. */
   schedule: () => Promise<ServiceSchedule>;
   shippingMethods: () => Promise<readonly ShippingMethod[]>;
+  /**
+   * While the restaurant takes orders for later days (#694): how many, with
+   * hours and shipping methods as the backend has them now; else null.
+   */
+  preorder?: () => Promise<PreorderGate | null>;
 }>;
 
-const outside = () =>
+export type PreorderGate = Readonly<{
+  days: number;
+  schedule: ServiceSchedule;
+  shippingMethods: readonly ShippingMethod[];
+}>;
+
+const outside = (reason?: WishRefusal) =>
   new DomainError(
     "outside_ordering_window",
     "The wished time is outside the ordering window.",
+    reason ? { reason } : {},
   );
+
+/** The moment of a wished time of today or of a later day (#694). */
+export function wishedMoment(
+  wished: WishedTime,
+  now: Date,
+  { days, schedule }: PreorderGate,
+  leadMinutes: number | null,
+): { at: string; isForLaterDay: boolean } {
+  const decision = decideWish(wished, now, schedule, leadMinutes, days);
+  if ("refusal" in decision) throw outside(decision.refusal);
+  return decision;
+}
 
 /**
  * The wished time lies in one of the openings of today that the checkout
@@ -286,6 +311,36 @@ export function createOrderPlacement(
     return placed;
   }
 
+  async function checkTime(
+    { wishedTime }: PlaceOrderInput,
+    { shippingMethodId }: Cart,
+    gates: PlacementGates,
+  ) {
+    const preorder = await gates.preorder?.();
+    if (preorder) {
+      const methods = preorder.shippingMethods;
+      return {
+        fulfillment: shippingLeadTime(methods, shippingMethodId).fulfillment,
+        wishedAt: wishedMoment(
+          wishedTime,
+          now(),
+          preorder,
+          kitchenMinutes(methods, shippingMethodId),
+        ),
+      };
+    }
+    const [schedule, methods] = await Promise.all([
+      gates.schedule(),
+      gates.shippingMethods(),
+    ]);
+    const { fulfillment, minutes } = shippingLeadTime(
+      methods,
+      shippingMethodId,
+    );
+    checkWishedTime(wishedTime, now(), schedule, minutes);
+    return { fulfillment, wishedAt: undefined };
+  }
+
   async function place(args: PlaceArgs): Promise<PlacedOrder> {
     const { backend, session, input, gates, urls } = args;
     const { sessionKey, attemptKey } = keysOf(args);
@@ -320,12 +375,7 @@ export function createOrderPlacement(
     await checkShown(input.shown, cart, () =>
       backend.checkout.getSelection(session),
     );
-    const [schedule, methods] = await Promise.all([
-      gates.schedule(),
-      gates.shippingMethods(),
-    ]);
-    const lead = shippingLeadTime(methods, cart.shippingMethodId);
-    checkWishedTime(input.wishedTime, now(), schedule, lead.minutes);
+    const { fulfillment, wishedAt } = await checkTime(input, cart, gates);
 
     const at = Date.now();
     let order: Order;
@@ -334,7 +384,8 @@ export function createOrderPlacement(
       order = await bypassOutageBreaker(() =>
         backend.checkout.placeOrder(session, {
           wishedTime: input.wishedTime,
-          fulfillment: lead.fulfillment,
+          fulfillment,
+          ...(wishedAt && { wishedAt }),
           note: input.note,
         }),
       );
