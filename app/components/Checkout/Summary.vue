@@ -623,16 +623,17 @@ const checkoutButtonLabel = computed<string>(() => {
 
   // closed only when no opening of today is left: until then the time is
   // missing or not possible (#692)
-  if (!isValidTime.value) {
-    return t(
-      openings.value.length
-        ? "order.summary.button.chooseTime"
-        : "order.summary.button.closed",
-    );
+  if (!isValidTime.value && !openings.value.length) {
+    return t("order.summary.button.closed");
   }
 
+  // before the time: another one would not help
   if (!acceptsOrders.value) {
     return t("order.summary.button.notAccepting");
+  }
+
+  if (!isValidTime.value) {
+    return t("order.summary.button.chooseTime");
   }
 
   if (isShippingRuledOut.value) {
