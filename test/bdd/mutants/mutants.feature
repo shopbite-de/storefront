@@ -1398,3 +1398,113 @@ Feature: Mutants of the behaviour scenarios
     When I go to the checkout
     And I enter my details as a guest
     Then the order button asks for a time
+
+  # --- orders for another day (#694)
+
+  @fail
+  Scenario: M178 a day asked for although today has a time left
+    Given the restaurant takes orders up to 3 days ahead
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then I am asked for a day, and none is chosen
+
+  @fail
+  Scenario: M179 the button asks for a day although one is chosen
+    Given the restaurant takes orders up to 3 days ahead
+    And the restaurant has a day off today
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose the day in 1 day with the keyboard
+    Then the order button asks for a day
+
+  @fail
+  Scenario: M180 another day above the button than the chosen one
+    Given the restaurant takes orders up to 3 days ahead
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I choose the day in 2 days with the keyboard
+    And I wish to get my order at "18:30"
+    Then I read above the order button the day in 1 day and "18:30"
+
+  @fail
+  Scenario: M181 an order kept for another day than the chosen one
+    Given the restaurant takes orders up to 3 days ahead
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose the day in 2 days with the keyboard
+    And I wish to get my order at "18:30"
+    And I place the order
+    Then my order is confirmed
+    And the restaurant has my order for "18:30" in 1 day
+
+  @fail
+  Scenario: M182 the day on the order's page that nobody chose
+    Given the restaurant takes orders up to 3 days ahead
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    And the page tells me the day in 2 days and "18:30"
+
+  @fail
+  Scenario: M183 the list says a day of an order for today
+    Given the restaurant takes orders up to 3 days ahead
+    And I am a logged-in customer
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I place the order
+    Then my order is confirmed
+    When I open my orders
+    Then the list has my order as received, for the day in 1 day and "18:30"
+
+  @fail
+  Scenario: M184 a day off nobody entered
+    Given the restaurant takes orders up to 3 days ahead
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose the day in 2 days with the keyboard
+    And the restaurant pauses ordering
+    And I place the order
+    Then I am told that the restaurant is closed on that day
+
+  @fail
+  Scenario: M185 a day that is still offered
+    Given the restaurant takes orders up to 3 days ahead
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then the day in 2 days is no longer offered
+
+  @fail
+  Scenario: M186 a day off offered
+    Given the restaurant takes orders up to 2 days ahead
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then the checkout offers today and the day in 2 days
+
+  @fail
+  Scenario: M187 no choice of a day where there is one
+    Given the restaurant takes orders up to 3 days ahead
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then the checkout offers no other day
+
+  @fail
+  Scenario: M188 today filled in on a day off
+    Given the restaurant takes orders up to 3 days ahead
+    And the restaurant has a day off today
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then my order is for today, with a time filled in
+
+  @fail
+  Scenario: M189 a page that moved when the day was chosen
+    Given the restaurant takes orders up to 3 days ahead
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I choose the day in 2 days with the keyboard
+    And a notice pushes the page down
+    Then the choice of the day moved nothing

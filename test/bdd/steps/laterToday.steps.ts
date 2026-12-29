@@ -10,8 +10,9 @@ import {
 
 const HOUR_MS = 3_600_000;
 
-const when = (page: Page) => page.getByRole("region", { name: /Wann\?/ });
-const openings = (page: Page) =>
+export const when = (page: Page) =>
+  page.getByRole("region", { name: /Wann\?/ });
+export const openings = (page: Page) =>
   when(page).getByRole("radiogroup", { name: "Zeitraum" });
 const timeField = (page: Page) =>
   when(page).getByRole("textbox", { name: /^Wunsch(liefer|abhol)zeit$/ });
