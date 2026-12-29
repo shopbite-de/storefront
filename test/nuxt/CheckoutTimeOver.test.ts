@@ -18,6 +18,7 @@ const { state, mocks } = vi.hoisted(() => ({
       { value: unknown }
     >,
     cart: null as null | { value: unknown },
+    acceptsOrders: true,
   },
   mocks: {
     placeOrder: vi.fn(),
@@ -79,7 +80,7 @@ mockNuxtImport("useCartData", () => () => ({
 }));
 mockNuxtImport("useCustomer", () => () => ({ isLoggedIn: ref(false) }));
 mockNuxtImport("useShopConfig", () => () => ({
-  acceptsOrders: ref(true),
+  acceptsOrders: ref(state.acceptsOrders),
   timeZone: ref("Europe/Berlin"),
   refresh: vi.fn(),
   checkAcceptsOrders: mocks.checkAcceptsOrders,
@@ -519,6 +520,7 @@ describe("the press on a checkout from the background (#653)", () => {
    * | an opening is left        | the field was emptied   | choose a time   |
    * | the last one has ended    | none, or a typed one    | closed          |
    * | a holiday, a day off      | none                    | closed          |
+   * | paused, an opening left   | none, or a typed one    | takes no orders |
    */
   describe("the button without a valid time", () => {
     /** This DOM empties a field with a time out of its range, no browser does. */
@@ -575,6 +577,22 @@ describe("the press on a checkout from the background (#653)", () => {
     ])("says closed %s", async (_, schedule, now) => {
       state.schedule = schedule;
       says(await checkoutAt(now), CLOSED);
+    });
+
+    it("asks for no time while ordering is paused (#692)", async () => {
+      state.schedule = ONCE;
+      state.acceptsOrders = false;
+      try {
+        const page = await checkoutAt("12:00");
+        await type(page, "23:00");
+        says(
+          page,
+          "Es werden aktuell keine weiteren Bestellungen mehr aufgenommen",
+        );
+        expect(label(page)).not.toContain(ASKED);
+      } finally {
+        state.acceptsOrders = true;
+      }
     });
   });
 
