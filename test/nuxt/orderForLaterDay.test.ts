@@ -3,6 +3,7 @@ import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ref, type Ref } from "vue";
 import { forgetShopTime, noteShopTime, readClocks } from "~/utils/shopClock";
+import DeliveryTimeSelect from "~/components/Checkout/DeliveryTimeSelect.vue";
 import Summary from "~/components/Checkout/Summary.vue";
 import { eur } from "../support/dishes";
 
@@ -43,6 +44,10 @@ import { eur } from "../support/dishes";
  * | method known)                  | today"     | today, and says so|        |
  * | the same, nothing left today   | the same   | none              | closed |
  * | days ahead again               | stays      | stays             | orders |
+ * | no day has a time any more     | no choice, | none              | closed |
+ * | (holidays, a method; a reload) | says which |                   |        |
+ * |                                | day is gone|                   |        |
+ * | the same, and it has again     | stays      | stays             | orders |
  * | D the choice is today's, and then                                         |
  * | its last opening ends          | none       | none, asked again | a day  |
  * | midnight passes over it        | none       | none, asked again | a day  |
@@ -61,6 +66,9 @@ import { eur } from "../support/dishes";
  * | "today" is another day (a      | was the choice, not that date            |
  * | wrong device clock)            |                                          |
  * | the answer was lost            | "not confirmed", the choice stays        |
+ * | refused, and then the choice   | the message about the time goes          |
+ * | is possible again              |                                          |
+ * | refused, no day has a time     | told that its day is gone, by its name   |
  * | F no days ahead                | no choice of a day, the page as it was   |
  *
  * Two tabs do not share the choice (sessionStorage); the cart they share is
@@ -512,6 +520,72 @@ describe("the checkout with orders for later days (#694)", () => {
     });
   });
 
+  describe("C: no day at all is left for the chosen one (#698)", () => {
+    const GONE =
+      "Der gewählte Tag (Samstag, 21. November) ist nicht mehr möglich, und zurzeit auch kein anderer.";
+    /** Closed today and on every day ahead; today's hours may be left. */
+    const close = async () => {
+      state.schedule!.value = {
+        ...scheduled(HOURS),
+        holidays: [{ id: "h", firstDay: "2026-11-19", lastDay: "2026-11-30" }],
+      };
+      await flushPromises();
+    };
+    beforeEach(async () => {
+      await openedAt("19T12:00");
+      await pickDay(SATURDAY);
+      await cards()[1]!.trigger("click");
+      await field().setValue("19:15");
+    });
+
+    it.each(["on the open page", "after a reload"])(
+      "names the lost day when the shop closes, %s",
+      async (when) => {
+        await close();
+        if (when === "after a reload") await reload();
+        expect(alerts()).toEqual([expect.stringContaining(GONE)]);
+        expect(page.text()).toContain("Wir haben Betriebsferien");
+        expect(button()).toBe("Wir haben aktuell leider geschlossen");
+      },
+    );
+
+    it("names it when the shipping method takes too long for every day", async () => {
+      state.lead!.leadTime!.value = null;
+      state.lead!.kitchenTime!.value = 1440;
+      await flushPromises();
+      expect(alerts()).toEqual([expect.stringContaining(GONE)]);
+      expect(field().element.disabled).toBe(true);
+      expect(page.text()).not.toContain("Bitte zuerst einen Tag wählen.");
+    });
+
+    it("has the day and the time again when they are possible again", async () => {
+      await close();
+      state.schedule!.value = scheduled(HOURS);
+      await flushPromises();
+      expect(shown()).toEqual([SATURDAY, "19:15", ORDERS]);
+      expect(alerts()).toEqual([]);
+    });
+
+    it.each(["holiday", "too_far", "past"])(
+      "names it at the press the server refuses: %s",
+      async (reason) => {
+        refuse("outside_ordering_window", reason);
+        mocks.refreshShopData.mockImplementationOnce(close);
+        await press();
+        await flushPromises();
+        expect(alerts().at(-1)).toContain("wurde noch nicht aufgegeben");
+        expect(alerts().at(-1)).toContain(GONE);
+        expect(alerts().at(-1)).not.toContain("Bitte wählen Sie");
+      },
+    );
+
+    it("does not speak of a day when today's time was the choice", async () => {
+      await pickDay("Heute");
+      await close();
+      expect(alerts()).toEqual([]);
+    });
+  });
+
   describe("C: the shop takes fewer days ahead than the chosen one", () => {
     /** What the poll of the open page, or a reload, finds. */
     const setDays = async (preorderDays: number) => {
@@ -729,6 +803,43 @@ describe("the checkout with orders for later days (#694)", () => {
     });
 
     it.each([
+      ["a holiday", "holiday", () => scheduled(HOURS, "2026-11-21"), 7],
+      ["a lower limit", "too_far", () => scheduled(HOURS), 1],
+      ["no days ahead", undefined, () => scheduled(HOURS), 0],
+    ])(
+      "takes its message back once the choice is possible again: %s (#698)",
+      async (_, reason, schedule, days) => {
+        const set = (hours: unknown, preorderDays: number) => {
+          state.schedule!.value = hours;
+          config().value = { acceptsOrders: true, preorderDays };
+        };
+        refuse("outside_ordering_window", reason);
+        mocks.refreshShopData.mockImplementationOnce(async () =>
+          set(schedule(), days),
+        );
+        await press();
+        expect(alerts().at(-1)).toContain("wurde noch nicht aufgegeben");
+        set(scheduled(HOURS), 7);
+        await flushPromises();
+        expect(shown()).toEqual([SATURDAY, "12:00", ORDERS]);
+        expect(alerts()).toEqual([]);
+        await press();
+        expect(orderedFor().at(-1)).toEqual({
+          date: "2026-11-21",
+          time: "12:00",
+        });
+      },
+    );
+
+    it("keeps its message while the page finds nothing wrong", async () => {
+      refuse("outside_ordering_window", "closed");
+      await press();
+      await pass("19T12:20");
+      expect(shown()).toEqual([SATURDAY, "12:00", ORDERS]);
+      expect(alerts().at(-1)).toContain("Zu dieser Zeit haben wir geschlossen");
+    });
+
+    it.each([
       ["too_far", "Für diesen Tag nehmen wir noch keine Bestellungen an."],
       ["closed", "Zu dieser Zeit haben wir geschlossen"],
       ["past", "Frühestens möglich ist jetzt heute, 12:30 Uhr"],
@@ -766,8 +877,17 @@ describe("the checkout with orders for later days (#694)", () => {
         await press();
         expect(mocks.placeOrder).not.toHaveBeenCalled();
         expect(alerts().at(-1)).toContain("jetzt heute, 12:30 Uhr");
-        if (isChosen) expect(shown()).toEqual([NONE, "", A_DAY]);
-        else {
+        if (isChosen) {
+          expect(shown()).toEqual([NONE, "", A_DAY]);
+          // no time before the day (#698)
+          expect(field().element.disabled).toBe(true);
+          expect(page.get("#delivery-time-hint").text()).toBe(
+            "Bitte zuerst einen Tag wählen.",
+          );
+          await pickDay("Heute");
+          expect(field().element.disabled).toBe(false);
+          return;
+        } else {
           // (this DOM loses the select's choice when a day comes in before it)
           expect(page.get("#kasse-gewaehlte-zeit").text()).toContain(
             "heute Mittag, 12:30 Uhr",
@@ -793,6 +913,13 @@ describe("the checkout with orders for later days (#694)", () => {
       expect(page.text()).toContain("Bestellung nicht bestätigt");
       expect(shown()).toEqual([SATURDAY, "12:00", ORDERS]);
     });
+  });
+
+  it("puts nothing but its own attributes into the page (#698)", async () => {
+    await openedAt("19T12:00");
+    await pickDay(SATURDAY);
+    const own = page.getComponent(DeliveryTimeSelect).attributes();
+    expect(Object.keys(own)).toEqual(["class"]);
   });
 
   describe("F: without days ahead", () => {

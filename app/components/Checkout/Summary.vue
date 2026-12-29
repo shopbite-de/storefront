@@ -174,6 +174,7 @@ const {
   isPreorder,
   preorderDays,
   daysAhead,
+  dayOf,
   longestDescription,
 } = useDeliveryTime(clock, selectedOpening);
 const { shownFulfillment } = useShippingLeadTime();
@@ -210,6 +211,8 @@ async function reportTimeRefused(reason: unknown) {
   clock.value = shopNow();
   if (
     isDayLost.value ||
+    // no other day to choose instead
+    !openings.value.length ||
     typeof reason !== "string" ||
     !Object.hasOwn(REFUSALS, reason)
   ) {
@@ -255,7 +258,9 @@ function onTimeChosen() {
   forgetTimeOver();
 }
 
-/** The opening of the last press: which day it was for (#694). */
+/** The time of the last press. */
+const pressedTime = ref("");
+/** Its opening: which day it was for (#694). */
 const pressedOpening = ref<number | null>(null);
 const isPressForLaterDay = ref(false);
 /** It was for a later day, and the shop takes orders for today only by now. */
@@ -275,6 +280,15 @@ const overWords = computed(() => {
     return earliestLeft.value
       ? t("order.summary.timeOver.onlyToday", { time: earliestLeft.value })
       : t("order.summary.timeOver.onlyTodayNoneLeft");
+  }
+  if (
+    isPressForLaterDay.value &&
+    pressedOpening.value !== null &&
+    !openings.value.length
+  ) {
+    return t("order.summary.timeOver.dayGone", {
+      day: dayOf(pressedOpening.value),
+    });
   }
   if (
     isPreorder.value &&
@@ -441,6 +455,7 @@ async function handleCreateOrder() {
   const shownDishes = shownLines(cart.value?.lines ?? []);
   const shownTime = selectedDeliveryTime.value;
   const shownOpening = openingOf(shownTime)?.key;
+  pressedTime.value = shownTime;
   pressedOpening.value = shownOpening ?? null;
   isPressForLaterDay.value =
     isPreorder.value &&
@@ -704,6 +719,20 @@ const selectedDeliveryTime = ref("");
 // order button differently on the server and at hydration (#339).
 const isValidTime = ref(false);
 
+/** The time field has the time of the last press, and it is possible. */
+const isPressedPossible = computed(
+  () =>
+    isValidTime.value &&
+    pressedOpening.value !== null &&
+    selectedOpening.value === pressedOpening.value &&
+    selectedDeliveryTime.value === pressedTime.value,
+);
+// taken back by the field and possible again since then, e.g. a holiday the
+// restaurant removes (#698); one refused though it was possible here stays so
+watch(isPressedPossible, (isPossible) => {
+  if (isPossible) forgetTimeOver();
+});
+
 const checkoutSections = [
   { id: "versand", number: 1, title: "order.shared.deliveryOrPickup" },
   { id: "zeit", number: 2, title: "order.summary.sections.time" },
@@ -807,9 +836,9 @@ const checkoutButtonLabel = computed<string>(() => {
           v-else-if="section.id === 'zeit'"
           v-model:valid="isValidTime"
           v-model="selectedDeliveryTime"
-          v-model:opening="selectedOpening"
-          v-model:only-today="isOnlyToday"
           :clock="clock"
+          @update:opening="selectedOpening = $event"
+          @update:only-today="isOnlyToday = $event"
           @choose="onTimeChosen"
           @preselect="isTimePreselected = $event"
         />

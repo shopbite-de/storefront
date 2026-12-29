@@ -81,6 +81,7 @@ const {
   mostOpenings,
   describeTime,
   daysAhead,
+  dayOf,
 } = useDeliveryTime(now, chosenOpening);
 
 const room = useDeliveryTimeRoom();
@@ -285,7 +286,14 @@ function followOpenings(): void {
   const isMethodLoaded = !wasMethodKnown && isMethodKnown.value;
   wasMethodKnown ||= isMethodKnown.value;
   const [first] = openings.value;
-  if (!first) return clearSelected();
+  if (!first) {
+    // the time of a later day comes back with its day
+    if (isLaterDayChosen.value && selected.value) {
+      isAskingAgain.value = true;
+      formerTime = selected.value;
+    }
+    return clearSelected();
+  }
   if (takeUpRemembered(first)) return;
   const isLeft = openings.value.some(({ key }) => key === chosenOpening.value);
   if (isAskingAgain.value) {
@@ -440,6 +448,23 @@ watch(
 );
 watch(isOnlyToday, (is) => emit("update:onlyToday", is), { flush: "sync" });
 
+/** A later day was chosen, and no day at all has a time left by now (#698). */
+const lostDay = computed(() => {
+  if (!isPreorder.value || openings.value.length) return null;
+  const kept = remembered.value;
+  const key = kept ? kept.opening : chosenOpening.value;
+  const isLaterDay = kept ? kept.isLaterDay : isLaterDayChosen.value;
+  return isLaterDay && key !== null ? dayOf(key) : null;
+});
+/** The day comes first: a time without one would be nobody's choice. */
+const isDayMissing = computed(
+  () =>
+    isPreorder.value &&
+    isAskingAgain.value &&
+    openings.value.length > 0 &&
+    shownDay.value === null,
+);
+
 /** What the guest is asked for when the choice is no longer possible. */
 const chooseAgain = computed(() => {
   if (isDayLost.value) return t("order.deliveryTime.day.askForToday");
@@ -463,6 +488,14 @@ const expectedOpening = computed(() => {
 
 <template>
   <div class="flex flex-col gap-3 font-body text-sb-ink">
+    <p
+      v-if="isOpeningHoursLoaded && lostDay"
+      role="alert"
+      class="flex gap-3 rounded-sb-control border-[1.5px] border-sb-danger p-4 text-sm"
+    >
+      <span class="font-bold text-sb-danger" aria-hidden="true">!</span>
+      <span>{{ $t("order.deliveryTime.day.gone", { day: lostDay }) }}</span>
+    </p>
     <div
       v-if="hasOpeningHoursFailed"
       role="alert"
@@ -545,7 +578,13 @@ const expectedOpening = computed(() => {
         id="delivery-time"
         v-slot="{ id, describedBy, invalid }"
         :label="wording('wishedTime')"
-        :hint="validationError ? undefined : helperText"
+        :hint="
+          validationError
+            ? undefined
+            : isDayMissing
+              ? $t('order.deliveryTime.day.first')
+              : helperText
+        "
         :error="validationError ?? undefined"
       >
         <ClientOnly>
@@ -556,7 +595,7 @@ const expectedOpening = computed(() => {
             :max="maxTime ?? undefined"
             step="300"
             :value="selected"
-            :disabled="isClosedToday"
+            :disabled="isClosedToday || isDayMissing"
             :aria-describedby="describedBy"
             :aria-invalid="invalid || undefined"
             class="min-h-[50px] w-full max-w-48 rounded-sb-control border-[1.5px] border-sb-control bg-sb-surface px-3.5 font-body text-lg font-semibold text-sb-ink tabular-nums focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-sb-focus disabled:opacity-60 aria-invalid:border-sb-danger"
