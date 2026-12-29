@@ -124,6 +124,31 @@ describe("the days ahead in the configuration (#694, in preview)", () => {
     vi.resetModules();
     expect(await answer({}, true)).toEqual([on, on]);
   });
+
+  it("nor does a shipping method say that it needs a whole day", async () => {
+    const plain = { id: "sm1", leadTime: null };
+    const whole = { ...plain, needsWholeDay: true };
+    const methods = async (preorder: boolean) => {
+      const { backend } = backendWith(
+        "checkout",
+        "listShippingMethods",
+        async () => [whole],
+      );
+      const { handler } = await load(
+        "../../server/api/checkout/shipping-methods.get",
+        backend,
+      );
+      const config = useRuntimeConfig();
+      vi.stubGlobal("useRuntimeConfig", () => ({
+        ...config,
+        shopBite: { feature: { preorder } },
+      }));
+      return handler({});
+    };
+    expect(await methods(false)).toEqual([plain]);
+    vi.resetModules();
+    expect(await methods(true)).toEqual([whole]);
+  });
 });
 
 describe.each(ROUTES)("$path", ({ path, name, ttl, port, method }) => {

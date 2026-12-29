@@ -105,7 +105,13 @@ export const branchesData = defineBackendData(
 export const shippingMethodsData = defineBackendData(
   "shipping-methods",
   cacheTtl.config,
-  (backend) => backend.checkout.listShippingMethods(),
+  async (backend) => {
+    const methods = await backend.checkout.listShippingMethods();
+    // only orders for later days go by it (#694, in preview)
+    return isFeatureOn("preorder", useRuntimeConfig())
+      ? methods
+      : methods.map(({ needsWholeDay: _, ...method }) => method);
+  },
 );
 
 /** The contact form's required fields (Shopware's settings change rarely). */
