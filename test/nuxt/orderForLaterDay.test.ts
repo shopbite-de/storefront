@@ -2,13 +2,16 @@ import { flushPromises } from "@vue/test-utils";
 import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ref, type Ref } from "vue";
+import { forgetShopTime, noteShopTime, readClocks } from "~/utils/shopClock";
 import Summary from "~/components/Checkout/Summary.vue";
 import { eur } from "../support/dishes";
 
 /**
  * The checkout with orders for later days (#694), with its real time field.
  * 19 November 2026 is a Thursday. "Asks": no day or no time is chosen, the
- * button waits. A day the guest chose is never replaced by another one.
+ * button waits. No order ever moves to another day without the guest choosing
+ * that: a choice that loses its day is asked for again, also after a reload
+ * of the page that asks, until the guest chooses.
  *
  * | state                          | day        | time              | button |
  * | ------------------------------ | ---------- | ----------------- | ------ |
@@ -30,17 +33,33 @@ import { eur } from "../support/dishes";
  * | another method, still possible | stays      | stays             | orders |
  * | another method, too early now  | stays      | the first possible| orders |
  * | another method, not that day   | none       | none, asked again | a day/time |
- * | reloaded once that day is over | none/today | as A              | as A   |
+ * | reloaded once that day is over | none       | none, asked again | a day  |
+ * | the same, only in the opening  | none       | none, asked again | a day  |
+ * | chosen today, and it is over   |            |                   |        |
+ * | the limit is below it (a poll, | none       | none, asked again | a day  |
+ * | a reload)                      |            |                   |        |
+ * | no days ahead any more (a poll,| no choice: | none, asked again:| a time |
+ * | a reload, with or without the  | "only for  | a time is for     |        |
+ * | method known)                  | today"     | today, and says so|        |
+ * | the same, nothing left today   | the same   | none              | closed |
+ * | days ahead again               | stays      | stays             | orders |
  * | D the choice is today's, and then                                         |
  * | its last opening ends          | none       | none, asked again | a day  |
- * | midnight passes over it        | none       | none, asked again | a time |
+ * | midnight passes over it        | none       | none, asked again | a day  |
  * | E the press                                                               |
  * | all as shown                   | ordered with the day's date              |
  * | the same time of another day   | told, nothing ordered                    |
  * | is picked meanwhile            |                                          |
  * | a holiday entered meanwhile    | told why, the day is gone, asked again   |
- * | too far, closed, over          | told why                                 |
+ * | the limit is below it now      | "too far", whoever finds out: the page   |
+ * |                                | at the press or the server               |
+ * | no days ahead any more         | "only for today", nothing ordered        |
+ * | closed, over                   | told why; the earliest time has its day, |
+ * |                                | also when that is "heute"                |
  * | paused meanwhile               | told so                                  |
+ * | the shop's time says that      | nothing ordered, asked again: "heute"    |
+ * | "today" is another day (a      | was the choice, not that date            |
+ * | wrong device clock)            |                                          |
  * | the answer was lost            | "not confirmed", the choice stays        |
  * | F no days ahead                | no choice of a day, the page as it was   |
  *
@@ -211,9 +230,17 @@ const ORDERS = "Zahlungspflichtig bestellen";
 const A_DAY = "Bitte einen Tag wählen";
 const A_TIME = "Bitte eine Zeit wählen";
 const NONE = "Bitte wählen";
-const AGAIN = "Die gewählte Zeit ist nicht mehr möglich. Bitte wählen Sie";
-const isAsked = () => page.text().includes(AGAIN);
+const alerts = () => page.findAll('[role="alert"]').map((one) => one.text());
+const isAsked = () =>
+  alerts().some((text) =>
+    /Die gewählte Zeit ist nicht mehr möglich\. Bitte wählen Sie|Der gewählte Tag ist nicht mehr möglich\./.test(
+      text,
+    ),
+  );
+const ONLY_TODAY =
+  "Bestellungen für einen anderen Tag sind nicht mehr möglich. Bitte wählen Sie eine Zeit für heute.";
 const SATURDAY = "Samstag, 21. November";
+const SUNDAY = "Sonntag, 22. November";
 
 const press = async () => {
   await page
@@ -254,6 +281,7 @@ describe("the checkout with orders for later days (#694)", () => {
   });
   afterEach(() => {
     page.unmount();
+    forgetShopTime();
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -332,7 +360,7 @@ describe("the checkout with orders for later days (#694)", () => {
         "Lieferung am Samstag, 21. November, 12:00 Uhr",
       );
       expect(page.get('[role="status"].sr-only').text()).toBe(
-        "am Samstag, 21. November, 12:00",
+        "am Samstag, 21. November, 12:00 Uhr",
       );
       await cards()[1]!.trigger("click");
       expect(shown()).toEqual([SATURDAY, "18:00", ORDERS]);
@@ -359,6 +387,24 @@ describe("the checkout with orders for later days (#694)", () => {
       );
       await press();
       expect(orderedFor()).toEqual([{ date: "2026-11-22", time: "00:30" }]);
+    });
+
+    it("a day while today has nothing left: the hint asks no more", async () => {
+      await openedAt("19T22:45");
+      const hint = () => page.get("#delivery-day-hint");
+      const seen = () =>
+        hint()
+          .findAll("span:not(.invisible)")
+          .map((one) => one.text())
+          .join(" ");
+      const NOTHING = "Für heute nehmen wir keine Bestellungen mehr an.";
+      const ASKS = "Bitte wählen Sie einen anderen Tag.";
+      expect(seen()).toBe(`${NOTHING} ${ASKS}`);
+      await pickDay(SATURDAY);
+      expect(seen()).toBe(NOTHING);
+      // its room stays
+      expect(hint().get(".invisible").text()).toBe(ASKS);
+      expect(hint().get(".invisible").attributes("aria-hidden")).toBe("true");
     });
 
     it("today again", async () => {
@@ -430,11 +476,32 @@ describe("the checkout with orders for later days (#694)", () => {
       ]);
     });
 
-    it("a reload after that day starts anew", async () => {
+    it("a reload after that day asks again", async () => {
       setTime("21T09:00");
       await reload();
-      expect(shown()).toEqual(["Heute", "11:30", ORDERS]);
+      expect(shown()).toEqual([NONE, "", A_DAY]);
+      expect(isAsked()).toBe(true);
+    });
+
+    it("a reload of the page that asks asks once more", async () => {
+      await switchTo(400);
+      await reload();
+      expect(shown()).toEqual([NONE, "", A_DAY]);
+      expect(isAsked()).toBe(true);
+      await pickDay(SUNDAY);
       expect(isAsked()).toBe(false);
+      await reload();
+      expect(shown()[0]).toBe(SUNDAY);
+    });
+
+    it("an emptied time keeps the day over a reload", async () => {
+      await field().setValue("");
+      await reload();
+      expect(shown()).toEqual([
+        "Morgen, Freitag, 20. November",
+        "18:00",
+        ORDERS,
+      ]);
     });
 
     it("asks again when that day is a holiday after a reload", async () => {
@@ -442,6 +509,153 @@ describe("the checkout with orders for later days (#694)", () => {
       await reload();
       expect(shown()).toEqual([NONE, "", A_DAY]);
       expect(isAsked()).toBe(true);
+    });
+  });
+
+  describe("C: the shop takes fewer days ahead than the chosen one", () => {
+    /** What the poll of the open page, or a reload, finds. */
+    const setDays = async (preorderDays: number) => {
+      const { preorderDays: _, ...rest } = shop();
+      config().value = preorderDays ? { ...rest, preorderDays } : rest;
+      await flushPromises();
+    };
+    beforeEach(async () => {
+      await openedAt("19T12:40");
+      await pickDay(SATURDAY);
+      await cards()[1]!.trigger("click");
+      await field().setValue("18:30");
+      expect(shown()).toEqual([SATURDAY, "18:30", ORDERS]);
+    });
+    const isForNoOtherDay = () => {
+      expect(page.find("#delivery-day").exists()).toBe(false);
+      expect(alerts()).toEqual([expect.stringContaining(ONLY_TODAY)]);
+      expect(field().element.value).toBe("");
+      expect(button()).toBe(A_TIME);
+    };
+
+    it.each(["on the open page", "after a reload", "after two reloads"])(
+      "asks for a time of today when it takes none any more, %s",
+      async (when) => {
+        await setDays(0);
+        if (when !== "on the open page") await reload();
+        if (when === "after two reloads") await reload();
+        isForNoOtherDay();
+        await type("18:30");
+        expect(alerts()).toEqual([]);
+        expect(page.text()).toContain(
+          "Bestellungen für einen anderen Tag sind nicht mehr möglich. Sie bestellen für heute.",
+        );
+        expect(page.get("#kasse-gewaehlte-zeit").text()).toContain(
+          "Lieferung heute Abend, 18:30 Uhr",
+        );
+        await press();
+        expect(orderedFor()).toEqual([{ date: "2026-11-19", time: "18:30" }]);
+      },
+    );
+
+    it("names today above the button in a shop that opens once a day", async () => {
+      await setDays(0);
+      state.schedule!.value = scheduled(
+        open([1, 2, 3, 4, 5, 6, 7], [600, 1380]),
+      );
+      await reload();
+      isForNoOtherDay();
+      await field().setValue("18:30");
+      expect(page.get("#kasse-gewaehlte-zeit").text()).toContain(
+        "Lieferung heute Abend, 18:30 Uhr",
+      );
+    });
+
+    it("asks before the shipping method is known", async () => {
+      await setDays(0);
+      state.lead!.isMethodKnown!.value = false;
+      await reload();
+      isForNoOtherDay();
+    });
+
+    it("asks after a reload once that day is over", async () => {
+      await setDays(0);
+      setTime("26T09:00");
+      await reload();
+      isForNoOtherDay();
+    });
+
+    it("says so when today has nothing left either", async () => {
+      setTime("19T22:45");
+      await setDays(0);
+      await reload();
+      expect(alerts()).toEqual([
+        expect.stringMatching(/anderen Tag sind nicht mehr möglich\.$/),
+      ]);
+      expect(field().element.value).toBe("");
+      expect(button()).toBe("Wir haben aktuell leider geschlossen");
+    });
+
+    it("has the choice again when it takes them again", async () => {
+      await setDays(0);
+      isForNoOtherDay();
+      await setDays(7);
+      expect(shown()).toEqual([SATURDAY, "18:30", ORDERS]);
+      expect(alerts()).toEqual([]);
+    });
+
+    it("asks for no choice of today that was made before", async () => {
+      await pickDay("Heute");
+      await setDays(0);
+      await reload();
+      expect(alerts()).toEqual([]);
+      expect(field().element.value).toBe("13:10");
+      expect(button()).toBe(ORDERS);
+    });
+
+    it.each(["on the open page", "after a reload"])(
+      "asks for a day when the limit is below it, %s",
+      async (when) => {
+        await setDays(1);
+        if (when === "after a reload") await reload();
+        expect(shown()).toEqual([NONE, "", A_DAY]);
+        expect(alerts()).toEqual([
+          expect.stringContaining(
+            "Der gewählte Tag ist nicht mehr möglich. Bitte wählen Sie einen anderen.",
+          ),
+        ]);
+      },
+    );
+
+    it.each([
+      ["the page", 0],
+      ["the page", 1],
+      ["the server", 0],
+      ["the server", 1],
+    ])("orders nothing when %s finds out at the press: %i", async (who, to) => {
+      if (who === "the page") {
+        mocks.checkAcceptsOrders.mockImplementationOnce(async () => {
+          await setDays(to);
+          return true;
+        });
+      } else {
+        refuse("outside_ordering_window", to ? "too_far" : undefined);
+        mocks.refreshShopData.mockImplementationOnce(() => setDays(to));
+      }
+      await press();
+      await flushPromises();
+      expect(mocks.placeOrder).toHaveBeenCalledTimes(
+        who === "the page" ? 0 : 1,
+      );
+      const told = alerts().at(-1);
+      expect(told).toContain("wurde noch nicht aufgegeben");
+      expect(told).toContain(
+        to
+          ? "Für diesen Tag nehmen wir noch keine Bestellungen an."
+          : "Bestellungen für einen anderen Tag sind nicht mehr möglich. Frühestens möglich ist jetzt heute, 13:10 Uhr.",
+      );
+      expect(field().element.value).toBe("");
+      expect(button()).toBe(to ? A_DAY : A_TIME);
+      // the message stays right while the clock goes on
+      await pass("19T12:50");
+      expect(alerts().at(-1)).toContain(
+        to ? "Für diesen Tag" : "jetzt heute, 13:20 Uhr",
+      );
     });
   });
 
@@ -462,7 +676,19 @@ describe("the checkout with orders for later days (#694)", () => {
       expect(shown()).toEqual(["Heute", "18:30", ORDERS]);
       await pass("20T00:05");
       expect(isAsked()).toBe(true);
-      expect(shown()).toEqual([NONE, "", A_TIME]);
+      expect(shown()).toEqual([NONE, "", A_DAY]);
+    });
+
+    it("asks after a reload too when the guest had chosen it", async () => {
+      await openedAt("19T18:00");
+      await field().setValue("20:00");
+      await pass("20T00:05");
+      expect(isAsked()).toBe(true);
+      await reload();
+      expect(shown()).toEqual([NONE, "", A_DAY]);
+      expect(alerts()).toEqual([
+        expect.stringContaining("Bitte wählen Sie einen Tag."),
+      ]);
     });
   });
 
@@ -491,7 +717,7 @@ describe("the checkout with orders for later days (#694)", () => {
       });
       await press();
       expect(page.text()).toContain("An diesem Tag haben wir geschlossen.");
-      expect(shown()).toEqual([NONE, "", A_TIME]);
+      expect(shown()).toEqual([NONE, "", A_DAY]);
       expect(isAsked()).toBe(true);
       await pickDay("Freitag");
       expect(page.text()).not.toContain("An diesem Tag");
@@ -505,9 +731,9 @@ describe("the checkout with orders for later days (#694)", () => {
     it.each([
       ["too_far", "Für diesen Tag nehmen wir noch keine Bestellungen an."],
       ["closed", "Zu dieser Zeit haben wir geschlossen"],
-      ["past", "Frühestens möglich ist jetzt 12:30 Uhr"],
-      ["too_soon", "Frühestens möglich ist jetzt 12:30 Uhr"],
-      ["something", "Frühestens möglich ist jetzt 12:30 Uhr"],
+      ["past", "Frühestens möglich ist jetzt heute, 12:30 Uhr"],
+      ["too_soon", "Frühestens möglich ist jetzt heute, 12:30 Uhr"],
+      ["something", "Frühestens möglich ist jetzt heute, 12:30 Uhr"],
     ])("tells the reason %s", async (reason, words) => {
       refuse("outside_ordering_window", reason);
       await press();
@@ -523,6 +749,36 @@ describe("the checkout with orders for later days (#694)", () => {
         "Frühestens möglich ist jetzt Freitag, 20. November, 12:00 Uhr",
       );
     });
+
+    it.each([false, true])(
+      'does not order a "today" that is another day by the shop\'s time, chosen: %s',
+      async (isChosen) => {
+        // Friday 12:00 by the device, Thursday by the shop
+        page.unmount();
+        sessionStorage.clear();
+        await openedAt("20T12:00");
+        if (isChosen) await field().setValue("13:00");
+        expect(shown()[0]).toBe("Heute");
+        mocks.checkAcceptsOrders.mockImplementationOnce(async () => {
+          noteShopTime("Thu, 19 Nov 2026 11:00:20 GMT", readClocks());
+          return true;
+        });
+        await press();
+        expect(mocks.placeOrder).not.toHaveBeenCalled();
+        expect(alerts().at(-1)).toContain("jetzt heute, 12:30 Uhr");
+        if (isChosen) expect(shown()).toEqual([NONE, "", A_DAY]);
+        else {
+          // (this DOM loses the select's choice when a day comes in before it)
+          expect(page.get("#kasse-gewaehlte-zeit").text()).toContain(
+            "heute Mittag, 12:30 Uhr",
+          );
+          expect(button()).toBe(ORDERS);
+        }
+        // a reload keeps nothing of the wrong date
+        await reload();
+        expect(shown()).toEqual(["Heute", "12:30", ORDERS]);
+      },
+    );
 
     it("tells of a pause", async () => {
       refuse("ordering_closed");

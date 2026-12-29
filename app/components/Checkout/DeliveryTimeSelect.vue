@@ -12,8 +12,13 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: "update:modelValue", value: string | null): void;
-  /** `preselect`: the time is the earliest one filled in, nobody's choice. */
-  (e: "update:valid" | "preselect", value: boolean): void;
+  /**
+   * `preselect`: the time is the earliest one filled in, nobody's choice.
+   * `update:onlyToday`: the guest had chosen a later day and the shop takes
+   * orders for today only by now (#694): what they choose instead is said to
+   * be for today.
+   */
+  (e: "update:valid" | "preselect" | "update:onlyToday", value: boolean): void;
   /** The opening the time is in; null while a day has to be chosen (#694). */
   (e: "update:opening", key: number | null): void;
   /** The guest chose an opening or a time, not the preselection. */
@@ -22,7 +27,6 @@ const emit = defineEmits<{
 
 // Lead time and wording follow the selected shipping method (shopbite#6).
 const { fulfillment, leadTime, isMethodKnown } = useShippingLeadTime();
-const { timeZone } = useShopConfig();
 const { t } = useI18n();
 const wording = (key: string, params: Record<string, number | string> = {}) =>
   t(`order.fulfillment.${fulfillment.value}.${key}`, params);
@@ -76,6 +80,7 @@ const {
   openingsOfDay,
   mostOpenings,
   describeTime,
+  daysAhead,
 } = useDeliveryTime(now, chosenOpening);
 
 const room = useDeliveryTimeRoom();
@@ -147,6 +152,9 @@ watch(
   { flush: "sync" },
 );
 
+/** The chosen opening was one of a later day when the guest chose it. */
+const isLaterDayChosen = ref(false);
+
 /** The shipping method was known, so a change is another method. */
 let wasMethodKnown = false;
 
@@ -164,7 +172,20 @@ let isMistyped = false;
  * What was remembered may be possible after all.
  */
 function startAnew(): void {
-  if (hasChosen) return;
+  if (hasChosen) {
+    const key = chosenOpening.value;
+    if (!isPreorder.value || key === null || isLaterDayChosen.value) return;
+    now.value = shopNow();
+    // the day chosen as "today" is another one: it stays possible, but the
+    // guest did not choose that (#694)
+    if (daysAhead(key) <= 0) return;
+    chosenOpening.value = null;
+    isOpeningPicked = true;
+    isAskingAgain.value = true;
+    formerTime = "";
+    forgetTime();
+    return clearSelected();
+  }
   now.value = shopNow();
   remembered.value = rememberedAtFirst;
   if (rememberedAtFirst) rememberTime(rememberedAtFirst);
@@ -176,23 +197,34 @@ function startAnew(): void {
 }
 watch(shopTimeMoved, startAnew, { flush: "sync" });
 
+/**
+ * No order moves to another day without the guest choosing that (#694): a
+ * choice that lost its day stays kept until there is a new one, so a reload
+ * of the page that asks for it asks again.
+ */
+const staysKept = () => isPreorder.value || isLaterDayChosen.value;
+
+/** Of a later day the opening alone is a choice, also with the time emptied. */
+const keptTime = () =>
+  selected.value ||
+  (isLaterDayChosen.value && isPreorder.value && firstSlotTime.value);
+
 function keepChoice(): void {
-  if (chosenOpening.value === null || !selected.value) forgetTime();
+  // nothing new is chosen yet
+  if (isAskingAgain.value) return;
+  const time = keptTime();
+  if (chosenOpening.value === null || !time) forgetTime();
   // after midnight today may open once: an older choice must not outlive this
   else if (isPreorder.value || opensAgain.value || rememberedTime()) {
     rememberTime({
       opening: chosenOpening.value,
-      time: selected.value,
+      time,
       // of a time that is not possible only the opening is a choice
-      isFilledIn: isPrefilled.value || isMistyped,
+      isFilledIn: isPrefilled.value || isMistyped || !selected.value,
+      ...(isLaterDayChosen.value && { isLaterDay: true }),
     });
   }
 }
-
-const today = () => {
-  const { date } = restaurantNow(now.value, timeZone.value);
-  return Date.parse(date) / 86_400_000;
-};
 
 /**
  * Takes up the remembered choice, if it is still possible. Of a time that was
@@ -207,10 +239,19 @@ function takeUpRemembered(next: TodayOpening): boolean {
   const isPossible = isFilledIn
     ? opening !== undefined
     : openingOf(time, key)?.key === key;
-  // the lead time that decides is not there yet
-  if (!isPossible && !isMethodKnown.value) return false;
+  const isLaterDay = remembered.value.isLaterDay === true;
+  // "today" by a wrong device clock is another day by now
+  if (!isLaterDay && daysAhead(key) > 0) {
+    remembered.value = null;
+    forgetTime();
+    return false;
+  }
+  // the lead time that decides is not there yet; until it is, today's time
+  // must not stand there for the one of a later day
+  if (!isPossible && !isMethodKnown.value && !isLaterDay) return false;
   remembered.value = null;
-  if (!isPossible) forgetTime();
+  isLaterDayChosen.value = isLaterDay;
+  if (!isPossible && !staysKept()) forgetTime();
   if (opening) {
     chosenOpening.value = key;
     isOpeningPicked = true;
@@ -218,12 +259,10 @@ function takeUpRemembered(next: TodayOpening): boolean {
     setSelected(isPrefilled.value ? (firstSlotTime.value ?? "") : time);
     return false;
   }
-  // over since then: asked for again, like on an open page. A choice of
-  // another day says nothing about this one.
-  const isOtherDay = isPreorder.value
-    ? openingDay(key) < today()
-    : openingDay(key) !== openingDay(next.key);
-  if (isOtherDay) return false;
+  // over since then: asked for again, like on an open page. In a shop that
+  // takes orders for today only, a choice of the day before says nothing
+  // about this one.
+  if (!staysKept() && openingDay(key) !== openingDay(next.key)) return false;
   chosenOpening.value = key;
   isOpeningPicked = true;
   isAskingAgain.value = true;
@@ -261,7 +300,7 @@ function followOpenings(): void {
   ) {
     isAskingAgain.value = true;
     formerTime = selected.value;
-    forgetTime();
+    if (!staysKept()) forgetTime();
     return clearSelected();
   }
   if (!isOpeningPicked) {
@@ -286,14 +325,18 @@ function pickOpening(key: number): void {
   isOpeningPicked = true;
   chosenOpening.value = key;
   // the times of a later day stand still: what is filled in is the choice
-  isPrefilled.value = openingDay(key) <= today();
+  isLaterDayChosen.value = daysAhead(key) > 0;
+  isPrefilled.value = !isLaterDayChosen.value;
   isMistyped = false;
   remembered.value = null;
   setSelected(firstSlotTime.value ?? "");
   keepChoice();
   emit("choose");
   if (isPreorder.value) {
-    announced.value = `${describeTime(selected.value) ?? ""}, ${selected.value}`;
+    announced.value = t("order.detail.wishedDayTime", {
+      day: describeTime(selected.value) ?? "",
+      time: selected.value,
+    });
   }
 }
 
@@ -346,9 +389,12 @@ function handleTimeInput(event: Event): void {
     // a new time that was asked for says its opening as well
     if (isAskingAgain.value) {
       const left = isPreorder.value ? openingsOfDay.value : openings.value;
-      chosenOpening.value = (
-        left.find(({ key }) => openingOf(value, key)?.key === key) ?? left[0]!
-      ).key;
+      const opening =
+        left.find(({ key }) => openingOf(value, key)?.key === key) ?? left[0];
+      // the day is gone: that comes first
+      if (!opening) return;
+      chosenOpening.value = opening.key;
+      isLaterDayChosen.value = daysAhead(opening.key) > 0;
       isAskingAgain.value = false;
     }
     isOpeningPicked = true;
@@ -365,6 +411,44 @@ function handleTimeInput(event: Event): void {
 onMounted(() => {
   remembered.value = rememberedAtFirst = rememberedTime();
   if (remembered.value) followOpenings();
+});
+
+/** A later day was chosen, and the shop takes orders for today only by now. */
+const isDayLost = computed(() => {
+  if (isPreorder.value) return false;
+  const kept = remembered.value;
+  if (kept)
+    return (
+      kept.isLaterDay === true &&
+      !openings.value.some(({ key }) => key === kept.opening)
+    );
+  return (
+    isLaterDayChosen.value &&
+    chosenOpening.value !== null &&
+    daysAhead(chosenOpening.value) !== 0
+  );
+});
+/** Said until the page is left, so that nobody takes today for that day. */
+const isOnlyToday = ref(false);
+watch(
+  [isDayLost, isPreorder],
+  ([isLost, takesOtherDays]) => {
+    if (isLost) isOnlyToday.value = true;
+    else if (takesOtherDays) isOnlyToday.value = false;
+  },
+  { immediate: true },
+);
+watch(isOnlyToday, (is) => emit("update:onlyToday", is), { flush: "sync" });
+
+/** What the guest is asked for when the choice is no longer possible. */
+const chooseAgain = computed(() => {
+  if (isDayLost.value) return t("order.deliveryTime.day.askForToday");
+  if (!isPreorder.value || shownDay.value !== null) {
+    return t("order.deliveryTime.chooseAgain");
+  }
+  return isLaterDayChosen.value
+    ? t("order.deliveryTime.day.askForAnother")
+    : t("order.deliveryTime.day.ask");
 });
 
 /** The opening the form will show once the hours are there. */
@@ -409,19 +493,23 @@ const expectedOpening = computed(() => {
         class="flex gap-3 rounded-sb-control border-[1.5px] border-sb-danger p-4 text-sm"
       >
         <span class="font-bold text-sb-danger" aria-hidden="true">!</span>
-        <span>{{ $t("order.deliveryTime.chooseAgain") }}</span>
+        <span>{{ chooseAgain }}</span>
+      </p>
+      <p
+        v-else-if="isOnlyToday"
+        :role="openings.length ? undefined : 'alert'"
+        class="rounded-sb-control bg-sb-muted p-4 text-sm"
+      >
+        {{ $t("order.deliveryTime.day.noOther") }}
+        <template v-if="openings.length">{{
+          $t("order.deliveryTime.day.isForToday")
+        }}</template>
       </p>
       <template v-if="isPreorder && days.length">
         <CheckoutDaySelect
           v-model="dayChoice"
           :options="days"
-          :hint="
-            $t(
-              needsDay
-                ? 'order.deliveryTime.day.nothingToday'
-                : 'order.deliveryTime.day.hint',
-            )
-          "
+          :is-today-over="needsDay"
         />
         <!-- the room of the day with the most openings: none moves the page;
              without a day it is below, not a gap above the time -->

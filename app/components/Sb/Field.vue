@@ -71,7 +71,7 @@ const describedBy = computed(
       {{ error }}
     </p>
     <p v-if="hint" :id="hintId" class="text-[13px] text-sb-ink-muted">
-      {{ hint }}
+      <slot name="hint">{{ hint }}</slot>
     </p>
   </div>
 </template>

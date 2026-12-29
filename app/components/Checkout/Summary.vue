@@ -172,7 +172,8 @@ const {
   earliestLeft,
   earliestDay,
   isPreorder,
-  needsDay,
+  preorderDays,
+  daysAhead,
   longestDescription,
 } = useDeliveryTime(clock, selectedOpening);
 const { shownFulfillment } = useShippingLeadTime();
@@ -188,7 +189,7 @@ function reportTimeOver(isStillOffered: boolean) {
     title: t("order.summary.timeOver.title"),
     description: isStillOffered
       ? t("order.summary.timeOver.description")
-      : earliestWords(),
+      : overWords.value,
   });
 }
 
@@ -207,7 +208,11 @@ const refusedFor = ref<keyof typeof REFUSALS | null>(null);
 async function reportTimeRefused(reason: unknown) {
   await refreshShopData().catch(() => {});
   clock.value = shopNow();
-  if (typeof reason !== "string" || !Object.hasOwn(REFUSALS, reason)) {
+  if (
+    isDayLost.value ||
+    typeof reason !== "string" ||
+    !Object.hasOwn(REFUSALS, reason)
+  ) {
     return reportTimeOver(false);
   }
   refusedFor.value = reason as keyof typeof REFUSALS;
@@ -250,8 +255,35 @@ function onTimeChosen() {
   forgetTimeOver();
 }
 
-const earliestWords = () =>
-  earliestLeft.value && earliestDay.value
+/** The opening of the last press: which day it was for (#694). */
+const pressedOpening = ref<number | null>(null);
+const isPressForLaterDay = ref(false);
+/** It was for a later day, and the shop takes orders for today only by now. */
+const isDayLost = computed(
+  () =>
+    !isPreorder.value &&
+    isPressForLaterDay.value &&
+    pressedOpening.value !== null &&
+    daysAhead(pressedOpening.value) !== 0,
+);
+/** The time field says that what is chosen now is for today. */
+const isOnlyToday = ref(false);
+
+/** Why the time of the last press is not possible any more, and what is. */
+const overWords = computed(() => {
+  if (isDayLost.value) {
+    return earliestLeft.value
+      ? t("order.summary.timeOver.onlyToday", { time: earliestLeft.value })
+      : t("order.summary.timeOver.onlyTodayNoneLeft");
+  }
+  if (
+    isPreorder.value &&
+    pressedOpening.value !== null &&
+    daysAhead(pressedOpening.value) > preorderDays.value
+  ) {
+    return t(REFUSALS.too_far);
+  }
+  return earliestLeft.value && earliestDay.value
     ? t("order.summary.timeOver.earliestOn", {
         day: earliestDay.value,
         time: earliestLeft.value,
@@ -259,14 +291,15 @@ const earliestWords = () =>
     : earliestLeft.value
       ? t("order.summary.timeOver.earliest", { time: earliestLeft.value })
       : t("order.summary.timeOver.noneLeft");
+});
 
 const isTimeOverTold = () =>
   orderError.value?.title === t("order.summary.timeOver.title");
 
 // the message stays while the clock goes on: the time it names goes with it
-watch([earliestLeft, earliestDay], () => {
+watch(overWords, (description) => {
   if (isTimeOverTold() && !refusedFor.value) {
-    orderError.value = { ...orderError.value!, description: earliestWords() };
+    orderError.value = { ...orderError.value!, description };
   }
 });
 
@@ -285,7 +318,8 @@ const room = useDeliveryTimeRoom();
 const showsChosenTime = computed(() =>
   isLoadingOpeningHours.value
     ? room.value?.opensAgain === true
-    : (opensAgain.value || isPreorder.value) && openings.value.length > 0,
+    : (opensAgain.value || isPreorder.value || isOnlyToday.value) &&
+      openings.value.length > 0,
 );
 const chosenTime = computed(() => {
   const time = selectedDeliveryTime.value;
@@ -407,11 +441,20 @@ async function handleCreateOrder() {
   const shownDishes = shownLines(cart.value?.lines ?? []);
   const shownTime = selectedDeliveryTime.value;
   const shownOpening = openingOf(shownTime)?.key;
+  pressedOpening.value = shownOpening ?? null;
+  isPressForLaterDay.value =
+    isPreorder.value &&
+    shownOpening !== undefined &&
+    daysAhead(shownOpening) > 0;
   const chosenBefore = timesChosen;
   /** The same time in another opening is another day's. */
   const isInShownOpening = () =>
     shownOpening !== undefined &&
-    openingOf(shownTime, shownOpening)?.key === shownOpening;
+    openingOf(shownTime, shownOpening)?.key === shownOpening &&
+    // shown as today by a device whose clock is a day ahead (#694)
+    (!isPreorder.value ||
+      isPressForLaterDay.value ||
+      daysAhead(shownOpening) <= 0);
   const shownMethods = followShown();
   const shownReplacement = paymentReplacement.value?.pick;
   const failedBefore = failedWrites();
@@ -697,7 +740,7 @@ const checkoutButtonLabel = computed<string>(() => {
 
   if (!isValidTime.value) {
     return t(
-      needsDay.value && selectedOpening.value === null
+      isPreorder.value && selectedOpening.value === null
         ? "order.summary.button.chooseDay"
         : "order.summary.button.chooseTime",
     );
@@ -765,6 +808,7 @@ const checkoutButtonLabel = computed<string>(() => {
           v-model:valid="isValidTime"
           v-model="selectedDeliveryTime"
           v-model:opening="selectedOpening"
+          v-model:only-today="isOnlyToday"
           :clock="clock"
           @choose="onTimeChosen"
           @preselect="isTimePreselected = $event"

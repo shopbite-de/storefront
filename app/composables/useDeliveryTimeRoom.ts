@@ -76,11 +76,9 @@ export function prepareDeliveryTimeRoom(): void {
       })),
       ...(isPreorder.value && {
         days: {
-          hint: t(
-            needsDay.value
-              ? "order.deliveryTime.day.nothingToday"
-              : "order.deliveryTime.day.hint",
-          ),
+          hint: needsDay.value
+            ? `${t("order.deliveryTime.day.nothingToday")} ${t("order.deliveryTime.day.chooseAnother")}`
+            : t("order.deliveryTime.day.hint"),
           mostOpenings: mostOpenings.value,
           longest: longestDescription.value,
         },

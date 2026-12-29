@@ -73,6 +73,14 @@ export function useDeliveryTime(
     () => openings.value.length > 0 && !nextOpening.value,
   );
 
+  /** How many days after today an opening began; NaN before the hours load. */
+  const daysAhead = (key: number) =>
+    schedule.value
+      ? openingDay(key) -
+        Date.parse(restaurantNow(now.value, schedule.value.timeZone).date) /
+          86_400_000
+      : NaN;
+
   /** The day of the chosen opening, while it has one left. */
   const shownDay = computed<number | null>(() => {
     const key = chosen?.value ?? null;
@@ -234,12 +242,15 @@ export function useDeliveryTime(
     const slot = first ? slotFrom(first, first.earliest) : null;
     return slot === null ? null : formatClock(slot);
   });
-  /** Its day, when that is a later one. */
+  /** Its day, "heute" too, while there are several to choose from (#694). */
   const earliestDay = computed<string | null>(() => {
     const [first] = openings.value;
-    if (!first || !("day" in first) || first.day < 1) return null;
+    if (!first || !("day" in first)) return null;
     const slot = slotFrom(first, first.earliest) ?? 0;
-    return dayName(shiftDate(first.date, slot < MINUTES_PER_DAY ? 0 : 1));
+    const date = shiftDate(first.date, slot < MINUTES_PER_DAY ? 0 : 1);
+    return date === restaurantNow(now.value, schedule.value!.timeZone).date
+      ? t("order.deliveryTime.day.todayInText")
+      : dayName(date);
   });
 
   /** The first slot of an opening at or after `minutes`. */
@@ -453,6 +464,8 @@ export function useDeliveryTime(
     earliestLeft,
     earliestDay,
     isPreorder,
+    preorderDays,
+    daysAhead,
     needsDay,
     nextOpening,
     days,

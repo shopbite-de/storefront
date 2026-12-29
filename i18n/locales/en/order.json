@@ -77,7 +77,7 @@
         "today": "Today",
         "tomorrow": "Tomorrow, {date}",
         "choose": "Please choose",
-        "nothingToday": "We are not taking any more orders for today. Please choose another day.",
+        "nothingToday": "We are not taking any more orders for today.",
         "hint": "You can also order for another day.",
         "first": "Please choose a day first.",
         "on": "on {day}",
@@ -86,7 +86,14 @@
         "morning": "Morning",
         "noon": "Lunchtime",
         "afternoon": "Afternoon",
-        "evening": "Evening"
+        "evening": "Evening",
+        "todayInText": "today",
+        "chooseAnother": "Please choose another day.",
+        "ask": "The time you chose is no longer possible. Please choose a day.",
+        "askForAnother": "The day you chose is no longer possible. Please choose another one.",
+        "askForToday": "Orders for another day are no longer possible. Please choose a time for today.",
+        "noOther": "Orders for another day are no longer possible.",
+        "isForToday": "You are ordering for today."
       }
     },
     "cartBar": {
@@ -226,10 +233,12 @@
         "description": "Your order has not been placed yet. Please choose a new time and then order again.",
         "earliest": "Your order has not been placed yet. The earliest possible time is now {time}. Please check the time and then order again.",
         "noneLeft": "Your order has not been placed yet. We are not taking any more orders for today.",
-        "earliestOn": "Your order has not been placed yet. The earliest possible time is now {day}, {time}. Please choose the day and the time and then order again.",
+        "earliestOn": "Your order has not been placed yet. The earliest possible time is now {day}, {time}. Please check the day and the time and then order again.",
         "holiday": "Your order has not been placed yet. We are closed on that day. Please choose another day and then order again.",
         "tooFar": "Your order has not been placed yet. We are not taking orders for that day yet. Please choose another day and then order again.",
-        "closed": "Your order has not been placed yet. We are closed at that time, or it is too soon after we open. Please choose a new time and then order again."
+        "closed": "Your order has not been placed yet. We are closed at that time, or it is too soon after we open. Please choose a new time and then order again.",
+        "onlyToday": "Your order has not been placed yet. Orders for another day are no longer possible. The earliest possible time is now today, {time}. Please choose a time for today and then order again.",
+        "onlyTodayNoneLeft": "Your order has not been placed yet. Orders for another day are no longer possible, and we are not taking any more orders for today."
       },
       "noTimeChosen": "No valid time chosen yet",
       "timeChanged": {
