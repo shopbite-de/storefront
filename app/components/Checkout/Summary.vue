@@ -173,26 +173,16 @@ const {
   earliestDay,
   isPreorder,
   preorderDays,
+  isKnown,
   daysAhead,
   dayOf,
   longestDescription,
 } = useDeliveryTime(clock, selectedOpening);
-const { shownFulfillment } = useShippingLeadTime();
-
-/**
- * The time field, with the same clock, asks for the new time or moves on to
- * the earliest one: the message names that and stays until the guest
- * chooses or orders.
- */
-function reportTimeOver(isStillOffered: boolean) {
-  refusedFor.value = null;
-  reportError({
-    title: t("order.summary.timeOver.title"),
-    description: isStillOffered
-      ? t("order.summary.timeOver.description")
-      : overWords.value,
-  });
-}
+const { shownFulfillment, isMethodKnown } = useShippingLeadTime();
+// without days ahead the methods do not say that one needs a whole day
+watch(isPreorder, (is) => {
+  if (is) refreshNuxtData(SHIPPING_METHODS_KEY);
+});
 
 const REFUSALS = {
   holiday: "order.summary.timeOver.holiday",
@@ -203,26 +193,37 @@ const REFUSALS = {
 const refusedFor = ref<keyof typeof REFUSALS | null>(null);
 
 /**
+ * The time field, with the same clock, asks for the new time or moves on to
+ * the earliest one: the message names that and stays until the guest
+ * chooses or orders, or until the time is possible again.
+ */
+function reportTimeOver(
+  isStillOffered: boolean,
+  reason: keyof typeof REFUSALS | null = null,
+) {
+  refusedFor.value = reason;
+  reportError({
+    title: t("order.summary.timeOver.title"),
+    description: isStillOffered
+      ? t("order.summary.timeOver.description")
+      : overWords.value,
+  });
+  judgeRefusal();
+}
+
+/**
  * The server knows more than this page (a holiday entered meanwhile, #694):
  * the time field gets what is possible now, the message says the reason.
  */
 async function reportTimeRefused(reason: unknown) {
   await refreshShopData().catch(() => {});
   clock.value = shopNow();
-  if (
-    isDayLost.value ||
-    // no other day to choose instead
-    !openings.value.length ||
-    typeof reason !== "string" ||
-    !Object.hasOwn(REFUSALS, reason)
-  ) {
-    return reportTimeOver(false);
-  }
-  refusedFor.value = reason as keyof typeof REFUSALS;
-  reportError({
-    title: t("order.summary.timeOver.title"),
-    description: t(REFUSALS[refusedFor.value]),
-  });
+  reportTimeOver(
+    false,
+    typeof reason === "string" && Object.hasOwn(REFUSALS, reason)
+      ? (reason as keyof typeof REFUSALS)
+      : null,
+  );
 }
 
 /** The moment of a press that is refused for the cart. */
@@ -263,6 +264,9 @@ const pressedTime = ref("");
 /** Its opening: which day it was for (#694). */
 const pressedOpening = ref<number | null>(null);
 const isPressForLaterDay = ref(false);
+const isPressWithDaysAhead = ref(false);
+/** Its shipping method. */
+const pressedMethod = ref<string | null>(null);
 /** It was for a later day, and the shop takes orders for today only by now. */
 const isDayLost = computed(
   () =>
@@ -276,6 +280,14 @@ const isOnlyToday = ref(false);
 
 /** Why the time of the last press is not possible any more, and what is. */
 const overWords = computed(() => {
+  // a request failed: this page cannot say what is left
+  if (isPressWithDaysAhead.value && !isKnown.value) {
+    return t(
+      refusedFor.value
+        ? REFUSALS[refusedFor.value]
+        : "order.summary.timeOver.description",
+    );
+  }
   if (isDayLost.value) {
     return earliestLeft.value
       ? t("order.summary.timeOver.onlyToday", { time: earliestLeft.value })
@@ -289,6 +301,9 @@ const overWords = computed(() => {
     return t("order.summary.timeOver.dayGone", {
       day: dayOf(pressedOpening.value),
     });
+  }
+  if (refusedFor.value && openings.value.length) {
+    return t(REFUSALS[refusedFor.value]);
   }
   if (
     isPreorder.value &&
@@ -312,7 +327,7 @@ const isTimeOverTold = () =>
 
 // the message stays while the clock goes on: the time it names goes with it
 watch(overWords, (description) => {
-  if (isTimeOverTold() && !refusedFor.value) {
+  if (isTimeOverTold()) {
     orderError.value = { ...orderError.value!, description };
   }
 });
@@ -461,6 +476,10 @@ async function handleCreateOrder() {
     isPreorder.value &&
     shownOpening !== undefined &&
     daysAhead(shownOpening) > 0;
+  isPressWithDaysAhead.value = isPreorder.value;
+  pressedMethod.value = selection.value?.shippingMethodId ?? null;
+  refusedFor.value = null;
+  wasImpossible.value = null;
   const chosenBefore = timesChosen;
   /** The same time in another opening is another day's. */
   const isInShownOpening = () =>
@@ -719,18 +738,40 @@ const selectedDeliveryTime = ref("");
 // order button differently on the server and at hydration (#339).
 const isValidTime = ref(false);
 
+/**
+ * This page found the refused time impossible, too (#698); null until it
+ * knows. A request that fails later, or another shipping method, says nothing
+ * about the refusal.
+ */
+const wasImpossible = ref<boolean | null>(null);
+const canJudge = computed(
+  () =>
+    isPressWithDaysAhead.value &&
+    isKnown.value &&
+    isMethodKnown.value &&
+    selection.value?.shippingMethodId === pressedMethod.value,
+);
+function judgeRefusal() {
+  if (!canJudge.value || wasImpossible.value !== null || !isTimeOverTold()) {
+    return;
+  }
+  wasImpossible.value =
+    pressedOpening.value === null ||
+    !openingOf(pressedTime.value, pressedOpening.value);
+}
+watch(canJudge, judgeRefusal);
+
 /** The time field has the time of the last press, and it is possible. */
 const isPressedPossible = computed(
   () =>
+    isKnown.value &&
     isValidTime.value &&
     pressedOpening.value !== null &&
     selectedOpening.value === pressedOpening.value &&
     selectedDeliveryTime.value === pressedTime.value,
 );
-// taken back by the field and possible again since then, e.g. a holiday the
-// restaurant removes (#698); one refused though it was possible here stays so
 watch(isPressedPossible, (isPossible) => {
-  if (isPossible) forgetTimeOver();
+  if (isPossible && wasImpossible.value) forgetTimeOver();
 });
 
 const checkoutSections = [
