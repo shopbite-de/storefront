@@ -10,7 +10,9 @@
  *   quickstart (github.com/shopbite-de/shopbite), controlled through its
  *   Admin API, mails in Mailpit; the restaurant's clock is Berlin's.
  */
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { promisify } from "node:util";
 import type { APIRequestContext } from "@playwright/test";
 
 export type BackendName = "memory" | "shopware";
@@ -99,6 +101,8 @@ export interface Backend {
    * suggestions of the search are (memory only).
    */
   answerSectionDishes(answer: SectionDishes): Promise<void>;
+  /** During a scenario: more than a day passes without a visit. */
+  forgetVisitors(): Promise<void>;
   /** During a scenario: the guest can choose between two payment methods. */
   offerTwoPayments(): Promise<void>;
   /** During a scenario: a delivery cannot be paid in cash (memory only). */
@@ -162,6 +166,7 @@ function memoryBackend(request: APIRequestContext): Backend {
       freeExtra?: string;
       deliveryCosts?: number;
       holdsPaymentMethod?: boolean;
+      forgetsVisitors?: boolean;
       searchFails?: boolean;
       sectionDishes?: SectionDishes;
       cashForPickupOnly?: boolean;
@@ -202,6 +207,7 @@ function memoryBackend(request: APIRequestContext): Backend {
         ...(scenario.holdsPaymentMethod !== undefined && {
           holdsPaymentMethod: scenario.holdsPaymentMethod,
         }),
+        ...(scenario.forgetsVisitors && { forgetsVisitors: true }),
         ...(scenario.cashForPickupOnly !== undefined && {
           cashForPickupOnly: scenario.cashForPickupOnly,
         }),
@@ -252,6 +258,7 @@ function memoryBackend(request: APIRequestContext): Backend {
       const response = await request.get("/api/_test/held");
       return ((await response.json()) as { held: number }).held;
     },
+    forgetVisitors: () => send("PATCH", { forgetsVisitors: true }),
     // the demo restaurant takes cash and card
     offerTwoPayments: async () => {},
     takeCashForPickupOnly: () => send("PATCH", { cashForPickupOnly: true }),
@@ -672,6 +679,23 @@ function shopwareBackend(request: APIRequestContext): Backend {
     },
     async heldPaymentMethods() {
       throw new Error("A Shopware cannot be held (@memory-only).");
+    },
+    // no API reaches the visitors' contexts: in the stack's database
+    async forgetVisitors() {
+      await promisify(execFile)("docker", [
+        "compose",
+        "-p",
+        process.env.BDD_PROJECT ?? "bdd",
+        "exec",
+        "-T",
+        "database",
+        "mariadb",
+        "-ushopware",
+        "-pshopware",
+        "shopware",
+        "-e",
+        "UPDATE sales_channel_api_context SET updated_at = updated_at - INTERVAL 25 HOUR",
+      ]);
     },
     async takeCashForPickupOnly() {
       throw new Error("The quickstart has no such rule (@memory-only).");

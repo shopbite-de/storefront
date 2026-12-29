@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BackendSession } from "../../../server/ports";
 import { createMemoryBackend, demoSeed } from "../../../server/adapters/memory";
+import { testSession } from "../../contract/cart.contract";
 
 /** The memory cart follows the stock like Shopware's (#660). */
 function setup() {
@@ -10,13 +11,7 @@ function setup() {
     ...demo,
     cart: { vouchers: [], stockOf: (id) => stock.get(id) },
   });
-  let token: string | undefined;
-  const session: BackendSession = {
-    read: async () => token,
-    write: async (next) => {
-      token = next;
-    },
-  };
+  const session: BackendSession = testSession();
   const dish = demo.catalog.dishes.find(
     ({ extraGroups, variants }) => extraGroups.length && !variants.length,
   )!;

@@ -26,6 +26,11 @@ export interface OrderPort {
     page?: number,
     limit?: number,
   ): Promise<OrderPage>;
-  /** An order of the session's customer or guest. Throws `not_found`. */
+  /**
+   * An order of the session's customer or guest, or one a guest placed in
+   * this browser (`BackendSession.guestOrders`): that one stays readable for
+   * a day after it was due, also when the backend has forgotten the guest
+   * (#700). Only this read, nothing else of the guest's. Throws `not_found`.
+   */
   getOrder(session: BackendSession, orderId: Id): Promise<Order>;
 }

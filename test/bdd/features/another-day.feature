@@ -28,6 +28,33 @@ Feature: An order for another day
     Then my order is "Erhalten"
     And the page tells me the day in 2 days and "18:30"
 
+  # a backend forgets a guest long before that day (Shopware: after a day)
+  Scenario: A guest looks at the order on a later day
+    Given the restaurant takes orders up to 14 days ahead
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose the day in 14 days with the keyboard
+    And I wish to get my order at "18:30"
+    And I place the order
+    Then my order is confirmed
+    When I do not visit the shop for more than a day
+    And I open the page of my order
+    Then my order is "Erhalten"
+    And the page tells me the day in 14 days and "18:30"
+    When I load the page again
+    Then my order is "Erhalten"
+    And another browser cannot open the page of my order
+
+  Scenario: A guest logs out after ordering for another day
+    Given the restaurant takes orders up to 3 days ahead
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose the day in 2 days with the keyboard
+    And I place the order
+    Then my order is confirmed
+    When I log out as a guest
+    Then I can no longer open the page of my order
+
   Scenario: A guest picks up an order on another day
     Given the restaurant takes orders up to 3 days ahead
     When I go to the checkout

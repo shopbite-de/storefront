@@ -67,6 +67,8 @@ export type RestaurantScenario = Readonly<{
   deliveryCosts?: number;
   /** The backend does not finish saving a payment method while this is on. */
   holdsPaymentMethod?: boolean;
+  /** The backend forgets the visitors it has now (only as a change). */
+  forgetsVisitors?: boolean;
   /** The backend answers no search while this is on. */
   searchFails?: boolean;
   /**
@@ -148,6 +150,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
     freeExtra,
     deliveryCosts,
     holdsPaymentMethod,
+    forgetsVisitors,
     searchFails,
     sectionDishes,
     cashForPickupOnly,
@@ -173,6 +176,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
     freeExtra?: string;
     deliveryCosts?: number;
     holdsPaymentMethod?: boolean;
+    forgetsVisitors?: boolean;
     searchFails?: boolean;
     sectionDishes?: SectionDishes;
     cashForPickupOnly?: boolean;
@@ -255,6 +259,12 @@ export function parseScenario(body: unknown): RestaurantScenario {
       throw new TypeError(`sectionDishes is ${SECTION_DISHES.join(" or ")}.`);
     }
     parsed.sectionDishes = sectionDishes as SectionDishes;
+  }
+  if (forgetsVisitors !== undefined) {
+    if (typeof forgetsVisitors !== "boolean") {
+      throw new TypeError("forgetsVisitors is a boolean.");
+    }
+    parsed.forgetsVisitors = forgetsVisitors;
   }
   if (holdsPaymentMethod !== undefined) {
     if (typeof holdsPaymentMethod !== "boolean") {

@@ -11,6 +11,7 @@ import {
   type ShippingMethod,
 } from "../../../shared/domain";
 import type { BackendSession, CheckoutPort, OrderPort } from "../../ports";
+import { guestOrders } from "../guestOrders";
 import type { MemoryCart } from "./cart";
 
 export type StoredOrderer = {
@@ -18,7 +19,8 @@ export type StoredOrderer = {
   billing: Address;
   delivery: Address;
 };
-type StoredOrder = { owner: string; order: Order };
+/** `code` opens the order for the browser its guest ordered in. */
+type StoredOrder = { owner: string; order: Order; code: string };
 
 /**
  * The logged-in customers of the memory accounts (`customer.ts`), as the
@@ -264,6 +266,7 @@ export function createMemoryOrdering(options: {
         billing,
         delivery,
       });
+      await guestOrders.begin(session);
       return ordererOf(token)!;
     },
 
@@ -328,8 +331,19 @@ export function createMemoryOrdering(options: {
         throw new DomainError("dish_unavailable", "The cart has changed.");
       }
       const order = toOrder(cart, orderer, selection, command);
-      orders.push({ owner: ownerOf(token)!, order });
+      const code = crypto.randomUUID();
+      orders.push({ owner: ownerOf(token)!, order, code });
       options.cart.clear(token);
+      const { wishedAt } = command;
+      await guestOrders.keep(
+        session,
+        {
+          id: order.id,
+          placedAt: new Date(order.placedAt),
+          dueAt: wishedAt?.isForLaterDay ? new Date(wishedAt.at) : null,
+        },
+        [code],
+      );
       return order;
     },
 
@@ -358,8 +372,15 @@ export function createMemoryOrdering(options: {
   };
 
   const orderPort: OrderPort = {
-    getOrder: async (session, orderId) =>
-      orderOf(await session.read(), orderId).order,
+    getOrder: async (session, orderId) => {
+      const secret = await guestOrders.secretOf(session, orderId);
+      const proven =
+        secret &&
+        orders.find(
+          ({ order, code }) => order.id === orderId && code === secret[0],
+        );
+      return (proven ?? orderOf(await session.read(), orderId)).order;
+    },
 
     listOrders: async (session, page = 1, limit = 10) => {
       const token = await session.read();

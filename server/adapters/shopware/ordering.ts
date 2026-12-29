@@ -36,6 +36,7 @@ import type {
   PlaceOrderCommand,
 } from "../../ports";
 import type { WishRefusal } from "../../../app/utils/orderDays";
+import { guestOrders } from "../guestOrders";
 import {
   deadline,
   keptFor,
@@ -128,6 +129,8 @@ export type SwOrder = {
   orderNumber?: string;
   orderDateTime?: string;
   createdAt?: string;
+  /** Opens a guest's order together with the e-mail and postal code. */
+  deepLinkCode?: string | null;
   customerComment?: string | null;
   customFields?: Record<string, unknown> | null;
   amountTotal?: number;
@@ -1005,19 +1008,112 @@ export function createShopwareOrdering(
     return { elements, total: answer.orders?.total ?? elements.length };
   }
 
+  /**
+   * Keeps what opens a guest's order once Shopware has forgotten the guest
+   * (`provenOrder`). Shopware compares all three with the order.
+   */
+  async function keepProof(
+    session: BackendSession,
+    order: SwOrder,
+  ): Promise<void> {
+    const code = order.deepLinkCode;
+    const email = order.orderCustomer?.email;
+    const postalCode = order.addresses?.find(
+      (entry) => entry.id === order.billingAddressId,
+    )?.zipcode;
+    const placedAt = order.orderDateTime ?? order.createdAt;
+    // Shopware opens no order without a postal code
+    if (!code || !email || !postalCode || !placedAt) return;
+    const wishedAt = order.customFields?.[WISHED_AT_FIELD];
+    const dueAt = typeof wishedAt === "string" ? new Date(wishedAt) : null;
+    await guestOrders.keep(
+      session,
+      {
+        id: order.id,
+        placedAt: new Date(placedAt),
+        dueAt: dueAt && !Number.isNaN(dueAt.getTime()) ? dueAt : null,
+      },
+      [code, email, postalCode],
+    );
+  }
+
+  /**
+   * An order of the visitor's customer or guest; undefined when it is
+   * another's, or when Shopware knows no customer (any more).
+   */
+  async function ownOrder(
+    session: BackendSession,
+    orderId: Id,
+  ): Promise<SwOrder | undefined> {
+    if (!(await session.read())) return undefined;
+    try {
+      const found = await ask(
+        "the order",
+        () => readOrders(session, { ids: [orderId] }),
+        { 400: "not_found", 403: "not_found" },
+      );
+      return found.elements.find((entry) => entry.id === orderId);
+    } catch (error) {
+      if (isDomainError(error, "not_found")) return undefined;
+      throw error;
+    }
+  }
+
+  /**
+   * An order a guest placed in this browser, asked for the way Shopware's
+   * own storefront opens a guest's order (#700): deep link code, e-mail and
+   * postal code, for guests' orders only, 30 days long. Shopware keeps a
+   * visitor's context for a day (`context_lifetime`); then it answers with
+   * the token of a new visitor. Sent without the visitor's token, since a
+   * context with another customer sees only that one's orders, and without
+   * `login`, which would hand out the guest's whole session: the answer's
+   * token is nobody's and is dropped.
+   */
+  async function provenOrder(
+    session: BackendSession,
+    orderId: Id,
+  ): Promise<SwOrder | undefined> {
+    const secret = await guestOrders.secretOf(session, orderId);
+    if (!secret) return undefined;
+    const [deepLinkCode, email, zipcode] = secret;
+    const { data } = await ask(
+      "the guest's order",
+      () =>
+        deadline(
+          visitorApi.send<{ orders?: { elements?: SwOrder[] } }>({
+            method: "POST",
+            path: "/order",
+            body: {
+              ids: [orderId],
+              filter: [
+                { type: "equals", field: "deepLinkCode", value: deepLinkCode },
+              ],
+              email,
+              zipcode,
+              associations: ORDER_ASSOCIATIONS,
+            },
+            ...(session.forwardedFor && {
+              forwardedFor: session.forwardedFor,
+            }),
+            timeoutMs,
+          }),
+          timeoutMs,
+        ),
+      // the restaurant changed the address, or the order is gone
+      { 400: "not_found", 403: "not_found" },
+    );
+    return data.orders?.elements?.find((entry) => entry.id === orderId);
+  }
+
   async function getOrder(
     session: BackendSession,
     orderId: Id,
   ): Promise<Order> {
     const token = await session.read();
-    if (!token) throw fail("not_found", "There is no such order.");
-    const found = await ask(
-      "the order",
-      () => readOrders(session, { ids: [orderId] }),
-      // another visitor's order or no customer: as if there were none
-      { 400: "not_found", 403: "not_found" },
-    );
-    const order = found.elements.find((entry) => entry.id === orderId);
+    const own = await ownOrder(session, orderId);
+    // also when the answer of the placement was lost on its way
+    if (own) await keepProof(session, own);
+    const order = own ?? (await provenOrder(session, orderId));
     if (!order) throw fail("not_found", "There is no such order.");
     return toOrder(order, [token]);
   }
@@ -1167,6 +1263,7 @@ export function createShopwareOrdering(
           causeOf(error),
         );
       }
+      await guestOrders.begin(session);
       const orderer = await readOrderer(session);
       if (!orderer) {
         throw fail("backend_unavailable", "Shopware did not keep the guest.");
@@ -1256,6 +1353,7 @@ export function createShopwareOrdering(
           causeOf(error),
         );
       }
+      await keepProof(session, order);
       try {
         return await toOrder(order, [token, await session.read()]);
       } catch (error) {

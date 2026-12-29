@@ -55,6 +55,7 @@ const ROUTES: Record<string, string> = {
   "GET /api/cart": "../../server/api/cart/index.get",
   "POST /api/cart/lines": "../../server/api/cart/lines.post",
   "POST /api/session": "../../server/api/session.post",
+  "POST /api/account/logout": "../../server/api/account/logout.post",
   "GET /api/checkout/selection": "../../server/api/checkout/selection.get",
   "POST /api/checkout/selection": "../../server/api/checkout/selection.post",
   "GET /api/checkout/payment-methods":
@@ -825,4 +826,125 @@ describe("requests that wait for the visitor's turn", () => {
       paymentMethodId: "card",
     });
   }, 2_000);
+});
+
+describe("a guest's order after the backend has forgotten the guest (#700)", () => {
+  const COOKIE = "shopbite-session";
+
+  /** Shopware: a visitor not seen for a day is somebody new. */
+  async function forgetful() {
+    const { createMemoryBackend } =
+      await import("../../server/adapters/memory");
+    const { forgetfulBackend } = await import("../bdd/seam/forget");
+    const { backend: shop, forget } = forgetfulBackend(createMemoryBackend());
+    await setup(shop);
+    return { forget };
+  }
+  async function placed(client?: Client) {
+    client = await guestWithCola(client);
+    const { body, error } = await order(client);
+    expect(error).toBeUndefined();
+    return { client, id: (body as Placed).order.id };
+  }
+  const read = (client: Client, id: string) =>
+    send(client, {
+      method: "GET",
+      path: "/api/orders/[orderId]",
+      params: { orderId: id },
+    });
+  const copyOf = (client: Client): Client => ({
+    cookies: new Map(client.cookies),
+  });
+  const isNotFound = async (client: Client, id: string) =>
+    expect((await read(client, id)).error).toMatchObject({
+      statusCode: 404,
+      data: { code: "not_found" },
+    });
+
+  it("is read by the browser that ordered, again and again", async () => {
+    const { forget } = await forgetful();
+    const { client, id } = await placed();
+    forget();
+    for (let visit = 0; visit < 3; visit++) {
+      const { body, event } = await read(client, id);
+      expect(body).toMatchObject({ id });
+      expect(event.setCookies).toEqual([]);
+    }
+  });
+
+  it("is not read by its id, with another order's or a changed cookie", async () => {
+    const { forget } = await forgetful();
+    const { client, id } = await placed();
+    const other = await placed();
+    forget();
+    await isNotFound(browser(), id);
+    await isNotFound(other.client, id);
+    await isNotFound(client, other.id);
+    const sealed = client.cookies.get(COOKIE)!;
+    const parts = sealed.split(".");
+    const data = Buffer.from(parts[3]!, "base64url");
+    for (let at = 0; at < data.length; at += 7) {
+      const changed = Buffer.from(data);
+      changed[at]! ^= 1;
+      const tampered = browser();
+      tampered.cookies.set(
+        COOKIE,
+        [...parts.slice(0, 3), changed.toString("base64url")].join("."),
+      );
+      await isNotFound(tampered, id);
+    }
+    // untouched, it still opens
+    expect((await read(client, id)).error).toBeUndefined();
+  });
+
+  it("is not read after a logout, nor with a copy of the cookie of before", async () => {
+    const { forget } = await forgetful();
+    const { client, id } = await placed();
+    const copy = copyOf(client);
+    const logout = await send(client, {
+      method: "POST",
+      path: "/api/account/logout",
+    });
+    expect(logout.error).toBeUndefined();
+    await isNotFound(client, id);
+    forget();
+    await isNotFound(client, id);
+    await isNotFound(copy, id);
+  });
+
+  it("is only read: its payment and the guest stay closed", async () => {
+    const { forget } = await forgetful();
+    const { client, id } = await placed();
+    forget();
+    const payment = await send(client, {
+      method: "POST",
+      path: "/api/orders/[orderId]/payment",
+      params: { orderId: id },
+      body: {},
+    });
+    expect(payment.error).toMatchObject({ statusCode: 404 });
+    const orderer = await send(client, {
+      method: "GET",
+      path: "/api/checkout/orderer",
+    });
+    expect(orderer.body).toEqual({ orderer: null });
+  });
+
+  it("the cookie of many orders stays one the server takes", async () => {
+    const { forget } = await forgetful();
+    const client = await guestWithCola();
+    let id = "";
+    for (let i = 0; i < 12; i++) {
+      await send(client, {
+        method: "POST",
+        path: "/api/cart/lines",
+        body: { dishId: COLA, quantity: 1 },
+      });
+      const { body } = await order(client, { attemptId: `attempt-1${i}000` });
+      id = (body as Placed).order.id;
+    }
+    expect(client.cookies.get(COOKIE)!.length).toBeLessThanOrEqual(2048);
+    forget();
+    expect((await read(client, id)).body).toMatchObject({ id });
+  });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   dishConfiguration,
   isDomainError,
@@ -121,6 +121,8 @@ export const GUEST: GuestDetails = {
 export const STOREFRONT_URL = "https://shop.example.com";
 
 /** 18:40 on the day the scenario's orders are placed. */
+/** When the orders of the contract are placed (17:00 in Berlin). */
+export const ORDERED_AT = Date.parse("2026-11-21T16:00:00Z");
 export const WISHED = wishedTime("2026-11-21", "18:40");
 
 export const command = (
@@ -835,6 +837,135 @@ function orderingSuite(
         backend.orders.getOrder(session, "0123456789abcdef0123456789abcdef"),
       );
       expect(isDomainError(unknown, "not_found")).toBe(true);
+    });
+
+    // a backend forgets a guest long before a later day (#700); the clock
+    // stands at the day the fake orders are placed on
+    describe("of a guest the backend has forgotten", () => {
+      const DAY_MS = 86_400_000;
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ["Date"], now: ORDERED_AT });
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      /** Another visitor's session, or one the backend no longer knows. */
+      const forget = (session: ReturnType<typeof testSession>) =>
+        session.write("a-visitor-the-backend-does-not-know");
+      const isHidden = async (
+        backend: Backend,
+        session: ReturnType<typeof testSession>,
+        orderId: string,
+      ) =>
+        isDomainError(
+          await rejection(() => backend.orders.getOrder(session, orderId)),
+          "not_found",
+        );
+
+      async function placed(orderCommand = command()) {
+        const backend = await given();
+        const session = await guestWithCart(backend);
+        const order = await backend.checkout.placeOrder(session, orderCommand);
+        return { backend, session, order };
+      }
+
+      it("stays readable in the browser it was placed in, and only there", async () => {
+        const { backend, session, order } = await placed();
+        await forget(session);
+        expect(await backend.orders.getOrder(session, order.id)).toEqual(order);
+        // the id alone, with and without a session
+        const other = testSession();
+        expect(await isHidden(backend, other, order.id)).toBe(true);
+        await forget(other);
+        expect(await isHidden(backend, other, order.id)).toBe(true);
+      });
+
+      it("opens nothing else: no list, no guest, no payment", async () => {
+        const { backend, session, order } = await placed();
+        await forget(session);
+        expect(await backend.checkout.getOrderer(session)).toBeNull();
+        expect(await backend.customer.getCustomer(session)).toBeNull();
+        const list = await rejection(() => backend.orders.listOrders(session));
+        expect(isDomainError(list, "unauthenticated")).toBe(true);
+        const payment = await rejection(() =>
+          backend.checkout.startPayment(session, order.id, {
+            success: STOREFRONT_URL,
+            failure: STOREFRONT_URL,
+          }),
+        );
+        expect(isDomainError(payment, "not_found")).toBe(true);
+      });
+
+      it("does not open another guest's order", async () => {
+        const { backend, session, order } = await placed();
+        const other = await guestWithCart(backend, {
+          ...GUEST,
+          email: "erika@example.com",
+        });
+        const theirs = await backend.checkout.placeOrder(other, command());
+        await forget(session);
+        await forget(other);
+        expect(await isHidden(backend, session, theirs.id)).toBe(true);
+        expect(await isHidden(backend, other, order.id)).toBe(true);
+      });
+
+      it("ends a day after the order was due, 14 days ahead at most", async () => {
+        const later = ORDERED_AT + 14 * DAY_MS;
+        const wished = zonedDateTime(
+          new Date(later),
+          timeZone("Europe/Berlin"),
+        );
+        const { backend, session, order } = await placed(
+          command({
+            wishedTime: wishedTime(wished.date, wished.time),
+            wishedAt: {
+              at: new Date(later).toISOString(),
+              isForLaterDay: true,
+            },
+          }),
+        );
+        await forget(session);
+        vi.setSystemTime(later + DAY_MS - 60_000);
+        expect((await backend.orders.getOrder(session, order.id)).id).toBe(
+          order.id,
+        );
+        vi.setSystemTime(later + DAY_MS + 60_000);
+        expect(await isHidden(backend, session, order.id)).toBe(true);
+      });
+
+      it("stays readable after a second order as another guest", async () => {
+        const { backend, session, order } = await placed();
+        await backend.checkout.registerGuest(
+          session,
+          { ...GUEST, email: "erika@example.com" },
+          STOREFRONT_URL,
+        );
+        expect((await backend.orders.getOrder(session, order.id)).id).toBe(
+          order.id,
+        );
+      });
+
+      it("keeps what the cookie has room for: the orders due last", async () => {
+        const { backend, session, order } = await placed();
+        const ids = [order.id];
+        for (let i = 0; i < 20; i++) {
+          vi.setSystemTime(Date.now() + 60_000);
+          await backend.cart.addLine(
+            session,
+            dishConfiguration({ dishId: COLA }),
+            1,
+          );
+          ids.push((await backend.checkout.placeOrder(session, command())).id);
+        }
+        const kept = (await session.guestOrders.read())!;
+        expect(JSON.stringify(kept).length).toBeLessThanOrEqual(1000);
+        await forget(session);
+        expect((await backend.orders.getOrder(session, ids.at(-1)!)).id).toBe(
+          ids.at(-1),
+        );
+        expect(await isHidden(backend, session, ids[0]!)).toBe(true);
+      });
     });
 
     it("orders the dishes of an earlier order again as they were (#674)", async () => {

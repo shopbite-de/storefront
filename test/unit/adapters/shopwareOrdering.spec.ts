@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createShopwareBackend,
   type VisitorStoreApi,
@@ -18,7 +18,9 @@ import {
 import { COLA, testSession } from "../../contract/cart.contract";
 import { httpError } from "../../contract/cartFixtures";
 import {
+  command,
   GUEST,
+  ORDERED_AT,
   RESTAURANT,
   STOREFRONT_URL,
   WISHED,
@@ -826,5 +828,118 @@ describe("an order stored without one of its extras (#679)", () => {
     ],
   ] as const)("%s", (_, container, extras, lacks) => {
     expect(lacksExtras(container, PIZZA, extras)).toBe(lacks);
+  });
+});
+
+/**
+ * Shopware 6.7.17 (checked against the quickstart): a context unused for a
+ * day still answers 200 for its old token, as the guest, but under the
+ * token of a new visitor, which gets 403 from then on (#700).
+ */
+describe("a guest's order once Shopware's context has expired", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: ORDERED_AT });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function expired() {
+    const { shopware, sent, fake } = backend();
+    const session = testSession();
+    await shopware.cart.addLine(
+      session,
+      dishConfiguration({ dishId: COLA }),
+      1,
+    );
+    await shopware.checkout.registerGuest(session, GUEST, STOREFRONT_URL);
+    const order = await shopware.checkout.placeOrder(session, command());
+    // Shopware answered an earlier request with the new visitor's token
+    await session.write("token-of-a-new-visitor");
+    sent.length = 0;
+    const code = fake.orders[0]!.json.deepLinkCode as string;
+    return { shopware, sent, fake, session, order, code };
+  }
+
+  it("is asked for like Shopware's own storefront does, without the visitor's token", async () => {
+    const { shopware, sent, session, order, code } = await expired();
+    const read = await shopware.orders.getOrder(session, order.id);
+    expect(read).toEqual(order);
+    const [own, proven, ...more] = sent;
+    expect(more).toEqual([]);
+    expect(own!.contextToken).toBe("token-of-a-new-visitor");
+    expect(proven).toMatchObject({
+      method: "POST",
+      path: "/order",
+      body: {
+        ids: [order.id],
+        filter: [{ type: "equals", field: "deepLinkCode", value: code }],
+        email: GUEST.email,
+        zipcode: GUEST.billingAddress.postalCode,
+      },
+    });
+    expect(proven).not.toHaveProperty("contextToken");
+    // `login` would answer the guest's whole session
+    expect(proven!.body).not.toHaveProperty("login");
+    // the token of the answer is nobody's
+    expect(session.state()).toBe("token-of-a-new-visitor");
+    // nothing that opens the order reaches the page
+    expect(JSON.stringify(read)).not.toContain(code);
+  });
+
+  it("asks Shopware once for an order this browser has no proof of", async () => {
+    const { shopware, sent, session } = await expired();
+    await expect(
+      shopware.orders.getOrder(session, "0123456789abcdef0123456789abcdef"),
+    ).rejects.toMatchObject({ code: "not_found" });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("is not found when the restaurant has changed the postal code since", async () => {
+    const { shopware, fake, session, order } = await expired();
+    const [billing] = fake.orders[0]!.json.addresses as { zipcode: string }[];
+    billing!.zipcode = "99999";
+    await expect(
+      shopware.orders.getOrder(session, order.id),
+    ).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("a Shopware that fails is no missing order, and the error names no secret", async () => {
+    const { shopware, fake, session, order, code } = await expired();
+    const answer = fake.visitorApi.send;
+    fake.visitorApi.send = async (request) => {
+      if (!request.contextToken) {
+        throw Object.assign(httpError(500, "INTERNAL"), {
+          request: request.body,
+        });
+      }
+      return answer(request);
+    };
+    const error = (await rejection(() =>
+      shopware.orders.getOrder(session, order.id),
+    )) as Error;
+    expect(error).toMatchObject({ code: "backend_unavailable" });
+    const told = `${error.message} ${error.cause} ${JSON.stringify(error)} ${JSON.stringify(error.cause)}`;
+    for (const secret of [code, GUEST.email])
+      expect(told).not.toContain(secret);
+  });
+
+  it("is opened after an order whose answer was lost: the confirmation keeps the proof", async () => {
+    const { shopware, session, order } = await expired();
+    // the cookie of the order's answer never came
+    const guest = await guestWithCola(shopware);
+    const [placed] = [
+      await shopware.checkout.placeOrder(
+        { ...guest, guestOrders: testSession("[]") },
+        command(),
+      ),
+    ];
+    await shopware.orders.getOrder(guest, placed.id);
+    await guest.write("token-of-a-new-visitor");
+    expect((await shopware.orders.getOrder(guest, placed.id)).id).toBe(
+      placed.id,
+    );
+    expect(placed.id).not.toBe(order.id);
+    expect(await session.guestOrders.read()).not.toContain(placed.id);
   });
 });

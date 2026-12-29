@@ -145,10 +145,13 @@ export async function backendSession(
 ): Promise<BackendSession> {
   const visitor = useVisitorSession(event);
   await visitor.migrateLegacyCookie(LEGACY_CONTEXT_COOKIE, "shopware");
-  const scope = visitor.scope(adapter, options);
   return {
-    read: () => scope.read(),
-    write: (state) => scope.write(state),
+    ...visitor.scope(adapter, options),
+    // never the reason to start a session
+    guestOrders: visitor.scope(`${adapter}.guest-orders`, {
+      ...options,
+      create: false,
+    }),
     forwardedFor: forwardedFor(
       getRequestHeader(event, "x-forwarded-for"),
       event.node?.req?.socket?.remoteAddress,

@@ -476,6 +476,55 @@ describe("visitor session", () => {
     expect(cookies.deleted).toContain(COOKIE);
   });
 
+  // a guest's proof of an order (#700) must not outlive the logout in a copy
+  // of the cookie
+  describe("a state that was forgotten", () => {
+    const NAME = "shopware.guest-orders";
+
+    async function withProof(now: () => number = Date.now) {
+      const context = setup({ now });
+      const cookies = jar();
+      const session = context.visit(cookies);
+      await session.scope("shopware", { create: true }).write("token-1");
+      await session.scope(NAME, { create: false }).write("proof");
+      const copy = cookies.values.get(COOKIE)!;
+      const logout = context.visit(jar({ [COOKIE]: copy }));
+      await logout.scope("shopware", { create: true }).write("token-2");
+      await logout.scope(NAME, { create: false }).write(undefined);
+      return { ...context, copy };
+    }
+    const read = (session: VisitorSession, name = NAME) =>
+      session.scope(name, { create: false }).read();
+
+    it("is gone from an older copy of the cookie, the others stay", async () => {
+      const { visit, copy } = await withProof();
+      expect(await read(visit(jar({ [COOKIE]: copy })))).toBeUndefined();
+      expect(await read(visit(jar({ [COOKIE]: copy })), "shopware")).toBe(
+        "token-1",
+      );
+    });
+
+    it("does not come back when the copy is taken up again", async () => {
+      let now = Date.parse("2026-12-17T17:00:00Z");
+      const { visit, copy } = await withProof(() => now);
+      now += 15_000;
+      const cookies = jar({ [COOKIE]: copy });
+      const write = visit(cookies);
+      expect(await write.isStale()).toBe(false);
+      expect(await read(write)).toBeUndefined();
+      const next = visit(jar({ [COOKIE]: cookies.values.get(COOKIE)! }));
+      expect(await read(next)).toBeUndefined();
+      // a guest who orders afterwards has a proof again
+      await next.scope(NAME, { create: false }).write("another");
+      expect(await read(next)).toBe("another");
+    });
+
+    it("may be read from a copy after a restart: no server-side storage", async () => {
+      const { copy } = await withProof();
+      expect(await read(setup().visit(jar({ [COOKIE]: copy })))).toBe("proof");
+    });
+  });
+
   it("takes over the context token cookie of the old layer once", async () => {
     const { visit } = setup();
     const cookies = jar({

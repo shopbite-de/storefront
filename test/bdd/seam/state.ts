@@ -16,6 +16,7 @@ import {
   type MemoryMail,
   type MemorySeed,
 } from "../../../server/adapters/memory";
+import { forgetfulBackend } from "./forget";
 import {
   middayTimeZone,
   scenarioCart,
@@ -64,6 +65,7 @@ const withStatus = (order: Order): Order => ({
 });
 
 let running: Running | undefined;
+let forgetVisitors = () => {};
 let stock: ReadonlyMap<string, number> = new Map();
 
 /** Ends the wait of the payment methods held (`holdsPaymentMethod`). */
@@ -139,21 +141,24 @@ export function startScenario(
   // the memory checkout reads `seed.shop.config.acceptsOrders` on every
   // order: `changeScenario` swaps the config object in this same `shop`
   const catalog = scenarioCatalog(demo.catalog, scenario);
-  const memory = createMemoryBackend(
-    {
-      ...demo,
-      shop,
-      checkout: seedCheckout,
-      catalog,
-      cart: {
-        vouchers: [],
-        ...demo.cart,
-        menuNow: () => running?.catalog ?? catalog,
-        stockOf: (id) => stock.get(id),
+  const { backend: memory, forget } = forgetfulBackend(
+    createMemoryBackend(
+      {
+        ...demo,
+        shop,
+        checkout: seedCheckout,
+        catalog,
+        cart: {
+          vouchers: [],
+          ...demo.cart,
+          menuNow: () => running?.catalog ?? catalog,
+          stockOf: (id) => stock.get(id),
+        },
       },
-    },
-    { mail: (mail) => outbox.push(mail), pagePaths: shopLocale.pagePaths },
+      { mail: (mail) => outbox.push(mail), pagePaths: shopLocale.pagePaths },
+    ),
   );
+  forgetVisitors = forget;
   const postalCodeOf = async (session: BackendSession | undefined) =>
     session &&
     (await memory.checkout.getOrderer(session))?.deliveryAddress.postalCode;
@@ -230,6 +235,7 @@ export function changeScenario(
   change: RestaurantScenario,
 ): Running {
   if (!running) return startScenario(backend, change);
+  if (change.forgetsVisitors) forgetVisitors();
   if (change.holdsPaymentMethod !== undefined) {
     holdPaymentMethod(change.holdsPaymentMethod);
   }
