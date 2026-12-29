@@ -42,6 +42,26 @@ describe("behaviour test seam: the scenario's restaurant", () => {
     expect(shop.holidays).toEqual([]);
   });
 
+  it("takes orders for later days and has days off when asked (#694)", () => {
+    const scenario = parseScenario({ preorderDays: 3, daysOff: [0, 2] });
+    // 12:30 of the 31st at +02:00
+    const shop = scenarioShop(
+      demoSeed().shop,
+      scenario,
+      "Etc/GMT-2",
+      new Date("2026-12-31T10:30:00Z"),
+    );
+    expect(shop.config.preorderDays).toBe(3);
+    expect(shop.holidays.map(({ firstDay, lastDay }) => [firstDay, lastDay]))
+      // prettier-ignore
+      .toEqual([
+        ["2026-12-31", "2026-12-31"],
+        ["2027-01-02", "2027-01-02"],
+      ]);
+    expect(() => parseScenario({ preorderDays: "3" })).toThrow(/preorderDays/);
+    expect(() => parseScenario({ daysOff: ["today"] })).toThrow(/daysOff/);
+  });
+
   it("opens several times a day when asked", () => {
     const hours = [
       { from: "10:00", to: "14:30" },

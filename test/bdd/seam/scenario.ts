@@ -51,6 +51,10 @@ export type RestaurantScenario = Readonly<{
   openingHours?: ScenarioHours | readonly ScenarioHours[] | null;
   /** The restaurant's checkout switch (false: ordering paused). */
   acceptsOrders?: boolean;
+  /** How many days ahead it takes orders; none: only for today. */
+  preorderDays?: number;
+  /** Holidays, in days from the restaurant's today (0: today). */
+  daysOff?: readonly number[];
   /** The variant (by the name of its option) a dish's sheet starts with. */
   mainVariant?: Readonly<{ dish: string; option: string }>;
   /** A dish of the menu that is sold out, with all its variants. */
@@ -136,6 +140,8 @@ export function parseScenario(body: unknown): RestaurantScenario {
   const {
     openingHours,
     acceptsOrders,
+    preorderDays,
+    daysOff,
     mainVariant,
     soldOut,
     stock,
@@ -159,6 +165,8 @@ export function parseScenario(body: unknown): RestaurantScenario {
     throw new TypeError("acceptsOrders is a boolean.");
   }
   const parsed: {
+    preorderDays?: number;
+    daysOff?: readonly number[];
     mainVariant?: { dish: string; option: string };
     soldOut?: string;
     stock?: Record<string, number>;
@@ -173,6 +181,18 @@ export function parseScenario(body: unknown): RestaurantScenario {
     contact?: Pick<ShopConfig, "address" | "telephone">;
     menu?: readonly MenuChange[];
   } = {};
+  if (preorderDays !== undefined) {
+    if (!Number.isInteger(preorderDays)) {
+      throw new TypeError("preorderDays is a number of days.");
+    }
+    parsed.preorderDays = preorderDays as number;
+  }
+  if (daysOff !== undefined) {
+    if (!Array.isArray(daysOff) || !daysOff.every(Number.isInteger)) {
+      throw new TypeError("daysOff are days from today, e.g. [0, 2].");
+    }
+    parsed.daysOff = daysOff;
+  }
   if (menu !== undefined) parsed.menu = parseMenu(menu);
   if (contact !== undefined) {
     const { address, telephone } = Object(contact) as Record<string, unknown>;
@@ -531,7 +551,9 @@ export function scenarioShop(
   base: MemorySeed["shop"],
   scenario: RestaurantScenario,
   zone: TimeZone,
+  now = new Date(),
 ): MemorySeed["shop"] {
+  const { preorderDays, daysOff = [] } = scenario;
   return {
     ...base,
     config: {
@@ -539,8 +561,15 @@ export function scenarioShop(
       ...scenario.contact,
       timeZone: zone,
       acceptsOrders: scenario.acceptsOrders ?? true,
+      ...(preorderDays && { preorderDays }),
     },
     openingHours: scenarioHours(scenario.openingHours),
-    holidays: [],
+    // the zone has no clock changes: a day has 24 hours
+    holidays: daysOff.map((days) => {
+      const day = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(
+        now.getTime() + days * 86_400_000,
+      );
+      return { id: `day-off-${days}`, firstDay: day, lastDay: day };
+    }) as unknown as MemorySeed["shop"]["holidays"],
   };
 }

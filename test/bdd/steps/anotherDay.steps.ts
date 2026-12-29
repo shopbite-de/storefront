@@ -1,0 +1,196 @@
+import { expect, type Page } from "@playwright/test";
+import { Given, Then, When } from "./fixtures";
+import { escape } from "../support/storefront";
+import { when } from "./laterToday.steps";
+
+/** Orders for another day (#694). */
+
+const daySelect = (page: Page) =>
+  when(page).getByRole("combobox", { name: "Tag" });
+
+/** The day in so many days on the restaurant's calendar, and in words. */
+async function dayIn(page: Page, days: number) {
+  const { timeZone } = await (
+    await page.request.get("/api/shop/config")
+  ).json();
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone }).format();
+  const day = new Date(Date.parse(today) + days * 86_400_000);
+  return {
+    date: day.toISOString().slice(0, 10),
+    words: new Intl.DateTimeFormat("de-DE", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      timeZone: "UTC",
+    }).format(day),
+  };
+}
+
+Given(
+  "the restaurant takes orders up to {int} days ahead",
+  async ({ backend }, preorderDays: number) => {
+    await backend.change({ preorderDays });
+  },
+);
+
+Given("the restaurant has a day off today", async ({ backend }) => {
+  await backend.change({ daysOff: [0] });
+});
+
+Given(
+  "the restaurant has a day off in {int} day(s)",
+  async ({ backend }, days: number) => {
+    await backend.change({ daysOff: [days] });
+  },
+);
+
+When(
+  "the restaurant enters a day off in {int} day(s)",
+  async ({ backend }, days: number) => {
+    await backend.change({ daysOff: [days] });
+  },
+);
+
+When(
+  "I choose the day in {int} day(s) with the keyboard",
+  async ({ page }, days: number) => {
+    const { words } = await dayIn(page, days);
+    const select = daySelect(page);
+    await expect(select).toBeEnabled();
+    const top = await when(page).evaluate((section) => {
+      const next = section.nextElementSibling ?? section.parentElement!;
+      return next.getBoundingClientRect().top + window.scrollY;
+    });
+    await page.evaluate((before) => {
+      (window as unknown as { dayTop: number }).dayTop = before;
+    }, top);
+    await select.focus();
+    const chosen = () =>
+      select.evaluate(
+        (element) =>
+          (element as HTMLSelectElement).selectedOptions[0]?.textContent ?? "",
+      );
+    const count = await select.getByRole("option").count();
+    for (let step = 0; step < count; step++) {
+      if ((await chosen()).includes(words)) break;
+      const before = await select.inputValue();
+      await page.keyboard.press("ArrowDown");
+      await expect(select).not.toHaveValue(before);
+    }
+    expect(await chosen()).toContain(words);
+    await expect(select).toBeFocused();
+  },
+);
+
+Then("I am asked for a day, and none is chosen", async ({ page }) => {
+  await expect(when(page)).toContainText("Bitte wählen Sie einen anderen Tag.");
+  await expect(daySelect(page)).toHaveValue("");
+});
+
+Then("the order button asks for a day", async ({ page }) => {
+  await expect(
+    page.getByRole("button", { name: "Bitte einen Tag wählen" }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Zahlungspflichtig bestellen" }),
+  ).toHaveCount(0);
+});
+
+Then("my order is for today, with a time filled in", async ({ page }) => {
+  await expect(when(page).getByRole("textbox")).toHaveValue(/^\d\d:\d\d$/);
+  await expect(daySelect(page).locator("option:checked")).toHaveText("Heute");
+});
+
+Then(
+  "I read above the order button the day in {int} day(s) and {string}",
+  async ({ page }, days: number, time: string) => {
+    const { words } = await dayIn(page, days);
+    await expect(page.locator("#kasse-gewaehlte-zeit")).toContainText(
+      `am ${words}, ${time} Uhr`,
+    );
+  },
+);
+
+Then(
+  "the restaurant has my order for {string} in {int} day(s)",
+  async ({ page }, time: string, days: number) => {
+    const id = new URL(page.url()).pathname.split("/").at(-2);
+    const order = await (await page.request.get(`/api/orders/${id}`)).json();
+    const [hours, minutes] = time.split(":").map(Number);
+    expect(order.wishedTime).toMatchObject({
+      date: (await dayIn(page, days)).date,
+      time: { minutes: hours! * 60 + minutes! },
+    });
+  },
+);
+
+Then(
+  "the page tells me the day in {int} day(s) and {string}",
+  async ({ page }, days: number, time: string) => {
+    const { words } = await dayIn(page, days);
+    await expect(
+      page.getByRole("region", { name: "Stand Ihrer Bestellung" }),
+    ).toContainText(
+      new RegExp(`Wunsch(liefer|abhol)zeit: ${escape(words)}, ${time} Uhr`),
+    );
+  },
+);
+
+Then(
+  "the list has my order as received, for the day in {int} day(s) and {string}",
+  async ({ page }, days: number, time: string) => {
+    const { words } = await dayIn(page, days);
+    await expect(
+      page.getByRole("main").getByRole("link", { name: /^Bestellung / }),
+    ).toContainText(`Erhalten · Wunschlieferzeit: ${words}, ${time} Uhr`);
+  },
+);
+
+Then(
+  "I am told that the restaurant is closed on that day",
+  async ({ page }) => {
+    await expect(
+      page
+        .getByRole("alert")
+        .filter({ hasText: "Ihre Bestellung wurde noch nicht aufgegeben." })
+        .filter({ hasText: "An diesem Tag haben wir geschlossen." }),
+    ).toBeVisible();
+  },
+);
+
+const offeredDays = (page: Page) =>
+  daySelect(page).locator("option:not([disabled])");
+
+Then(
+  "the day in {int} day(s) is no longer offered",
+  async ({ page }, days: number) => {
+    const { words } = await dayIn(page, days);
+    await expect(offeredDays(page)).not.toHaveCount(0);
+    await expect(offeredDays(page).filter({ hasText: words })).toHaveCount(0);
+    await expect(daySelect(page)).toHaveValue("");
+  },
+);
+
+Then(
+  "the checkout offers today and the day in {int} day(s)",
+  async ({ page }, days: number) => {
+    const { words } = await dayIn(page, days);
+    await expect(offeredDays(page)).toHaveText(["Heute", words]);
+  },
+);
+
+Then("the checkout offers no other day", async ({ page }) => {
+  await expect(
+    when(page).getByRole("textbox", { name: "Wunschlieferzeit" }),
+  ).toBeEnabled();
+  await expect(daySelect(page)).toHaveCount(0);
+});
+
+Then("the choice of the day moved nothing", async ({ page }) => {
+  const moved = await when(page).evaluate((section) => {
+    const next = section.nextElementSibling ?? section.parentElement!;
+    const { dayTop } = window as unknown as { dayTop: number };
+    return next.getBoundingClientRect().top + window.scrollY - dayTop;
+  });
+  expect(Math.abs(moved), "pixels the page moved by").toBeLessThanOrEqual(1);
+});

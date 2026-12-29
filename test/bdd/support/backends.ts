@@ -28,6 +28,10 @@ export type RestaurantScenario = Readonly<{
   hours?: "open" | "closed-for-today" | "lunch-and-dinner" | "before-dinner";
   /** The checkout switch (false: ordering paused). Default: true. */
   acceptsOrders?: boolean;
+  /** How many days ahead it takes orders (#694). Default: only for today. */
+  preorderDays?: number;
+  /** Its holidays, in days from its today (0: today). Default: none. */
+  daysOff?: readonly number[];
 }>;
 
 /** What the kitchen (receipt printer) and the backoffice do with an order. */
@@ -176,6 +180,10 @@ function memoryBackend(request: APIRequestContext): Backend {
         ...(scenario.acceptsOrders !== undefined && {
           acceptsOrders: scenario.acceptsOrders,
         }),
+        ...(scenario.preorderDays !== undefined && {
+          preorderDays: scenario.preorderDays,
+        }),
+        ...(scenario.daysOff && { daysOff: scenario.daysOff }),
         ...(scenario.mainVariant && { mainVariant: scenario.mainVariant }),
         ...(scenario.soldOut && { soldOut: scenario.soldOut }),
         ...(scenario.stock && { stock: scenario.stock }),
@@ -277,6 +285,7 @@ function memoryBackend(request: APIRequestContext): Backend {
 // --- shopware ----------------------------------------------------------------
 
 const ORDERING_OPEN = "ShopBitePlugin.config.isCheckoutEnabled";
+const PREORDER_DAYS = "ShopBitePlugin.config.preorderDays";
 const CHANNEL_NAME = process.env.BDD_SALES_CHANNEL ?? "ShopBite";
 /**
  * The quickstart's hours, every day 00:00–23:59 (Berlin time), and hours
@@ -369,6 +378,34 @@ function shopwareBackend(request: APIRequestContext): Backend {
     ]);
   }
 
+  let hasPreorderDays = false;
+  /** The holidays a scenario entered. */
+  let holidays: string[] = [];
+
+  /** As the backoffice writes them: whole days of Berlin's calendar. */
+  async function setDaysOff(daysOff: readonly number[]) {
+    for (const id of holidays) {
+      await admin("DELETE", `/shopbite-holiday/${id}`);
+    }
+    holidays = [];
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Europe/Berlin",
+    }).format(new Date());
+    for (const days of daysOff) {
+      const day = new Date(Date.parse(today) + days * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      const id = randomUUID().replaceAll("-", "");
+      await admin("POST", "/shopbite-holiday", {
+        id,
+        salesChannelId: await channel(),
+        start: `${day}T00:00:00.000Z`,
+        end: `${day}T23:59:59.000Z`,
+      });
+      holidays.push(id);
+    }
+  }
+
   async function setRestaurant(scenario: RestaurantScenario) {
     if (scenario.hours) await setHours(shopwareHours(scenario.hours));
     if (scenario.acceptsOrders !== undefined) {
@@ -376,6 +413,13 @@ function shopwareBackend(request: APIRequestContext): Backend {
         [await channel()]: { [ORDERING_OPEN]: scenario.acceptsOrders },
       });
     }
+    if (scenario.preorderDays !== undefined) {
+      hasPreorderDays = scenario.preorderDays > 0;
+      await admin("POST", "/_action/system-config/batch", {
+        [await channel()]: { [PREORDER_DAYS]: scenario.preorderDays },
+      });
+    }
+    if (scenario.daysOff) await setDaysOff(scenario.daysOff);
     await purgeLayout();
   }
 
@@ -694,7 +738,11 @@ function shopwareBackend(request: APIRequestContext): Backend {
       if (hasDeliveryCosts) await putDeliveryCosts(0);
       for (const dishId of withMainVariant) await putMainVariant(dishId, null);
       withMainVariant.clear();
-      await setRestaurant(open);
+      await setRestaurant({
+        ...open,
+        ...(hasPreorderDays && { preorderDays: 0 }),
+        ...(holidays.length && { daysOff: [] }),
+      });
     },
     async ordersBy(email) {
       const found = await admin("POST", "/search/order", {

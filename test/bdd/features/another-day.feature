@@ -1,0 +1,130 @@
+Feature: An order for another day
+  A restaurant that takes orders for the next days (#694) offers the day
+  first. No order moves to another day by itself: with nothing left today the
+  guest is asked for the day. "In 2 days" is a day of the restaurant's calendar.
+
+  Background:
+    Given my cart holds a "Spaghetti Bolognese"
+
+  Scenario: A guest orders on a day off for another day
+    Given the restaurant takes orders up to 3 days ahead
+    And the restaurant has a day off today
+    When I go to the checkout
+    Then I am asked for a day, and none is chosen
+    When I enter my details as a guest
+    Then the order button asks for a day
+    When I choose the day in 2 days with the keyboard
+    And I wish to get my order at "18:30"
+    Then I read above the order button the day in 2 days and "18:30"
+    When I place the order
+    Then my order is confirmed
+    And the restaurant has my order for "18:30" in 2 days
+    And the page tells me the day in 2 days and "18:30"
+    And my order is "Erhalten"
+    When the restaurant takes my order into the kitchen
+    And I load the page again
+    Then my order is "Erhalten"
+    And the page tells me the day in 2 days and "18:30"
+
+  Scenario: A guest picks up an order on another day
+    Given the restaurant takes orders up to 3 days ahead
+    When I go to the checkout
+    And I choose "Abholung"
+    Then I am asked for my wished pickup time
+    When I enter my details as a guest
+    And I choose the day in 1 day with the keyboard
+    And I wish to get my order at "12:15"
+    And I place the order
+    Then my order is confirmed
+    And the restaurant has my order for "12:15" in 1 day
+    And the page tells me the day in 1 day and "12:15"
+
+  Scenario: A customer reads the day in the account
+    Given the restaurant takes orders up to 3 days ahead
+    And I am a logged-in customer
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I choose the day in 2 days with the keyboard
+    And I wish to get my order at "18:30"
+    And I place the order
+    Then my order is confirmed
+    When the restaurant takes my order into the kitchen
+    And I open my orders
+    Then the list has my order as received, for the day in 2 days and "18:30"
+    When I open that order
+    Then my order is "Erhalten"
+    And the page tells me the day in 2 days and "18:30"
+
+  Scenario: The day stays chosen after a reload
+    Given the restaurant takes orders up to 3 days ahead
+    When I go to the checkout
+    And I choose the day in 2 days with the keyboard
+    And I wish to get my order at "18:30"
+    And I reload the checkout
+    Then I read above the order button the day in 2 days and "18:30"
+    When I choose "Abholung"
+    Then I am asked for my wished pickup time
+    And I read above the order button the day in 2 days and "18:30"
+
+  Scenario: The chosen day becomes a day off before the guest orders
+    Given the restaurant takes orders up to 3 days ahead
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose the day in 2 days with the keyboard
+    And I wish to get my order at "18:30"
+    And the restaurant enters a day off in 2 days
+    And I place the order
+    Then I am told that the restaurant is closed on that day
+    And no order is placed
+    And the day in 2 days is no longer offered
+    When I choose the day in 1 day with the keyboard
+    And I place the order
+    Then my order is confirmed
+
+  Scenario: The restaurant pauses ordering before a guest orders for another day
+    Given the restaurant takes orders up to 3 days ahead
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose the day in 2 days with the keyboard
+    And the restaurant pauses ordering
+    And I place the order
+    Then I am told the restaurant takes no orders right now
+    And no order is placed
+
+  Scenario: Only the days ahead the restaurant takes are offered
+    Given the restaurant takes orders up to 2 days ahead
+    And the restaurant has a day off in 1 day
+    When I go to the checkout
+    Then the checkout offers today and the day in 2 days
+
+  Scenario: A guest orders for today as before
+    Given the restaurant takes orders up to 3 days ahead
+    When I go to the checkout
+    Then my order is for today, with a time filled in
+    When I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    And the page tells me my wished time
+
+  Scenario: A restaurant that takes orders for today only
+    Given the restaurant is open
+    When I go to the checkout
+    Then the checkout offers no other day
+
+  @memory-only
+  # the quickstart opens once a day
+  Scenario Outline: The choice of a day moves nothing on a <screen>
+    Given the restaurant takes orders up to 3 days ahead
+    And the restaurant serves lunch now and dinner later
+    When I open the checkout on a <screen> with a slow connection
+    Then the checkout offers "Heute Mittag" and "Heute Abend"
+    And the page did not jump while it loaded
+    And the choice pushed nothing down
+    When I choose the day in 2 days with the keyboard
+    Then the checkout offers "Mittag" and "Abend"
+    And the choice of the day moved nothing
+
+    Examples:
+      | screen  |
+      | phone   |
+      | desktop |
