@@ -246,6 +246,33 @@ export function storeStatusAt(
 }
 
 /**
+ * Now plus the lead time, in minutes since today's midnight on the clock on
+ * the wall. The kitchen needs real minutes: in the night the clock is set
+ * forward, half an hour after 01:50 is 03:20. (Set back, the clock would name
+ * a time that seems over; the later one is offered then.)
+ */
+export function readyMinutes(
+  instant: Date,
+  timeZone: string,
+  leadMinutes: number | null,
+): number {
+  const now = restaurantNow(instant, timeZone);
+  const lead = leadMinutes ?? DEFAULT_LEAD_MINUTES;
+  const ready = new Date(instant.getTime() + lead * 60_000);
+  return Math.max(
+    now.minutes + lead,
+    minutesSince(now.date, restaurantNow(ready, timeZone)),
+  );
+}
+
+/** Minutes on the wall clock since the midnight of `date`. */
+export const minutesSince = (
+  date: CalendarDate,
+  at: Pick<RestaurantNow, "date" | "minutes">,
+): number =>
+  (utcDay(at.date).getTime() - utcDay(date).getTime()) / 60_000 + at.minutes;
+
+/**
  * The wished times a guest can choose now, as the ShopBite plugin accepts
  * an order: today (yesterday's late-night span included), not on a
  * holiday, within the span in which the order can be ready (now plus the
@@ -282,7 +309,7 @@ export function wishedTimeWindow(
   if (periods.length === 0) {
     return { kind: "closing_day", weekday: now.weekday };
   }
-  const ready = now.minutes + (leadMinutes ?? DEFAULT_LEAD_MINUTES);
+  const ready = readyMinutes(instant, schedule.timeZone, leadMinutes);
   const span =
     periods.find((period) => period.opens <= ready && ready <= period.closes) ??
     periods.find((period) => period.opens > ready);
@@ -316,7 +343,7 @@ export type TodayOpening = Extract<WishedTimeWindow, { kind: "open" }> &
 const READ_AS_TODAY_MINUTES = 35;
 
 /** The start of an opening on the restaurant's calendar (`TodayOpening.key`). */
-const openingKey = (date: CalendarDate, span: ServiceSpan) =>
+export const openingKey = (date: CalendarDate, span: ServiceSpan) =>
   utcDay(date).getTime() / 60_000 + span.opens;
 
 /**
@@ -336,7 +363,7 @@ export function openingsToday(
   leadMinutes: number | null,
 ): readonly TodayOpening[] {
   const now = restaurantNow(instant, schedule.timeZone);
-  const ready = now.minutes + (leadMinutes ?? DEFAULT_LEAD_MINUTES);
+  const ready = readyMinutes(instant, schedule.timeZone, leadMinutes);
   const lastReadable = now.minutes + MINUTES_PER_DAY - READ_AS_TODAY_MINUTES;
   const openings = servicePeriodsOn(schedule, now.date)
     .map((span): TodayOpening => {

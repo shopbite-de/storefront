@@ -402,6 +402,34 @@ describe("openingsToday (#653)", () => {
     expect(at(berlin(22, "23:40"))).toEqual([]);
   });
 
+  it("counts the lead time in real minutes in the night of a clock change", () => {
+    const night = {
+      ...SCHEDULE,
+      openingHours: hours([
+        [6, "18:00", "24:00"],
+        [7, "00:00", "03:00"],
+      ]),
+    };
+    const later = {
+      ...night,
+      openingHours: hours([
+        [6, "18:00", "24:00"],
+        [7, "00:00", "05:00"],
+      ]),
+    };
+    // forward at 02:00 on 28 March 2027: half an hour after 01:50 is 03:20
+    const forward = new Date("2027-03-28T01:50:00+01:00");
+    expect(at(forward, 30, night)).toEqual([]);
+    expect(at(forward, 30, later)).toEqual([[200, 300]]);
+    expect(wishedTimeWindow(forward, later, 30)).toMatchObject({
+      ready: 200,
+      earliest: 200,
+    });
+    // back at 03:00 on 31 October 2027: never a time that seems over
+    const back = new Date("2027-10-31T02:50:00+02:00");
+    expect(at(back, 30, later)).toEqual([[200, 300]]);
+  });
+
   it("goes by the wall clock on the days it changes", () => {
     const daily = {
       ...SCHEDULE,
