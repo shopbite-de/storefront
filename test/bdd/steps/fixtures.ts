@@ -10,6 +10,8 @@ export type World = {
   newPassword: string;
   /** The wished time ("HH:MM") the checkout was left with. */
   wishedTime?: string;
+  /** Where on the page the checkout's third section began, in pixels. */
+  detailsTop?: number;
   /** Links of the last mail a step looked for. */
   mailLinks?: readonly string[];
 };

@@ -30,6 +30,10 @@ Given("the restaurant is closed until dinner", async ({ backend }) => {
   await backend.change({ hours: "before-dinner" });
 });
 
+Given("the restaurant opens only for dinner today", async ({ backend }) => {
+  await backend.change({ hours: "dinner-only" });
+});
+
 Then(
   "the checkout offers {string} and {string}",
   async ({ page }, first: string, second: string) => {
@@ -133,6 +137,34 @@ Then("I am told that I order now for after the opening", async ({ page }) => {
 async function endLunch(page: Page) {
   await letTimePass(page, 2.5 * HOUR_MS);
 }
+
+/** The section below the time, on the page: it may be below the screen. */
+const detailsTop = (page: Page) =>
+  page
+    .getByRole("region", { name: /Ihre Angaben/ })
+    .evaluate((section) => section.getBoundingClientRect().top + scrollY);
+
+When("I see where my details are asked for", async ({ page, world }) => {
+  await waitForHydration(page);
+  world.detailsTop = await detailsTop(page);
+});
+
+Then("my details are asked for at the same place", async ({ page, world }) => {
+  const moved = (await detailsTop(page)) - world.detailsTop!;
+  expect(Math.abs(moved), "pixels moved by").toBeLessThanOrEqual(1);
+});
+
+// 12:xx plus 6:00: after 17:30
+When("I leave the checkout open until dinner has begun", async ({ page }) => {
+  await waitForHydration(page);
+  await letTimePass(page, 6 * HOUR_MS);
+  await expect(
+    when(page).getByText("Frühestmöglich ab").filter({ visible: true }),
+  ).toBeVisible({
+    // the checkout looks at the clock every 10 s
+    timeout: 15_000,
+  });
+});
 
 When("I leave the checkout open until lunch is over", async ({ page }) => {
   await endLunch(page);

@@ -27,7 +27,8 @@ mockNuxtImport("useShippingLeadTime", () => () => {
     leadTime: ref(lead.leadTime),
     isMethodKnown: ref(lead.isMethodKnown),
   };
-  return lead.current;
+  // what the kitchen needs, for orders with days ahead
+  return { ...lead.current, kitchenTime: lead.current.leadTime };
 });
 
 const { hours } = vi.hoisted(() => ({ hours: { isLoaded: true } }));
@@ -63,6 +64,13 @@ async function mountSelect() {
   return await mountSuspended(DeliveryTimeSelect);
 }
 
+/** What the guest reads, without the texts that only keep their room. */
+function visible(wrapper: Awaited<ReturnType<typeof mountSelect>>): string {
+  const root = wrapper.element.cloneNode(true) as HTMLElement;
+  root.querySelectorAll(".invisible").forEach((kept) => kept.remove());
+  return root.textContent!;
+}
+
 beforeEach(() => {
   schedule.current = DAILY;
   lead.isMethodKnown = true;
@@ -84,7 +92,7 @@ describe("DeliveryTimeSelect wording per fulfillment", () => {
 
   it("asks for the delivery time with the delivery lead time", async () => {
     const wrapper = await mountSelect();
-    const text = wrapper.text();
+    const text = visible(wrapper);
 
     expect(wrapper.get("label").text()).toContain("Wunschlieferzeit");
     expect(text).toContain("Lieferzeit ca. 45 Minuten");
@@ -97,7 +105,7 @@ describe("DeliveryTimeSelect wording per fulfillment", () => {
     lead.leadTime = 20;
 
     const wrapper = await mountSelect();
-    const text = wrapper.text();
+    const text = visible(wrapper);
 
     expect(wrapper.get("label").text()).toContain("Wunschabholzeit");
     expect(text).toContain("Abholbereit in ca. 20 Minuten");
@@ -1021,15 +1029,11 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
    * | several        | the kitchen starts later   | at about that time    |
    * | several        | the same, its start passes | in about 30 minutes   |
    * | several        | none, or not possible      | in about 30 minutes   |
-   * | one            | any                        | in about 30 minutes   |
+   * | one            | the same, and before it    | the same (#702)       |
+   * |                | opens: any                 | at about that time    |
    */
   describe("the line below the time", () => {
     const IN_30 = "Lieferzeit ca. 30 Minuten, zu Stoßzeiten";
-    const visible = (wrapper: Select) => {
-      const root = wrapper.element.cloneNode(true) as HTMLElement;
-      root.querySelectorAll(".invisible").forEach((kept) => kept.remove());
-      return root.textContent!;
-    };
 
     it.each([
       ["12:00", null, IN_30],
@@ -1077,15 +1081,16 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
 
     it("keeps the room of the other one", async () => {
       const wrapper = await at("09:00");
-      expect(wrapper.get(".invisible").text()).toContain(IN_30);
+      const kept = wrapper.findAll(".invisible").map((one) => one.text());
+      expect(kept.join()).toContain(IN_30);
     });
   });
 });
 
 /**
- * With one opening a day the checkout reads as it did before orders for
- * later today (#687): the expected texts are those of the switch off. Only a
- * page left open is not as before: an order never moves to another opening.
+ * With one opening a day the checkout has no choice of an opening and says
+ * nothing about one. Before the opening the line below the time names the time
+ * (#702), and an order never moves to another opening on a page left open.
  *
  * | the page was opened | event                       | the field          |
  * | ------------------- | --------------------------- | ------------------ |
@@ -1123,6 +1128,8 @@ describe("DeliveryTimeSelect with one opening a day", () => {
   };
   const LEAD =
     "Lieferzeit ca. 30 Minuten, zu Stoßzeiten kann es etwas länger dauern.";
+  const at = (time: string) =>
+    `Lieferung ca. ${time} Uhr, zu Stoßzeiten kann es etwas länger dauern.`;
 
   beforeEach(() => {
     lead.fulfillment = "delivery";
@@ -1139,43 +1146,127 @@ describe("DeliveryTimeSelect with one opening a day", () => {
     vi.setSystemTime(new Date(`2026-11-${time}:20+01:00`));
 
   it.each([
-    ["19T09:00", DAILY, "11:00", "Nächster möglicher Zeitraum: 11:00 – 22:00"],
+    [
+      "19T09:00",
+      DAILY,
+      "11:00",
+      "Nächster möglicher Zeitraum: 11:00 – 22:00",
+      at("11:00"),
+    ],
     [
       "19T12:00",
       DAILY,
       "12:30",
       "Frühestmöglich ab 12:30 (heute), erlaubt: 11:00 – 22:00",
+      LEAD,
     ],
-    ["19T22:30", DAILY, null, "Heute sind keine Lieferzeiten mehr verfügbar."],
-    ["19T12:00", NIGHT, "17:00", "Nächster möglicher Zeitraum: 17:00 – 01:30"],
+    [
+      "19T22:30",
+      DAILY,
+      null,
+      "Heute sind keine Lieferzeiten mehr verfügbar.",
+      LEAD,
+    ],
+    [
+      "19T12:00",
+      NIGHT,
+      "17:00",
+      "Nächster möglicher Zeitraum: 17:00 – 01:30",
+      at("17:00"),
+    ],
     [
       "19T23:50",
       NIGHT,
       "00:20",
       "Frühestmöglich ab 00:20, erlaubt: 17:00 – 01:30",
+      LEAD,
     ],
     [
       "20T00:20",
       NIGHT,
       "00:50",
       "Frühestmöglich ab 00:50 (heute), erlaubt: 00:00 – 01:30",
+      LEAD,
     ],
     [
       "19T12:00",
       CLOSED,
       null,
       "Heute (Donnerstag) ist Ruhetag. Bitte an einem anderen Tag bestellen.",
+      LEAD,
     ],
-  ])("at %s it has no other words", async (now, hours, time, hint) => {
+  ])("at %s it has no other words", async (now, hours, time, hint, line) => {
     schedule.current = hours;
     setTime(now);
     const wrapper = await mountSelect();
-    const text = wrapper.text().replaceAll(/\s+/g, " ");
-    expect(text).toBe(`Wunschlieferzeit ${hint}${LEAD}`);
+    const text = visible(wrapper).replaceAll(/\s+/g, " ").trim();
+    expect(text).toBe(`Wunschlieferzeit ${hint}${line}`);
     expect(wrapper.emitted("update:modelValue")?.at(-1)?.[0] ?? null).toBe(
       time,
     );
     expect(wrapper.emitted("update:valid")!.at(-1)).toEqual([time !== null]);
+  });
+
+  /**
+   * Every state of the line (#702). Open from 11:00; delivery takes 30
+   * minutes, pickup 15; one hour before the opening the kitchen starts.
+   */
+  it.each([
+    ["hours before", "09:00", "delivery", null, "Lieferung ca. 11:00 Uhr"],
+    ["hours before", "09:00", "pickup", null, "Abholbereit ca. 11:00 Uhr"],
+    ["for the evening", "09:00", "delivery", "19:15", "Lieferung ca. 19:15"],
+    ["for the evening", "09:00", "pickup", "19:15", "Abholbereit ca. 19:15"],
+    ["right before", "10:45", "delivery", null, "Lieferung ca. 11:15 Uhr"],
+    ["right before", "10:45", "pickup", null, "Abholbereit ca. 11:00 Uhr"],
+    ["open", "11:00", "delivery", null, "Lieferzeit ca. 30 Minuten"],
+    ["open", "11:00", "pickup", null, "Abholbereit in ca. 15 Minuten"],
+    ["open", "12:00", "delivery", "19:15", "Lieferung ca. 19:15 Uhr"],
+    ["not possible", "09:00", "delivery", "10:00", "Lieferzeit ca. 30 Min"],
+  ] as const)(
+    "%s, at %s for %s at %s: %s",
+    async (_, now, fulfillment, time, line) => {
+      schedule.current = DAILY;
+      setTime(`19T${now}`);
+      lead.fulfillment = fulfillment;
+      lead.leadTime = fulfillment === "pickup" ? 15 : 30;
+      const wrapper = await mountSelect();
+      if (time) await wrapper.get("input").setValue(time);
+      expect(visible(wrapper)).toContain(line);
+      expect(visible(wrapper).match(/ ca\. /g)).toHaveLength(1);
+    },
+  );
+
+  it("names the time before the opening also with days ahead", async () => {
+    useNuxtApp().payload.data["shop-config"] = {
+      acceptsOrders: true,
+      preorderDays: 3,
+    };
+    schedule.current = DAILY;
+    setTime("19T10:15");
+    expect(visible(await mountSelect())).toContain("Lieferung ca. 11:00 Uhr");
+  });
+
+  it("keeps the room of every line, and of the hint after the opening", async () => {
+    schedule.current = DAILY;
+    const room = (wrapper: Awaited<ReturnType<typeof mountSelect>>) =>
+      wrapper.findAll(".invisible").map((kept) => kept.text());
+    const lines = [
+      expect.stringContaining("Lieferzeit ca. 30 Minuten"),
+      expect.stringContaining("Lieferung ca. 00:00 Uhr"),
+      expect.stringContaining("Abholbereit in ca. 30 Minuten"),
+      expect.stringContaining("Abholbereit ca. 00:00 Uhr"),
+    ];
+    setTime("19T09:00");
+    expect(room(await mountSelect())).toEqual([
+      "Frühestmöglich ab 11:00 (heute), erlaubt: 11:00 – 22:00",
+      ...lines,
+    ]);
+    setTime("19T12:00");
+    expect(room(await mountSelect())).toEqual(lines);
+    // the method is not known yet
+    lead.leadTime = null;
+    lead.isMethodKnown = false;
+    expect(room(await mountSelect())).toEqual(lines);
   });
 
   // several events: the opening ends, the day changes, the guest had chosen;
@@ -1267,6 +1358,9 @@ describe("DeliveryTimeSelect while the hours load (#653)", () => {
     expect(wrapper.get("[aria-busy=true]").text()).toContain("Öffnungszeiten");
     const room = wrapper.get("[data-testid=delivery-time-room]");
     expect(room.text()).toContain("Heute Abend");
+    // every line below the time (#702)
+    expect(room.text()).toContain("Lieferung ca. 00:00 Uhr");
+    expect(room.text()).toContain("Abholbereit in ca.");
     expect(room.classes()).toContain("invisible");
     expect(room.attributes()).toMatchObject({ "aria-hidden": "true" });
     expect(room.attributes()).toHaveProperty("inert");

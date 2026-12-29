@@ -387,6 +387,49 @@ test("a guest chooses between lunch and dinner", async ({ page, request }) => {
   await expectEnglish(page);
 });
 
+test("a guest orders before the only opening of the day", async ({
+  page,
+  request,
+}) => {
+  const hours = await request.patch("/api/_test/scenario", {
+    data: { openingHours: { from: "17:30", to: "22:00" } },
+  });
+  expect(hours.ok()).toBe(true);
+  // here the pickup's sentence about the minutes is a line longer
+  await page.setViewportSize({ width: 320, height: 568 });
+  await gotoHydrated(page, "/Menu/");
+  await dishCard(page, "Spaghetti Bolognese").getByRole("link").click();
+  await Promise.all([
+    cartWritten(page),
+    page
+      .getByRole("dialog", { name: /Spaghetti Bolognese$/ })
+      .getByRole("button", { name: /^Add to basket/ })
+      .click(),
+  ]);
+  await gotoHydrated(page, "/order/checkout");
+  const when = page.getByRole("region", { name: /When\?/ });
+  const line = when.getByText(/busy times/).filter({ visible: true });
+  const height = async () => (await when.boundingBox())!.height;
+  await expect(line).toHaveText(
+    "Delivery at about 17:30, a little later at busy times.",
+  );
+  const before = await height();
+  await page.getByRole("radio", { name: /^Pickup/ }).click();
+  await expect(line).toHaveText(
+    "Ready for pickup at about 17:30, a little later at busy times.",
+  );
+  expect(await height()).toBe(before);
+  await expectEnglish(page);
+
+  // after the opening, for the page
+  await letTimePass(page, 6 * 3_600_000);
+  await expect(line).toHaveText(
+    "Ready for pickup in about 15 minutes, a little longer at busy times.",
+    { timeout: 15_000 },
+  );
+  expect(await height()).toBe(before);
+});
+
 test("a guest orders for another day", async ({ page, request }) => {
   const asked = await request.patch("/api/_test/scenario", {
     data: { preorderDays: 3, daysOff: [0] },

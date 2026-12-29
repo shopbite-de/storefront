@@ -131,6 +131,14 @@ export function useDeliveryTime(
       isClosedAt(now.value, schedule.value!),
   );
 
+  /** Closed now, and the only opening of today is still to come (#702). */
+  const isBeforeOnlyOpening = computed(
+    () =>
+      !opensAgain.value &&
+      nextOpening.value !== undefined &&
+      isClosedAt(now.value, schedule.value!),
+  );
+
   /** "Heute Mittag" and "bis 14:30 Uhr", for the choice between openings. */
   function describeOpening(opening: TodayOpening | OrderOpening) {
     const { ready, span, earliest } = opening;
@@ -340,6 +348,24 @@ export function useDeliveryTime(
     );
   });
 
+  /**
+   * What `helperText` becomes on an open page once the first possible time
+   * lies after the opening: its line keeps that room (#702).
+   */
+  const nextHelperText = computed<string | null>(() => {
+    const current = open.value;
+    if (!current || isPreorder.value || current !== openings.value[0]) {
+      return null;
+    }
+    const { ready, span } = current;
+    if (ready > span.opens) return null;
+    const from = formatClock(span.opens);
+    return t("order.deliveryTime.earliestToday", {
+      time: from,
+      range: `${from} – ${formatClosing(span.closes)}`,
+    });
+  });
+
   /** The chosen time as minutes of the window, `null` outside `HH:MM`. */
   function minutesOf(time: string): number | null {
     return open.value
@@ -458,6 +484,7 @@ export function useDeliveryTime(
     isClosedToday,
     isHoliday,
     helperText,
+    nextHelperText,
     firstSlotTime,
     isWithinWindow,
     slotFor,
@@ -485,5 +512,6 @@ export function useDeliveryTime(
     longestDescription,
     opensAgain,
     isForAfterOpening,
+    isBeforeOnlyOpening,
   };
 }

@@ -226,6 +226,47 @@ Feature: An order for a later opening today
     Then the checkout offers no other opening
     And I read below the time "Lieferzeit ca. 30 Minuten"
 
+  Scenario: A guest orders before the only opening of the day
+    Given the restaurant opens only for dinner today
+    When I go to the checkout
+    Then the checkout offers no other opening
+    And I read below the time "Lieferung ca. 17:30 Uhr"
+    When I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    And the restaurant has my order for "17:30"
+
+  Scenario Outline: The line below the time changes and nothing moves
+    Given the restaurant opens only for dinner today
+    And my screen is <width> px wide
+    When I go to the checkout
+    And I see where my details are asked for
+    And I choose "Abholung"
+    Then I read below the time "Abholbereit ca. 17:30 Uhr"
+    And my details are asked for at the same place
+    When I wish to get my order at "19:15"
+    Then I read below the time "Abholbereit ca. 19:15 Uhr"
+    And my details are asked for at the same place
+    When I choose "Lieferung"
+    Then I read below the time "Lieferung ca. 19:15 Uhr"
+    And my details are asked for at the same place
+
+    Examples: narrow, where one method's line is longer, and a usual phone
+      | width |
+      | 320   |
+      | 363   |
+      | 390   |
+
+  Scenario: The only opening begins while the checkout is open
+    Given the restaurant opens only for dinner today
+    And my screen is a phone's
+    When I go to the checkout
+    Then I read below the time "Lieferung ca. 17:30 Uhr"
+    When I see where my details are asked for
+    And I leave the checkout open until dinner has begun
+    Then I read below the time "Lieferzeit ca. 30 Minuten"
+    And my details are asked for at the same place
+
   Scenario: A customer reads the state of an order for now in the account
     Given the restaurant is open
     And I am a logged-in customer

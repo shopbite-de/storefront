@@ -10,7 +10,7 @@ export type DeliveryTimeRoom = Readonly<{
     value: string;
     label: string;
     description: string;
-    /** The field's hint while this opening is chosen. */
+    /** The field's hint while this opening is chosen, or the longer next one. */
     hint: string;
   }>[];
   /** The choice of a day (#694), while the restaurant takes such orders. */
@@ -46,6 +46,7 @@ export function prepareDeliveryTimeRoom(): void {
     opensAgain,
     isForAfterOpening,
     helperText,
+    nextHelperText,
     isPreorder,
     needsDay,
     mostOpenings,
@@ -72,7 +73,9 @@ export function prepareDeliveryTimeRoom(): void {
       ).map((opening, index) => ({
         value: String(opening.key),
         ...describeOpening(opening),
-        hint: index ? describeRange(opening) : helperText.value,
+        hint: index
+          ? describeRange(opening)
+          : (nextHelperText.value ?? helperText.value),
       })),
       ...(isPreorder.value && {
         days: {

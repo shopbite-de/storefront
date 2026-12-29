@@ -25,9 +25,14 @@ export type RestaurantScenario = Readonly<{
    * `open`: open now and for hours to come (default); `closed-for-today`:
    * today's opening hours are over (it opens again tomorrow). Memory only:
    * `lunch-and-dinner`: lunch runs and dinner follows; `before-dinner`: the
-   * same day after lunch.
+   * same day after lunch; `dinner-only`: before the only opening of the day.
    */
-  hours?: "open" | "closed-for-today" | "lunch-and-dinner" | "before-dinner";
+  hours?:
+    | "open"
+    | "closed-for-today"
+    | "lunch-and-dinner"
+    | "before-dinner"
+    | "dinner-only";
   /** The checkout switch (false: ordering paused). Default: true. */
   acceptsOrders?: boolean;
   /** How many days ahead it takes orders (#694). Default: only for today. */
@@ -57,6 +62,7 @@ const MEMORY_HOURS = {
     { from: "10:00", to: "11:30" },
     { from: "17:30", to: "22:00" },
   ],
+  "dinner-only": { from: "17:30", to: "22:00" },
 };
 
 /** A mail the backend sent, as far as the scenarios read it. */
