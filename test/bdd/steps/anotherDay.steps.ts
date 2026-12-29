@@ -123,6 +123,9 @@ When(
     });
     await page.evaluate((before) => {
       (window as unknown as { dayTop: number }).dayTop = before;
+      (window as unknown as { timeTop?: number }).timeTop = document
+        .querySelector("#delivery-time")
+        ?.getBoundingClientRect().top;
     }, top);
     await select.focus();
     const chosen = () =>
@@ -254,3 +257,22 @@ Then("the choice of the day moved nothing", async ({ page }) => {
   });
   expect(Math.abs(moved), "pixels the page moved by").toBeLessThanOrEqual(1);
 });
+
+Then(
+  "neither the choice of the day nor the time field moved",
+  async ({ page }) => {
+    const moved = await when(page).evaluate((section) => {
+      const next = section.nextElementSibling ?? section.parentElement!;
+      const { dayTop, timeTop } = window as unknown as {
+        dayTop: number;
+        timeTop: number;
+      };
+      const time = document.querySelector("#delivery-time")!;
+      return [
+        next.getBoundingClientRect().top + window.scrollY - dayTop,
+        time.getBoundingClientRect().top - timeTop,
+      ];
+    });
+    for (const by of moved) expect(Math.abs(by)).toBeLessThanOrEqual(1);
+  },
+);

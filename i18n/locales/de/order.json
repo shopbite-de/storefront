@@ -93,7 +93,8 @@
         "askForAnother": "Der gewählte Tag ist nicht mehr möglich. Bitte wählen Sie einen anderen.",
         "askForToday": "Bestellungen für einen anderen Tag sind nicht mehr möglich. Bitte wählen Sie eine Zeit für heute.",
         "noOther": "Bestellungen für einen anderen Tag sind nicht mehr möglich.",
-        "isForToday": "Sie bestellen für heute."
+        "isForToday": "Sie bestellen für heute.",
+        "timesHere": "Die Zeiten erscheinen hier, sobald Sie einen Tag gewählt haben."
       }
     },
     "cartBar": {
