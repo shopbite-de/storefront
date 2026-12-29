@@ -257,6 +257,24 @@ Feature: An order for a later opening today
       | 363   |
       | 390   |
 
+  Scenario Outline: Another opening is chosen and nothing moves
+    Given the restaurant opens this afternoon and for dinner
+    And my screen is <width> px wide
+    When I go to the checkout
+    Then the checkout offers "Heute Nachmittag" and "Heute Abend"
+    When I see where my details are asked for
+    And I choose "Heute Abend" with the keyboard
+    Then I read below the time "Lieferung ca. 17:30 Uhr"
+    And my details are asked for at the same place
+    When I choose "Heute Nachmittag" again
+    Then I read below the time "Lieferung ca. 14:00 Uhr"
+    And my details are asked for at the same place
+
+    Examples:
+      | width |
+      | 363   |
+      | 390   |
+
   Scenario: The only opening begins while the checkout is open
     Given the restaurant opens only for dinner today
     And my screen is a phone's

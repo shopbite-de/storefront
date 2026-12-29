@@ -34,6 +34,13 @@ Given("the restaurant opens only for dinner today", async ({ backend }) => {
   await backend.change({ hours: "dinner-only" });
 });
 
+Given(
+  "the restaurant opens this afternoon and for dinner",
+  async ({ backend }) => {
+    await backend.change({ hours: "afternoon-and-dinner" });
+  },
+);
+
 Then(
   "the checkout offers {string} and {string}",
   async ({ page }, first: string, second: string) => {
