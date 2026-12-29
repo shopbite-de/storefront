@@ -382,7 +382,7 @@ function shopwareBackend(request: APIRequestContext): Backend {
   /** The holidays a scenario entered. */
   let holidays: string[] = [];
 
-  /** As the backoffice writes them: whole days of Berlin's calendar. */
+  /** At midday: a time near midnight in UTC is another day in Berlin. */
   async function setDaysOff(daysOff: readonly number[]) {
     for (const id of holidays) {
       await admin("DELETE", `/shopbite-holiday/${id}`);
@@ -399,8 +399,8 @@ function shopwareBackend(request: APIRequestContext): Backend {
       await admin("POST", "/shopbite-holiday", {
         id,
         salesChannelId: await channel(),
-        start: `${day}T00:00:00.000Z`,
-        end: `${day}T23:59:59.000Z`,
+        start: `${day}T12:00:00.000Z`,
+        end: `${day}T12:00:00.000Z`,
       });
       holidays.push(id);
     }
