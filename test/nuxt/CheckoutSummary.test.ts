@@ -20,6 +20,8 @@ const { state, mocks } = vi.hoisted(() => ({
     /** Orders for later today (#653): the times left are over at the press. */
     isTimeOver: false,
     opensAgain: false,
+    /** An opening of today is left: the shop is not closed. */
+    hasOpeningLeft: true,
   },
 }));
 
@@ -63,7 +65,7 @@ mockNuxtImport("useDeliveryTime", () => () => ({
   wishedTimeFor: (time: string) =>
     state.isTimeOver ? null : { date: "2026-11-21", time },
   opensAgain: ref(state.opensAgain),
-  openings: ref([{ key: 1 }]),
+  openings: ref(state.hasOpeningLeft ? [{ key: 1 }] : []),
   openingOf: () => ({ key: 1 }),
   describeTime: () => "heute Abend",
   earliestLeft: ref("17:30"),
@@ -139,6 +141,7 @@ describe("Checkout Summary order button", () => {
     state.shippingBlocked = false;
     state.customer = true;
     state.fulfillment = "delivery";
+    state.hasOpeningLeft = true;
     mocks.placeOrder.mockReset();
     mocks.checkAcceptsOrders.mockReset();
     mocks.navigateTo.mockReset();
@@ -163,8 +166,18 @@ describe("Checkout Summary order button", () => {
     expect(button.attributes("aria-busy")).toBeUndefined();
   });
 
-  it("says the shop is closed once loaded without a valid time", async () => {
+  it("asks for a time while an opening is left and the time is not valid", async () => {
     state.isLoading = false;
+
+    const button = await mountSummary();
+
+    expect(button.text()).toBe("Bitte eine Zeit wählen");
+    expect(button.attributes("disabled")).toBeDefined();
+  });
+
+  it("says the shop is closed once loaded without an opening left", async () => {
+    state.isLoading = false;
+    state.hasOpeningLeft = false;
 
     const button = await mountSummary();
 

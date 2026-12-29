@@ -293,6 +293,12 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
   };
   const input = (wrapper: Select) =>
     wrapper.get<HTMLInputElement>('input[type="time"]');
+  /** This DOM empties a field with a time out of its range, no browser does. */
+  const type = async (wrapper: Select, time: string) => {
+    const { element } = input(wrapper);
+    Object.defineProperty(element, "value", { value: time, writable: true });
+    await input(wrapper).trigger("input");
+  };
   const radios = (wrapper: Select) => wrapper.findAll('[role="radio"]');
   const offered = (wrapper: Select) =>
     radios(wrapper).map((radio) => radio.text());
@@ -620,6 +626,10 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
    * | order refused for the    | the earliest    | the earliest     | the earliest       |
    * | time (1)                 |                 |                  |                    |
    * | order placed (1)         | nothing kept    | forgotten        | forgotten          |
+   * | the typed time is not    | -               | -                | the opening is     |
+   * | possible, then a reload  |                 |                  | kept: filled in    |
+   * | ... and another method   | -               | -                | the typed one      |
+   * | made it possible before  |                 |                  |                    |
    * | value of an older        | -               | as typed         | the typed one      |
    * | version                  |                 |                  |                    |
    * | storage blocked, reload  | the earliest    | as nobody chose  | as nobody chose    |
@@ -849,6 +859,49 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
       },
     );
 
+    it("keeps only the opening of a time that is not possible", async () => {
+      const first = await at("12:00");
+      await pick(first, 1);
+      await type(first, "16:00");
+      first.unmount();
+      // twice: what is kept is the opening, not the time
+      for (const now of ["12:12", "12:20"]) {
+        const wrapper = await at(now);
+        expect(chosen(wrapper)).toEqual([DINNER]);
+        expect(value(wrapper)).toBe("17:30");
+        expect(wrapper.emitted("preselect")!.at(-1)).toEqual([true]);
+        wrapper.unmount();
+      }
+    });
+
+    it("does not come back as typed when it never was possible", async () => {
+      lead.fulfillment = "pickup";
+      lead.leadTime = 15;
+      const first = await at("14:03");
+      await type(first, "16:00");
+      first.unmount();
+      lead.fulfillment = "delivery";
+      lead.leadTime = 30;
+      const wrapper = await at("14:06");
+      expect(asks(wrapper)).toBe(true);
+      await pickup();
+      expect(value(wrapper)).toBe("14:25");
+      expect(wrapper.emitted("preselect")!.at(-1)).toEqual([true]);
+    });
+
+    it("is kept as typed once another method makes it possible", async () => {
+      const first = await at("12:00");
+      await type(first, "12:20");
+      await pickup();
+      expect(isValid(first)).toBe(true);
+      first.unmount();
+      lead.fulfillment = "pickup";
+      lead.leadTime = 15;
+      const wrapper = await at("12:00");
+      expect(value(wrapper)).toBe("12:20");
+      expect(wrapper.emitted("preselect")!.at(-1)).toEqual([false]);
+    });
+
     it.each(["opening", "typed"] as const)(
       "starts anew without a storage: %s",
       async (state) => {
@@ -884,13 +937,6 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
    * chose. One that was possible still moves on when it is over.
    */
   describe("a typed time that is not possible", () => {
-    /** This DOM empties a field with a time out of its range, no browser does. */
-    const type = async (wrapper: Select, time: string) => {
-      const { element } = input(wrapper);
-      Object.defineProperty(element, "value", { value: time, writable: true });
-      await input(wrapper).trigger("input");
-    };
-
     it.each([
       ["another method", () => switchTo("pickup", 15)],
       ["the clock", () => until("12:12")],
@@ -1154,7 +1200,6 @@ describe("DeliveryTimeSelect with one opening a day", () => {
       await nextTick();
       await nextTick();
       expect(wrapper.find('[role="alert"]').exists()).toBe(isAsked);
-      expect(wrapper.emitted("ask") ?? []).toHaveLength(isAsked ? 1 : 0);
       expect(wrapper.emitted("update:modelValue")!.at(-1)![0]).toBe(time);
       expect(wrapper.emitted("update:valid")!.at(-1)).toEqual([time !== null]);
     },

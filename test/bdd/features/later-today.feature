@@ -99,6 +99,16 @@ Feature: An order for a later opening today
     Then I am asked for my wished pickup time
     And I read above the order button "Noch keine gültige Zeit gewählt"
 
+  Scenario: A wrong time in a restaurant with one opening does not read as closed
+    Given the restaurant is open
+    When I go to the checkout
+    And I enter my details as a guest
+    And I wish to get my order at "23:00"
+    Then the order button asks for a time
+    When I choose "Abholung"
+    Then I am asked for my wished pickup time
+    And the order button asks for a time
+
   Scenario Outline: The evening chosen before arrives on a <screen>
     Given the restaurant serves lunch now and dinner later
     When I go to the checkout

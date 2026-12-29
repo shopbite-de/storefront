@@ -212,8 +212,6 @@ function refuseForCart(report: () => void) {
 
 /** Counts what the guest chooses in the time field. */
 let timesChosen = 0;
-/** A new time was asked for, and there is no valid one yet. */
-const isTimeAsked = ref(false);
 
 function onTimeChosen() {
   timesChosen++;
@@ -599,9 +597,6 @@ const selectedDeliveryTime = ref("");
 // the business hours load in the browser). Starting with `true` rendered the
 // order button differently on the server and at hydration (#339).
 const isValidTime = ref(false);
-watch(isValidTime, (isValid) => {
-  if (isValid) isTimeAsked.value = false;
-});
 
 const checkoutSections = [
   { id: "versand", number: 1, title: "order.shared.deliveryOrPickup" },
@@ -626,16 +621,14 @@ const checkoutButtonLabel = computed<string>(() => {
     return t("order.shared.hoursFailed");
   }
 
-  if (
-    !isValidTime.value &&
-    (opensAgain.value || isTimeAsked.value) &&
-    openings.value.length
-  ) {
-    return t("order.summary.button.chooseTime");
-  }
-
+  // closed only when no opening of today is left: until then the time is
+  // missing or not possible (#692)
   if (!isValidTime.value) {
-    return t("order.summary.button.closed");
+    return t(
+      openings.value.length
+        ? "order.summary.button.chooseTime"
+        : "order.summary.button.closed",
+    );
   }
 
   if (!acceptsOrders.value) {
@@ -705,7 +698,6 @@ const checkoutButtonLabel = computed<string>(() => {
           v-model="selectedDeliveryTime"
           :clock="clock"
           @choose="onTimeChosen"
-          @ask="isTimeAsked = true"
           @preselect="isTimePreselected = $event"
         />
         <template v-else-if="section.id === 'angaben'">

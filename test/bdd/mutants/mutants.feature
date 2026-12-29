@@ -1390,3 +1390,11 @@ Feature: Mutants of the behaviour scenarios
     And I wish to get my order at "13:55"
     And I reload the checkout
     Then the earliest time is filled in
+
+  @fail
+  Scenario: M177 a time asked for although the restaurant has closed
+    Given the restaurant has closed for today
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    Then the order button asks for a time

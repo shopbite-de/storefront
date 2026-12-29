@@ -14,11 +14,8 @@ const emit = defineEmits<{
   (e: "update:modelValue", value: string | null): void;
   /** `preselect`: the time is the earliest one filled in, nobody's choice. */
   (e: "update:valid" | "preselect", value: boolean): void;
-  /**
-   * `choose`: the guest chose an opening or a time, not the preselection.
-   * `ask`: the opening of the time is over, a new one has to be chosen.
-   */
-  (e: "choose" | "ask"): void;
+  /** The guest chose an opening or a time, not the preselection. */
+  (e: "choose"): void;
 }>();
 
 // Lead time and wording follow the selected shipping method (shopbite#6).
@@ -49,9 +46,6 @@ let isOpeningPicked = false;
 const isAskingAgain = ref(false);
 /** The time that was taken back then. */
 let formerTime = "";
-watch(isAskingAgain, (isAsking) => {
-  if (isAsking) emit("ask");
-});
 
 // Times in the restaurant's time zone; a window running past midnight has
 // min > max, which the time input allows (reversed range).
@@ -169,7 +163,8 @@ function keepChoice(): void {
     rememberTime({
       opening: chosenOpening.value,
       time: selected.value,
-      isFilledIn: isPrefilled.value,
+      // of a time that is not possible only the opening is a choice
+      isFilledIn: isPrefilled.value || isMistyped,
     });
   }
 }
@@ -243,7 +238,10 @@ function followOpenings(): void {
     return clearSelected();
   }
   if (!isOpeningPicked) chosenOpening.value = first.key;
-  isMistyped &&= validate(selected.value) !== null;
+  if (isMistyped && validate(selected.value) === null) {
+    isMistyped = false;
+    keepChoice();
+  }
   if (!selected.value || isPrefilled.value) {
     setSelected(firstSlotTime.value ?? "");
     isPrefilled.value = true;

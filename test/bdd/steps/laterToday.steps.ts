@@ -137,6 +137,13 @@ When("I leave the checkout open until lunch is over", async ({ page }) => {
   await endLunch(page);
 });
 
+Then("the order button asks for a time", async ({ page }) => {
+  await expect(
+    page.getByRole("button", { name: "Bitte eine Zeit wählen" }),
+  ).toBeDisabled();
+  await expect(orderButton(page)).toHaveCount(0);
+});
+
 Then("I am asked for a new time", async ({ page }) => {
   await expect(
     when(page).getByRole("alert").filter({ hasText: "wählen Sie eine neue" }),
