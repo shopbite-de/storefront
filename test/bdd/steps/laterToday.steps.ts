@@ -61,6 +61,12 @@ When(
   },
 );
 
+When("I choose {string} again", async ({ page }, opening: string) => {
+  const radio = openings(page).getByRole("radio", { name: opening });
+  await radio.click();
+  await expect(radio).toBeChecked();
+});
+
 /** The line about when it comes; the other one keeps its room unseen. */
 Then("I read below the time {string}", async ({ page }, text: string) => {
   await expect(

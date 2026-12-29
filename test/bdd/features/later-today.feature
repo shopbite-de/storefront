@@ -69,6 +69,36 @@ Feature: An order for a later opening today
       | reload the checkout            |
       | look at the menu and come back |
 
+  Scenario: A time filled in for me follows the shipping method after a reload
+    Given the restaurant serves lunch now and dinner later
+    When I go to the checkout
+    And I choose "Heute Abend" with the keyboard
+    And I choose "Heute Mittag" again
+    And I reload the checkout
+    And I choose "Abholung"
+    Then I am asked for my wished pickup time
+    And the earliest time is filled in
+    When I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+
+  Scenario: A time I typed stays after a reload
+    Given the restaurant serves lunch now and dinner later
+    When I go to the checkout
+    And I wish to get my order at "13:55"
+    And I reload the checkout
+    And I choose "Abholung"
+    Then I am asked for my wished pickup time
+    And I read above the order button "Abholung heute Mittag, 13:55 Uhr"
+
+  Scenario: A time outside the opening is not replaced without a word
+    Given the restaurant serves lunch now and dinner later
+    When I go to the checkout
+    And I wish to get my order at "16:00"
+    And I choose "Abholung"
+    Then I am asked for my wished pickup time
+    And I read above the order button "Noch keine gültige Zeit gewählt"
+
   Scenario Outline: The evening chosen before arrives on a <screen>
     Given the restaurant serves lunch now and dinner later
     When I go to the checkout

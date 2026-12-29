@@ -138,6 +138,16 @@ type Checkout = Awaited<ReturnType<typeof checkoutAt>>;
 
 const field = (page: Checkout) =>
   page.get<HTMLInputElement>('input[type="time"]');
+/** Lunch is chosen, a time in it typed or not, and the page reloaded. */
+async function reloadedAt(time: string, typed: string | null) {
+  const before = await checkoutAt(time);
+  for (const index of [1, 0]) {
+    await before.findAll('[role="radio"]')[index]!.trigger("click");
+  }
+  if (typed) await field(before).setValue(typed);
+  before.unmount();
+  return checkoutAt(time);
+}
 const press = async (page: Checkout) => {
   await page
     .findAll("button")
@@ -209,6 +219,27 @@ describe("the press on a checkout from the background (#653)", () => {
       }),
     );
   });
+
+  it.each([
+    ["filled in", null],
+    ["typed", "12:30"],
+  ])(
+    "goes on after a refusal for the time on a reloaded page: %s (#692)",
+    async (_, typed) => {
+      state.schedule = TWICE;
+      const page = await reloadedAt("12:00", typed);
+      setTime("12:12");
+      await press(page);
+      expect(mocks.placeOrder).not.toHaveBeenCalled();
+      expect(field(page).element.value).toBe("12:45");
+      expect(isTold(page)).toBe(true);
+      await press(page);
+      expect(mocks.placeOrder).toHaveBeenCalledOnce();
+      expect(orderedFor()[0].time).toBe("12:45");
+      // ordered: nothing of it is left for the next one
+      expect(sessionStorage).toHaveLength(0);
+    },
+  );
 
   it("takes the message back once the guest chooses", async () => {
     state.schedule = ONCE;
@@ -607,6 +638,21 @@ describe("the press on a checkout from the background (#653)", () => {
             const page = await checkoutAt("12:00");
             if (typed) await field(page).setValue(typed);
             await pressMeanwhile(page, now);
+            expect(field(page).element.value).toBe(time);
+            await orders(page, TODAY, time);
+          },
+        );
+
+        // the states of the time after a reload: DeliveryTimeSelect.test.ts
+        it.each([
+          ["filled in, it has moved on", null, "12:45"],
+          ["typed, it holds", "13:00", "13:00"],
+        ])(
+          "after a reload: orders both on the next press (%s)",
+          async (_, typed, time) => {
+            state.schedule = TWICE;
+            const page = await reloadedAt("12:00", typed);
+            await pressMeanwhile(page, "12:12");
             expect(field(page).element.value).toBe(time);
             await orders(page, TODAY, time);
           },
