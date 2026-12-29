@@ -33,6 +33,66 @@ Given(
   },
 );
 
+When("the restaurant takes orders for today only", async ({ backend }) => {
+  await backend.change({ preorderDays: 0 });
+});
+
+When(
+  "the restaurant takes orders up to {int} day(s) ahead by now",
+  async ({ backend }, preorderDays: number) => {
+    await backend.change({ preorderDays });
+  },
+);
+
+When("I wait for the checkout to notice", async ({ page }) => {
+  // it asks every 10 s
+  await expect(daySelect(page)).toHaveCount(0, { timeout: 15_000 });
+});
+
+Then(
+  "I am asked for a time of today instead of the other day",
+  async ({ page }) => {
+    await expect(when(page).getByRole("alert")).toContainText(
+      "Bestellungen für einen anderen Tag sind nicht mehr möglich. Bitte wählen Sie eine Zeit für heute.",
+    );
+    await expect(when(page).getByRole("textbox")).toHaveValue("");
+    await expect(
+      page.getByRole("button", { name: "Bitte eine Zeit wählen" }),
+    ).toBeDisabled();
+  },
+);
+
+Then("I read that my order is for today", async ({ page }) => {
+  await expect(when(page)).toContainText("Sie bestellen für heute.");
+  await expect(page.locator("#kasse-gewaehlte-zeit")).toContainText(
+    /Lieferung heute .+, \d\d:\d\d Uhr/,
+  );
+});
+
+Then("the restaurant has my order for today", async ({ page }) => {
+  const id = new URL(page.url()).pathname.split("/").at(-2);
+  const order = await (await page.request.get(`/api/orders/${id}`)).json();
+  expect(order.wishedTime.date).toBe((await dayIn(page, 0)).date);
+});
+
+Then("I am told that the day is too far ahead", async ({ page }) => {
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: "Ihre Bestellung wurde noch nicht aufgegeben." })
+      .filter({
+        hasText: "Für diesen Tag nehmen wir noch keine Bestellungen an.",
+      }),
+  ).toBeVisible();
+});
+
+Then("I am asked for another day than the one I chose", async ({ page }) => {
+  await expect(when(page).getByRole("alert")).toContainText(
+    "Der gewählte Tag ist nicht mehr möglich. Bitte wählen Sie einen anderen.",
+  );
+  await expect(daySelect(page)).toHaveValue("");
+});
+
 Given("the restaurant has a day off today", async ({ backend }) => {
   await backend.change({ daysOff: [0] });
 });

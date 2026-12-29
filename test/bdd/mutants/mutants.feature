@@ -1508,3 +1508,51 @@ Feature: Mutants of the behaviour scenarios
     And I choose the day in 2 days with the keyboard
     And a notice pushes the page down
     Then the choice of the day moved nothing
+
+  @fail
+  Scenario: M190 a day taken back although it is possible
+    Given the restaurant takes orders up to 3 days ahead
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I choose the day in 2 days with the keyboard
+    And I reload the checkout
+    Then I am asked for a time of today instead of the other day
+
+  @fail
+  Scenario: M191 an order for today said of another day
+    Given the restaurant takes orders up to 3 days ahead
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I choose the day in 2 days with the keyboard
+    Then I read that my order is for today
+
+  @fail
+  Scenario: M192 an order for another day kept for today
+    Given the restaurant takes orders up to 3 days ahead
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose the day in 2 days with the keyboard
+    And I place the order
+    Then my order is confirmed
+    And the restaurant has my order for today
+
+  @fail
+  Scenario: M193 a day called too far ahead that became a day off
+    Given the restaurant takes orders up to 3 days ahead
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose the day in 2 days with the keyboard
+    And the restaurant enters a day off in 2 days
+    And I place the order
+    Then I am told that the day is too far ahead
+
+  @fail
+  Scenario: M194 another day asked for although the chosen one is possible
+    Given the restaurant takes orders up to 3 days ahead
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I choose the day in 2 days with the keyboard
+    And I reload the checkout
+    Then I am asked for another day than the one I chose
