@@ -77,7 +77,7 @@
         "today": "Heute",
         "tomorrow": "Morgen, {date}",
         "choose": "Bitte wählen",
-        "nothingToday": "Für heute nehmen wir keine Bestellungen mehr an. Bitte wählen Sie einen anderen Tag.",
+        "nothingToday": "Für heute nehmen wir keine Bestellungen mehr an.",
         "hint": "Sie können auch für einen anderen Tag bestellen.",
         "first": "Bitte zuerst einen Tag wählen.",
         "on": "am {day}",
@@ -86,7 +86,14 @@
         "morning": "Vormittag",
         "noon": "Mittag",
         "afternoon": "Nachmittag",
-        "evening": "Abend"
+        "evening": "Abend",
+        "todayInText": "heute",
+        "chooseAnother": "Bitte wählen Sie einen anderen Tag.",
+        "ask": "Die gewählte Zeit ist nicht mehr möglich. Bitte wählen Sie einen Tag.",
+        "askForAnother": "Der gewählte Tag ist nicht mehr möglich. Bitte wählen Sie einen anderen.",
+        "askForToday": "Bestellungen für einen anderen Tag sind nicht mehr möglich. Bitte wählen Sie eine Zeit für heute.",
+        "noOther": "Bestellungen für einen anderen Tag sind nicht mehr möglich.",
+        "isForToday": "Sie bestellen für heute."
       }
     },
     "cartBar": {
@@ -226,10 +233,12 @@
         "description": "Ihre Bestellung wurde noch nicht aufgegeben. Bitte wählen Sie eine neue Zeit und bestellen Sie dann erneut.",
         "earliest": "Ihre Bestellung wurde noch nicht aufgegeben. Frühestens möglich ist jetzt {time} Uhr. Bitte prüfen Sie die Zeit und bestellen Sie dann erneut.",
         "noneLeft": "Ihre Bestellung wurde noch nicht aufgegeben. Für heute nehmen wir keine Bestellungen mehr an.",
-        "earliestOn": "Ihre Bestellung wurde noch nicht aufgegeben. Frühestens möglich ist jetzt {day}, {time} Uhr. Bitte wählen Sie Tag und Zeit und bestellen Sie dann erneut.",
+        "earliestOn": "Ihre Bestellung wurde noch nicht aufgegeben. Frühestens möglich ist jetzt {day}, {time} Uhr. Bitte prüfen Sie Tag und Zeit und bestellen Sie dann erneut.",
         "holiday": "Ihre Bestellung wurde noch nicht aufgegeben. An diesem Tag haben wir geschlossen. Bitte wählen Sie einen anderen Tag und bestellen Sie dann erneut.",
         "tooFar": "Ihre Bestellung wurde noch nicht aufgegeben. Für diesen Tag nehmen wir noch keine Bestellungen an. Bitte wählen Sie einen anderen Tag und bestellen Sie dann erneut.",
-        "closed": "Ihre Bestellung wurde noch nicht aufgegeben. Zu dieser Zeit haben wir geschlossen, oder sie ist zu kurz nach der Öffnung. Bitte wählen Sie eine neue Zeit und bestellen Sie dann erneut."
+        "closed": "Ihre Bestellung wurde noch nicht aufgegeben. Zu dieser Zeit haben wir geschlossen, oder sie ist zu kurz nach der Öffnung. Bitte wählen Sie eine neue Zeit und bestellen Sie dann erneut.",
+        "onlyToday": "Ihre Bestellung wurde noch nicht aufgegeben. Bestellungen für einen anderen Tag sind nicht mehr möglich. Frühestens möglich ist jetzt heute, {time} Uhr. Bitte wählen Sie eine Zeit für heute und bestellen Sie dann erneut.",
+        "onlyTodayNoneLeft": "Ihre Bestellung wurde noch nicht aufgegeben. Bestellungen für einen anderen Tag sind nicht mehr möglich, und für heute nehmen wir keine Bestellungen mehr an."
       },
       "noTimeChosen": "Noch keine gültige Zeit gewählt",
       "timeChanged": {

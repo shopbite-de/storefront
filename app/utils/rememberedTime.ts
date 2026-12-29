@@ -16,6 +16,11 @@ export type RememberedTime = Readonly<{
   time: string;
   /** The earliest time of the opening, filled in by the page: it goes on. */
   isFilledIn: boolean;
+  /**
+   * It was an order for a later day (#694): asked for again when that is not
+   * possible any more, never left out without a word.
+   */
+  isLaterDay?: boolean;
 }>;
 
 export function rememberTime(chosen: RememberedTime): void {
@@ -28,7 +33,7 @@ export function rememberTime(chosen: RememberedTime): void {
 
 export function rememberedTime(): RememberedTime | null {
   try {
-    const { opening, time, isFilledIn } = Object(
+    const { opening, time, isFilledIn, isLaterDay } = Object(
       JSON.parse(sessionStorage.getItem(REMEMBERED_TIME_KEY) ?? "null"),
     ) as Record<string, unknown>;
     return Number.isInteger(opening) &&
@@ -40,6 +45,7 @@ export function rememberedTime(): RememberedTime | null {
           // versions before #692 did not keep it: a time the guest may have typed
           // must not change without a word
           isFilledIn: isFilledIn === true,
+          ...(isLaterDay === true && { isLaterDay }),
         }
       : null;
   } catch {
