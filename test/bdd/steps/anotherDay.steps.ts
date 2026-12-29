@@ -123,9 +123,11 @@ When(
     });
     await page.evaluate((before) => {
       (window as unknown as { dayTop: number }).dayTop = before;
-      (window as unknown as { timeTop?: number }).timeTop = document
-        .querySelector("#delivery-time")
-        ?.getBoundingClientRect().top;
+      const time = document.querySelector("#delivery-time");
+      if (time) {
+        (window as unknown as { timeTop: number }).timeTop =
+          time.getBoundingClientRect().top + window.scrollY;
+      }
     }, top);
     await select.focus();
     const chosen = () =>
@@ -270,9 +272,11 @@ Then(
       const time = document.querySelector("#delivery-time")!;
       return [
         next.getBoundingClientRect().top + window.scrollY - dayTop,
-        time.getBoundingClientRect().top - timeTop,
+        time.getBoundingClientRect().top + window.scrollY - timeTop,
       ];
     });
-    for (const by of moved) expect(Math.abs(by)).toBeLessThanOrEqual(1);
+    for (const by of moved) {
+      expect(Math.abs(by), `pixels moved: ${moved}`).toBeLessThanOrEqual(1);
+    }
   },
 );
