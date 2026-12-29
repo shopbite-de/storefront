@@ -68,11 +68,22 @@ describe("the shop's time (#682)", () => {
       "date",
       new Date(Date.now() + ahead).toUTCString(),
     );
+  // two reads of the clock: a millisecond between them rounds to -0
   const ahead = () =>
-    Math.round((shopNow().getTime() - Date.now()) / HOUR) * HOUR;
+    Math.round((shopNow().getTime() - Date.now()) / HOUR) * HOUR + 0;
 
   beforeEach(() => forgetShopTime());
   afterEach(() => forgetShopTime());
+
+  it("reads the same with a millisecond between two looks at it (#705)", () => {
+    let now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now++);
+    try {
+      expect(ahead()).toBe(0);
+    } finally {
+      clock.mockRestore();
+    }
+  });
 
   it("comes with a live answer, without a request of its own", async () => {
     route.mockReset().mockImplementation((_, event) => {
