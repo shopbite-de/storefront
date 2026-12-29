@@ -21,7 +21,8 @@
         "noneAvailableNow": "Aktuell keine Lieferzeit verfügbar. Bitte später erneut versuchen.",
         "noTimeWithoutHours": "Ohne Öffnungszeiten können wir keine Lieferzeit anbieten.",
         "afterOpening": "Wir haben gerade geschlossen. Sie bestellen jetzt, wir liefern nach der Öffnung zu Ihrer Wunschzeit.",
-        "chosenTime": "Lieferung {opening}, {time} Uhr"
+        "chosenTime": "Lieferung {opening}, {time} Uhr",
+        "wishedDayAt": "Wunschlieferzeit: {day}, {time} Uhr"
       },
       "pickup": {
         "wishedTime": "Wunschabholzeit",
@@ -33,7 +34,8 @@
         "noneAvailableNow": "Aktuell keine Abholzeit verfügbar. Bitte später erneut versuchen.",
         "noTimeWithoutHours": "Ohne Öffnungszeiten können wir keine Abholzeit anbieten.",
         "afterOpening": "Wir haben gerade geschlossen. Sie bestellen jetzt und holen nach der Öffnung zu Ihrer Wunschzeit ab.",
-        "chosenTime": "Abholung {opening}, {time} Uhr"
+        "chosenTime": "Abholung {opening}, {time} Uhr",
+        "wishedDayAt": "Wunschabholzeit: {day}, {time} Uhr"
       }
     },
     "deliveryTime": {
@@ -69,6 +71,22 @@
         "noon": "heute Mittag",
         "afternoon": "heute Nachmittag",
         "evening": "heute Abend"
+      },
+      "day": {
+        "legend": "Tag",
+        "today": "Heute",
+        "tomorrow": "Morgen, {date}",
+        "choose": "Bitte wählen",
+        "nothingToday": "Für heute nehmen wir keine Bestellungen mehr an. Bitte wählen Sie einen anderen Tag.",
+        "hint": "Sie können auch für einen anderen Tag bestellen.",
+        "first": "Bitte zuerst einen Tag wählen.",
+        "on": "am {day}",
+        "inTheNightTo": "in der Nacht auf {day}",
+        "night": "Nacht",
+        "morning": "Vormittag",
+        "noon": "Mittag",
+        "afternoon": "Nachmittag",
+        "evening": "Abend"
       }
     },
     "cartBar": {
@@ -195,7 +213,8 @@
         "shippingBlocked": "{method} ist hier nicht möglich",
         "noPaymentMethod": "Aktuell ist keine Zahlart verfügbar",
         "placeOrder": "Zahlungspflichtig bestellen",
-        "chooseTime": "Bitte eine Zeit wählen"
+        "chooseTime": "Bitte eine Zeit wählen",
+        "chooseDay": "Bitte einen Tag wählen"
       },
       "legal": {
         "text": "Mit der Bestellung akzeptieren Sie unsere {terms} und die {privacy}.",
@@ -206,7 +225,11 @@
         "title": "Die gewählte Zeit ist nicht mehr möglich",
         "description": "Ihre Bestellung wurde noch nicht aufgegeben. Bitte wählen Sie eine neue Zeit und bestellen Sie dann erneut.",
         "earliest": "Ihre Bestellung wurde noch nicht aufgegeben. Frühestens möglich ist jetzt {time} Uhr. Bitte prüfen Sie die Zeit und bestellen Sie dann erneut.",
-        "noneLeft": "Ihre Bestellung wurde noch nicht aufgegeben. Für heute nehmen wir keine Bestellungen mehr an."
+        "noneLeft": "Ihre Bestellung wurde noch nicht aufgegeben. Für heute nehmen wir keine Bestellungen mehr an.",
+        "earliestOn": "Ihre Bestellung wurde noch nicht aufgegeben. Frühestens möglich ist jetzt {day}, {time} Uhr. Bitte wählen Sie Tag und Zeit und bestellen Sie dann erneut.",
+        "holiday": "Ihre Bestellung wurde noch nicht aufgegeben. An diesem Tag haben wir geschlossen. Bitte wählen Sie einen anderen Tag und bestellen Sie dann erneut.",
+        "tooFar": "Ihre Bestellung wurde noch nicht aufgegeben. Für diesen Tag nehmen wir noch keine Bestellungen an. Bitte wählen Sie einen anderen Tag und bestellen Sie dann erneut.",
+        "closed": "Ihre Bestellung wurde noch nicht aufgegeben. Zu dieser Zeit haben wir geschlossen, oder sie ist zu kurz nach der Öffnung. Bitte wählen Sie eine neue Zeit und bestellen Sie dann erneut."
       },
       "noTimeChosen": "Noch keine gültige Zeit gewählt",
       "timeChanged": {
@@ -237,7 +260,8 @@
       "taxIncluded": "enthaltene MwSt. {rate} %",
       "taxExcluded": "zzgl. MwSt. {rate} %",
       "dishNumber": "Nr. {number}",
-      "shippingCosts": "Lieferkosten"
+      "shippingCosts": "Lieferkosten",
+      "wishedDayTime": "{day}, {time} Uhr"
     },
     "progress": {
       "heading": "Stand Ihrer Bestellung",

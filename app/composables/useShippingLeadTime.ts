@@ -19,6 +19,10 @@ export function useShippingLeadTime() {
       () => leadTimeFor(shown.value.shippingMethodId).fulfillment,
     ),
     leadTime: computed(() => current.value.minutes),
+    /** What orders for later days (#694) go by: also a whole day. */
+    kitchenTime: computed(() =>
+      kitchenMinutes(shippingMethods.value, selection.value?.shippingMethodId),
+    ),
     /** Whether the method is known: its lead time may still be `null`. */
     isMethodKnown: computed(() =>
       Boolean(shippingMethods.value && selection.value?.shippingMethodId),

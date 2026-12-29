@@ -19,6 +19,7 @@ import type {
 import { cart, cartLine } from "../support/cart";
 import { eur } from "../support/dishes";
 import { canBePressed } from "../support/buttons";
+import { todayOnly } from "../support/todayOnly";
 
 /**
  * The order button orders only at the total the guest saw when pressing it
@@ -169,6 +170,7 @@ mockNuxtImport("useOpeningHoursData", () => () => ({
   hasFailed: ref(false),
 }));
 mockNuxtImport("useDeliveryTime", () => () => ({
+  ...todayOnly(),
   wishedTimeFor: (time: string) => ({ date: "2026-12-22", time }),
   opensAgain: ref(false),
   openings: ref([{ key: 1 }]),
