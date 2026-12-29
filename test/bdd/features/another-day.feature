@@ -1,3 +1,5 @@
+# the ShopBite plugin takes them from 1.17.0 on
+@takes-preorders
 Feature: An order for another day
   A restaurant that takes orders for the next days (#694) offers the day
   first. No order moves to another day by itself: with nothing left today the

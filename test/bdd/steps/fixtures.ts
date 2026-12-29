@@ -45,6 +45,12 @@ export const test = base.extend<{ backend: Backend; world: World }>({
           "the ShopBite plugin does not name the main variant yet",
         );
       }
+      if (testInfo.tags.includes("@takes-preorders")) {
+        testInfo.skip(
+          !(await backend.takesPreorders()),
+          "the ShopBite plugin takes no orders for later days yet",
+        );
+      }
       await backend.start();
       await use(backend);
       await backend.finish();
