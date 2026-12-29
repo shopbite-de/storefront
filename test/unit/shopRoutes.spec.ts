@@ -91,64 +91,49 @@ async function load(path: string, backend: Backend) {
   return { handler, stubs };
 }
 
-describe("the days ahead in the configuration (#694, in preview)", () => {
-  const answer = async (feature: object, banner = false) => {
-    const { backend } = backendWith("shop", "getConfig", async () => ({
-      acceptsOrders: true,
-      preorderDays: 7,
-    }));
-    const { handler } = await load("../../server/api/shop/config.get", backend);
+describe("the days ahead of the restaurant (#694, #698)", () => {
+  /** A shop that still sets the variable of the preview, or none. */
+  const leaveBehind = (feature: object) => {
     const config = useRuntimeConfig();
     vi.stubGlobal("useRuntimeConfig", () => ({
       ...config,
       shopBite: { feature },
-      public: {
-        ...config.public,
-        shopBite: {
-          ...config.public.shopBite,
-          feature: { demoBanner: banner },
-        },
-      },
     }));
-    return [await handler({}), await handler({ query: { fresh: "1" } })];
   };
+  const LEFTOVERS = [{}, { preorder: false }, { preorder: true }];
 
-  it("are named only while the feature is on", async () => {
-    const [off, on] = [
-      { acceptsOrders: true },
-      { acceptsOrders: true, preorderDays: 7 },
-    ];
-    expect(await answer({ preorder: false })).toEqual([off, off]);
-    vi.resetModules();
-    expect(await answer({ preorder: true })).toEqual([on, on]);
-    vi.resetModules();
-    expect(await answer({}, true)).toEqual([on, on]);
-  });
+  it.each(LEFTOVERS)(
+    "are in the configuration as the backend has them, setting %o",
+    async (feature) => {
+      const config = { acceptsOrders: true, preorderDays: 2 };
+      const { backend } = backendWith("shop", "getConfig", async () => config);
+      const { handler } = await load(
+        "../../server/api/shop/config.get",
+        backend,
+      );
+      leaveBehind(feature);
+      expect(await handler({})).toEqual(config);
+      expect(await handler({ query: { fresh: "1" } })).toEqual(config);
+    },
+  );
 
-  it("nor does a shipping method say that it needs a whole day", async () => {
-    const plain = { id: "sm1", leadTime: null };
-    const whole = { ...plain, needsWholeDay: true };
-    const methods = async (preorder: boolean) => {
+  it.each(LEFTOVERS)(
+    "come with a shipping method that needs a whole day, setting %o",
+    async (feature) => {
+      const methods = [{ id: "sm1", leadTime: null, needsWholeDay: true }];
       const { backend } = backendWith(
         "checkout",
         "listShippingMethods",
-        async () => [whole],
+        async () => methods,
       );
       const { handler } = await load(
         "../../server/api/checkout/shipping-methods.get",
         backend,
       );
-      const config = useRuntimeConfig();
-      vi.stubGlobal("useRuntimeConfig", () => ({
-        ...config,
-        shopBite: { feature: { preorder } },
-      }));
-      return handler({});
-    };
-    expect(await methods(false)).toEqual([plain]);
-    vi.resetModules();
-    expect(await methods(true)).toEqual([whole]);
-  });
+      leaveBehind(feature);
+      expect(await handler({})).toEqual(methods);
+    },
+  );
 });
 
 describe.each(ROUTES)("$path", ({ path, name, ttl, port, method }) => {

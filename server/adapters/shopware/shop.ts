@@ -59,6 +59,23 @@ export const DEFAULT_PRICE_FORMAT: PriceFormat = {
   locale: "de-DE",
 };
 
+/**
+ * For how many days after today the restaurant takes orders (#694): 1 to 14,
+ * as the ShopBite plugin's setting allows. None from a plugin before 1.17,
+ * and none for any other value: the plugin counts that as 0 too and would
+ * refuse the order.
+ */
+export function daysAheadOf(
+  config: Partial<Schemas["ShopBiteConfig"]>,
+): number | null {
+  const days: unknown = config.preorderDays;
+  return Number.isInteger(days) &&
+    (days as number) >= 1 &&
+    (days as number) <= MAX_PREORDER_DAYS
+    ? (days as number)
+    : null;
+}
+
 export function toShopConfig(
   config: Schemas["ShopBiteConfig"],
   timeZone: TimeZone,
@@ -67,14 +84,10 @@ export function toShopConfig(
   const street = text(config.addressStreet);
   const postalCode = text(config.addressPostalCode);
   const city = text(config.addressCity);
-  // plugin 1.17 and newer
-  const days: unknown = config.preorderDays;
+  const preorderDays = daysAheadOf(config);
   return {
     acceptsOrders: config.isCheckoutEnabled === true,
-    ...(Number.isInteger(days) &&
-      (days as number) > 0 && {
-        preorderDays: Math.min(days as number, MAX_PREORDER_DAYS),
-      }),
+    ...(preorderDays && { preorderDays }),
     timeZone,
     telephone: text(config.telephone),
     address: street && postalCode && city ? { street, postalCode, city } : null,

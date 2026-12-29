@@ -140,14 +140,31 @@ describe("Shopware CheckoutPort adapter (anti-corruption)", () => {
       log,
     );
     const [method] = await checkout.listShippingMethods();
-    expect(method).toMatchObject({
-      fulfillment: "pickup",
-      leadTime: null,
-      // orders for later days go by it (#694)
-      needsWholeDay: true,
-    });
+    expect(method).toMatchObject({ fulfillment: "pickup", leadTime: null });
     expect(log).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    [undefined, false],
+    [0, false],
+    [99, false],
+    [2, true],
+  ])(
+    "says that a method needs a whole day only with days ahead: %s (#698)",
+    async (preorderDays, isSaid) => {
+      const { checkout } = checkoutOf(
+        {
+          preorderDays,
+          shippingMethods: [
+            { id: "m1", fulfillment: "pickup", leadTimeMinutes: 1440 },
+          ],
+        },
+        { elements: [{ id: "m1", name: "Abholung" }] },
+      );
+      const [method] = await checkout.listShippingMethods();
+      expect("needsWholeDay" in method!).toBe(isSaid);
+    },
+  );
 
   it("maps the method's image with its thumbnails", async () => {
     const { checkout } = checkoutOf(

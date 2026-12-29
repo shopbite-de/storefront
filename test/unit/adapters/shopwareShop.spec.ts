@@ -55,7 +55,10 @@ describe("Shopware ShopPort adapter (anti-corruption)", () => {
     ["3", undefined],
     [1, 1],
     [14, 14],
-    [99, 14],
+    // the plugin takes none for a value out of its range
+    [15, undefined],
+    [99, undefined],
+    [true, undefined],
   ])("reads the days ahead %s as %s (#694)", async (stored, days) => {
     const config = await shopOf({
       storeApi: answering({
