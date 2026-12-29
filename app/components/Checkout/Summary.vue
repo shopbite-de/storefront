@@ -265,7 +265,7 @@ const pressedTime = ref("");
 const pressedOpening = ref<number | null>(null);
 const isPressForLaterDay = ref(false);
 const isPressWithDaysAhead = ref(false);
-/** Its shipping method. */
+/** Its shipping method, or the one the order went out with. */
 const pressedMethod = ref<string | null>(null);
 /** It was for a later day, and the shop takes orders for today only by now. */
 const isDayLost = computed(
@@ -565,6 +565,8 @@ async function handleCreateOrder() {
       : null;
     if (!wishedTime) return reportTimeOver(false);
 
+    // the guest may have picked another one since the press
+    pressedMethod.value = selection.value?.shippingMethodId ?? null;
     const placed = await placeOrder({
       wishedTime,
       shown: {
@@ -757,7 +759,9 @@ function judgeRefusal() {
   }
   wasImpossible.value =
     pressedOpening.value === null ||
-    !openingOf(pressedTime.value, pressedOpening.value);
+    // without days ahead it finds the time in another opening, too
+    openingOf(pressedTime.value, pressedOpening.value)?.key !==
+      pressedOpening.value;
 }
 watch(canJudge, judgeRefusal);
 

@@ -1065,6 +1065,39 @@ describe("the checkout with orders for later days (#694)", () => {
       expect(told()).toBe("");
     });
 
+    it("goes when days ahead come back, though today has the same time", async () => {
+      await cards()[1]!.trigger("click");
+      await field().setValue("18:30");
+      mocks.checkAcceptsOrders.mockImplementationOnce(async () => {
+        await setConfig({ acceptsOrders: true });
+        return true;
+      });
+      await press();
+      await flushPromises();
+      expect(told()).toContain(ONLY);
+      await setConfig(TAKES);
+      expect(shown()).toEqual([SATURDAY, "18:30", ORDERS]);
+      expect(told()).toBe("");
+    });
+
+    it("goes by the method the order went out with", async () => {
+      const selected = reactive(METHODS);
+      mocks.checkAcceptsOrders.mockImplementationOnce(async () => {
+        selected.shippingMethodId = "sm2";
+        return true;
+      });
+      try {
+        await refused("holiday", () =>
+          setSchedule(scheduled(HOURS, "2026-11-21")),
+        );
+        await setSchedule(scheduled(HOURS));
+        expect(shown()).toEqual([SATURDAY, "12:00", ORDERS]);
+        expect(told()).toBe("");
+      } finally {
+        selected.shippingMethodId = "sm1";
+      }
+    });
+
     it("names the lost day, as the time field does, when the last other days go", async () => {
       const holiday = scheduled(HOURS, "2026-11-21");
       await refused("holiday", () => setSchedule(holiday));
