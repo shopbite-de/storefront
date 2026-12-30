@@ -97,7 +97,7 @@ async function cancel() {
         v-else-if="config?.reservations"
         class="flex flex-col gap-3 rounded-sb-card bg-sb-muted p-5"
       >
-        <p class="min-h-[2lh] font-semibold text-balance">
+        <p class="min-h-[2lh] text-[17px] font-semibold">
           {{ $t("reservation.status.another") }}
         </p>
         <SbButton variant="secondary" block :to="{ name: 'reservieren' }">{{

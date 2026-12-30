@@ -98,6 +98,7 @@
         "text": "Dieser Termin ist vorbei."
       },
       "answerBy": "Wir antworten bis {when}.",
+      "answerBefore": "Wir antworten, bevor Ihr Besuch beginnt.",
       "incomplete": {
         "title": "Der Link ist unvollständig",
         "text": "Bitte öffnen Sie den ganzen Link, oder rufen Sie uns an."

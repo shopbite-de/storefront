@@ -284,7 +284,7 @@ export function createMemoryReservations(
   }
 
   function byCode(code: string): Stored {
-    offer();
+    // also while guests cannot ask: whoever has asked keeps the answer
     const entry = stored.get(code);
     if (!entry) {
       throw new DomainError("not_found", "There is no such reservation.");
@@ -308,12 +308,12 @@ export function createMemoryReservations(
       return options(people, day, at(wish));
     },
     request: async (request, sender) => {
-      const { largestGroup, daysAhead } = offer();
       for (const entry of stored.values()) {
         if (entry.request.attemptId === request.attemptId) {
           return deepFreeze({ ...shown(entry), code: entry.code });
         }
       }
+      const { largestGroup, daysAhead } = offer();
       const from = Date.parse(request.startsAt);
       const { date } = restaurantNow(
         new Date(from),

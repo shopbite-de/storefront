@@ -98,6 +98,7 @@
         "text": "This visit is over."
       },
       "answerBy": "We will answer by {when}.",
+      "answerBefore": "We will answer before your visit begins.",
       "incomplete": {
         "title": "The link is incomplete",
         "text": "Please open the whole link, or call us."

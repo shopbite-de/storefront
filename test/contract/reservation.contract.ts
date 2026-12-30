@@ -292,6 +292,20 @@ export function runReservationContract(
         }
       });
 
+      it("goes on answering for the requests it has, also one sent again", async () => {
+        const { backend, switchOff } = given();
+        const { reservations } = backend;
+        const { code } = await reservations.request(REQUEST, VISITOR);
+        switchOff();
+        expect((await reservations.getReservation(code, VISITOR)).state).toBe(
+          "requested",
+        );
+        expect((await reservations.request(REQUEST, VISITOR)).code).toBe(code);
+        expect((await reservations.cancel(code, VISITOR)).state).toBe(
+          "cancelled",
+        );
+      });
+
       it("answers values a caller cannot change", async () => {
         const { reservations } = given().backend;
         const options = await reservations.findTables(EVENING, VISITOR);

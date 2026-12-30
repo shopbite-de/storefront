@@ -182,6 +182,7 @@ describe("table requests behind the BFF (#714)", () => {
     ["index", { ...REQUEST, startsAt: "2027-01-08T19:00" }, "startsAt"],
     ["index", { ...REQUEST, roomId: "../x" }, "roomId"],
     ["index", { ...REQUEST, name: "  " }, "name"],
+    ["index", { ...REQUEST, name: "\u200b\u3164" }, "name"],
     ["index", { ...REQUEST, name: "a\nb" }, "name"],
     ["index", { ...REQUEST, name: "x".repeat(101) }, "name"],
     ["index", { ...REQUEST, phone: "12345" }, "phone"],
