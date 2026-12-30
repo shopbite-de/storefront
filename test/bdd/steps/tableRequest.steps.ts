@@ -795,6 +795,8 @@ Then("people, day and time are locked until it is there", async ({ page }) => {
   ).toBeFocused();
   held.splice(0).forEach((release) => release());
   await expect(nameField(page)).toBeVisible();
+  // the step gets its entry in the history a moment after it is shown
+  await page.waitForFunction(() => history.state?.tableStep === "details");
   await page.goBack();
   for (const field of fields) await expect(field).toBeEnabled();
 });

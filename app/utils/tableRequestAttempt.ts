@@ -3,15 +3,15 @@
  * definite answer: after a reload the same attempt is sent again, and the
  * backend counts it once. It holds the guest's name and number, so it never
  * leaves the tab, goes with the answer, and is dropped half an hour after it
- * was first sent or once the visit would have begun, whatever page the guest
- * is on (`plugins/table-attempt.client.ts`). What stays then is the
- * start of the visit alone, to tell the guest that it may have arrived.
+ * was first sent, whatever page the guest is on
+ * (`plugins/table-attempt.client.ts`), or once the visit would have begun. What
+ * stays then is the start of the visit alone, to tell the guest that it may
+ * have arrived.
  */
 import type { TableOption, TableRequest, TableWish } from "../../shared/domain";
 import { shopNow } from "./shopClock";
+import { ageLeftMs } from "./tableAttemptAge";
 import { TABLE_ATTEMPT_KEY as KEY } from "./tableAttemptKey";
-
-export const KEEP_ATTEMPT_MS = 30 * 60_000;
 
 export type TableAttempt = Readonly<{
   request: TableRequest;
@@ -38,13 +38,10 @@ const isAhead = (startsAt: string) =>
 
 /** So long it may be kept from now on; 0 once it must go. */
 export function attemptLeftMs({ option, startedAt }: TableAttempt): number {
-  const age = Date.now() - startedAt;
-  // a device clock set back must not keep it for longer
-  if (!(age >= 0)) return 0;
   return Math.max(
     0,
     Math.min(
-      KEEP_ATTEMPT_MS - age,
+      ageLeftMs(startedAt),
       Date.parse(option.startsAt) - shopNow().getTime(),
     ),
   );
@@ -81,14 +78,6 @@ export function keptTableAttempt(): TableAttempt | "lapsed" | null {
   }
   keep({ lapsed: startsAt });
   return "lapsed";
-}
-
-/** On a page that did not send it: takes it out of the tab when it is time. */
-export function followTableAttempt(): void {
-  const kept = keptTableAttempt();
-  if (kept && kept !== "lapsed") {
-    setTimeout(keptTableAttempt, attemptLeftMs(kept));
-  }
 }
 
 export function dropTableAttempt(): void {

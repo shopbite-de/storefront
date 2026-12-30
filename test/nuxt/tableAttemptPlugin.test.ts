@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import plugin from "~/plugins/table-attempt.client";
+import { KEEP_ATTEMPT_MS } from "~/utils/tableAttemptAge";
 import {
-  KEEP_ATTEMPT_MS,
   keepTableAttempt,
   type TableAttempt,
 } from "~/utils/tableRequestAttempt";
