@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import "../../i18n/runtime/reservation";
+import { addReservationMessages } from "../../i18n/runtime/reservation";
 import { shopLocale } from "#shopbite-locale";
 import type { RequestedReservation } from "../../shared/domain";
 
 // A reservation behind its secret link (#714): the code is the fragment, so
 // it reaches no server address, no log and no statistics (`trackingUrl()`).
 assertReservationsOn();
+addReservationMessages();
 
 const { t } = useI18n();
 useSeoMeta({
@@ -27,7 +28,7 @@ function open() {
   status.open(known?.code === code.value ? known : null);
   // from the form: the router looked for the code as a place on the page
   if (known) {
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, behavior: "instant" });
     heading.value?.focus({ preventScroll: true });
   }
 }

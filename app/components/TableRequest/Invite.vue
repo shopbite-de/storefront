@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import "../../../i18n/runtime/reservation";
+import { addReservationMessages } from "../../../i18n/runtime/reservation";
 
 /**
  * Where the shop says that tables are reserved by telephone (contact page,
  * home page), this comes first while guests can ask online (#714). A chunk
  * of its own: a shop without it loads nothing of it.
  */
+addReservationMessages();
+
 defineProps<{ variant: "contact" | "fact" }>();
 </script>
 
