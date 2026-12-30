@@ -265,6 +265,9 @@ export function shopRouteRules(locale: ShopLocale): {
     [path("registrierung-bestaetigen")]: {
       ssr: false,
     },
+    // the header as the pages' own meta tag (#714)
+    [path("reservieren")]: { robots: "noindex, nofollow" },
+    [path("reservierung")]: { robots: "noindex, nofollow" },
     // One-page checkout (#443): the old step routes lead there.
     [path("bestellung")]: toCheckout,
   };

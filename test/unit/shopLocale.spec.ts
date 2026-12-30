@@ -190,6 +190,8 @@ describe("shopRouteRules", () => {
     expect(routeRules).toEqual({
       "/merkliste": { ssr: false },
       "/registrierung/bestaetigen": { ssr: false },
+      "/reservieren": { robots: "noindex, nofollow" },
+      "/reservierung": { robots: "noindex, nofollow" },
       "/bestellung": {
         redirect: { to: "/bestellung/kasse", statusCode: 301 },
       },
@@ -217,6 +219,8 @@ describe("shopRouteRules", () => {
     expect(routeRules).toEqual({
       "/favourites": { ssr: false },
       "/register/confirm": { ssr: false },
+      "/book-a-table": { robots: "noindex, nofollow" },
+      "/reservation": { robots: "noindex, nofollow" },
       "/order": { redirect: { to: "/order/checkout", statusCode: 301 } },
     });
     expect(robotsDisallow).toEqual([
