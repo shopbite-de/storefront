@@ -74,8 +74,10 @@ export function useRestaurantSchema() {
         address: contact.value.address,
         deliveryAreas: splitList(site.deliveryAreas),
         geo: contact.value.geo,
-        acceptsReservations:
-          !!config.value?.reservations || site.acceptsReservations,
+        // the shop's own address for it says more than "yes"
+        acceptsReservations: /^https?:/.test(String(site.acceptsReservations))
+          ? site.acceptsReservations
+          : !!config.value?.reservations || site.acceptsReservations,
       },
       openingHours: openingHours.value ?? undefined,
       holidays: holidays.value ?? [],

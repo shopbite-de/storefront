@@ -31,7 +31,11 @@ const config = {
   address: { street: "Musterstraße 1", postalCode: "12345", city: "Musterort" },
   googleBusinessProfileUrl: null,
 };
+// the first mount asks for it itself
+let live: object = config;
+registerEndpoint("/api/shop/config", () => live);
 function answers(value: object) {
+  live = value;
   const nuxtApp = useNuxtApp();
   nuxtApp.payload.data[SHOP_CONFIG_KEY] = value;
   const loaded = nuxtApp._asyncData[SHOP_CONFIG_KEY];
@@ -90,6 +94,31 @@ describe("head of the start page (#298)", () => {
     });
     expect(schema).not.toContain("<");
     expect(JSON.parse(schema).address.streetAddress).toBe(street);
+    wrapper.unmount();
+  });
+
+  it.each([
+    ["yes, while guests can ask online (#714)", "", true],
+    ["yes, instead of a sentence", "Nur telefonisch", true],
+    ["the shop's own address", "https://tisch.example/", undefined],
+  ])("says how tables are reserved: %s", async (_, set, expected) => {
+    Object.assign(useRuntimeConfig().public.site, { acceptsReservations: set });
+    const street = `Tischweg ${set.length}`;
+    answers({
+      ...config,
+      address: { ...config.address, street },
+      reservations: { largestGroup: 6, daysAhead: 60 },
+    });
+    const wrapper = await mountSuspended(HomePage);
+    await vi.waitFor(() => {
+      const found = [
+        ...document.querySelectorAll('script[type="application/ld+json"]'),
+      ].find((script) => script.textContent?.includes(street));
+      expect(JSON.parse(found!.textContent!).acceptsReservations).toBe(
+        expected ?? set,
+      );
+    });
+    Object.assign(useRuntimeConfig().public.site, { acceptsReservations: "" });
     wrapper.unmount();
   });
 });
