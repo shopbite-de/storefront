@@ -119,6 +119,10 @@ export function useDeliveryTime(
     () =>
       schedule.value !== null && opensSeveralTimes(now.value, schedule.value),
   );
+  /** Closed now: no text says "in about 30 minutes" (#702, #707). */
+  const isClosed = computed(
+    () => schedule.value !== null && isClosedAt(now.value, schedule.value),
+  );
   /**
    * Closed now, and the order is for an opening of today still to come. Not
    * while ordering is paused: nobody can order now for later then.
@@ -128,15 +132,7 @@ export function useDeliveryTime(
       (opensAgain.value || isPreorder.value) &&
       config.value?.acceptsOrders !== false &&
       openings.value.length > 0 &&
-      isClosedAt(now.value, schedule.value!),
-  );
-
-  /** Closed now, and the only opening of today is still to come (#702). */
-  const isBeforeOnlyOpening = computed(
-    () =>
-      !opensAgain.value &&
-      nextOpening.value !== undefined &&
-      isClosedAt(now.value, schedule.value!),
+      isClosed.value,
   );
 
   /** "Heute Mittag" and "bis 14:30 Uhr", for the choice between openings. */
@@ -349,17 +345,18 @@ export function useDeliveryTime(
   });
 
   /**
-   * What `helperText` becomes on an open page once the first possible time
-   * lies after the opening: its line keeps that room (#702). Not with several
-   * openings: the hint of a later one is short, and choosing it would give the
-   * room back.
+   * The longest `helperText` may become: once the first possible time lies
+   * after the opening (#702), by the clock or a slower method (#707). Its line
+   * keeps that room. With several openings always the first one's, also while
+   * a later one is chosen: that hint is short, and the choice of it must not
+   * give the room back.
    */
   const nextHelperText = computed<string | null>(() => {
-    const current = open.value;
-    if (!current || isPreorder.value || opensAgain.value) return null;
-    const { ready, span } = current;
-    if (ready > span.opens) return null;
-    const from = formatClock(span.opens);
+    const [first] = openings.value;
+    if (!open.value || !first || isPreorder.value) return null;
+    const { ready, span } = first;
+    if (ready > span.opens && open.value === first) return null;
+    const from = formatClock(Math.max(span.opens, 0));
     return t("order.deliveryTime.earliestToday", {
       time: from,
       range: `${from} – ${formatClosing(span.closes)}`,
@@ -512,6 +509,6 @@ export function useDeliveryTime(
     longestDescription,
     opensAgain,
     isForAfterOpening,
-    isBeforeOnlyOpening,
+    isClosed,
   };
 }

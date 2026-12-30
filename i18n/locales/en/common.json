@@ -94,7 +94,9 @@
     "homeFacts": {
       "label": "At a glance",
       "deliveryLead": "With you in approx. {minutes} minutes",
-      "pickupLead": "Ready for pickup in approx. {minutes} minutes"
+      "deliveryWished": "With you at your chosen time",
+      "pickupLead": "Ready for pickup in approx. {minutes} minutes",
+      "pickupWished": "Ready for pickup at your chosen time"
     },
     "homeSeo": {
       "titleSuffix": "Order online for delivery",

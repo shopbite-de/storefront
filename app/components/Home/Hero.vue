@@ -55,7 +55,8 @@ const rating = computed(() => {
 
 const { state: storeState, label: statusLabel } = useStoreStatusLabel("hero");
 // lead times of the delivery and pickup methods (shopbite#6), left out while
-// ordering is paused: the longer status takes their room, nothing moves
+// ordering is paused: the longer status takes their room, nothing moves.
+// While closed nothing comes in so many minutes (#707): only their room stays.
 const { deliveryTime, pickupTime } = useShippingMethods();
 
 // 1×1 transparent GIF: phones keep the <img> but load nothing (#444).
@@ -127,12 +128,18 @@ const BLANK =
             />
             {{ statusLabel }}
           </span>
-          <span v-if="storeState !== 'paused' && deliveryTime !== null">{{
-            $t("common.hero.deliveryTime", { minutes: deliveryTime })
-          }}</span>
-          <span v-if="storeState !== 'paused' && pickupTime !== null">{{
-            $t("common.hero.pickupTime", { minutes: pickupTime })
-          }}</span>
+          <span
+            v-if="storeState !== 'paused' && deliveryTime !== null"
+            :class="{ invisible: storeState === 'closed' }"
+            >{{
+              $t("common.hero.deliveryTime", { minutes: deliveryTime })
+            }}</span
+          >
+          <span
+            v-if="storeState !== 'paused' && pickupTime !== null"
+            :class="{ invisible: storeState === 'closed' }"
+            >{{ $t("common.hero.pickupTime", { minutes: pickupTime }) }}</span
+          >
         </p>
         <template #fallback>
           <span class="h-6" aria-hidden="true" />

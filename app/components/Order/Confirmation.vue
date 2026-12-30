@@ -24,6 +24,11 @@ const contact = useShopContact();
 // the restaurant's clock, on the server and in the browser
 const { timeZone } = useShopConfig();
 
+// in the page before the order: no word of the kitchen while closed (#707)
+const { refresh: loadHours } = useOpeningHours();
+const { refresh: loadHolidays } = useHolidays();
+onServerPrefetch(() => Promise.all([loadHours(), loadHolidays()]));
+
 const { status, expected, isForLater } = useOrderStatus(
   props.orderId,
   order,

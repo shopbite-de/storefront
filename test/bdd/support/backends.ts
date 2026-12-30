@@ -26,7 +26,8 @@ export type RestaurantScenario = Readonly<{
    * today's opening hours are over (it opens again tomorrow). Memory only:
    * `lunch-and-dinner`: lunch runs and dinner follows; `before-dinner`: the
    * same day after lunch; `dinner-only`: before the only opening of the day;
-   * `afternoon-and-dinner`: before the first of two.
+   * `afternoon-and-dinner`: before the first of two; `opens-soon`: the same,
+   * in the last hour before it.
    */
   hours?:
     | "open"
@@ -34,7 +35,8 @@ export type RestaurantScenario = Readonly<{
     | "lunch-and-dinner"
     | "before-dinner"
     | "dinner-only"
-    | "afternoon-and-dinner";
+    | "afternoon-and-dinner"
+    | "opens-soon";
   /** The checkout switch (false: ordering paused). Default: true. */
   acceptsOrders?: boolean;
   /** How many days ahead it takes orders (#694). Default: only for today. */
@@ -67,6 +69,10 @@ const MEMORY_HOURS = {
   "dinner-only": { from: "17:30", to: "22:00" },
   "afternoon-and-dinner": [
     { from: "14:00", to: "16:00" },
+    { from: "17:30", to: "22:00" },
+  ],
+  "opens-soon": [
+    { from: "13:00", to: "14:30" },
     { from: "17:30", to: "22:00" },
   ],
 };

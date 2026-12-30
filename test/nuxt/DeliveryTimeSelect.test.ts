@@ -104,9 +104,12 @@ describe("DeliveryTimeSelect wording per fulfillment", () => {
     const text = visible(wrapper);
 
     expect(wrapper.get("label").text()).toContain("Wunschlieferzeit");
-    expect(text).toContain("Lieferzeit ca. 45 Minuten");
     expect(text).toContain("Heute sind keine Lieferzeiten mehr verfügbar.");
     expect(text).not.toContain("Abhol");
+    // nothing is ready in so many minutes while closed (#707)
+    expect(text).not.toContain(" ca. ");
+    vi.setSystemTime(new Date("2026-11-19T12:00:00+01:00"));
+    expect(visible(await mountSelect())).toContain("Lieferzeit ca. 45 Minuten");
   });
 
   it("asks for the pickup time with the pickup lead time", async () => {
@@ -117,9 +120,13 @@ describe("DeliveryTimeSelect wording per fulfillment", () => {
     const text = visible(wrapper);
 
     expect(wrapper.get("label").text()).toContain("Wunschabholzeit");
-    expect(text).toContain("Abholbereit in ca. 20 Minuten");
     expect(text).toContain("Heute sind keine Abholzeiten mehr verfügbar.");
     expect(text).not.toContain("Lieferzeit");
+    expect(text).not.toContain(" ca. ");
+    vi.setSystemTime(new Date("2026-11-19T12:00:00+01:00"));
+    expect(visible(await mountSelect())).toContain(
+      "Abholbereit in ca. 20 Minuten",
+    );
   });
 
   it("leaves out the lead time hint while it is unknown", async () => {
@@ -1230,16 +1237,18 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
    * The line below the time (#687), by when the kitchen has to start: the
    * wished time minus the lead time minus 30 minutes, as on the order's page.
    *
-   * | openings today | chosen time                | the line              |
+   * With one opening a day (#702) and with several (#707).
+   *
+   * | the restaurant | chosen time                | the line              |
    * | -------------- | -------------------------- | --------------------- |
-   * | several        | the kitchen starts now     | in about 30 minutes   |
-   * | several        | the kitchen starts later   | at about that time    |
-   * | several        | the same, its start passes | in about 30 minutes   |
-   * | several        | none, or not possible      | in about 30 minutes   |
-   * | one            | the same, and before it    | the same (#702)       |
-   * |                | opens: any                 | at about that time    |
-   * | one            | none, or not possible,     | empty (#702)          |
-   * |                | before it opens            |                       |
+   * | open           | the kitchen starts now     | in about 30 minutes   |
+   * | open           | the kitchen starts later   | at about that time    |
+   * | open           | the same, its start passes | in about 30 minutes   |
+   * | open           | none, or not possible      | in about 30 minutes   |
+   * | closed         | any                        | at about that time    |
+   * | closed         | none, or not possible      | empty                 |
+   * | closed, opens  | any                        | in about 30 minutes,  |
+   * |                |                            | or that time, as open |
    */
   describe("the line below the time", () => {
     const IN_30 = "Lieferzeit ca. 30 Minuten, zu Stoßzeiten";
@@ -1273,12 +1282,83 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
     });
 
     it("changes on an open page once the kitchen has to start", async () => {
-      const wrapper = await at("15:00");
-      expect(visible(wrapper)).toContain("Lieferung ca. 17:30 Uhr");
-      await until("16:28");
-      expect(visible(wrapper)).toContain("Lieferung ca. 17:30 Uhr");
-      await until("16:29"); // the minute after it
+      const wrapper = await at("12:00");
+      await type(wrapper, "14:00");
+      expect(visible(wrapper)).toContain("Lieferung ca. 14:00 Uhr");
+      await until("12:58");
+      expect(visible(wrapper)).toContain("Lieferung ca. 14:00 Uhr");
+      await until("12:59"); // the minute after it
       expect(visible(wrapper)).toContain(IN_30);
+    });
+
+    // lunch opens at 11:30, dinner at 17:30 (#707)
+    it.each([
+      ["11:05", "delivery", null, "Lieferung ca. 11:35 Uhr"],
+      ["11:05", "pickup", null, "Abholbereit ca. 11:30 Uhr"],
+      ["11:05", "delivery", "11:45", "Lieferung ca. 11:45 Uhr"],
+      ["17:20", "delivery", null, "Lieferung ca. 17:50 Uhr"],
+      ["17:20", "pickup", null, "Abholbereit ca. 17:35 Uhr"],
+      ["17:20", "delivery", "17:55", "Lieferung ca. 17:55 Uhr"],
+      ["11:05", "delivery", "11:30", null],
+      ["17:20", "pickup", "16:00", null],
+      ["17:20", "pickup", "", null],
+      ["23:30", "delivery", null, null],
+      ["23:30", "pickup", null, null],
+    ] as const)(
+      "names no minutes while closed: at %s, %s for %s: %s",
+      async (now, fulfillment, time, line) => {
+        lead.fulfillment = fulfillment;
+        lead.leadTime = fulfillment === "pickup" ? 15 : 30;
+        setTime(now);
+        // on the minute: the earliest times are those of the table
+        vi.setSystemTime(new Date(`2026-11-19T${now}:00+01:00`));
+        const wrapper = await mountSelect();
+        if (time !== null) await type(wrapper, time);
+        const text = visible(wrapper);
+        if (line) expect(text).toContain(line);
+        expect(text.match(/ ca\. /g) ?? []).toHaveLength(line ? 1 : 0);
+        // the line keeps its room
+        const kept = wrapper.findAll(".invisible").map((one) => one.text());
+        expect(kept.join()).toContain("Lieferzeit ca. ");
+        expect(kept.join()).toContain("Abholbereit in ca. ");
+      },
+    );
+
+    // the hint of a later opening is short, the one after 11:30 the longest
+    it("keeps the room of the longest hint, whatever is chosen", async () => {
+      const LONGEST = "Frühestmöglich ab 11:30 (heute), erlaubt: 11:30 – 14:30";
+      const kept = (wrapper: Select) =>
+        wrapper
+          .findAll("#delivery-time-hint .invisible")
+          .map((one) => one.text());
+      const wrapper = await at("11:05");
+      lead.current!.leadTime.value = 15;
+      await nextTick();
+      expect(visible(wrapper)).toContain("Nächster möglicher Zeitraum");
+      expect(kept(wrapper)).toEqual([LONGEST]);
+      await radios(wrapper)[1]!.trigger("click");
+      expect(visible(wrapper)).toContain("Möglich von 17:30 bis 23:00 Uhr");
+      expect(kept(wrapper)).toEqual([LONGEST]);
+      // at lunch it is the hint itself
+      sessionStorage.clear();
+      const later = await at("12:00");
+      expect(kept(later)).toEqual([]);
+      await radios(later)[1]!.trigger("click");
+      expect(kept(later)).toEqual([LONGEST]);
+    });
+
+    it("names the minutes from the opening on", async () => {
+      const wrapper = await at("17:20");
+      expect(visible(wrapper)).toContain("Lieferung ca. 17:50 Uhr");
+      await until("17:29"); // the minute after it
+      expect(visible(wrapper)).toContain(IN_30);
+    });
+
+    it("names no minutes once lunch is over and a time is asked for", async () => {
+      const wrapper = await at("13:50");
+      await until("14:31");
+      expect(asks(wrapper)).toBe(true);
+      expect(visible(wrapper)).not.toContain(" ca. ");
     });
 
     it("says in about how many minutes while a new time is asked for", async () => {
@@ -1298,8 +1378,8 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
 
 /**
  * With one opening a day the checkout has no choice of an opening and says
- * nothing about one. Before the opening the line below the time names the time
- * (#702), and an order never moves to another opening on a page left open.
+ * nothing about one. While closed the line below the time names the time
+ * (#702), or nothing (#707), and an order never moves to another opening on a page left open.
  *
  * | the page was opened | event                       | the field          |
  * | ------------------- | --------------------------- | ------------------ |
@@ -1374,7 +1454,7 @@ describe("DeliveryTimeSelect with one opening a day", () => {
       DAILY,
       null,
       "Heute sind keine Lieferzeiten mehr verfügbar.",
-      LEAD,
+      "",
     ],
     [
       "19T12:00",
@@ -1402,7 +1482,7 @@ describe("DeliveryTimeSelect with one opening a day", () => {
       CLOSED,
       null,
       "Heute (Donnerstag) ist Ruhetag. Bitte an einem anderen Tag bestellen.",
-      LEAD,
+      "",
     ],
   ])("at %s it has no other words", async (now, hours, time, hint, line) => {
     schedule.current = hours;

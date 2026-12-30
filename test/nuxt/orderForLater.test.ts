@@ -33,8 +33,16 @@ import { eur } from "../support/dishes";
  * | the phone slept through it             | the same, on return            |
  * | the shop's time arrives (wrong device) | goes by it at once             |
  * | the method's lead time arrives         | goes by it                     |
+ * | the restaurant is closed (#707)        | "later" until it opens         |
  */
-const mocks = vi.hoisted(() => ({ orders: vi.fn(), order: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  orders: vi.fn(),
+  order: vi.fn(),
+  schedule: null as unknown,
+}));
+mockNuxtImport("useServiceSchedule", () => () => ({
+  schedule: ref(mocks.schedule),
+}));
 registerEndpoint("/api/account/orders", () => mocks.orders());
 registerEndpoint("/api/orders/order-1", () => mocks.order());
 mockNuxtImport("useShopConfig", () => () => ({
@@ -98,6 +106,7 @@ beforeEach(() => {
     { id: "pickup", fulfillment: "pickup", leadTime: { minutes: 15 } },
   ];
   vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  mocks.schedule = null;
   at("18:00");
 });
 afterEach(() => {
@@ -183,6 +192,22 @@ describe("the account's list of orders", () => {
     ];
     await flushPromises();
     expect(state(page)).toBe(LATER);
+  });
+
+  // pickup at 18:30, and nobody is in the kitchen before 18:20 (#707)
+  it("says of an order for the next opening that it was received", async () => {
+    const interval = { opens: { minutes: 1100 }, closes: { minutes: 1320 } };
+    mocks.schedule = {
+      timeZone: "Europe/Berlin",
+      openingHours: { intervals: [{ weekday: 6, interval }] },
+      holidays: [],
+    };
+    const page = await listOf(orderOf("in_progress", 1110));
+    expect(state(page)).toBe("Erhalten · Wunschabholzeit: 18:30 Uhr");
+    at("18:20");
+    vi.advanceTimersByTime(60_000);
+    await flushPromises();
+    expect(state(page)).toBe("In Bearbeitung");
   });
 
   it("tells each order by itself", async () => {

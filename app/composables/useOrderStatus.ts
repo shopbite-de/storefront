@@ -32,8 +32,8 @@ import { SHIPPING_METHODS_KEY } from "./useShippingMethods";
  * read the order. `expected` is when the guest can expect the order, on the
  * restaurant's clock (`timeZone`); `isOver` once an approximate time no
  * longer means anything. `isForLater`: the kitchen need not start yet with
- * an order wished for hours ahead (#653); it ends by the clock, without an
- * answer.
+ * an order wished for hours ahead (#653) or, while the restaurant is closed,
+ * for its next opening (#707); it ends by the clock, without an answer.
  */
 export function useOrderStatus(
   orderId: Id,
@@ -44,6 +44,7 @@ export function useOrderStatus(
   // what the page has loaded already: no request of its own
   const { data: methods } =
     useNuxtData<readonly ShippingMethod[]>(SHIPPING_METHODS_KEY);
+  const { schedule } = useServiceSchedule();
   const leadMinutes = computed(
     () =>
       shippingLeadTime(methods.value, order.value?.shippingMethod.id).minutes,
@@ -64,6 +65,7 @@ export function useOrderStatus(
           leadMinutes.value,
           timeZone.value,
           lookedAt.value,
+          schedule.value,
         )
       : 0,
   );

@@ -73,7 +73,7 @@ const {
   opensAgain,
   isForAfterOpening,
   isForLater,
-  isBeforeOnlyOpening,
+  isClosed,
   isPreorder,
   needsDay,
   nextOpening,
@@ -105,20 +105,19 @@ const isValid = computed<boolean>(() => {
 
 /**
  * "Ready in about 15 minutes" is wrong for an order hours ahead (#687), and
- * for any order before the only opening of the day (#702).
+ * for any order while the restaurant is closed (#702, #707).
  */
 const isLaterToday = computed(
-  () =>
-    isValid.value && (isForLater(selected.value) || isBeforeOnlyOpening.value),
+  () => isValid.value && (isForLater(selected.value) || isClosed.value),
 );
 
 /**
- * The line below the time; empty while the method is not known, and before
- * the only opening without a possible time: the minutes would be wrong.
+ * The line below the time; empty while the method is not known, and while
+ * closed without a possible time: the minutes would be wrong.
  */
 const leadTimeLine = computed(() => {
   if (leadTime.value === null) return "";
-  if (isBeforeOnlyOpening.value && !isValid.value) return "";
+  if (isClosed.value && !isValid.value) return "";
   return isLaterToday.value
     ? wording("laterHint", { time: selected.value })
     : wording("leadTimeHint", { minutes: leadTime.value });
@@ -132,6 +131,12 @@ const leadTimeLines = computed(() =>
     t(`order.fulfillment.${way}.laterHint`, { time: "00:00" }),
   ]),
 );
+
+/** The sentence of both methods: on some phones one is a line longer. */
+const afterOpeningTexts = computed(() => [
+  t("order.fulfillment.delivery.afterOpening"),
+  t("order.fulfillment.pickup.afterOpening"),
+]);
 
 watch(
   isValid,
@@ -540,9 +545,12 @@ const expectedOpening = computed(() => {
       {{ $t("order.deliveryTime.holidayNotice") }}
     </p>
     <template v-else-if="isOpeningHoursLoaded">
-      <p v-if="isForAfterOpening" class="rounded-sb-control bg-sb-muted p-4">
-        {{ wording("afterOpening") }}
-      </p>
+      <OrderSteadyText
+        v-if="isForAfterOpening"
+        class="rounded-sb-control bg-sb-muted p-4"
+        :texts="afterOpeningTexts"
+        >{{ wording("afterOpening") }}</OrderSteadyText
+      >
       <p
         v-if="isAskingAgain && openings.length"
         role="alert"
@@ -616,10 +624,7 @@ const expectedOpening = computed(() => {
         </template>
         <!-- the room of the hint: a typed time may get too early by itself -->
         <template #error>
-          <OrderSteadyText
-            tag="span"
-            class="min-w-0 flex-1 leading-[19.5px]"
-          >
+          <OrderSteadyText tag="span" class="min-w-0 flex-1 leading-[19.5px]">
             {{ validationError }}
             <template #reserve>
               <span class="-ml-5 block text-[13px] font-normal">{{
@@ -670,9 +675,11 @@ const expectedOpening = computed(() => {
         class="invisible col-start-1 row-start-1 flex flex-col gap-3"
         data-testid="delivery-time-room"
       >
-        <p v-if="room.isForAfterOpening" class="p-4">
-          {{ wording("afterOpening") }}
-        </p>
+        <OrderSteadyText
+          v-if="room.isForAfterOpening"
+          class="p-4"
+          :texts="afterOpeningTexts"
+        />
         <template v-if="room.days">
           <SbField
             id="delivery-day-room"

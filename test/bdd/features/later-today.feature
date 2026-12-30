@@ -302,8 +302,97 @@ Feature: An order for a later opening today
 
     Examples:
       | width |
+      | 320   |
       | 363   |
       | 390   |
+
+  Scenario Outline: The evening is chosen at lunch and nothing moves
+    Given the restaurant serves lunch now and dinner later
+    And my screen is <width> px wide
+    When I go to the checkout
+    And I see where my details are asked for
+    And I choose "Heute Abend" with the keyboard
+    Then my details are asked for at the same place
+    When I choose "Heute Mittag" again
+    Then my details are asked for at the same place
+
+    Examples:
+      | width |
+      | 320   |
+      | 375   |
+      | 412   |
+
+  Scenario Outline: A restaurant that opens within the hour names the time
+    Given the restaurant opens within the hour and again for dinner
+    And my screen is <width> px wide
+    When I go to the checkout
+    Then I am told that I order now for after the opening
+    And I read below the time "Lieferung ca. 13:\d\d Uhr"
+    When I see where my details are asked for
+    And I choose "Abholung"
+    Then I read below the time "Abholbereit ca. 13:\d\d Uhr"
+    And my details are asked for at the same place
+    When I choose "Heute Abend" with the keyboard
+    Then I read below the time "Abholbereit ca. 17:30 Uhr"
+    And my details are asked for at the same place
+    When I choose "Lieferung"
+    Then I read below the time "Lieferung ca. 17:30 Uhr"
+    And my details are asked for at the same place
+
+    Examples:
+      | width |
+      | 320   |
+      | 375   |
+      | 412   |
+
+  Scenario Outline: The kitchen has not started with an order before the opening
+    Given the restaurant opens within the hour and again for dinner
+    And my screen is a phone's
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    When I keep the <page> page open
+    Then my order is "Erhalten"
+    When the restaurant takes my order into the kitchen
+    And half a minute passes
+    Then my order is "Erhalten"
+    And the page does not say that the kitchen has started
+    When the restaurant opens
+    Then my order is "In der Küche"
+    And I was told so once, and nothing moved
+
+    Examples:
+      | page         |
+      | confirmation |
+      | order        |
+
+  Scenario: The kitchen has not started with a pickup before the opening
+    Given the restaurant opens within the hour and again for dinner
+    When I go to the checkout
+    And I choose "Abholung"
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    When the restaurant takes my order into the kitchen
+    And I keep the confirmation page open
+    Then my order is "Erhalten"
+    And the page does not say that the kitchen has started
+
+  Scenario Outline: The start page names no minutes while closed
+    Given the restaurant opens within the hour and again for dinner
+    And my screen is <width> px wide
+    When I open the start page
+    Then the start page says "Geschlossen, öffnet 13:00 Uhr" and names no minutes
+    When I stay on the start page until the restaurant opens
+    Then the start page says "Jetzt geöffnet bis 14:30" and in how many minutes it delivers
+    And nothing on the start page has moved
+
+    Examples:
+      | width |
+      | 320   |
+      | 375   |
+      | 412   |
 
   Scenario: The only opening begins while the checkout is open
     Given the restaurant opens only for dinner today

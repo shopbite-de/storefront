@@ -64,8 +64,15 @@ import type { Order, OrderStatus } from "../../shared/domain";
 const NOW = new Date("2026-11-21T17:00:00Z"); // 18:00 in Berlin
 
 // `$fetch` is a Nuxt auto-import (bound at module load)
-const { fetched } = vi.hoisted(() => ({ fetched: vi.fn() }));
+const { fetched, hours } = vi.hoisted(() => ({
+  fetched: vi.fn(),
+  // every page has them; null: not known
+  hours: { current: null as unknown },
+}));
 mockNuxtImport("$fetch", () => fetched);
+mockNuxtImport("useServiceSchedule", () => () => ({
+  schedule: ref(hours.current),
+}));
 let visibility: DocumentVisibilityState = "visible";
 
 const orderOf = (status: OrderStatus, values: Partial<Order> = {}): Order =>
@@ -673,6 +680,63 @@ describe("an order for later today", () => {
     const { unmount } = await followed(evening("open"));
     unmount();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+/**
+ * An order for the next opening (#707), which may be only minutes away: while
+ * the restaurant is closed the kitchen has not started. It is 18:00, dinner
+ * opens at 18:20, the order is for 18:30 and delivery takes 30 minutes.
+ *
+ * | the restaurant             | isForLater                              |
+ * | -------------------------- | --------------------------------------- |
+ * | closed                     | until it opens                          |
+ * | open                       | no                                      |
+ * | its hours are not known    | no, as without them                     |
+ */
+describe("an order for the next opening", () => {
+  const opens = (minutes: number) => {
+    hours.current = {
+      timeZone: "Europe/Berlin",
+      openingHours: {
+        intervals: [
+          [690, 870],
+          [minutes, 1320],
+        ].map(([from, to]) => ({
+          weekday: 6,
+          interval: { opens: { minutes: from }, closes: { minutes: to } },
+        })),
+      },
+      holidays: [],
+    };
+  };
+  beforeEach(() => {
+    fetched.mockImplementation(async () => orderOf("in_progress"));
+  });
+  afterEach(() => {
+    hours.current = null;
+  });
+
+  it("is for later until the restaurant opens", async () => {
+    opens(18 * 60 + 20);
+    const { status, isForLater } = await followed(orderOf("in_progress"));
+    expect(isForLater.value).toBe(true);
+    await pass(20 * 60_000 - 1_000);
+    expect(isForLater.value).toBe(true);
+    await pass(1_000);
+    expect(isForLater.value).toBe(false);
+    expect(status.value).toBe("in_progress");
+  });
+
+  it("is for now while the restaurant is open", async () => {
+    opens(17 * 60);
+    const { isForLater } = await followed(orderOf("in_progress"));
+    expect(isForLater.value).toBe(false);
+  });
+
+  it("is for now while nobody knows the hours", async () => {
+    const { isForLater } = await followed(orderOf("in_progress"));
+    expect(isForLater.value).toBe(false);
   });
 });
 

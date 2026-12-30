@@ -13,7 +13,8 @@ export type FeatureCardProps = {
  * Facts row under the hero of the presets (#444): the `features` of
  * content/index.yml as four columns with a strong top rule. Today's hours
  * and the delivery and pickup times are live, like on the feature cards
- * (#332, shopbite#6).
+ * (#332, shopbite#6), but while the restaurant is closed nothing comes in so
+ * many minutes (#707): known in the browser only, like the store status.
  */
 const props = defineProps<{ features: FeatureCardProps[] }>();
 
@@ -22,10 +23,14 @@ const { timeZone } = useShopConfig();
 const { deliveryTime, pickupTime } = useShippingMethods();
 const hoursWords = useOpeningHoursWords();
 const { t } = useI18n();
+const { status } = useStoreStatus();
+const isClosed = computed(() => status.value?.open === false);
 
 const items = computed(() =>
   props.features.map((feature) => {
     let lead = feature.lead ?? "";
+    /** What stands there while closed, in the room of the lead time. */
+    let whileClosed = "";
     // today in the restaurant's time zone; rendered in the browser only
     if (feature.kind === "hours" && openingHours.value) {
       lead = formatTodayHours(
@@ -40,11 +45,13 @@ const items = computed(() =>
       lead = t("common.homeFacts.deliveryLead", {
         minutes: deliveryTime.value,
       });
+      whileClosed = t("common.homeFacts.deliveryWished");
     }
     if (feature.kind === "pickup" && pickupTime.value !== null) {
       lead = t("common.homeFacts.pickupLead", { minutes: pickupTime.value });
+      whileClosed = t("common.homeFacts.pickupWished");
     }
-    return { ...feature, lead };
+    return { ...feature, lead, whileClosed };
   }),
 );
 </script>
@@ -68,6 +75,12 @@ const items = computed(() =>
             {{ item.lead }}
           </p>
         </ClientOnly>
+        <OrderSteadyText
+          v-else-if="isClosed && item.whileClosed"
+          class="text-[14.5px] font-semibold"
+          :texts="[item.lead]"
+          >{{ item.whileClosed }}</OrderSteadyText
+        >
         <p v-else-if="item.lead" class="text-[14.5px] font-semibold">
           {{ item.lead }}
         </p>

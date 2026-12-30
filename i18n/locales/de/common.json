@@ -94,7 +94,9 @@
     "homeFacts": {
       "label": "Auf einen Blick",
       "deliveryLead": "In ca. {minutes} Minuten bei Ihnen",
-      "pickupLead": "Abholbereit in ca. {minutes} Minuten"
+      "deliveryWished": "Zur Wunschzeit bei Ihnen",
+      "pickupLead": "Abholbereit in ca. {minutes} Minuten",
+      "pickupWished": "Abholbereit zur Wunschzeit"
     },
     "homeSeo": {
       "titleSuffix": "Online bestellen & liefern lassen",

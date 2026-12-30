@@ -1,9 +1,16 @@
-import type { Order, OrderStatus, PaymentStatus } from "../../shared/domain";
+import type {
+  Order,
+  OrderStatus,
+  PaymentStatus,
+  ServiceSchedule,
+} from "../../shared/domain";
 import {
   DEFAULT_LEAD_MINUTES,
   formatClock,
+  isClosedAt,
   MINUTES_PER_DAY,
   restaurantNow,
+  servicePeriodsOn,
 } from "./restaurantTime";
 
 /**
@@ -122,21 +129,31 @@ const KITCHEN_MARGIN_MINUTES = 30;
 /**
  * Minutes until the kitchen has to start with an order for later (#653);
  * 0 for one for now, for an order without a wished time, and from then on.
- * Until then an order "in progress" is only a printed receipt.
+ * Until then an order "in progress" is only a printed receipt. While the
+ * restaurant is closed (`schedule`, null: not known) no kitchen starts before
+ * the opening the order is for (#707).
  */
 export function minutesUntilKitchen(
   order: Timed,
   leadMinutes: number | null,
   timeZone: string,
   now: Date,
+  schedule: ServiceSchedule | null = null,
 ): number {
   if (!order.wishedTime) return 0;
   const lead = leadMinutes ?? DEFAULT_LEAD_MINUTES;
+  const untilDue = minutesUntilDue(order, leadMinutes, timeZone, now);
+  const { date, time } = order.wishedTime;
+  const untilOpening = () => {
+    const opening = servicePeriodsOn(schedule!, date).find(
+      ({ opens, closes }) => opens <= time.minutes && time.minutes <= closes,
+    );
+    return untilDue - (opening ? time.minutes - opening.opens : 0);
+  };
   return Math.max(
     0,
-    minutesUntilDue(order, leadMinutes, timeZone, now) -
-      lead -
-      KITCHEN_MARGIN_MINUTES,
+    untilDue - lead - KITCHEN_MARGIN_MINUTES,
+    schedule && isClosedAt(now, schedule) ? untilOpening() : 0,
   );
 }
 

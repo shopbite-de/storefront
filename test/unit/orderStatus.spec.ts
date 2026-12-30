@@ -5,7 +5,7 @@ import {
   minutesUntilKitchen,
   orderStatusMessage,
 } from "../../app/utils/orderStatus";
-import type { Order } from "../../shared/domain";
+import type { Order, ServiceSchedule } from "../../shared/domain";
 
 const ZONE = "Europe/Berlin";
 const order = (
@@ -113,6 +113,68 @@ describe("the minutes until the kitchen has to start (#653)", () => {
     ],
   ])("%s", (_, placed, lead, now, minutes) => {
     expect(minutesUntilKitchen(placed, lead, ZONE, new Date(now))).toBe(
+      minutes,
+    );
+  });
+});
+
+/**
+ * Lunch 11:30 to 14:30, dinner 17:30 to 01:00 on Saturday; Sunday from 12:00.
+ * 21 November 2026 is a Saturday, delivery takes 30 minutes.
+ */
+describe("the minutes until the kitchen has to start while closed (#707)", () => {
+  const span = (weekday: number, opens: number, closes: number) => ({
+    weekday,
+    interval: { opens: { minutes: opens }, closes: { minutes: closes } },
+  });
+  const schedule = {
+    timeZone: ZONE,
+    openingHours: {
+      intervals: [
+        span(6, 690, 870),
+        span(6, 1050, 1440),
+        span(7, 0, 60),
+        span(7, 720, 1260),
+      ],
+    },
+    holidays: [],
+  } as unknown as ServiceSchedule;
+  const saturday = (minutes: number) =>
+    order("2026-11-21T09:00:00Z", { date: "2026-11-21", minutes });
+
+  it.each([
+    ["until the opening", saturday(700), "2026-11-21T10:05:00Z", 25],
+    ["the same in the last minute", saturday(720), "2026-11-21T10:29:00Z", 1],
+    ["0 once it opens", saturday(700), "2026-11-21T10:30:00Z", 0],
+    ["until the second opening", saturday(1070), "2026-11-21T16:20:00Z", 10],
+    [
+      "later in it, by the wished time",
+      saturday(1260),
+      "2026-11-21T16:20:00Z",
+      160,
+    ],
+    [
+      "by the wished time in the opening before",
+      saturday(1050),
+      "2026-11-21T13:30:00Z",
+      120,
+    ],
+    ["0 when it is due in it", saturday(870), "2026-11-21T13:00:00Z", 0],
+    ["0 after closing", saturday(870), "2026-11-21T13:31:00Z", 0],
+    [
+      "for a time after midnight, before the evening",
+      order("2026-11-21T09:00:00Z", { date: "2026-11-22", minutes: 30 }),
+      "2026-11-21T15:30:00Z",
+      420,
+    ],
+    [
+      "until the time itself when no opening has it any more",
+      saturday(1030),
+      "2026-11-21T15:50:00Z",
+      20,
+    ],
+  ])("%s", (_, placed, now, minutes) => {
+    expect(minutesUntilKitchen(placed, 30, ZONE, new Date(now), schedule)).toBe(
       minutes,
     );
   });
