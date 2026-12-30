@@ -1,0 +1,293 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
+import { defineComponent, h, ref } from "vue";
+import { useReservation } from "~/composables/useReservation";
+import { forgetShopTime } from "~/utils/shopClock";
+import type { Reservation, ReservationState } from "../../shared/domain";
+
+/**
+ * A reservation on an open page (#714).
+ *
+ * | state                      | event                    | then                             |
+ * | -------------------------- | ------------------------ | -------------------------------- |
+ * | no or a cut code           | open                     | "incomplete", nothing is asked   |
+ * | open                       | the request's own answer | shown, asked again after 15 s    |
+ * | open                       | without one              | asked at once                    |
+ * | requested                  | waits                    | every 15 s, after 10 min 60 s    |
+ * | expired                    | waits                    | every 60 s until the visit       |
+ * | confirmed                  | waits                    | nothing                          |
+ * | confirmed                  | comes back               | asked at once                    |
+ * | declined, cancelled, over  | waits, comes back        | nothing                          |
+ * | not yet final              | hidden                   | nothing                          |
+ * | not yet final              | back within 15 s         | asked 15 s after the last        |
+ * | known                      | failed 1, 2, 3 …         | stays shown; 30, 60, 60 … s      |
+ * | not known                  | failed                   | "failed", tried again as above   |
+ * | any                        | 404                      | "unknown", nothing more          |
+ * | any                        | switched off for good    | "off", nothing more              |
+ * | cancelling                 | an older read answers    | dropped                          |
+ * | cancelling                 | done                     | cancelled                        |
+ * | cancelling                 | lost, late               | "failed", stays; can be repeated |
+ * | cancelling                 | too late (409)           | the new state, "tooLate"         |
+ * | cancelling                 | tapped again             | nothing                          |
+ * | another link in the tab    | an older read answers    | dropped                          |
+ */
+const NOW = new Date("2027-01-08T12:00:00Z");
+const CODE = "a".repeat(32);
+
+const { fetched } = vi.hoisted(() => ({ fetched: vi.fn() }));
+mockNuxtImport("$fetch", () => fetched);
+
+const reservation = (state: ReservationState): Reservation =>
+  ({
+    state,
+    timeZone: "Europe/Berlin",
+    day: "2027-01-08",
+    startsAt: "2027-01-08T19:00:00+01:00",
+    endsAt: "2027-01-08T21:00:00+01:00",
+    people: 2,
+    tables: [{ name: "4", room: "Terrasse" }],
+    answerBy: null,
+    canCancel: state === "requested" || state === "confirmed",
+  }) as Reservation;
+const failure = (code: string, details = {}, statusCode = 409) =>
+  Object.assign(new Error(code), {
+    statusCode,
+    data: { data: { code, details } },
+  });
+
+let visibility: DocumentVisibilityState = "visible";
+const look = (at: DocumentVisibilityState) => {
+  visibility = at;
+  document.dispatchEvent(new Event("visibilitychange"));
+};
+const wait = (seconds: number) => vi.advanceTimersByTimeAsync(seconds * 1_000);
+
+let page: Awaited<ReturnType<typeof mountSuspended>> | undefined;
+async function opened(code = CODE, known?: Reservation) {
+  const link = ref(code);
+  let status!: ReturnType<typeof useReservation>;
+  page = await mountSuspended(
+    defineComponent({
+      setup() {
+        status = useReservation(link);
+        return () => h("p");
+      },
+    }),
+  );
+  status.open(known);
+  await wait(0);
+  return { status, link };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW });
+  forgetShopTime();
+  visibility = "visible";
+  vi.spyOn(document, "visibilityState", "get").mockImplementation(
+    () => visibility,
+  );
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  fetched.mockReset();
+});
+afterEach(() => {
+  page?.unmount();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("the link", () => {
+  it.each(["", "short", "a b".repeat(12)])(
+    "asks nothing for %j",
+    async (code) => {
+      const { status } = await opened(code);
+      expect(status.problem.value).toBe("incomplete");
+      expect(fetched).not.toHaveBeenCalled();
+    },
+  );
+
+  it("sends the code in the body only", async () => {
+    fetched.mockResolvedValue(reservation("requested"));
+    await opened();
+    const [path, init] = fetched.mock.calls[0]!;
+    expect(path).toBe("/api/reservations/status");
+    expect(init).toMatchObject({ method: "POST", body: { code: CODE } });
+  });
+
+  it("starts with the answer to the request itself", async () => {
+    fetched.mockResolvedValue(reservation("confirmed"));
+    const { status } = await opened(CODE, reservation("requested"));
+    expect(status.reservation.value?.state).toBe("requested");
+    expect(fetched).not.toHaveBeenCalled();
+    await wait(15);
+    expect(status.reservation.value?.state).toBe("confirmed");
+  });
+
+  it("drops what it hears about the link before", async () => {
+    let first!: (value: Reservation) => void;
+    fetched.mockReturnValueOnce(new Promise((resolve) => (first = resolve)));
+    const { status, link } = await opened();
+    link.value = "b".repeat(32);
+    fetched.mockResolvedValue(reservation("confirmed"));
+    status.open();
+    await wait(0);
+    first(reservation("declined"));
+    await wait(0);
+    expect(status.reservation.value?.state).toBe("confirmed");
+  });
+});
+
+describe("asking again", () => {
+  it.each([
+    ["requested", 60, 4],
+    ["expired", 120, 2],
+    ["confirmed", 600, 0],
+    ["declined", 600, 0],
+    ["cancelled", 600, 0],
+    ["over", 600, 0],
+  ] as const)("%s: in %i s %i times", async (state, seconds, times) => {
+    fetched.mockResolvedValue(reservation(state));
+    await opened();
+    fetched.mockClear();
+    await wait(seconds);
+    expect(fetched).toHaveBeenCalledTimes(times);
+  });
+
+  it("gets calmer after ten minutes", async () => {
+    fetched.mockResolvedValue(reservation("requested"));
+    await opened();
+    await wait(601);
+    fetched.mockClear();
+    await wait(180);
+    expect(fetched).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops for an expired one when the visit would begin", async () => {
+    fetched.mockResolvedValue(reservation("expired"));
+    await opened();
+    await wait(6 * 3_600 + 120);
+    fetched.mockClear();
+    await wait(600);
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it("rests while hidden and asks on the way back", async () => {
+    fetched.mockResolvedValue(reservation("confirmed"));
+    await opened();
+    look("hidden");
+    await wait(5);
+    look("visible");
+    expect(fetched).toHaveBeenCalledTimes(1);
+    await wait(10);
+    expect(fetched).toHaveBeenCalledTimes(2);
+    look("hidden");
+    await wait(600);
+    expect(fetched).toHaveBeenCalledTimes(2);
+    look("visible");
+    await wait(0);
+    expect(fetched).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(["declined", "cancelled", "over"] as const)(
+    "does not ask on the way back when %s",
+    async (state) => {
+      fetched.mockResolvedValue(reservation(state));
+      await opened();
+      look("hidden");
+      await wait(600);
+      look("visible");
+      await wait(60);
+      expect(fetched).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("keeps the last state through failures, ever more seldom", async () => {
+    fetched.mockResolvedValueOnce(reservation("requested"));
+    const { status } = await opened();
+    fetched.mockRejectedValue(new TypeError("Failed to fetch"));
+    await wait(15);
+    fetched.mockClear();
+    await wait(29);
+    expect(fetched).not.toHaveBeenCalled();
+    await wait(1);
+    expect(fetched).toHaveBeenCalledTimes(1);
+    await wait(60);
+    expect(fetched).toHaveBeenCalledTimes(2);
+    expect(status.reservation.value?.state).toBe("requested");
+    expect(status.problem.value).toBeNull();
+  });
+
+  it("says when the first answer fails, and recovers by itself", async () => {
+    fetched.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const { status } = await opened();
+    expect(status.problem.value).toBe("failed");
+    fetched.mockResolvedValue(reservation("requested"));
+    await wait(30);
+    expect(status.problem.value).toBeNull();
+  });
+
+  it.each([
+    ["not_found", "unknown", 404],
+    ["reservations_off", "off", 409],
+  ] as const)("ends with %s", async (code, problem, statusCode) => {
+    fetched.mockRejectedValue(failure(code, {}, statusCode));
+    const { status } = await opened();
+    expect(status.problem.value).toBe(problem);
+    await wait(600);
+    expect(fetched).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("cancelling", () => {
+  it("is asked once and beats an older read", async () => {
+    fetched.mockResolvedValueOnce(reservation("requested"));
+    const { status } = await opened();
+    let read!: (value: Reservation) => void;
+    fetched.mockReturnValueOnce(new Promise((resolve) => (read = resolve)));
+    await wait(15);
+    fetched.mockResolvedValueOnce(reservation("cancelled"));
+    const [first, second] = await Promise.all([
+      status.cancel(),
+      status.cancel(),
+    ]);
+    expect([first, second]).toEqual([true, false]);
+    read(reservation("requested"));
+    await wait(600);
+    expect(status.reservation.value?.state).toBe("cancelled");
+    expect(fetched).toHaveBeenCalledTimes(3);
+  });
+
+  it("can be repeated when its answer was lost", async () => {
+    fetched.mockResolvedValueOnce(reservation("confirmed"));
+    const { status } = await opened();
+    fetched.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    expect(await status.cancel()).toBe(false);
+    expect(status.cancelProblem.value).toBe("failed");
+    expect(status.reservation.value?.state).toBe("confirmed");
+    fetched.mockResolvedValueOnce(reservation("cancelled"));
+    expect(await status.cancel()).toBe(true);
+    expect(status.cancelProblem.value).toBeNull();
+  });
+
+  it("gives up waiting after 20 seconds", async () => {
+    fetched.mockResolvedValueOnce(reservation("confirmed"));
+    const { status } = await opened();
+    fetched.mockReturnValueOnce(new Promise(() => {}));
+    const done = status.cancel();
+    await wait(20);
+    expect(await done).toBe(false);
+    expect(status.isCancelling.value).toBe(false);
+  });
+
+  it("shows the state that made it too late", async () => {
+    fetched.mockResolvedValueOnce(reservation("confirmed"));
+    const { status } = await opened();
+    fetched.mockRejectedValueOnce(
+      failure("reservation_not_cancellable", {
+        reservation: reservation("over"),
+      }),
+    );
+    expect(await status.cancel()).toBe(true);
+    expect(status.cancelProblem.value).toBe("tooLate");
+    expect(status.reservation.value?.state).toBe("over");
+  });
+});
