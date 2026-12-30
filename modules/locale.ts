@@ -154,6 +154,10 @@ const MESSAGES_TYPES = `declare module "#shopbite-messages" {
   /** The compiled messages (vue-i18n message ASTs) by locale code. */
   export const messages: Record<string, Record<string, unknown>>;
 }
+declare module "#shopbite-late-messages" {
+  /** The areas that are not in every page (LATE_AREAS). */
+  export const messages: Record<string, Record<string, unknown>>;
+}
 export {};
 `;
 
@@ -243,6 +247,12 @@ export default defineNuxtModule<ShopLocaleOptions & ShopBiteThemeOptions>({
     });
     nuxt.options.alias["#shopbite-messages"] = messages.dst;
     nuxt.options.nitro.alias["#shopbite-messages"] = messages.dst;
+    const lateMessages = addTemplate({
+      filename: "shopbite-late-messages.mjs",
+      getContents: () => messagesModule(layerRoots, bundled, true),
+      write: true,
+    });
+    nuxt.options.alias["#shopbite-late-messages"] = lateMessages.dst;
     addTypeTemplate(
       {
         filename: "types/shopbite-messages.d.ts",
@@ -253,7 +263,9 @@ export default defineNuxtModule<ShopLocaleOptions & ShopBiteThemeOptions>({
     nuxt.hook("builder:watch", async (_event, path) => {
       if (/(^|\/)i18n\/locales\//.test(path)) {
         await updateTemplates({
-          filter: (template) => template.filename === messages.filename,
+          filter: ({ filename }) =>
+            filename === messages.filename ||
+            filename === lateMessages.filename,
         });
       }
     });
