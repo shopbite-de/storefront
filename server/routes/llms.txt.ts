@@ -90,7 +90,10 @@ export default defineEventHandler(async (event) => {
           url: toAbsoluteUrl(siteUrl, page.path),
           description: page.description,
         })),
-      faq: value(home)?.faq?.items,
+      faq: faqAnswers(
+        value(home)?.faq?.items ?? [],
+        !!value(config)?.reservations,
+      ),
       currency: menuDishes[0]?.price.currency,
       now: new Date(),
       timeZone: value(config)?.timeZone ?? useRuntimeConfig().shopBite.timeZone,

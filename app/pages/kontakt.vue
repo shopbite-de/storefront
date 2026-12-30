@@ -13,6 +13,7 @@ useSeoMeta({
 });
 
 const contact = useShopContact();
+const { config: shop } = useShopConfig();
 </script>
 
 <template>
@@ -26,7 +27,8 @@ const contact = useShopContact();
       <p class="text-lg">
         {{ $t("contact.page.intro") }}
       </p>
-      <p class="text-sb-ink-muted">
+      <LazyTableRequestInvite v-if="shop?.reservations" variant="contact" />
+      <p v-else class="text-sb-ink-muted">
         {{ $t("contact.page.reservations") }}
       </p>
       <SbButton
