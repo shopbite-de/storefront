@@ -72,6 +72,9 @@ const informalWords = (message: string) =>
 const de = flatten(load("de"));
 const en = flatten(load("en"));
 
+/** English names both days of a night, German the second one alone (#714). */
+const NIGHT = "reservation.shared.night";
+
 describe("locale messages", () => {
   it("are one file per area in both languages, keyed by the area", () => {
     expect(areas("en")).toEqual(areas("de"));
@@ -92,7 +95,7 @@ describe("locale messages", () => {
 
   it("have the same placeholders and plural forms in both languages", () => {
     const differing = [...de]
-      .filter(([key]) => en.has(key))
+      .filter(([key]) => en.has(key) && key !== NIGHT)
       .filter(
         ([key, message]) =>
           placeholders(message).join() !== placeholders(en.get(key)!).join() ||
@@ -100,6 +103,11 @@ describe("locale messages", () => {
       )
       .map(([key]) => key);
     expect(differing).toEqual([]);
+  });
+
+  it("name a night by its days", () => {
+    expect(de.get(NIGHT)).toBe("in der Nacht auf {day}");
+    expect(en.get(NIGHT)).toBe("night of {from} to {day}");
   });
 
   it("no English message reads German", () => {

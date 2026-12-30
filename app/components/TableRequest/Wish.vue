@@ -123,28 +123,35 @@ watch(
 
 <template>
   <SbForm class="flex flex-col gap-6" @submit="emit('search')">
-    <TableRequestPeople v-model="people" :largest="largestGroup" />
-    <div class="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3">
-      <TableRequestSelect
-        v-model="day"
-        :label="$t('reservation.form.day')"
-        :options="dayOptions"
-      />
-      <TableRequestSelect
-        v-model="time"
-        :label="$t('reservation.form.time')"
-        :options="timeOptions"
-        :group="nightOptions"
-      />
-      <!-- its room is there before a time after midnight is chosen -->
-      <p
-        v-if="nightOptions"
-        aria-live="polite"
-        class="col-span-full -mt-1 min-h-[1lh] text-sm font-semibold"
-      >
-        {{ nights.includes(time) ? nightOptions.label : "" }}
-      </p>
-    </div>
+    <!-- the answer is for what was asked: no change until it is there -->
+    <fieldset :disabled="loading" class="flex min-w-0 flex-col gap-6">
+      <TableRequestPeople v-model="people" :largest="largestGroup" />
+      <div class="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3">
+        <TableRequestSelect
+          v-model="day"
+          :label="$t('reservation.form.day')"
+          :options="dayOptions"
+        />
+        <TableRequestSelect
+          v-model="time"
+          :label="$t('reservation.form.time')"
+          :options="timeOptions"
+          :group="nightOptions"
+        />
+        <!-- its room is there before a time after midnight is chosen -->
+        <p
+          v-if="nightOptions"
+          class="col-span-full -mt-1 grid text-sm font-semibold"
+        >
+          <span aria-live="polite" class="col-start-1 row-start-1">{{
+            nights.includes(time) ? nightOptions.label : ""
+          }}</span>
+          <span aria-hidden="true" class="invisible col-start-1 row-start-1">{{
+            nightOptions.label
+          }}</span>
+        </p>
+      </div>
+    </fieldset>
     <SbButton
       type="submit"
       size="lg"

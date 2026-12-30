@@ -19,7 +19,7 @@ const code = ref(route.hash.slice(1));
 const status = useReservation(code);
 const { reservation, problem, cancelProblem } = status;
 const { config } = useShopConfig();
-const { visitTime, orCall } = useReservationWords();
+const { visitTime, hasPhone, orCall } = useReservationWords();
 
 const heading = useTemplateRef<HTMLElement>("heading");
 const answered = useState<RequestedReservation | null>("table-answer");
@@ -51,6 +51,16 @@ watch(
   },
 );
 
+/** Why there is nothing to show, and what to do. */
+const notFound = computed(() =>
+  problem.value === "incomplete"
+    ? t(
+        hasPhone.value
+          ? "reservation.status.incomplete.textOrCall"
+          : "reservation.status.incomplete.text",
+      )
+    : orCall(t("reservation.status.unknown.text"), "withQuestions"),
+);
 const isShown = computed(() => !problem.value || problem.value === "failed");
 const isEnded = computed(() =>
   ["declined", "cancelled", "over"].includes(reservation.value?.state ?? ""),
@@ -142,7 +152,7 @@ async function cancel() {
         <h2 class="font-display text-xl">
           {{ $t(`reservation.status.${problem}.title`) }}
         </h2>
-        <p>{{ orCall($t(`reservation.status.${problem}.text`)) }}</p>
+        <p>{{ notFound }}</p>
       </div>
       <p v-else>{{ $t("reservation.none.off") }}</p>
       <TableRequestCallButton variant="primary" block />
