@@ -541,7 +541,11 @@ async function nightWords(page: Page) {
 }
 Then("the form names the night to the day after tomorrow", async ({ page }) => {
   const words = await nightWords(page);
-  await expect(main(page).getByText(words, { exact: true })).toBeVisible();
+  await expect(
+    main(page)
+      .locator('[aria-live="polite"]')
+      .getByText(words, { exact: true }),
+  ).toBeVisible();
   // and in the list, where the time is chosen
   await expect(main(page).locator("optgroup")).toHaveAttribute("label", words);
 });
@@ -702,3 +706,113 @@ Then("some of them are after midnight", async ({ page }) => {
       .first(),
   ).toBeVisible();
 });
+
+Then(
+  "my first request is still confirmed at the restaurant",
+  async ({ backend }) => {
+    expect((await requestsOf(backend)).map(({ state: now }) => now)).toEqual([
+      "confirmed",
+    ]);
+  },
+);
+
+/** What the tab keeps of the guest, on any page. */
+const keptInTab = (page: Page) =>
+  page.evaluate(() => JSON.stringify({ ...sessionStorage }));
+Then("the tab still knows my number", async ({ page }) => {
+  expect(await keptInTab(page)).toContain(PHONE);
+});
+When("I open the imprint, and half an hour passes", async ({ page }) => {
+  await gotoHydrated(page, "/impressum");
+  await page.waitForLoadState("networkidle");
+  expect(await keptInTab(page)).toContain(PHONE);
+  await page.clock.runFor(5_000);
+  await page.clock.fastForward(31 * 60_000);
+});
+Then("the tab no longer knows my number", async ({ page }) => {
+  await expect(async () => {
+    expect(await keptInTab(page)).not.toContain(PHONE);
+  }).toPass({ timeout: 5_000 });
+});
+
+const DAY_MS = 86_400_000;
+/** As the ShopBite plugin 1.20.0 answers for hours after midnight. */
+Given("the restaurant offers the night before instead", async ({ page }) => {
+  const before = (moment: string) =>
+    new Date(Date.parse(moment) - DAY_MS).toISOString();
+  await page.route("**/api/reservations/options", async (route) => {
+    const response = await route.fetch();
+    const answer = await response.json();
+    const [free] = answer.options;
+    await route.fulfill({
+      response,
+      json: {
+        ...answer,
+        wished: "free",
+        options: [
+          {
+            ...free,
+            day: before(`${free.day}T00:00:00Z`).slice(0, 10),
+            startsAt: before(free.startsAt),
+            endsAt: before(free.endsAt),
+          },
+        ],
+      },
+    });
+  });
+});
+Then("I am shown the night before, and can still decide", async ({ page }) => {
+  const day = new Date(`${await tomorrow(page)}T00:00:00Z`);
+  const name = new Intl.DateTimeFormat("de-DE", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  }).format(day);
+  await expect(options(page)).toHaveCount(1);
+  await expect(options(page)).toContainText(`In der Nacht auf ${name}`);
+  await expect(nameField(page)).toHaveCount(0);
+});
+
+const held: (() => void)[] = [];
+When("I look for a table, and the answer takes its time", async ({ page }) => {
+  await page.route("**/api/reservations/options", async (route) => {
+    await new Promise<void>((resolve) => held.push(resolve));
+    await route.continue();
+  });
+  await search(page);
+});
+Then("people, day and time are locked until it is there", async ({ page }) => {
+  const fields = [
+    main(page).getByRole("radio", { name: "3", exact: true }),
+    main(page).getByLabel("Tag", { exact: true }),
+    main(page).getByLabel("Uhrzeit", { exact: true }),
+  ];
+  for (const field of fields) await expect(field).toBeDisabled();
+  // the button that waits keeps the focus
+  await expect(
+    main(page).getByRole("button", { name: "Freie Tische zeigen" }),
+  ).toBeFocused();
+  held.splice(0).forEach((release) => release());
+  await expect(nameField(page)).toBeVisible();
+  await page.goBack();
+  for (const field of fields) await expect(field).toBeEnabled();
+});
+
+When("nothing is free", async ({ page }) => {
+  await page.route("**/api/reservations/options", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      json: {
+        ...(await response.json()),
+        wished: "taken",
+        options: [],
+        reason: "nothing_free",
+      },
+    });
+  });
+});
+Then("I read the heading {string}", ({ page }, name: string) =>
+  expect(main(page).getByRole("heading", { name, exact: true })).toBeVisible(),
+);
