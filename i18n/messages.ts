@@ -126,17 +126,31 @@ export function compileMessages(messages: Messages, at = ""): CompiledMessages {
 }
 
 /**
+ * Areas only a few pages need: they stay out of the entry chunk, so the
+ * other pages do not get heavier (`i18n/runtime/reservation.ts` adds them).
+ */
+export const LATE_AREAS: readonly string[] = ["reservation"];
+
+/**
  * `#shopbite-messages`: the compiled messages of the shop's locale and, for
- * a locale the shop adds, of its fallback (English).
+ * a locale the shop adds, of its fallback (English); with `late` only those
+ * of `LATE_AREAS`, `#shopbite-late-messages`.
  */
 export function messagesModule(
   layerRoots: readonly string[],
   codes: readonly string[],
+  late = false,
 ): string {
   const messages = Object.fromEntries(
     codes.map((code) => [
       code,
-      compileMessages(loadMessages(layerRoots, code)),
+      compileMessages(
+        Object.fromEntries(
+          Object.entries(loadMessages(layerRoots, code)).filter(
+            ([area]) => LATE_AREAS.includes(area) === late,
+          ),
+        ),
+      ),
     ]),
   );
   return `export const messages = ${JSON.stringify(messages)};\n`;

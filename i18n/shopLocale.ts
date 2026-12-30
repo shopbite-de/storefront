@@ -69,6 +69,8 @@ export const FILE_PAGE_PATHS = {
   "passwort-vergessen": "/passwort-vergessen",
   "account-recover-password": "/account/recover/password",
   registrierung: "/registrierung",
+  reservieren: "/reservieren",
+  reservierung: "/reservierung",
   "registrierung-bestaetigen": "/registrierung/bestaetigen",
   suche: "/suche",
 } as const satisfies PathTable;
@@ -96,6 +98,8 @@ const MOVED_PAGES: Readonly<Record<string, Partial<Record<PageName, string>>>> =
       "passwort-vergessen": "/forgot-password",
       registrierung: "/register",
       "registrierung-bestaetigen": "/register/confirm",
+      reservieren: "/book-a-table",
+      reservierung: "/reservation",
       suche: "/search",
       // /account/recover/password is the link of Shopware's password
       // mail, the same in every language; /maintenance stays too

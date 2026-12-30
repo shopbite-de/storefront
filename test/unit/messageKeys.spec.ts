@@ -18,6 +18,7 @@ const AREAS = [
   "auth",
   "account",
   "contact",
+  "reservation",
   "server",
 ];
 
