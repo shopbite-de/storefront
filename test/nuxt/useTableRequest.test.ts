@@ -13,6 +13,7 @@ import type { TableOption, TableOptions } from "../../shared/domain";
  * | ---------- | ------------------------------- | -------------------------------------- |
  * | wish       | search                          | searching; a second press does nothing |
  * | searching  | the wished time is free         | details                                |
+ * | searching  | free, but on another day        | options: the night is named there      |
  * | searching  | other times                     | options                                |
  * | searching  | none, with a reason             | please call                            |
  * | searching  | goes back, newer search: late   | the answer is dropped                  |
@@ -34,6 +35,7 @@ import type { TableOption, TableOptions } from "../../shared/domain";
  * | details    | back, wish changed, forward     | wish: the options answer another one   |
  * | unanswered | start over                      | same attempt sent again, then cancelled|
  * | settling   | cancelled, or never stored      | wish, attempt gone                     |
+ * | settling   | confirmed meanwhile             | not cancelled, answer handed over      |
  * | settling   | there, but not cancelled        | answer handed over: its page can       |
  * | settling   | no answer                       | unsettled: told that it may be there   |
  * | unsettled  | start over                      | wish, attempt gone                     |
@@ -109,6 +111,7 @@ afterEach(() => {
 describe("the search", () => {
   it("shows other times, and takes the wished one at once", async () => {
     const { request } = setup();
+    request.wish.day = "2027-01-08";
     fetched.mockResolvedValueOnce(options());
     await request.findTables();
     expect(request.step.value).toBe("options");
@@ -118,6 +121,26 @@ describe("the search", () => {
     await request.findTables();
     expect(request.step.value).toBe("details");
     expect(request.option.value?.startsAt).toContain("19:00");
+  });
+
+  // the ShopBite plugin 1.20.0, when the hours after midnight are a row of
+  // their own: asked for the night to Saturday, it offers the one to Friday
+  it("shows a free time of another night instead of taking it", async () => {
+    const { request } = setup();
+    Object.assign(request.wish, { day: "2027-01-08", time: "00:30" });
+    const other = {
+      ...option("00:30"),
+      day: "2027-01-07",
+      endsAt: "2027-01-08T02:00:00+01:00",
+    };
+    fetched.mockResolvedValueOnce(
+      options({ wished: "free", options: [other] }),
+    );
+    await request.findTables();
+    expect(request.step.value).toBe("options");
+    expect(request.option.value).toBeNull();
+    request.choose(request.answer.value!.options[0]!);
+    expect(request.step.value).toBe("details");
   });
 
   it("asks once for two presses", async () => {
@@ -358,6 +381,17 @@ describe("the request", () => {
     expect(request.step.value).toBe("wish");
     expect(sessionStorage.getItem(KEY)).toBeNull();
     expect(sentBodies()).toHaveLength(2);
+  });
+
+  it("stays when the restaurant has confirmed it meanwhile", async () => {
+    const request = await unanswered();
+    const confirmed = { ...answered, state: "confirmed" };
+    fetched.mockResolvedValueOnce(confirmed);
+    await request.startOver();
+    expect(paths()).not.toContain("/api/reservations/cancel");
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(confirmed);
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+    expect(request.isSettling.value).toBe(false);
   });
 
   it("leads to its page when it is there but not cancelled", async () => {
