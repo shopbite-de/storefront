@@ -12,6 +12,8 @@ export type World = {
   wishedTime?: string;
   /** Where on the page the checkout's third section began, in pixels. */
   detailsTop?: number;
+  /** Where the start page's sections and facts began, in pixels. */
+  places?: readonly number[];
   /** Links of the last mail a step looked for. */
   mailLinks?: readonly string[];
 };

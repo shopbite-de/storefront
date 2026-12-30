@@ -1638,3 +1638,27 @@ Feature: Mutants of the behaviour scenarios
     And I type the earliest time
     And I choose "Lieferung"
     Then my time still stands there, and it is possible
+
+  # --- later-today.feature: a restaurant that opens within the hour (#707)
+
+  @fail
+  Scenario: M202 minutes said to be missing on the start page while open
+    Given the restaurant is open
+    When I open the start page
+    Then the start page says "Jetzt geöffnet bis 22:00" and names no minutes
+
+  @fail
+  Scenario: M203 minutes said to be on the start page while closed
+    Given the restaurant opens within the hour and again for dinner
+    When I open the start page
+    Then the start page says "Geschlossen, öffnet 13:00 Uhr" and in how many minutes it delivers
+
+  @fail
+  Scenario: M204 the kitchen said to wait although the restaurant is open
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    And the page does not say that the kitchen has started

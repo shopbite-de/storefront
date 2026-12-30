@@ -10,6 +10,7 @@ const { times } = vi.hoisted(() => ({
   times: {
     delivery: 45 as number | null,
     pickup: 20 as number | null,
+    isOpen: true as boolean | null,
   },
 }));
 
@@ -19,7 +20,13 @@ mockNuxtImport("useShippingMethods", () => () => ({
 }));
 
 mockNuxtImport("useStoreStatus", () => () => ({
-  status: ref({ open: true, closesAt: "22:00" }),
+  status: ref(
+    times.isOpen === null
+      ? null
+      : times.isOpen
+        ? { open: true, closesAt: "22:00" }
+        : { open: false, nextOpening: "17:30 Uhr" },
+  ),
 }));
 
 mockNuxtImport("useOpeningHours", () => () => ({
@@ -39,6 +46,48 @@ describe("lead times on the home page", () => {
   beforeEach(() => {
     times.delivery = 45;
     times.pickup = 20;
+    times.isOpen = true;
+  });
+
+  /** What the guest reads, without the texts that only keep their room. */
+  const visible = (wrapper: { element: Element }) => {
+    const root = wrapper.element.cloneNode(true) as HTMLElement;
+    root.querySelectorAll(".invisible").forEach((kept) => kept.remove());
+    return root.textContent!;
+  };
+
+  it("names no minutes while closed, and keeps their room (#707)", async () => {
+    times.isOpen = false;
+    const hero = await mountSuspended(Hero, { props: { title: "Pizza" } });
+    expect(visible(hero)).toContain("Geschlossen, öffnet 17:30 Uhr");
+    expect(visible(hero)).not.toContain(" ca. ");
+    expect(hero.findAll(".invisible").map((kept) => kept.text())).toEqual([
+      "Lieferung ca. 45 Min",
+      "Abholung ca. 20 Min",
+    ]);
+    const facts = await mountSuspended(Facts, { props: { features } });
+    expect(visible(facts)).toContain("Zur Wunschzeit bei Ihnen");
+    expect(visible(facts)).toContain("Abholbereit zur Wunschzeit");
+    expect(visible(facts)).not.toContain(" ca. ");
+    expect(facts.findAll(".invisible").map((kept) => kept.text())).toEqual([
+      "In ca. 45 Minuten bei Ihnen",
+      "Abholbereit in ca. 20 Minuten",
+    ]);
+  });
+
+  it("keeps the facts' lead times while nobody knows the hours", async () => {
+    times.isOpen = null;
+    const facts = await mountSuspended(Facts, { props: { features } });
+    expect(visible(facts)).toContain("In ca. 45 Minuten bei Ihnen");
+  });
+
+  it("keeps the content's own lead while closed", async () => {
+    times.isOpen = false;
+    times.delivery = null;
+    const facts = await mountSuspended(Facts, {
+      props: { features: [{ ...features[0]!, lead: "Frei Haus ab 15 €" }] },
+    });
+    expect(visible(facts)).toContain("Frei Haus ab 15 €");
   });
 
   it("shows delivery and pickup time in the hero", async () => {

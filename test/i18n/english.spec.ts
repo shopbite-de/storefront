@@ -430,6 +430,62 @@ test("a guest orders before the only opening of the day", async ({
   expect(await height()).toBe(before);
 });
 
+test("a restaurant that opens within the hour names no minutes", async ({
+  page,
+  request,
+}) => {
+  const hours = await request.patch("/api/_test/scenario", {
+    data: {
+      openingHours: [
+        { from: "13:00", to: "14:30" },
+        { from: "17:30", to: "22:00" },
+      ],
+    },
+  });
+  expect(hours.ok()).toBe(true);
+  await page.setViewportSize({ width: 320, height: 568 });
+  const named = page
+    .getByText(/(in|takes) (about|approx\.) \d+ minutes|approx\. \d+ min/)
+    .filter({ visible: true });
+  await gotoHydrated(page, "/");
+  await expect(
+    page.getByRole("main").getByText("With you at your chosen time"),
+  ).toBeVisible();
+  await expect(named).toHaveCount(0);
+  await expectEnglish(page);
+
+  await gotoHydrated(page, "/Menu/");
+  await dishCard(page, "Spaghetti Bolognese").getByRole("link").click();
+  await Promise.all([
+    cartWritten(page),
+    page
+      .getByRole("dialog", { name: /Spaghetti Bolognese$/ })
+      .getByRole("button", { name: /^Add to basket/ })
+      .click(),
+  ]);
+  await gotoHydrated(page, "/order/checkout");
+  const when = page.getByRole("region", { name: /When\?/ });
+  const line = when.getByText(/busy times/).filter({ visible: true });
+  const height = async () => (await when.boundingBox())!.height;
+  await expect(line).toHaveText(/^Delivery at about 13:\d\d, a little later/);
+  const before = await height();
+  await page.getByRole("radio", { name: /^Pickup/ }).click();
+  await expect(line).toHaveText(
+    /^Ready for pickup at about 13:\d\d, a little later/,
+  );
+  await expect(named).toHaveCount(0);
+  expect(await height()).toBe(before);
+  // a typed time before the opening stays, with the reason (#708)
+  await when.getByRole("textbox").fill("12:55");
+  await expect(when).toContainText(
+    /Too early\. From 13:\d\d at the earliest\./,
+  );
+  await expect(when.getByRole("textbox")).toHaveValue("12:55");
+  await expect(line).toHaveCount(0);
+  expect(await height()).toBe(before);
+  await expectEnglish(page);
+});
+
 test("a guest orders for another day", async ({ page, request }) => {
   const asked = await request.patch("/api/_test/scenario", {
     data: { preorderDays: 3, daysOff: [0] },

@@ -41,6 +41,13 @@ Given(
   },
 );
 
+Given(
+  "the restaurant opens within the hour and again for dinner",
+  async ({ backend }) => {
+    await backend.change({ hours: "opens-soon" });
+  },
+);
+
 Then(
   "the checkout offers {string} and {string}",
   async ({ page }, first: string, second: string) => {
@@ -167,6 +174,87 @@ When("it is time to cook my order", async ({ page }) => {
   const passed = 6 * HOUR_MS + 20 * 60_000;
   await tellLaterTime(page, passed);
   await page.clock.fastForward(passed);
+});
+
+Then("the page does not say that the kitchen has started", async ({ page }) => {
+  const main = page.getByRole("main");
+  await expect(
+    main.getByText(/bereiten sie jetzt vor/).filter({ visible: true }),
+  ).toHaveCount(0);
+  await expect(
+    main.getByText("In der Küche").filter({ visible: true }),
+  ).toHaveCount(0);
+});
+
+// 12:xx plus an hour: after 13:00
+When("the restaurant opens", async ({ page }) => {
+  await page.evaluate(() => {
+    const { seen } = window as unknown as { seen: { told: number } };
+    seen.told = 0;
+  });
+  await tellLaterTime(page, HOUR_MS);
+  await page.clock.fastForward(HOUR_MS);
+});
+
+/** What a guest reads on the start page about how long it takes. */
+const minutesNamed = (page: Page) =>
+  page
+    .getByRole("main")
+    .getByText(
+      /^\s*(Lieferung ca\. \d+ Min|Abholung ca\. \d+ Min|In ca\. \d+ Minuten bei Ihnen|Abholbereit in ca\. \d+ Minuten)\s*$/,
+    )
+    .filter({ visible: true });
+const startPageStatus = (page: Page) =>
+  page.getByRole("main").getByRole("status").first();
+/** Where each section and each fact begins, on the page. */
+const places = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll("main section, main li, main h2")].map(
+      (one) => Math.round(one.getBoundingClientRect().top + scrollY),
+    ),
+  );
+
+Then(
+  "the start page says {string} and names no minutes",
+  async ({ page, world }, text: string) => {
+    await expect(startPageStatus(page)).toContainText(text);
+    await expect(minutesNamed(page)).toHaveCount(0);
+    await expect(page.getByText("Zur Wunschzeit bei Ihnen")).toBeVisible();
+    world.places = await places(page);
+  },
+);
+
+When(
+  "I stay on the start page until the restaurant opens",
+  async ({ page }) => {
+    await letTimePass(page, HOUR_MS);
+    // the page looks at the clock once a minute, and on return
+    for (const state of ["hidden", "visible"]) {
+      await page.evaluate((value) => {
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          get: () => value,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, state);
+    }
+  },
+);
+
+Then(
+  "the start page says {string} and in how many minutes it delivers",
+  async ({ page }, text: string) => {
+    await expect(startPageStatus(page)).toContainText(text);
+    // above, and among the facts
+    await expect(minutesNamed(page).filter({ hasText: "ca. 30" })).toHaveCount(
+      2,
+    );
+  },
+);
+
+Then("nothing on the start page has moved", async ({ page, world }) => {
+  expect(world.places!.length).toBeGreaterThan(3);
+  expect(await places(page)).toEqual(world.places);
 });
 
 Then("I am told that I order now for after the opening", async ({ page }) => {
