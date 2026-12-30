@@ -178,7 +178,7 @@ Then("I start at the top of the page", async ({ page }) => {
 
 Then("I read when the restaurant answers", async ({ page }) => {
   await expect(
-    main(page).getByText(/^\s*Wir antworten bis .*\d\d:\d\d Uhr\.\s*$/),
+    main(page).getByText(/^\s*Wir antworten bis .*\d\d:\d\d\sUhr\.\s*$/),
   ).toBeVisible();
 });
 
@@ -573,12 +573,14 @@ Then(
     expect(texts.length).toBeGreaterThan(1);
     // the service begins at 10:00 at the earliest: before that is the night
     const minutes = texts.map((text) => {
-      const [, hours, rest] = /(\d\d):(\d\d) Uhr/.exec(text)!;
-      expect(text).toMatch(/Tisch \d, \S+/);
-      if (Number(hours) < 10) expect(text).toContain("In der Nacht auf ");
+      const [, hours, rest] = /(\d\d):(\d\d)\sUhr/.exec(text)!;
       return ((Number(hours) + 14) % 24) * 60 + Number(rest);
     });
     expect(minutes).toEqual([...minutes].sort((one, other) => one - other));
+    for (const text of texts) {
+      expect(text).toMatch(/Tisch \d, \S+/);
+      if (/^\s*0\d:/.test(text)) expect(text).toContain("In der Nacht auf ");
+    }
   },
 );
 
@@ -665,3 +667,38 @@ Then(
     }
   },
 );
+
+Given("guests can come in groups of 14", async ({ backend }) => {
+  await backend.offerTables([14]);
+});
+When("I open the page for a table on a narrow phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await gotoHydrated(page, FORM);
+});
+Then("the button for more people shows its whole word", async ({ page }) => {
+  const more = main(page).getByRole("combobox", { name: "Personen" });
+  const { arrow, room, word } = await more.evaluate((select) => {
+    const style = getComputedStyle(select);
+    const pen = document.createElement("canvas").getContext("2d")!;
+    pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const { selectedOptions } = select as HTMLSelectElement;
+    return {
+      arrow: style.appearance,
+      room:
+        select.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight),
+      word: pen.measureText(selectedOptions[0]!.text.trim()).width,
+    };
+  });
+  // the browser's own arrow would take room that cannot be measured
+  expect(arrow).toBe("none");
+  expect(word).toBeLessThanOrEqual(room);
+});
+Then("some of them are after midnight", async ({ page }) => {
+  await expect(
+    options(page)
+      .filter({ hasText: await nightWords(page) })
+      .first(),
+  ).toBeVisible();
+});

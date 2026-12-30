@@ -3,8 +3,8 @@
     "shared": {
       "onlyConfirmed": "Ihr Tisch ist erst reserviert, wenn wir ihn bestätigen.",
       "people": "1 Person | {count} Personen",
-      "time": "{time} Uhr",
-      "at": "{day}, {time} Uhr",
+      "time": "{time} Uhr",
+      "at": "{day}, {time} Uhr",
       "call": "Anrufen: {phone}",
       "pleaseCall": "Bitte rufen Sie uns an.",
       "mayCall": "Rufen Sie uns gern an.",

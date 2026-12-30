@@ -15,6 +15,8 @@ export type ReservationScenario = Readonly<{
   offer?: ReservationOffer;
   /** Seats of its tables, all in the room "Terrasse". */
   tables: readonly number[];
+  /** Open 17:00 to 01:30 instead. */
+  isOpenLate?: boolean;
   /** Days it is closed. */
   holidays?: readonly string[];
 }>;
@@ -119,6 +121,27 @@ export function runReservationContract(
           "2027-01-08T18:30",
           "2027-01-08T19:00",
         ]);
+      });
+
+      it("takes a time after midnight for the night that follows", async () => {
+        const { reservations } = given({ isOpenLate: true }).backend;
+        const wish = { ...EVENING, day: "2027-01-09" };
+        const free = await reservations.findTables(
+          { ...wish, time: "00:30" },
+          VISITOR,
+        );
+        expect(free).toMatchObject({
+          wished: "free",
+          options: [
+            { day: "2027-01-09", startsAt: "2027-01-10T00:30:00+01:00" },
+          ],
+        });
+        const late = await reservations.findTables(
+          { ...wish, time: "01:00" },
+          VISITOR,
+        );
+        expect(late.wished).toBe("closed");
+        expect(times(late)).toContain("2027-01-10T00:30");
       });
 
       it.each([
