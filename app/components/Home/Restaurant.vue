@@ -1,18 +1,25 @@
 <script setup lang="ts">
+import type { ContentLink } from "~/utils/tableLink";
+
 /**
  * Restaurant band of the presets (#444): dark brand band with the first
  * gallery photo, title, text, the opening hours (in the SSR HTML, local
  * SEO #290), the gallery links and the address.
  */
-type GalleryLink = { label: string; to: string };
-
 const props = defineProps<{
   title?: string;
   description?: string;
   headline?: string;
   image?: string;
-  links?: GalleryLink[];
+  links?: ContentLink[];
 }>();
+
+const { config } = useShopConfig();
+const buttons = computed(() =>
+  (props.links ?? []).map((link) =>
+    tableLink(link, !!config.value?.reservations),
+  ),
+);
 
 const titleParts = computed(() => splitHighlight(props.title ?? ""));
 
@@ -87,8 +94,8 @@ const address = computed(() => {
         </dl>
         <div class="flex flex-col gap-2.5 pt-1 sm:flex-row sm:flex-wrap">
           <NuxtLink
-            v-for="(link, index) in links ?? []"
-            :key="link.to"
+            v-for="(link, index) in buttons"
+            :key="index"
             :to="link.to"
             :class="[
               'inline-flex min-h-13 items-center justify-center gap-2 rounded-sb-control px-6 font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sb-on-band',

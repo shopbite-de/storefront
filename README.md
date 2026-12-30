@@ -81,6 +81,16 @@ See [`.env.example`](./.env.example) for the full list.
 
 `NUXT_SHOP_BITE_FEATURE_RESERVATIONS=true` lets guests ask for a table, if the backend offers it (ShopBite plugin: the setting `online`). Before you switch it on, check that Shopware sees the address of each guest: the plugin allows an address three requests in ten minutes, and the storefront's server passes the guest's address on in `X-Forwarded-For`. Shopware reads that header only from a proxy it trusts, so `TRUSTED_PROXIES` (Symfony's `framework.trusted_proxies`) must name the storefront and the proxies in front of it. Otherwise all guests share the limit of one. The proxy in front of the storefront must overwrite an `X-Forwarded-For` that a client sends.
 
+While guests can ask, the links to reserve a table in the shop's own `content/index.yml` (`hero.links`, `gallery.links`) lead to the form instead of dialling; the telephone stays on the form, the contact page and in the header. A `tel:` link counts as one when its label speaks of a table or a reservation ("Tisch reservieren", "Book a table"), so nothing has to be changed. For another label set `reservation: true` on the link, and `reservation: false` on one that must go on dialling:
+
+```yaml
+hero:
+  links:
+    - label: Jetzt anrufen
+      to: "tel:+49123456789"
+      reservation: true
+```
+
 ## Use it as a Nuxt layer
 
 This package is published to npm and designed to be **extended**, not cloned.

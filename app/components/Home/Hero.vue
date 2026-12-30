@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { shopLocale } from "#shopbite-locale";
+import type { ContentLink } from "~/utils/tableLink";
 
 /**
  * Hero of the presets, variant "editorial" (#444): kicker, headline with
@@ -7,7 +8,6 @@ import { shopLocale } from "#shopbite-locale";
  * status; on tablets and up a portrait photo with an arched top and the
  * Google rating on it. Phones get no photo and do not download it.
  */
-type HeroLink = { label: string; to: string; target?: string };
 type HeroUsp = {
   title?: string;
   subtitle?: string;
@@ -22,9 +22,16 @@ const props = defineProps<{
   image?: string;
   // CSS object-position of the 4:5 crop, e.g. "50% 30%"
   imagePosition?: string;
-  links?: HeroLink[];
+  links?: ContentLink[];
   usps?: HeroUsp[];
 }>();
+
+const { config } = useShopConfig();
+const buttons = computed(() =>
+  (props.links ?? []).map((link) =>
+    tableLink(link, !!config.value?.reservations),
+  ),
+);
 
 const titleParts = computed(() => splitHighlight(props.title));
 
@@ -93,12 +100,12 @@ const BLANK =
         {{ description }}
       </p>
       <div
-        v-if="links?.length"
+        v-if="buttons.length"
         class="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap"
       >
         <SbButton
-          v-for="(link, index) in links"
-          :key="link.to"
+          v-for="(link, index) in buttons"
+          :key="index"
           :to="link.to"
           :target="link.target"
           :variant="index === 0 ? 'primary' : 'secondary'"
