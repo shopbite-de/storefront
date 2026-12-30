@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import "../../i18n/runtime/reservation";
+import { addReservationMessages } from "../../i18n/runtime/reservation";
 import type { RequestedReservation } from "../../shared/domain";
 import type { TableRequestStep } from "~/composables/useTableRequest";
 
 // A guest asks for a table (#714): people, day and time, a free time, name
 // and number. The answer is on the page /reservierung.
 assertReservationsOn();
+addReservationMessages();
 
 const { t } = useI18n();
 useSeoMeta({
@@ -81,7 +82,7 @@ onBeforeUnmount(stopFollowing);
 watch(shown, async () => {
   await nextTick();
   heading.value?.focus({ preventScroll: true });
-  page.value?.scrollIntoView({ block: "start" });
+  page.value?.scrollIntoView({ block: "start", behavior: "instant" });
 });
 
 onMounted(request.resume);

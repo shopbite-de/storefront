@@ -9,7 +9,9 @@ import { createBackend } from "../bdd/support/backends";
  */
 test("the demo restaurant is open", async ({ request }) => {
   const backend = createBackend("memory", request);
-  await backend.start({ hours: "lunch-and-dinner" });
+  await backend.start();
   // guests can ask for a table (#714): one for each test, and more
   await backend.offerTables([2, 2, 4, 4, 6, 6]);
+  // a change without hours goes back to the usual ones, so they come last
+  await backend.change({ hours: "lunch-and-dinner" });
 });
