@@ -36,10 +36,15 @@ function restaurant(scenario: ReservationScenario) {
       ...(scenario.offer && { reservations: scenario.offer }),
     },
     openingHours: {
-      intervals: ([1, 2, 3, 4, 5, 6, 7] as Weekday[]).map((weekday) => ({
-        weekday,
-        interval: openingInterval("12:00", "22:00"),
-      })),
+      intervals: ([1, 2, 3, 4, 5, 6, 7] as Weekday[]).flatMap((weekday) =>
+        (scenario.isOpenLate
+          ? [
+              openingInterval("00:00", "01:30"),
+              openingInterval("17:00", "24:00"),
+            ]
+          : [openingInterval("12:00", "22:00")]
+        ).map((interval) => ({ weekday, interval })),
+      ),
     },
     holidays: (scenario.holidays ?? []).map((day) =>
       holiday({ id: day, firstDay: day, lastDay: day }),

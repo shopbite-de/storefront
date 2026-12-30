@@ -299,15 +299,18 @@ export function createMemoryReservations(
 
   const port: ReservationPort = {
     findTables: async ({ people, day, time }) => {
-      const { timeZone } = restaurant.schedule();
+      const { timeZone, openingHours } = restaurant.schedule();
       const [hours, minutes] = time.split(":").map(Number) as [number, number];
       const ofDay = hours * 60 + minutes;
       const at = (minute: number) => {
         const { times, instead } = instantsOf(day, minute, timeZone);
         return times[0] ?? instead;
       };
+      // 01:00 of a day open until 01:30 is in the night that follows, also
+      // when nobody is taken so late
+      const spans = serviceSpans(openingHours, weekdayOfDate(day));
       const isServed = (minute: number) =>
-        startsOf(day).some((start) => start.at === at(minute));
+        spans.some(({ opens, closes }) => opens <= minute && minute < closes);
       const wish =
         !isServed(ofDay) && isServed(ofDay + 1440) ? ofDay + 1440 : ofDay;
       return options(people, day, at(wish));

@@ -191,12 +191,10 @@ Feature: Asking for a table
 
   Scenario: Other times after midnight
     Given the restaurant is open until after midnight
-    And somebody has the table for 2 tomorrow at "23:30"
-    And somebody has the table for 3 tomorrow at "23:30"
-    And somebody has the table for 3 tomorrow at "23:30"
     When I open the page for a table on a phone
-    And I look for a table for 2 tomorrow at "00:30"
+    And I look for a table for 2 tomorrow at "01:00"
     Then I get the times in the order of the clock, each with its table
+    And some of them are after midnight
 
   Scenario: The times are in the order of the clock
     When I open the page for a table on a phone
@@ -245,3 +243,8 @@ Feature: Asking for a table
 
   Scenario: Neither page is for a search engine
     Then both pages for a table say noindex, in the page and in its headers
+
+  Scenario: Larger groups on a narrow phone
+    Given guests can come in groups of 14
+    When I open the page for a table on a narrow phone
+    Then the button for more people shows its whole word
