@@ -4,6 +4,7 @@ import { defineEventHandler } from "nuxt/server";
 import { fulfillmentLeadTime } from "../../app/utils/leadTime";
 import { splitList, toAbsoluteUrl } from "../../app/utils/seo";
 import { shopContact } from "../../app/utils/shopContact";
+import { faqAnswers } from "../utils/faqAnswers";
 import { buildLlmsTxt, toLlmsMenu } from "../utils/llmsTxt";
 import { shopTranslate } from "../utils/shopTranslate";
 import {
