@@ -52,6 +52,7 @@
       "tooLate": "Die Zeit liegt nach dem spätestmöglichen Zeitpunkt. Spätestens bis {time}.",
       "notOnGrid": "Bitte eine Zeit in 5-Minuten-Schritten auswählen.",
       "retry": "Erneut versuchen",
+      "openNow": "Wir haben jetzt geöffnet.",
       "holidayNotice": "Wir haben Betriebsferien und nehmen gerade keine Bestellungen an.",
       "hoursLoading": "Öffnungszeiten werden geladen …",
       "opening": {

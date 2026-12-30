@@ -135,6 +135,14 @@ export function useDeliveryTime(
       isClosed.value,
   );
 
+  /** Open now, and the restaurant takes orders. */
+  const isOpenNow = computed(
+    () =>
+      schedule.value !== null &&
+      !isClosed.value &&
+      config.value?.acceptsOrders !== false,
+  );
+
   /** "Heute Mittag" and "bis 14:30 Uhr", for the choice between openings. */
   function describeOpening(opening: TodayOpening | OrderOpening) {
     const { ready, span, earliest } = opening;
@@ -486,7 +494,15 @@ export function useDeliveryTime(
       wishedTime: { date: wished.date, time: { minutes } },
     };
     const { timeZone } = schedule.value;
-    return minutesUntilKitchen(order, leadTime.value, timeZone, now.value) > 0;
+    return (
+      minutesUntilKitchen(
+        order,
+        leadTime.value,
+        timeZone,
+        now.value,
+        schedule.value,
+      ) > 0
+    );
   }
 
   return {
@@ -524,5 +540,6 @@ export function useDeliveryTime(
     opensAgain,
     isForAfterOpening,
     isClosed,
+    isOpenNow,
   };
 }

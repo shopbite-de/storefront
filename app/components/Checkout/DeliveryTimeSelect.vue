@@ -74,6 +74,7 @@ const {
   isForAfterOpening,
   isForLater,
   isClosed,
+  isOpenNow,
   isPreorder,
   needsDay,
   nextOpening,
@@ -138,7 +139,10 @@ const afterOpeningTexts = computed(() => [
   t("order.fulfillment.pickup.afterOpening"),
 ]);
 
-/** Said on this page: once the shop opens its room stays (#707). */
+/**
+ * Said on this page: once the shop opens the box says that instead, and stays
+ * as high (#707). Paused, or closed with nothing left today, it is only room.
+ */
 const wasForAfterOpening = ref(false);
 watch(
   isForAfterOpening,
@@ -556,17 +560,19 @@ const expectedOpening = computed(() => {
     </p>
     <template v-else-if="isOpeningHoursLoaded">
       <OrderSteadyText
-        v-if="isForAfterOpening"
+        v-if="isForAfterOpening || wasForAfterOpening"
+        role="status"
         class="rounded-sb-control bg-sb-muted p-4"
+        :class="{ invisible: !isForAfterOpening && !isOpenNow }"
         :texts="afterOpeningTexts"
-        >{{ wording("afterOpening") }}</OrderSteadyText
+        >{{
+          isForAfterOpening
+            ? wording("afterOpening")
+            : isOpenNow
+              ? $t("order.deliveryTime.openNow")
+              : ""
+        }}</OrderSteadyText
       >
-      <OrderSteadyText
-        v-else-if="wasForAfterOpening"
-        aria-hidden="true"
-        class="invisible p-4"
-        :texts="afterOpeningTexts"
-      />
       <p
         v-if="isAskingAgain && openings.length"
         role="alert"

@@ -421,20 +421,56 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
     );
   });
 
-  it("keeps the room of that notice once the restaurant opens (#707)", async () => {
-    const NOTICE = "gerade geschlossen";
-    const kept = (wrapper: Select) =>
-      wrapper
-        .findAll("p.invisible")
-        .filter((one) => one.text().includes(NOTICE));
+  /** The box with that notice: what it says, and the texts whose room it keeps. */
+  const box = (wrapper: Select) => {
+    const element = wrapper
+      .findAll('[role="status"]')
+      .find((one) => one.text().includes("gerade geschlossen"));
+    return (
+      element && {
+        isShown: !element.classes("invisible"),
+        says: element.get("span").text(),
+        room: element.findAll("span.invisible").length,
+        element: element.element,
+      }
+    );
+  };
+
+  it("says in the same box that the restaurant has opened (#707)", async () => {
     const wrapper = await at("11:20");
-    expect(visible(wrapper)).toContain(NOTICE);
+    const before = box(wrapper)!;
+    expect(before).toMatchObject({ isShown: true, room: 2 });
+    expect(before.says).toContain("gerade geschlossen");
     await until("11:35");
-    expect(visible(wrapper)).not.toContain(NOTICE);
-    expect(kept(wrapper)).toHaveLength(1);
-    expect(kept(wrapper)[0]!.attributes("aria-hidden")).toBe("true");
-    // a page opened while it is open has no gap
-    expect(kept(await at("11:40"))).toHaveLength(0);
+    // the same element, so a screen reader hears the change
+    expect(box(wrapper)).toEqual({
+      isShown: true,
+      says: "Wir haben jetzt geöffnet.",
+      room: 2,
+      element: before.element,
+    });
+    // closed again until dinner
+    await until("15:00");
+    expect(box(wrapper)!.says).toContain("gerade geschlossen");
+    // a page opened while it is open says nothing
+    expect(box(await at("11:40"))).toBeUndefined();
+  });
+
+  it("does not say so while ordering is paused, or closed for today", async () => {
+    const config = (acceptsOrders: boolean) => {
+      useNuxtApp().payload.data[SHOP_CONFIG] = { acceptsOrders };
+    };
+    config(true);
+    const wrapper = await at("11:20");
+    config(false);
+    await until("11:35");
+    const room = { isShown: false, says: "", room: 2 };
+    expect(box(wrapper)).toMatchObject(room);
+    config(true);
+    await nextTick();
+    expect(box(wrapper)!.says).toBe("Wir haben jetzt geöffnet.");
+    await until("23:10");
+    expect(box(wrapper)).toMatchObject(room);
   });
 
   it("has no choice with one opening left, and says it is closed", async () => {
@@ -1369,6 +1405,23 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
         expect(kept.join()).toContain("Abholbereit in ca. ");
       },
     );
+
+    it("names the time of an opening that begins within the hour", async () => {
+      const interval = (opens: number, closes: number) => ({
+        weekday: 4,
+        interval: { opens: { minutes: opens }, closes: { minutes: closes } },
+      });
+      schedule.current = {
+        ...TWICE,
+        openingHours: { intervals: [interval(690, 870), interval(900, 1380)] },
+      };
+      lead.leadTime = 15;
+      // lunch until 14:30, the kitchen starts with this one at 15:00
+      const wrapper = await at("14:15");
+      await radios(wrapper)[1]!.trigger("click");
+      await input(wrapper).setValue("15:00");
+      expect(visible(wrapper)).toContain("Lieferung ca. 15:00 Uhr");
+    });
 
     // the hint of a later opening is short, the one after 11:30 the longest
     it("keeps the room of the longest hint, whatever is chosen", async () => {
