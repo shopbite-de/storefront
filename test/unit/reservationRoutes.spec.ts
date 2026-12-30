@@ -158,19 +158,26 @@ describe("table requests behind the BFF (#714)", () => {
     },
   );
 
-  it("passes the visitor's address chain on", async () => {
-    const send = vi
-      .spyOn(backend.reservations, "findTables")
-      .mockResolvedValue({} as never);
-    backend = {
-      ...backend,
-      reservations: { ...backend.reservations, findTables: send },
-    };
-    await post("options", WISH, { "x-forwarded-for": "203.0.113.7" });
-    expect(send).toHaveBeenCalledWith(WISH, {
-      forwardedFor: "203.0.113.7, 10.0.0.5",
-    });
-  });
+  // without it all guests share the limit of one: Shopware counts by address
+  it.each([
+    ["options", "findTables", WISH],
+    ["index", "request", REQUEST],
+    ["status", "getReservation", { code: CODE }],
+    ["cancel", "cancel", { code: CODE }],
+  ] as const)(
+    "passes the visitor's address chain on with %s",
+    async (route, method, body) => {
+      const send = vi.fn().mockResolvedValue({});
+      backend = {
+        ...backend,
+        reservations: { ...backend.reservations, [method]: send },
+      };
+      await post(route, body, { "x-forwarded-for": "203.0.113.7" });
+      expect(send).toHaveBeenCalledWith(expect.anything(), {
+        forwardedFor: "203.0.113.7, 10.0.0.5",
+      });
+    },
+  );
 
   it.each([
     ["options", { ...WISH, people: 0 }, "people"],
