@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { shopLocale } from "#shopbite-locale";
 import type {
   TableOption,
   TableOptions,
@@ -24,15 +23,20 @@ const REASON = {
   closed: "reservation.options.closed",
   between: "reservation.options.between",
 } as const;
+const { visitDay, tableName } = useReservationWords();
 const reason = computed(
   () => props.answer.wished && REASON[props.answer.wished],
 );
 const options = computed(() =>
-  props.answer.options.map((option) => ({
-    option,
-    time: clockOf(option.startsAt, props.answer.timeZone),
-    day: longDay(option.day, shopLocale.language),
-  })),
+  // the backend's best comes first; a guest reads times by the clock
+  [...props.answer.options]
+    .sort((one, other) => Date.parse(one.startsAt) - Date.parse(other.startsAt))
+    .map((option) => ({
+      option,
+      time: clockOf(option.startsAt, props.answer.timeZone),
+      day: visitDay(option.startsAt, option.day, props.answer.timeZone),
+      table: tableName(option.table.name, option.room.name),
+    })),
 );
 </script>
 
@@ -43,7 +47,10 @@ const options = computed(() =>
     </p>
     <p v-else-if="reason && asked">{{ $t(reason, { time: asked.time }) }}</p>
     <ul class="flex flex-col gap-3">
-      <li v-for="{ option, time, day } in options" :key="option.startsAt">
+      <li
+        v-for="{ option, time, day, table } in options"
+        :key="option.startsAt"
+      >
         <button
           type="button"
           class="flex min-h-18 w-full items-center justify-between gap-4 rounded-sb-control border-[1.5px] border-sb-control bg-sb-surface px-5 py-3 text-left transition-colors hover:bg-sb-muted focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sb-focus"
@@ -53,9 +60,8 @@ const options = computed(() =>
             <span class="text-xl font-bold tabular-nums">{{
               $t("reservation.shared.time", { time })
             }}</span>
-            <span class="text-sm text-sb-ink-muted"
-              >{{ day }} · {{ option.room.name }}</span
-            >
+            <span class="text-sm text-sb-ink-muted">{{ day }}</span>
+            <span class="text-sm text-sb-ink-muted">{{ table }}</span>
           </span>
           <SbIcon name="chevron-right" class="shrink-0" />
         </button>

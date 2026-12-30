@@ -19,6 +19,7 @@ const { refresh: loadHours } = useOpeningHours();
 const { refresh: loadHolidays } = useHolidays();
 onServerPrefetch(() => Promise.all([loadHours(), loadHolidays()]));
 
+const { hasPhone, orCall } = useReservationWords();
 const router = useRouter();
 const answered = useState<RequestedReservation | null>("table-answer");
 const request = useTableRequest((reservation) => {
@@ -49,12 +50,30 @@ const shown = computed<TableRequestStep | "none">(() => {
   if (step.value === "options" && none.value) return "none";
   return step.value;
 });
-const TITLES = {
-  wish: null,
-  options: "reservation.options.title",
-  details: "reservation.details.title",
-  none: "reservation.none.title",
-} as const;
+const TITLES = computed(
+  () =>
+    ({
+      wish: null,
+      options: "reservation.options.title",
+      details: "reservation.details.title",
+      none: hasPhone.value
+        ? "reservation.none.title"
+        : "reservation.none.titleWithoutPhone",
+    }) as const,
+);
+/** Below the form: a search that failed, or a request nobody can tell of. */
+const notice = computed(() => {
+  const { value } = problem;
+  if (value?.kind === "lapsed") {
+    return orCall(t("reservation.details.lapsed"), "callFirst");
+  }
+  return value?.kind === "limited" && value.minutes
+    ? orCall(
+        t("reservation.details.limited", { minutes: value.minutes }),
+        "mayCall",
+      )
+    : t("reservation.form.searchFailed");
+});
 
 // Each step is an entry of the browser's history, so "back" leads to the
 // step before and not out of the form.
@@ -138,11 +157,12 @@ onMounted(request.resume);
       v-else-if="shown === 'details' && option"
       v-model="details"
       :option="option"
-      :people="wish.people"
+      :people="request.people.value"
       :time-zone="answer?.timeZone ?? timeZone"
       :problem="problem"
       :refused-fields="request.refusedFields.value"
       :sending="request.isSending.value"
+      :settling="request.isSettling.value"
       :locked="isLocked"
       @send="request.send"
       @change="request.goTo('wish')"
@@ -158,14 +178,17 @@ onMounted(request.resume);
         :loading="request.isSearching.value"
         @search="request.findTables"
       />
+      <p
+        v-if="problem?.kind === 'lapsed'"
+        role="alert"
+        class="rounded-sb-control border-[1.5px] border-sb-danger p-4 text-sm"
+      >
+        {{ notice }}
+      </p>
       <SbLoadFailed
-        v-if="problem"
+        v-else-if="problem"
         :title="$t('reservation.shared.failedTitle')"
-        :text="
-          problem.kind === 'limited' && problem.minutes
-            ? $t('reservation.details.limited', { minutes: problem.minutes })
-            : $t('reservation.form.searchFailed')
-        "
+        :text="notice"
         :loading="request.isSearching.value"
         @retry="request.findTables"
       />

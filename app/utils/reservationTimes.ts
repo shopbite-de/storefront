@@ -53,6 +53,14 @@ export const wishTimes = (
   ...of: Parameters<typeof minutesOf>
 ): readonly string[] => [...new Set(minutesOf(...of).map(formatClock))];
 
+/** Those of them that are after midnight, on the next day's date. */
+export const nightTimes = (
+  ...of: Parameters<typeof minutesOf>
+): readonly string[] =>
+  minutesOf(...of)
+    .filter((minute) => minute >= MINUTES_PER_DAY)
+    .map(formatClock);
+
 export type WishDay = Readonly<{ date: CalendarDate; isOpen: boolean }>;
 
 /** Today and the days a guest can ask for. */

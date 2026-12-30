@@ -156,3 +156,92 @@ Feature: Asking for a table
     When I load the page of my request again
     Then my table is "Bestätigt"
     And nothing offers a table online
+
+  Scenario: The people are chosen with the keyboard
+    When I open the page for a table on a phone
+    And I go to the people with the Tab key and choose 4 with the arrow keys
+    And I look for a table tomorrow at "19:00"
+    Then the request is for "4 Personen"
+
+  Scenario: Forward after another choice
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "19:00"
+    Then the request is for "2 Personen"
+    When I go back in the browser
+    And I choose 4 people
+    And I go forward in the browser
+    Then I choose people, day and time again, for 4
+    When I look for a table tomorrow at "19:00"
+    Then the request is for "4 Personen"
+    When I send my name and number
+    Then my table is "Angefragt"
+    And the restaurant has a request for 4 people
+
+  Scenario: A table after midnight
+    Given the restaurant is open until after midnight
+    When I open the page for a table on a phone
+    And I choose tomorrow at "00:30"
+    Then the form names the night to the day after tomorrow
+    When I look for a table
+    Then the request names the night to the day after tomorrow
+    When I send my name and number
+    Then my table is "Angefragt"
+    And the page names the night to the day after tomorrow
+    And so does the question whether to cancel
+
+  Scenario: Other times after midnight
+    Given the restaurant is open until after midnight
+    And somebody has the table for 2 tomorrow at "23:30"
+    And somebody has the table for 3 tomorrow at "23:30"
+    And somebody has the table for 3 tomorrow at "23:30"
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "00:30"
+    Then I get the times in the order of the clock, each with its table
+
+  Scenario: The times are in the order of the clock
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "21:30"
+    Then I get the times in the order of the clock, each with its table
+
+  Scenario: The skip link leaves the secret link alone
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When I skip to the content with the keyboard
+    Then my table is "Angefragt"
+    When a link of the page jumps to its content
+    And I load the page of my request again
+    Then my table is "Angefragt"
+
+  Scenario: The start page's own buttons
+    When I open the start page
+    Then both buttons to reserve a table lead to the form, also without JavaScript
+    When guests can no longer ask for a table online
+    And I open the start page
+    Then both buttons to reserve a table dial
+
+  Scenario: Starting over after a lost answer leaves no second request
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "19:00"
+    And I enter my name and number
+    And I tap twice on send, and the answer is lost
+    Then I am told that the request may have arrived, and it cannot be changed
+    When the shop answers again and I start over
+    Then I choose people, day and time again
+    And my first request is cancelled at the restaurant
+
+  Scenario: Starting over while the shop does not answer
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "19:00"
+    And I enter my name and number
+    And I tap twice on send, and the answer is lost
+    And I start over
+    Then I am told "Sie kann bei uns angekommen sein. Bitte rufen Sie uns an, bevor Sie neu anfragen."
+
+  Scenario: A shop without a telephone number
+    Given the shop has no telephone number
+    When I open the page for a table on a phone
+    Then nobody is asked to call
+    When I open the link of a table that does not exist
+    Then nobody is asked to call
+
+  Scenario: Neither page is for a search engine
+    Then both pages for a table say noindex, in the page and in its headers

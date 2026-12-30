@@ -71,7 +71,11 @@ export type MemoryReservationDesk = Readonly<{
   port: ReservationPort;
   /** The staff answers, or the time to answer is over. */
   answer: (code: string, state: "confirmed" | "declined" | "expired") => void;
-  requests: () => readonly Readonly<{ code: string; request: TableRequest }>[];
+  requests: () => readonly Readonly<{
+    code: string;
+    request: TableRequest;
+    state: ReservationState;
+  }>[];
 }>;
 
 /**
@@ -235,6 +239,7 @@ export function createMemoryReservations(
         startsAt: isoIn(at, timeZone),
         endsAt: isoIn(at + VISIT_MINUTES * MINUTE_MS, timeZone),
         room: { ...table.room },
+        table: { name: table.name },
       })),
       reason: found.length ? null : "nothing_free",
     });
@@ -374,6 +379,10 @@ export function createMemoryReservations(
       byCode(code).state = state;
     },
     requests: () =>
-      [...stored.values()].map(({ code, request }) => ({ code, request })),
+      [...stored.values()].map(({ code, request, state }) => ({
+        code,
+        request,
+        state,
+      })),
   };
 }

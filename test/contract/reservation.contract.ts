@@ -96,6 +96,7 @@ export function runReservationContract(
               startsAt: "2027-01-08T19:00:00+01:00",
               endsAt: "2027-01-08T21:00:00+01:00",
               room: { id: expect.any(String), name: "Terrasse" },
+              table: { name: "1" },
             },
           ],
           reason: null,

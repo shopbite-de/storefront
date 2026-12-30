@@ -16,6 +16,7 @@ const day = defineModel<string>("day", { required: true });
 const time = defineModel<string>("time", { required: true });
 
 const { t } = useI18n();
+const { nightTo } = useReservationWords();
 const { language } = shopLocale;
 const { timeZone } = useShopConfig();
 const { schedule } = useServiceSchedule();
@@ -65,13 +66,28 @@ const times = computed(() =>
     ? wishTimes(day.value, now.value, timeZone.value, schedule.value)
     : [],
 );
+const nights = computed(() =>
+  day.value
+    ? nightTimes(day.value, now.value, timeZone.value, schedule.value)
+    : [],
+);
+const timeOption = (value: string) => ({
+  value,
+  label: t("reservation.shared.time", { time: value }),
+});
 const timeOptions = computed(() =>
   times.value.length
-    ? times.value.map((value) => ({
-        value,
-        label: t("reservation.shared.time", { time: value }),
-      }))
+    ? times.value.filter((time) => !nights.value.includes(time)).map(timeOption)
     : [{ value: "", label: t("reservation.form.noTime") }],
+);
+/** The times after midnight are on another date than the day chosen. */
+const nightOptions = computed(() =>
+  nights.value.length
+    ? {
+        label: nightTo(shiftDate(day.value, 1)),
+        options: nights.value.map(timeOption),
+      }
+    : null,
 );
 
 // a day or a time that is over, or that the live hours do not have, gives
@@ -118,7 +134,16 @@ watch(
         v-model="time"
         :label="$t('reservation.form.time')"
         :options="timeOptions"
+        :group="nightOptions"
       />
+      <!-- its room is there before a time after midnight is chosen -->
+      <p
+        v-if="nightOptions"
+        aria-live="polite"
+        class="col-span-full -mt-1 min-h-[1lh] text-sm font-semibold"
+      >
+        {{ nights.includes(time) ? nightOptions.label : "" }}
+      </p>
     </div>
     <SbButton
       type="submit"

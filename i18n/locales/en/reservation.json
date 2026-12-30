@@ -6,10 +6,15 @@
       "time": "{time}",
       "at": "{day}, {time}",
       "call": "Call: {phone}",
+      "pleaseCall": "Please call us.",
+      "mayCall": "Feel free to call us.",
+      "callFirst": "Please call us before you send a new request.",
+      "table": "Table {table}, {room}",
       "failedTitle": "That did not work just now."
     },
     "invite": {
       "text": "Request a table online, or give us a call.",
+      "onlineOnly": "Request a table online.",
       "action": "Request a table"
     },
     "form": {
@@ -17,6 +22,7 @@
       "people": "People",
       "morePeople": "More",
       "largerGroup": "For more than {people} people, please call us.",
+      "largestGroup": "Online you can book for up to {people} people.",
       "day": "Day",
       "today": "Today, {day}",
       "tomorrow": "Tomorrow, {day}",
@@ -26,13 +32,12 @@
       "search": "Show free tables",
       "searchFailed": "The free tables could not be loaded.",
       "change": "Change",
-      "changeLabel": "Change people, day or time",
-      "orCall": "Rather call?"
+      "changeLabel": "Change people, day or time"
     },
     "options": {
       "title": "Free times",
       "taken": "There is no table left at {time}.",
-      "tooSoon": "At such short notice, please call us.",
+      "tooSoon": "That is too soon to book online.",
       "tooFar": "That is too far ahead.",
       "holiday": "We are closed on that day.",
       "closed": "We do not seat guests at {time}.",
@@ -42,10 +47,11 @@
     },
     "none": {
       "title": "Please call us",
-      "groupTooLarge": "For a group of this size we would like to plan with you on the phone.",
+      "titleWithoutPhone": "Not possible online right now",
+      "groupTooLarge": "A group of this size cannot be booked online.",
       "nothingFree": "Nothing is free online around that time.",
       "tooManyRequests": "Many requests are waiting for our answer right now.",
-      "off": "At the moment tables can only be booked by phone."
+      "off": "At the moment we take no table requests online."
     },
     "details": {
       "title": "Your details",
@@ -57,6 +63,7 @@
       "send": "Request this table",
       "sendAgain": "Send again",
       "startOver": "Start over",
+      "startOverAnyway": "Start over anyway",
       "privacy": "How we handle your details is explained in the {privacy}.",
       "privacyLink": "privacy policy",
       "nameMissing": "Please enter your name.",
@@ -65,14 +72,15 @@
       "noteInvalid": "Please shorten your request to {max} characters.",
       "refused": "Please check your details.",
       "unanswered": "We do not know whether your request has arrived. Send it again, it only counts once.",
-      "limited": "No more requests are possible right now. Please try again in {minutes} minutes, or call us.",
-      "limitedLong": "No more requests are possible today. Please call us."
+      "unsettled": "We could not withdraw your request. It may have reached us.",
+      "lapsed": "We do not know whether your last request has arrived.",
+      "limited": "No more requests are possible right now. Please try again in {minutes} minutes.",
+      "limitedLong": "No more requests are possible today."
     },
     "status": {
       "title": "Your table",
       "loading": "Loading",
       "loadingText": "One moment, please.",
-      "table": "Table {table}, {room}",
       "requested": {
         "title": "Requested",
         "text": "Your table is only reserved once we confirm it. You will see that here."
@@ -83,11 +91,11 @@
       },
       "declined": {
         "title": "Declined",
-        "text": "Unfortunately it does not work out this time. Feel free to call us."
+        "text": "Unfortunately it does not work out this time."
       },
       "expired": {
         "title": "Not confirmed",
-        "text": "We did not answer in time. Please call us, no table is reserved."
+        "text": "We did not answer in time. No table is reserved."
       },
       "cancelled": {
         "title": "Cancelled",
@@ -101,11 +109,11 @@
       "answerBefore": "We will answer before your visit begins.",
       "incomplete": {
         "title": "The link is incomplete",
-        "text": "Please open the whole link, or call us."
+        "text": "Please open the whole link."
       },
       "unknown": {
         "title": "Not found",
-        "text": "There is no reservation for this link (any more). Please call us if you have any questions."
+        "text": "There is no reservation for this link (any more)."
       },
       "failedText": "The state of your reservation could not be loaded.",
       "keepLink": "Keep the link to this page. We do not send an email.",
@@ -122,7 +130,7 @@
       "text": "{when}, {people}. The table becomes free at once.",
       "confirm": "Yes, cancel",
       "keep": "No, keep it",
-      "tooLate": "This can no longer be cancelled online. Please call us.",
+      "tooLate": "This can no longer be cancelled online.",
       "failed": "We do not know whether the cancellation has arrived. Please try again."
     }
   }

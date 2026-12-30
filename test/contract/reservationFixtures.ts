@@ -85,7 +85,7 @@ const pluginOptions = ({ wished, reason, options, ...rest }: TableOptions) => ({
   ...rest,
   wished: pluginWord(wished),
   reason: pluginWord(reason),
-  options: options.map((option) => ({ ...option, table: { name: "1" } })),
+  options,
 });
 
 const pluginReservation = ({ tables, answerBy, ...rest }: Reservation) => ({
