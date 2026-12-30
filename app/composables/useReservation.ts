@@ -1,0 +1,215 @@
+import type { Reservation, ReservationState } from "../../shared/domain";
+
+/** A state's words, `reservation.status.<state>.*`. */
+const KNOWN: Readonly<Record<ReservationState, true>> = {
+  requested: true,
+  confirmed: true,
+  declined: true,
+  expired: true,
+  cancelled: true,
+  over: true,
+};
+
+export type ReservationProblem = "incomplete" | "unknown" | "off" | "failed";
+
+/** So long after opening the page asks every 15 s, then once a minute. */
+const EAGER_MS = 10 * 60_000;
+const CALM_PAUSE_MS = 60_000;
+/** One request of the server at 10 s. */
+const READ_LIMIT = 15_000;
+const CANCEL_LIMIT = 20_000;
+
+/**
+ * A reservation by the code of its link (#714), read again while the
+ * restaurant may still answer. The states and events are the table in
+ * `test/nuxt/useReservation.test.ts`; change it there first.
+ *
+ * - `requested`: every 15 s, after ten minutes every minute; `expired` every
+ *   minute, because the restaurant may answer late; after failures in a row
+ *   30, then 60 s. The other states ask nothing by themselves
+ * - a hidden page asks nothing; coming back it asks at once, but never
+ *   within 15 s of the last request, in every state that can still change
+ * - an answer older than the newest one is dropped, also than a cancel's
+ *
+ * The code goes into the bodies of the requests only.
+ */
+export function useReservation(code: Readonly<Ref<string>>) {
+  const reservation = shallowRef<Reservation | null>(null);
+  const problem = ref<ReservationProblem | null>(null);
+  const isLoading = ref(true);
+  const isCancelling = ref(false);
+  const cancelProblem = ref<"failed" | "tooLate" | null>(null);
+
+  let order = answerOrder();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let running: symbol | undefined;
+  let openedAt = 0;
+  let askedAt = -Infinity;
+  let askedAtDevice = 0;
+  let failures = 0;
+
+  const isEnded = () =>
+    problem.value === "unknown" ||
+    problem.value === "off" ||
+    problem.value === "incomplete" ||
+    ["declined", "cancelled", "over"].includes(reservation.value?.state ?? "");
+
+  /** Null: nothing more to ask for as long as the guest stays. */
+  function pause(): number | null {
+    if (isEnded()) return null;
+    if (failures) return statusPause(failures);
+    const { state, startsAt } = reservation.value ?? {};
+    if (state === "expired") {
+      return Date.parse(startsAt!) > shopNow().getTime() ? CALM_PAUSE_MS : null;
+    }
+    if (state !== "requested") return null;
+    return performance.now() - openedAt < EAGER_MS
+      ? STATUS_PAUSE_MS
+      : CALM_PAUSE_MS;
+  }
+
+  function plan(wait: number | null) {
+    clearTimeout(timer);
+    if (wait === null || document.visibilityState !== "visible") return;
+    timer = setTimeout(() => void load(), Math.max(0, wait));
+  }
+
+  const read = (path: "/status" | "/cancel", limit: number) =>
+    postReservation<Reservation>(path, { code: code.value }, limit).then(
+      (answer) => {
+        // a hotspot's login page answers 200 too
+        if (!KNOWN[answer?.state]) throw new Error("no answer");
+        return answer;
+      },
+    );
+
+  function take(answer: Reservation) {
+    reservation.value = answer;
+    problem.value = null;
+    failures = 0;
+  }
+
+  function fail(error: unknown) {
+    const reason = domainErrorCode(error);
+    if (reason === "not_found") problem.value = "unknown";
+    else if (reason === "reservations_off") problem.value = "off";
+    else {
+      failures++;
+      // the last known state stays; without one the page says so
+      if (!reservation.value) problem.value = "failed";
+    }
+  }
+
+  async function load() {
+    if (running || isCancelling.value || isEnded()) return;
+    clearTimeout(timer);
+    const mine = (running = Symbol("read"));
+    askedAt = performance.now();
+    askedAtDevice = Date.now();
+    const isNewest = order.ask();
+    isLoading.value = true;
+    try {
+      const answer = await read("/status", READ_LIMIT);
+      if (running !== mine) return;
+      if (isNewest()) take(answer);
+    } catch (error) {
+      if (running !== mine) return;
+      if (isNewest(false)) fail(error);
+    }
+    running = undefined;
+    isLoading.value = false;
+    plan(pause());
+  }
+
+  async function cancel(): Promise<boolean> {
+    if (isCancelling.value) return false;
+    isCancelling.value = true;
+    cancelProblem.value = null;
+    clearTimeout(timer);
+    // what is read meanwhile may be older than the cancel
+    running = undefined;
+    order.outdate();
+    const of = code.value;
+    let isDone = true;
+    try {
+      const answer = await read("/cancel", CANCEL_LIMIT);
+      if (of === code.value) take(answer);
+    } catch (error) {
+      const reason = domainErrorCode(error);
+      console.error("[reservation] cancel", reason ?? "no answer");
+      if (of !== code.value) return true;
+      if (reason === "reservation_not_cancellable") {
+        const { reservation: now } = domainErrorDetails(error);
+        if (now) take(now as Reservation);
+        cancelProblem.value = "tooLate";
+      } else if (reason === "not_found" || reason === "reservations_off") {
+        fail(error);
+      } else {
+        cancelProblem.value = "failed";
+        isDone = false;
+      }
+    } finally {
+      isCancelling.value = false;
+      isLoading.value = false;
+    }
+    plan(pause());
+    return isDone;
+  }
+
+  function comeBack() {
+    if (document.visibilityState !== "visible") return clearTimeout(timer);
+    if (isEnded() || isCancelling.value) return;
+    const since = Math.max(
+      performance.now() - askedAt,
+      Date.now() - askedAtDevice,
+    );
+    // its connection may have died while the phone was locked
+    if (running && since >= STATUS_PAUSE_MS) running = undefined;
+    if (!running) plan(STATUS_PAUSE_MS - since);
+  }
+  const restore = (event: PageTransitionEvent) => {
+    if (event.persisted) comeBack();
+  };
+
+  /** Another link, or the first one; `known`: its request's own answer. */
+  function open(known?: Reservation | null) {
+    order = answerOrder();
+    running = undefined;
+    clearTimeout(timer);
+    failures = 0;
+    cancelProblem.value = null;
+    reservation.value = known ?? null;
+    openedAt = performance.now();
+    problem.value = /^[\w-]{20,100}$/.test(code.value) ? null : "incomplete";
+    isLoading.value = false;
+    if (problem.value) return;
+    if (known) {
+      askedAt = performance.now();
+      askedAtDevice = Date.now();
+      plan(pause());
+    } else void load();
+  }
+
+  onMounted(() => {
+    document.addEventListener("visibilitychange", comeBack);
+    window.addEventListener("pageshow", restore);
+  });
+  onScopeDispose(() => {
+    running = undefined;
+    if (import.meta.server) return;
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", comeBack);
+    window.removeEventListener("pageshow", restore);
+  });
+
+  return {
+    reservation: computed(() => reservation.value),
+    problem: readonly(problem),
+    isLoading: readonly(isLoading),
+    isCancelling: readonly(isCancelling),
+    cancelProblem,
+    open,
+    reload: load,
+    cancel,
+  };
+}
