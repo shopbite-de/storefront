@@ -1,0 +1,51 @@
+<script setup lang="ts">
+/**
+ * The link is all the guest has (#714): no mail is sent. Copied from the
+ * address bar, so its code stands nowhere on the page unless the browser
+ * refuses the clipboard: then it can be copied by hand.
+ */
+const link = ref("");
+const isCopied = ref(false);
+const field = useTemplateRef<HTMLInputElement>("field");
+
+async function copy() {
+  const { origin, pathname, hash } = window.location;
+  const address = `${origin}${pathname}${hash}`;
+  try {
+    await navigator.clipboard.writeText(address);
+    isCopied.value = true;
+  } catch {
+    link.value = address;
+    await nextTick();
+    field.value?.focus();
+    field.value?.select();
+  }
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-3 rounded-sb-card bg-sb-muted p-5">
+    <!-- as high as the words that take its place in the end -->
+    <p class="min-h-[2lh] font-semibold text-balance">
+      {{ $t("reservation.status.keepLink") }}
+    </p>
+    <input
+      v-if="link"
+      ref="field"
+      :value="link"
+      readonly
+      :aria-label="$t('reservation.status.linkLabel')"
+      class="min-h-[50px] w-full rounded-sb-control border-[1.5px] border-sb-control bg-sb-surface px-3.5 text-base text-sb-ink focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-sb-focus"
+    />
+    <SbButton v-else variant="secondary" block @click="copy">
+      <template v-if="isCopied" #leading><SbIcon name="check" /></template>
+      <span aria-live="polite">{{
+        $t(
+          isCopied
+            ? "reservation.status.copied"
+            : "reservation.status.copyLink",
+        )
+      }}</span>
+    </SbButton>
+  </div>
+</template>

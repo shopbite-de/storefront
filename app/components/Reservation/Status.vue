@@ -1,0 +1,113 @@
+<script setup lang="ts">
+import { shopLocale } from "#shopbite-locale";
+import type { Reservation } from "../../../shared/domain";
+
+/**
+ * Where a reservation stands (#714). The live region holds the state alone;
+ * the words of every state keep their room, so an answer that comes while
+ * the guest looks at it moves nothing.
+ */
+const props = defineProps<{ reservation: Reservation | null }>();
+const { t } = useI18n();
+
+const STATES = {
+  requested: "neutral",
+  confirmed: "open",
+  declined: "closed",
+  expired: "closed",
+  cancelled: "closed",
+  over: "neutral",
+} as const satisfies Record<Reservation["state"], string>;
+
+const words = (moment: string, day: string, timeZone: string) =>
+  t("reservation.shared.at", {
+    day: longDay(day, shopLocale.language),
+    time: clockOf(moment, timeZone),
+  });
+const table = computed(() => {
+  const [first] = props.reservation?.tables ?? [];
+  if (!first) return null;
+  return t("reservation.status.table", {
+    table: props
+      .reservation!.tables.filter(({ room }) => room === first.room)
+      .map(({ name }) => name)
+      .join(" + "),
+    room: first.room,
+  });
+});
+const answerBy = computed(() => {
+  const { answerBy: until, timeZone, day } = props.reservation ?? {};
+  if (!until || !timeZone) return null;
+  const at = new Date(until);
+  const { date } = restaurantNow(at, timeZone);
+  const isToday = date === restaurantNow(shopNow(), timeZone).date;
+  return t("reservation.status.answerBy", {
+    when: isToday
+      ? t("reservation.shared.time", { time: clockOf(until, timeZone) })
+      : words(until, date ?? day, timeZone),
+  });
+});
+</script>
+
+<template>
+  <section
+    :aria-label="$t('reservation.status.title')"
+    :aria-busy="!reservation || undefined"
+    class="flex flex-col gap-5 rounded-sb-card border border-sb-line bg-sb-surface p-6"
+  >
+    <div class="flex flex-col gap-1">
+      <!-- three lines, also while it loads -->
+      <p class="font-display text-2xl leading-tight">
+        {{
+          reservation
+            ? $t("reservation.shared.time", {
+                time: clockOf(reservation.startsAt, reservation.timeZone),
+              })
+            : $t("reservation.status.loading")
+        }}
+      </p>
+      <p class="font-semibold">
+        {{
+          reservation
+            ? longDay(reservation.day, shopLocale.language)
+            : $t("reservation.status.loadingText")
+        }}
+      </p>
+      <p class="min-h-[1lh] text-sb-ink-muted">
+        <template v-if="reservation"
+          >{{ $t("reservation.shared.people", reservation.people)
+          }}<template v-if="table"> · {{ table }}</template></template
+        >
+      </p>
+    </div>
+    <div class="grid grid-cols-[minmax(0,1fr)] border-t border-sb-line pt-5">
+      <div
+        role="status"
+        aria-atomic="true"
+        class="col-start-1 row-start-1 flex flex-col items-start gap-2"
+      >
+        <template v-if="reservation">
+          <SbStatusPill :tone="STATES[reservation.state]">{{
+            $t(`reservation.status.${reservation.state}.title`)
+          }}</SbStatusPill>
+          <p>{{ $t(`reservation.status.${reservation.state}.text`) }}</p>
+        </template>
+      </div>
+      <div
+        v-for="(_, state) in STATES"
+        :key="state"
+        aria-hidden="true"
+        class="invisible col-start-1 row-start-1 flex flex-col items-start gap-2"
+      >
+        <SbStatusPill>{{
+          $t(`reservation.status.${state}.title`)
+        }}</SbStatusPill>
+        <p>{{ $t(`reservation.status.${state}.text`) }}</p>
+      </div>
+    </div>
+    <!-- its room stays when the answer is there -->
+    <p :class="['text-sm text-sb-ink-muted', !answerBy && 'invisible']">
+      {{ answerBy ?? $t("reservation.status.answerBy", { when: "" }) }}
+    </p>
+  </section>
+</template>

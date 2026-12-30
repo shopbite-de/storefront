@@ -1,0 +1,132 @@
+<script setup lang="ts">
+import { shopLocale } from "#shopbite-locale";
+
+/**
+ * The first step (#714): people, day and time. Days and times are the
+ * restaurant's; the opening hours only leave out what nobody would ask for.
+ */
+const props = defineProps<{
+  largestGroup: number;
+  daysAhead: number;
+  loading: boolean;
+}>();
+const emit = defineEmits<{ search: [] }>();
+const people = defineModel<number>("people", { required: true });
+const day = defineModel<string>("day", { required: true });
+const time = defineModel<string>("time", { required: true });
+
+const { t } = useI18n();
+const { language } = shopLocale;
+const { timeZone } = useShopConfig();
+const { schedule } = useServiceSchedule();
+
+// the server's moment first, so the browser takes the page over as it is
+const renderedAt = useState("table-request-now", () => Date.now());
+const now = shallowRef(new Date(renderedAt.value));
+const look = () => {
+  now.value = shopNow();
+};
+onMounted(look);
+followShopClock(look, 60_000);
+
+const days = computed(() =>
+  wishDays(now.value, timeZone.value, schedule.value, props.daysAhead),
+);
+const dayFormat = new Intl.DateTimeFormat(language, {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+// short: the picker is half as wide as a phone
+const weekdayFormat = new Intl.DateTimeFormat(language, {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+const dayOptions = computed(() =>
+  days.value.map(({ date, isOpen }, ahead) => {
+    const short = dayFormat.format(new Date(`${date}T00:00:00Z`));
+    const name =
+      ahead === 0
+        ? t("reservation.form.today", { day: short })
+        : ahead === 1
+          ? t("reservation.form.tomorrow", { day: short })
+          : weekdayFormat.format(new Date(`${date}T00:00:00Z`));
+    return {
+      value: date,
+      label: isOpen ? name : t("reservation.form.closedDay", { day: name }),
+      disabled: !isOpen,
+    };
+  }),
+);
+const times = computed(() =>
+  day.value
+    ? wishTimes(day.value, now.value, timeZone.value, schedule.value)
+    : [],
+);
+const timeOptions = computed(() =>
+  times.value.length
+    ? times.value.map((value) => ({
+        value,
+        label: t("reservation.shared.time", { time: value }),
+      }))
+    : [{ value: "", label: t("reservation.form.noTime") }],
+);
+
+// a day or a time that is over, or that the live hours do not have, gives
+// way to the nearest one
+watch(
+  days,
+  (offered) => {
+    if (offered.some(({ date, isOpen }) => isOpen && date === day.value))
+      return;
+    day.value =
+      offered.find(({ date, isOpen }) => isOpen && date >= day.value)?.date ??
+      offered.find(({ isOpen }) => isOpen)?.date ??
+      "";
+  },
+  { immediate: true },
+);
+watch(
+  times,
+  (offered) => {
+    if (offered.includes(time.value)) return;
+    time.value = nearestTime(offered, time.value || undefined);
+  },
+  { immediate: true },
+);
+watch(
+  () => props.largestGroup,
+  (largest) => {
+    if (people.value > largest) people.value = largest;
+  },
+  { immediate: true },
+);
+</script>
+
+<template>
+  <SbForm class="flex flex-col gap-6" @submit="emit('search')">
+    <TableRequestPeople v-model="people" :largest="largestGroup" />
+    <div class="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3">
+      <TableRequestSelect
+        v-model="day"
+        :label="$t('reservation.form.day')"
+        :options="dayOptions"
+      />
+      <TableRequestSelect
+        v-model="time"
+        :label="$t('reservation.form.time')"
+        :options="timeOptions"
+      />
+    </div>
+    <SbButton
+      type="submit"
+      size="lg"
+      block
+      :loading="loading"
+      :disabled="!day || !time"
+      >{{ $t("reservation.form.search") }}</SbButton
+    >
+  </SbForm>
+</template>
