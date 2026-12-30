@@ -94,7 +94,11 @@ export function useTableRequest(
     answer.value = options;
     option.value = null;
     const [only] = options.options;
-    if (options.wished === "free" && only && options.options.length === 1) {
+    // a time after midnight may be offered for another night than the one
+    // asked for: the guest sees which, and decides
+    const isAsWished =
+      options.wished === "free" && only?.day === asked.value?.day;
+    if (isAsWished && only && options.options.length === 1) {
       option.value = only;
       step.value = "details";
     } else step.value = "options";
@@ -198,8 +202,7 @@ export function useTableRequest(
       if (typeof reservation?.code !== "string") throw new Error("no answer");
       // the guest has left the page: the attempt waits there for them
       if (isGone) return;
-      dropTableAttempt();
-      onAnswer(reservation);
+      leaveTo(reservation);
       // still sending for the eye until the next page is there
       return;
     } catch (error) {
@@ -248,6 +251,12 @@ export function useTableRequest(
     }
   }
 
+  /** The restaurant has it: its page goes on from here. */
+  function leaveTo(reservation: RequestedReservation) {
+    dropTableAttempt();
+    onAnswer(reservation);
+  }
+
   /** To the first step; what the guest typed stays. */
   function giveUp() {
     attempt.value = null;
@@ -259,8 +268,10 @@ export function useTableRequest(
 
   /**
    * The guest wants something else, but the request may have arrived: the
-   * same attempt is asked for once more and cancelled. Without an answer the
-   * guest is told, and may start over all the same.
+   * same attempt is asked for once more and cancelled. A table that the
+   * restaurant has confirmed meanwhile stays: its page shows it, and the guest
+   * can cancel it there. Without an answer the guest is told, and may start
+   * over all the same.
    */
   async function startOver() {
     if (isSending.value || isSettling.value || !attempt.value) return;
@@ -275,7 +286,11 @@ export function useTableRequest(
         REQUEST_LIMIT_MS,
       );
       if (typeof reservation?.code !== "string") throw new Error("no answer");
-      if (["requested", "confirmed"].includes(reservation.state)) {
+      if (reservation.state === "confirmed") {
+        if (!isGone) leaveTo(reservation);
+        return;
+      }
+      if (reservation.state === "requested") {
         const { state } = await postReservation<Reservation>(
           "/cancel",
           { code: reservation.code },
@@ -290,9 +305,7 @@ export function useTableRequest(
       console.error("[reservation] start over", code ?? "no answer");
       if (typeof reservation?.code === "string") {
         // it is there and not cancelled: its page shows it and can do that
-        dropTableAttempt();
-        onAnswer(reservation);
-        return;
+        return leaveTo(reservation);
       }
       if (isRefusal(code)) {
         if (code === "reservations_off") isOff.value = true;
