@@ -46,7 +46,7 @@
   },
   "dependencies": {
     "@intlify/core-base": "11.7.0",
-    "@intlify/message-compiler": "11.6.0",
+    "@intlify/message-compiler": "11.7.1",
     "@nuxt/content": "3.17.1",
     "@nuxt/fonts": "^1.2.0",
     "@nuxt/image": "^2.2.1",
