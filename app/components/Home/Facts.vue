@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { ContentLink } from "~/utils/tableLink";
+
 /** One entry of `features.features` in content/index.yml. */
 export type FeatureCardProps = {
   title: string;
@@ -6,7 +8,7 @@ export type FeatureCardProps = {
   icon?: string;
   kind?: "hours" | "delivery" | "pickup" | "reservation";
   lead?: string;
-  link?: { label: string; to: string };
+  link?: ContentLink;
 };
 
 /**
@@ -51,7 +53,17 @@ const items = computed(() =>
       lead = t("common.homeFacts.pickupLead", { minutes: pickupTime.value });
       whileClosed = t("common.homeFacts.pickupWished");
     }
-    return { ...feature, lead, whileClosed };
+    const isOnline = !!config.value?.reservations;
+    const link = feature.link && tableLink(feature.link, isOnline);
+    // the invitation has that link already
+    const isTwice =
+      feature.kind === "reservation" && link && link.to !== feature.link?.to;
+    return {
+      ...feature,
+      lead,
+      whileClosed,
+      link: isTwice ? undefined : link,
+    };
   }),
 );
 </script>

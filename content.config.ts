@@ -70,6 +70,8 @@ const createFeatureSchema = () =>
       .object({
         label: z.string().nonempty(),
         to: z.string().nonempty(),
+        // as on the other links (#714)
+        reservation: z.boolean().optional(),
       })
       .optional(),
     ui: z

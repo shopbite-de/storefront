@@ -9,6 +9,9 @@ describe("the shop's own link to reserve a table (#714)", () => {
     "Reservieren",
     "Book a table",
     "Tafel reserveren",
+    "Tischreservierung",
+    "Online-Reservierung",
+    "Jetzt: Tisch!",
   ])("leads to the form while guests can ask online: %s", (label) => {
     const link = { label, to: TEL, target: "_blank" };
     expect(tableLink(link, true)).toEqual({
@@ -23,6 +26,13 @@ describe("the shop's own link to reserve a table (#714)", () => {
     for (const link of [
       { label: "Jetzt anrufen", to: TEL },
       { label: "Tischdekoration", to: "/deko" },
+      { label: "Tischdekoration", to: TEL },
+      { label: "Stammtisch anmelden", to: TEL },
+      { label: "Cafétisch", to: TEL },
+      { label: "Cafe\u0301tisch", to: TEL },
+      { label: "Comfortable rooms", to: TEL },
+      { label: "Tischgröße", to: TEL },
+      { label: "Tischüberwurf", to: TEL },
       { label: "Tisch reservieren", to: TEL, reservation: false },
     ]) {
       expect(tableLink(link, true)).toEqual(link);
