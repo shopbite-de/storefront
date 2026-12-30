@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mountSuspended, registerEndpoint } from "@nuxt/test-utils/runtime";
-import { readBody, type H3Event } from "h3";
+import { getQuery, readBody, type H3Event } from "h3";
 import CartQuickView from "~/components/Cart/QuickView.vue";
 import CheckoutPage from "~/pages/bestellung/kasse.vue";
 import type { Cart, CartAnswer, CartLine, Reorder } from "../../shared/domain";
@@ -19,16 +19,28 @@ const { backend } = vi.hoisted(() => ({
     most: Infinity,
     /** The browser gets no answer to "order again". */
     isUnheard: false,
+    /** Names the process of the server; another one after a restart. */
+    process: "p",
+    /** What the menu no longer has; null: it does not answer. */
+    unavailable: [] as string[] | null,
+    asked: [] as unknown[],
   },
 }));
 
-const answer = (follows = `p:r${backend.revision}`): CartAnswer => ({
+const answer = (
+  follows = `${backend.process}:r${backend.revision}`,
+): CartAnswer => ({
   ...cart({ lines: backend.lines as CartLine[] }),
-  revision: `p:r${backend.revision}`,
+  revision: `${backend.process}:r${backend.revision}`,
   follows,
 });
 
 registerEndpoint("/api/cart", () => answer());
+registerEndpoint("/api/cart/unavailable", (event: H3Event) => {
+  backend.asked.push(getQuery(event).dish);
+  if (!backend.unavailable) throw createError({ statusCode: 503 });
+  return backend.unavailable;
+});
 registerEndpoint("/api/cart/lines/a", {
   method: "PATCH",
   handler: async (event: H3Event) => {
@@ -93,6 +105,9 @@ beforeEach(async () => {
   useState("cart-changes").value = [];
   backend.most = Infinity;
   backend.isUnheard = false;
+  backend.process = "p";
+  backend.unavailable = [];
+  backend.asked = [];
   backend.revision++;
   backend.lines = [pizza(5)];
   await useCartData().refresh();
@@ -444,6 +459,54 @@ describe("the focus after a message was read with the keyboard", () => {
     expect(held.defaultPrevented).toBe(true);
     await readNext(wrapper as unknown as Wrapper);
     expect(focused()).toBe("H1");
+    wrapper.unmount();
+  });
+});
+
+describe("a cart from weeks ago, the server restarted since", () => {
+  const comeBack = async (lines: CartLine[]) => {
+    leave();
+    await reload();
+    backend.process = "q";
+    backend.lines = lines;
+    const wrapper = await mountCart();
+    await useCartData().refresh();
+    return wrapper;
+  };
+
+  beforeEach(async () => {
+    backend.lines = [pizza(1), pizza(1, "b")];
+    localStorage.clear();
+    await useCartData().refresh();
+  });
+
+  it("names the new price of a dish and the dish that is gone", async () => {
+    backend.unavailable = ["b"];
+    const wrapper = await comeBack([{ ...pizza(1), unitPrice: eur(750) }]);
+    await vi.waitFor(() => {
+      const told = wrapper.get('[role="status"]').text().replace(/\s+/g, " ");
+      expect(told).toContain(`${PIZZA} kostet jetzt 7,50 € statt`);
+      expect(told).toContain("ist leider nicht mehr verfügbar");
+    });
+    expect(backend.asked).toEqual(["b"]);
+    wrapper.unmount();
+  });
+
+  it.each([
+    ["the menu still has", []],
+    ["the menu cannot tell about", null],
+  ])("says nothing of a missing dish %s", async (_, unavailable) => {
+    backend.unavailable = unavailable;
+    const wrapper = await comeBack([pizza(1)]);
+    expect(backend.asked).toEqual(["b"]);
+    expect(useCartData().cart.value?.lines).toHaveLength(1);
+    expect(useState("cart-changes").value).toEqual([]);
+    wrapper.unmount();
+  });
+
+  it("asks nothing when no dish is missing", async () => {
+    const wrapper = await comeBack([pizza(1), pizza(1, "b")]);
+    expect(backend.asked).toEqual([]);
     wrapper.unmount();
   });
 });

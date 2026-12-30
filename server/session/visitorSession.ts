@@ -174,6 +174,11 @@ export interface VisitorSession {
    */
   id(): Promise<string | null>;
   /**
+   * This request extended the session: the visitor's first in more than a
+   * day. A backend that forgets visitors is told of the visit then.
+   */
+  isExtended(): boolean;
+  /**
    * Takes over a backend token that an older storefront kept in a cookie
    * the browser could read (the Shopware layer's `sw-context-token`), once:
    * without a session it becomes the adapter's state; the cookie is
@@ -205,6 +210,7 @@ export function createVisitorSession(options: {
   /** The session as this request knows it, after its own writes. */
   let current: Payload | null = null;
   let stale = false;
+  let extended = false;
 
   /** Inside this visitor's `exclusive`: the lock is held already. */
   let holding = false;
@@ -244,6 +250,7 @@ export function createVisitorSession(options: {
         ) {
           current = { ...payload, t: now() };
           seal(current);
+          extended = true;
           return current;
         }
       }
@@ -342,6 +349,7 @@ export function createVisitorSession(options: {
       await load();
       return current?.sid ?? null;
     },
+    isExtended: () => extended,
     exclusive: async (task) => {
       const payload = await load();
       if (!payload || holding) return task();

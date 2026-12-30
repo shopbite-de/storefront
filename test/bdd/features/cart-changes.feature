@@ -28,6 +28,16 @@ Feature: The shop changes my cart
     Then my cart says that "Tiramisu" is no longer available
     And my cart holds 2 "Spaghetti Bolognese"
 
+  Scenario: A dish costs something else when the guest comes back
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When "Spaghetti Bolognese" costs "9,50 €" now
+    And I load the page again
+    Then my cart says that "Spaghetti Bolognese" costs "9,50 € statt 9,00 €"
+    When I confirm that I have read it
+    And I load the page again
+    Then my cart says nothing about a change
+
   Scenario: The guest asks for more than there is
     Given the restaurant is open
     And my cart holds a "Spaghetti Bolognese"

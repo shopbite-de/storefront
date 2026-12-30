@@ -16,6 +16,21 @@ Feature: Customer account
     When I log out
     Then I am logged out
 
+  Scenario: A logout ends the login for a copy of the session too
+    Given I am a logged-in customer
+    And somebody has a copy of my session
+    When I log out
+    Then the copy of my session opens no account
+
+  # Shopware ends a login after a while, but keeps it for months: whoever has
+  # the old session could go on with it
+  Scenario: A login that has ended is over for a copy of the session too
+    Given I am a logged-in customer
+    And somebody has a copy of my session
+    When I do not visit the shop for a long time
+    Then I am logged out
+    And the copy of my session opens no account
+
   Scenario: A wrong password does not log in
     Given I have an account
     When I log in with a wrong password

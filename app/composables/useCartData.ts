@@ -21,7 +21,7 @@ export function useCartData() {
 
   const lines = computed(() => cart.value?.lines ?? []);
   const discounts = computed(() => cart.value?.discounts ?? []);
-  const { changes, see } = useCartChanges();
+  const { changes, see, goneFrom } = useCartChanges();
   const messages = computed(() => [
     // the backend says a change only once, maybe to another request
     ...(cart.value?.messages.filter((message) => !isCartChange(message)) ?? []),
@@ -63,8 +63,9 @@ export function useCartData() {
       }
       throw error;
     }
+    const gone = await goneFrom(next);
     if (!counts() && cart.value) return cart.value;
-    see(next, "none");
+    see(next, "none", gone);
     cart.value = next;
     // one asked for before the failed one does not have what that was for
     if (load > newestFailed) isUnsure.value = false;

@@ -216,6 +216,9 @@ export function createMemoryCustomer(options: {
   }
 
   const customer: CustomerPort = {
+    // never forgets a visitor
+    noteVisit: async () => {},
+
     getCustomer: async (session) => {
       const token = await session.read();
       if (!token) return null;

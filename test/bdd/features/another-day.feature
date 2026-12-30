@@ -28,7 +28,7 @@ Feature: An order for another day
     Then my order is "Erhalten"
     And the page tells me the day in 2 days and "18:30"
 
-  # a backend forgets a guest long before that day (Shopware: after a day)
+  # a backend forgets a guest long before that day (Shopware: by its `context_lifetime`)
   Scenario: A guest looks at the order on a later day
     Given the restaurant takes orders up to 14 days ahead
     When I go to the checkout

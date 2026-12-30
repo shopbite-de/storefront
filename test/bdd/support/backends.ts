@@ -119,7 +119,7 @@ export interface Backend {
    * suggestions of the search are (memory only).
    */
   answerSectionDishes(answer: SectionDishes): Promise<void>;
-  /** During a scenario: more than a day passes without a visit. */
+  /** During a scenario: nobody visits for so long that the backend forgets. */
   forgetVisitors(): Promise<void>;
   /** During a scenario: the guest can choose between two payment methods. */
   offerTwoPayments(): Promise<void>;
@@ -698,7 +698,8 @@ function shopwareBackend(request: APIRequestContext): Backend {
     async heldPaymentMethods() {
       throw new Error("A Shopware cannot be held (@memory-only).");
     },
-    // no API reaches the visitors' contexts: in the stack's database
+    // no API reaches the visitors' contexts: in the stack's database. Longer
+    // than the lifetime of the shopware project (30 days) and Shopware's own
     async forgetVisitors() {
       await promisify(execFile)("docker", [
         "compose",
@@ -712,7 +713,7 @@ function shopwareBackend(request: APIRequestContext): Backend {
         "-pshopware",
         "shopware",
         "-e",
-        "UPDATE sales_channel_api_context SET updated_at = updated_at - INTERVAL 25 HOUR",
+        "UPDATE sales_channel_api_context SET updated_at = updated_at - INTERVAL 31 DAY",
       ]);
     },
     async takeCashForPickupOnly() {

@@ -407,9 +407,20 @@ describe("Shopware cart: context token", () => {
     await cart.getCart(session);
     expect(write).not.toHaveBeenCalled();
 
-    send.mockResolvedValueOnce({ data: {} as never, contextToken: "token-2" });
+    // forgotten: the context is ended and the cart asked for again
+    send.mockResolvedValue({ data: {} as never, contextToken: "token-2" });
+    send.mockClear();
     await cart.getCart(session);
-    expect(write).toHaveBeenCalledWith("token-2");
+    expect(write).toHaveBeenCalledExactlyOnceWith("token-2");
+    expect(
+      send.mock.calls.map(([{ method, path, contextToken }]) =>
+        [method, path, contextToken].join(" "),
+      ),
+    ).toEqual([
+      "GET /checkout/cart token-1",
+      "PATCH /context token-1",
+      "GET /checkout/cart token-1",
+    ]);
   });
 
   it("never answers the token in the cart", async () => {

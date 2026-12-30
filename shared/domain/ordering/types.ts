@@ -119,6 +119,8 @@ export type CartMessage = Readonly<{
   extraName?: string;
   /** `quantity_adjusted`: what the line holds now. */
   quantity?: number;
+  /** `price_changed`: for one, with its extras. */
+  price?: Readonly<{ now: Money; before: Money }>;
 }>;
 
 /**

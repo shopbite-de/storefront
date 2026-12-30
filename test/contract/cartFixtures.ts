@@ -509,6 +509,8 @@ export function fakeShopwareCart(
             throw httpError(404, "CHECKOUT__CART_LINE_ITEM_NOT_FOUND");
           lines.splice(index, 1);
         }
+      } else if (method === "DELETE" && path === "/checkout/cart") {
+        lines.splice(0);
       } else if (!(method === "GET" && path === "/checkout/cart")) {
         throw new Error(`unexpected ${method} ${path}`);
       }

@@ -184,6 +184,7 @@ export function createShopwareCustomer(
 
   return {
     getCustomer: readCustomer,
+    noteVisit: tools.noteVisit,
 
     login: async (session, email, password) => {
       await ask("the login", () =>
@@ -198,12 +199,19 @@ export function createShopwareCustomer(
       await guestOrders.end(session);
       if (!(await session.read())) return;
       try {
+        // Shopware cannot log out a customer it has just forgotten, whose
+        // token still opens the account: this ends it (`sendForVisitor`)
+        await send(session, "GET", "/context");
         await send(session, "POST", "/account/logout", {});
       } catch (error) {
-        // a session without a customer is logged out already
         if (statusOf(error) !== 401 && statusOf(error) !== 403) {
           throw refusal("the logout", error);
         }
+        // a session without a customer is logged out already; its cart goes
+        // as it does with a customer's
+        await ask("the logout", () =>
+          send(session, "DELETE", "/checkout/cart"),
+        );
       }
     },
 

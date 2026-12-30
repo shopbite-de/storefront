@@ -108,6 +108,15 @@ Then(
   },
 );
 
+Then(
+  "my cart says that {string} costs {string}",
+  async ({ page }, name: string, price: string) => {
+    await expect(changes(await openCart(page))).toContainText(
+      `„${name}“ kostet jetzt ${price}`,
+    );
+  },
+);
+
 When("I confirm that I have read it", async ({ page }) => {
   const cart = await openCart(page);
   await cart.getByRole("button", { name: "Verstanden" }).press("Enter");

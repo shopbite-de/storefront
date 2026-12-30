@@ -57,6 +57,12 @@ export interface CustomerPort {
   /** The logged-in customer or guest of the session, null for a visitor. */
   getCustomer(session: BackendSession): Promise<Customer | null>;
   /**
+   * The visitor is back, asked about once a day after the answer is on its
+   * way: a backend that forgets visitors some time after their last change
+   * counts from now. It only reads the session.
+   */
+  noteVisit(session: BackendSession): Promise<void>;
+  /**
    * Logs the session in. `invalid_credentials` (unknown e-mail and wrong
    * password alike), `account_not_confirmed` (right password, double
    * opt-in pending), `account_inactive` (locked by the shop), `rate_limited` (the backend's limit per e-mail and

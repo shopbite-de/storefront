@@ -171,6 +171,44 @@ describe("GET /api/cart", () => {
   });
 });
 
+describe("a visitor who comes back", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    [
+      "GET",
+      (client: ReturnType<typeof browser>) =>
+        send(client, { method: "GET", path: "/api/cart" }),
+    ],
+    ["POST", (client: ReturnType<typeof browser>) => addCola(client)],
+  ] as const)(
+    "%s tells the backend after more than a day, and does not wait for it",
+    async (_method, request) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      await setup();
+      const noteVisit = vi.fn(() => new Promise<void>(() => {}));
+      backend.customer.noteVisit = noteVisit;
+      const client = browser();
+      await addCola(client);
+      await request(client);
+      expect(noteVisit).not.toHaveBeenCalled();
+
+      vi.setSystemTime(Date.now() + 25 * 3_600_000);
+      const { error, event } = await request(client);
+      expect(error).toBeUndefined();
+      // the session of the storefront goes on for 30 days as well
+      expect(event.setCookies[0]?.options).toMatchObject({
+        maxAge: 30 * 86_400,
+      });
+      await vi.waitFor(() => expect(noteVisit).toHaveBeenCalledOnce());
+
+      // the page's other requests bring the new cookie
+      await send(client, { method: "GET", path: "/api/cart" });
+      expect(noteVisit).toHaveBeenCalledOnce();
+    },
+  );
+});
+
 describe("POST /api/cart/lines", () => {
   it("adds the line, starts the session in an HttpOnly cookie and finds the cart again", async () => {
     await setup();
@@ -438,10 +476,12 @@ describe("the session behind the cart (Shopware)", () => {
     await addCola(client);
     const old = new Map(client.cookies);
 
-    // Shopware replaces the token (as on a login) while answering this write
+    // Shopware has forgotten the visitor and answers this write a new token
     const send0 = fake.visitorApi.send;
-    fake.visitorApi.send = async (request) => ({
-      ...(await send0(request)),
+    fake.visitorApi.send = async <T>(request: Parameters<typeof send0>[0]) => ({
+      ...(request.path === "/context"
+        ? { data: {} as T }
+        : await send0<T>(request)),
       contextToken: "rotated-token-0123456789abcdefABCD",
     });
     const rotating = await addCola(client);
