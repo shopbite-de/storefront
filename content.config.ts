@@ -29,6 +29,9 @@ const createLinkSchema = () =>
     trailing: z.boolean().optional(),
     trailingIcon: z.string().optional().editor({ input: "icon" }),
     target: createEnum(["_blank", "_self"]),
+    // "reserve a table": leads to the form while guests can ask online
+    // (#714); unset, a `tel:` link is one when its label says so
+    reservation: z.boolean().optional(),
     color: createEnum([
       "primary",
       "secondary",
