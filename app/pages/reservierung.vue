@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { addReservationMessages } from "../../i18n/runtime/reservation";
-import { shopLocale } from "#shopbite-locale";
 import type { RequestedReservation } from "../../shared/domain";
 
 // A reservation behind its secret link (#714): the code is the fragment, so
@@ -15,10 +14,12 @@ useSeoMeta({
 });
 
 const route = useRoute();
-const code = computed(() => route.hash.slice(1));
+const router = useRouter();
+const code = ref(route.hash.slice(1));
 const status = useReservation(code);
 const { reservation, problem, cancelProblem } = status;
 const { config } = useShopConfig();
+const { visitTime, orCall } = useReservationWords();
 
 const heading = useTemplateRef<HTMLElement>("heading");
 const answered = useState<RequestedReservation | null>("table-answer");
@@ -34,9 +35,21 @@ function open() {
 }
 onMounted(open);
 // another link in the same tab
-watch(code, (now, before) => {
-  if (route.name === "reservierung" && now !== before) open();
-});
+watch(
+  () => route.hash,
+  (hash) => {
+    const next = hash.slice(1);
+    if (route.name !== "reservierung" || next === code.value) return;
+    // a jump to a place on this page is no link: the address gets its code
+    // back, so that it can be reloaded and kept
+    if (next && code.value && document.getElementById(next)) {
+      void router.replace({ hash: `#${code.value}` });
+      return;
+    }
+    code.value = next;
+    open();
+  },
+);
 
 const isShown = computed(() => !problem.value || problem.value === "failed");
 const isEnded = computed(() =>
@@ -49,10 +62,7 @@ const what = computed(() => {
   const { startsAt, timeZone, day, people } = reservation.value ?? {};
   if (!startsAt || !timeZone || !day || !people) return "";
   return t("reservation.cancel.text", {
-    when: t("reservation.shared.at", {
-      day: longDay(day, shopLocale.language),
-      time: clockOf(startsAt, timeZone),
-    }),
+    when: visitTime(startsAt, day, timeZone),
     people: t("reservation.shared.people", people),
   });
 });
@@ -89,10 +99,10 @@ async function cancel() {
       />
       <ReservationStatus v-else :reservation="reservation" />
       <p v-if="cancelProblem === 'tooLate'" role="alert" class="font-semibold">
-        {{ $t("reservation.cancel.tooLate") }}
+        {{ orCall($t("reservation.cancel.tooLate")) }}
       </p>
       <!-- one place for both, so an answer that comes moves nothing -->
-      <ReservationKeepLink v-if="!isEnded" />
+      <ReservationKeepLink v-if="!isEnded" :code="code" />
       <div
         v-else-if="config?.reservations"
         class="flex flex-col gap-3 rounded-sb-card bg-sb-muted p-5"
@@ -132,7 +142,7 @@ async function cancel() {
         <h2 class="font-display text-xl">
           {{ $t(`reservation.status.${problem}.title`) }}
         </h2>
-        <p>{{ $t(`reservation.status.${problem}.text`) }}</p>
+        <p>{{ orCall($t(`reservation.status.${problem}.text`)) }}</p>
       </div>
       <p v-else>{{ $t("reservation.none.off") }}</p>
       <TableRequestCallButton variant="primary" block />

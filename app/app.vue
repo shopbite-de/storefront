@@ -71,6 +71,16 @@ onMounted(() => {
   ).catch((error) => console.error("[session] start", error));
 });
 
+/**
+ * The skip link moves the focus, not the address: a fragment may be more
+ * than a place on the page (the secret code of a reservation, #714).
+ */
+function skipToContent() {
+  const content = document.getElementById("inhalt");
+  content?.focus({ preventScroll: true });
+  content?.scrollIntoView();
+}
+
 const route = useRoute();
 const siteConfig = useSiteConfig();
 const { site, shopBite } = useRuntimeConfig().public;
@@ -122,6 +132,7 @@ useSeoMeta({
     <a
       href="#inhalt"
       class="sr-only z-[60] rounded-md bg-neutral-950 px-4 py-3 font-semibold text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+      @click.prevent="skipToContent"
       >{{ $t("common.skipToContent") }}</a
     >
     <LazyDemoBanner v-if="shopBite.feature.demoBanner" />

@@ -1,16 +1,16 @@
 <script setup lang="ts">
 /**
- * The link is all the guest has (#714): no mail is sent. Copied from the
- * address bar, so its code stands nowhere on the page unless the browser
+ * The link is all the guest has (#714): no mail is sent. Its code stands nowhere on the page unless the browser
  * refuses the clipboard: then it can be copied by hand.
  */
+const props = defineProps<{ code: string }>();
 const link = ref("");
 const isCopied = ref(false);
 const field = useTemplateRef<HTMLInputElement>("field");
 
 async function copy() {
-  const { origin, pathname, hash } = window.location;
-  const address = `${origin}${pathname}${hash}`;
+  const { origin, pathname } = window.location;
+  const address = `${origin}${pathname}#${props.code}`;
   try {
     await navigator.clipboard.writeText(address);
     isCopied.value = true;
