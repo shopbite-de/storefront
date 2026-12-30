@@ -33,7 +33,9 @@ import { eur } from "../support/dishes";
  * | the phone slept through it             | the same, on return            |
  * | the shop's time arrives (wrong device) | goes by it at once             |
  * | the method's lead time arrives         | goes by it                     |
- * | the restaurant is closed (#707)        | "later" until it opens         |
+ * | its opening is still to come (#707)    | "later" until then             |
+ * | the hours arrive after "In             | the same: not taken back       |
+ * | Bearbeitung"                           |                                |
  */
 const mocks = vi.hoisted(() => ({
   orders: vi.fn(),
@@ -206,6 +208,21 @@ describe("the account's list of orders", () => {
     expect(state(page)).toBe("Erhalten · Wunschabholzeit: 18:30 Uhr");
     at("18:20");
     vi.advanceTimersByTime(60_000);
+    await flushPromises();
+    expect(state(page)).toBe("In Bearbeitung");
+  });
+
+  it("does not take the kitchen back when the hours arrive after it", async () => {
+    const live = ref<unknown>(null);
+    mocks.schedule = live;
+    const page = await listOf(orderOf("in_progress", 1110));
+    expect(state(page)).toBe("In Bearbeitung");
+    const interval = { opens: { minutes: 1100 }, closes: { minutes: 1320 } };
+    live.value = {
+      timeZone: "Europe/Berlin",
+      openingHours: { intervals: [{ weekday: 6, interval }] },
+      holidays: [],
+    };
     await flushPromises();
     expect(state(page)).toBe("In Bearbeitung");
   });

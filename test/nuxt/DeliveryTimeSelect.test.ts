@@ -421,6 +421,22 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
     );
   });
 
+  it("keeps the room of that notice once the restaurant opens (#707)", async () => {
+    const NOTICE = "gerade geschlossen";
+    const kept = (wrapper: Select) =>
+      wrapper
+        .findAll("p.invisible")
+        .filter((one) => one.text().includes(NOTICE));
+    const wrapper = await at("11:20");
+    expect(visible(wrapper)).toContain(NOTICE);
+    await until("11:35");
+    expect(visible(wrapper)).not.toContain(NOTICE);
+    expect(kept(wrapper)).toHaveLength(1);
+    expect(kept(wrapper)[0]!.attributes("aria-hidden")).toBe("true");
+    // a page opened while it is open has no gap
+    expect(kept(await at("11:40"))).toHaveLength(0);
+  });
+
   it("has no choice with one opening left, and says it is closed", async () => {
     lead.fulfillment = "pickup";
     lead.leadTime = 15;

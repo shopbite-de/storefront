@@ -219,7 +219,9 @@ Then(
   async ({ page, world }, text: string) => {
     await expect(startPageStatus(page)).toContainText(text);
     await expect(minutesNamed(page)).toHaveCount(0);
-    await expect(page.getByText("Zur Wunschzeit bei Ihnen")).toBeVisible();
+    await expect(
+      page.getByText("Zur Wunschzeit bei Ihnen").filter({ visible: true }),
+    ).toHaveCount(1);
     world.places = await places(page);
   },
 );
@@ -252,6 +254,50 @@ Then(
   },
 );
 
+/** The first paint: what the server sends, without what only keeps room. */
+Then(
+  "the start page promises nothing before it knows the hours",
+  async ({ page }) => {
+    const html = await (await page.request.get("/")).text();
+    const text = await page.evaluate((sent) => {
+      const main = new DOMParser()
+        .parseFromString(sent, "text/html")
+        .querySelector("main")!;
+      main.querySelectorAll(".invisible").forEach((kept) => kept.remove());
+      return main.textContent!;
+    }, html);
+    expect(text).toContain("Lieferung");
+    expect(text).not.toMatch(/ca\. \d+ Min/);
+  },
+);
+
+/** The facts of the server's page, measured with the page's own styles. */
+Then("its facts stand where the server put them", async ({ page }) => {
+  const html = await (await page.request.get("/")).text();
+  const [live, sent] = await page.evaluate((source) => {
+    const heights = (list: Element) =>
+      [...list.children].map((one) =>
+        Math.round(
+          one.getBoundingClientRect().height -
+            // the hours have no room of their own on the server
+            (one.textContent!.includes("Öffnungszeiten") ? NaN : 0),
+        ),
+      );
+    const list = document.querySelector("main section li h2")!.closest("ul")!;
+    const other = new DOMParser()
+      .parseFromString(source, "text/html")
+      .querySelector("main section li h2")!
+      .closest("ul")!;
+    const now = heights(list);
+    list.after(other);
+    const then = heights(other);
+    other.remove();
+    return [now, then];
+  }, html);
+  expect(live.length).toBeGreaterThan(1);
+  expect(sent).toEqual(live);
+});
+
 Then("nothing on the start page has moved", async ({ page, world }) => {
   expect(world.places!.length).toBeGreaterThan(3);
   expect(await places(page)).toEqual(world.places);
@@ -262,6 +308,43 @@ Then("I am told that I order now for after the opening", async ({ page }) => {
     "Wir haben gerade geschlossen. Sie bestellen jetzt, wir liefern nach der Öffnung zu Ihrer Wunschzeit.",
   );
 });
+
+// 12:xx plus an hour: after 13:00, and an hour before lunch ends
+When(
+  "I leave the checkout open until the restaurant has opened",
+  async ({ page }) => {
+    await waitForHydration(page);
+    await letTimePass(page, HOUR_MS);
+    // the checkout looks at the clock every 10 s
+    await expect(closedNotice(page)).toHaveCount(0, { timeout: 15_000 });
+  },
+);
+
+const closedNotice = (page: Page) =>
+  when(page).getByText("Wir haben gerade geschlossen").filter({
+    visible: true,
+  });
+Then("I am no longer told that it is closed", async ({ page }) => {
+  await expect(closedNotice(page)).toHaveCount(0);
+});
+
+Then(
+  "the sign of the reason stands beside its first line",
+  async ({ page }) => {
+    const [sign, line] = await page
+      .locator("#delivery-time-error")
+      .evaluate((reason) => {
+        const middle = ({ top, height }: DOMRect) => top + height / 2;
+        const text = document.createRange();
+        text.selectNodeContents(reason.querySelector("span span")!);
+        return [
+          middle(reason.querySelector("svg")!.getBoundingClientRect()),
+          middle(text.getClientRects()[0]!),
+        ];
+      });
+    expect(Math.abs(sign! - line!), "pixels apart").toBeLessThanOrEqual(3);
+  },
+);
 
 /** Only for the page: 12:xx plus 2:30 is after 14:00. */
 async function endLunch(page: Page) {

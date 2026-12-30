@@ -56,6 +56,14 @@ describe("lead times on the home page", () => {
     return root.textContent!;
   };
 
+  /** Both texts of each line: the page does not move from one to the other. */
+  const FACTS_ROOM = [
+    "In ca. 45 Minuten bei Ihnen",
+    "Zur Wunschzeit bei Ihnen",
+    "Abholbereit in ca. 20 Minuten",
+    "Abholbereit zur Wunschzeit",
+  ];
+
   it("names no minutes while closed, and keeps their room (#707)", async () => {
     times.isOpen = false;
     const hero = await mountSuspended(Hero, { props: { title: "Pizza" } });
@@ -70,15 +78,25 @@ describe("lead times on the home page", () => {
     expect(visible(facts)).toContain("Abholbereit zur Wunschzeit");
     expect(visible(facts)).not.toContain(" ca. ");
     expect(facts.findAll(".invisible").map((kept) => kept.text())).toEqual([
-      "In ca. 45 Minuten bei Ihnen",
-      "Abholbereit in ca. 20 Minuten",
+      ...FACTS_ROOM,
     ]);
   });
 
-  it("keeps the facts' lead times while nobody knows the hours", async () => {
+  // on the server, before the page knows the hours, and when they never come
+  it("promises nothing while nobody knows the hours, and keeps the room", async () => {
     times.isOpen = null;
     const facts = await mountSuspended(Facts, { props: { features } });
-    expect(visible(facts)).toContain("In ca. 45 Minuten bei Ihnen");
+    expect(visible(facts)).not.toMatch(/ca\.|Wunschzeit/);
+    expect(visible(facts)).toContain("Liefergebiet");
+    const kept = () => facts.findAll(".invisible").map((one) => one.text());
+    expect(kept()).toEqual(FACTS_ROOM);
+  });
+
+  it("keeps the same room while open", async () => {
+    const facts = await mountSuspended(Facts, { props: { features } });
+    expect(facts.findAll(".invisible").map((one) => one.text())).toEqual(
+      FACTS_ROOM,
+    );
   });
 
   it("keeps the content's own lead while closed", async () => {
@@ -107,7 +125,8 @@ describe("lead times on the home page", () => {
 
   it("fills the delivery and pickup facts", async () => {
     const wrapper = await mountSuspended(Facts, { props: { features } });
-    const text = wrapper.text();
+    const text = visible(wrapper);
+    expect(text).not.toContain("Wunschzeit");
     expect(text).toContain("In ca. 45 Minuten bei Ihnen");
     expect(text).toContain("Abholbereit in ca. 20 Minuten");
   });

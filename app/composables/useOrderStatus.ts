@@ -32,8 +32,8 @@ import { SHIPPING_METHODS_KEY } from "./useShippingMethods";
  * read the order. `expected` is when the guest can expect the order, on the
  * restaurant's clock (`timeZone`); `isOver` once an approximate time no
  * longer means anything. `isForLater`: the kitchen need not start yet with
- * an order wished for hours ahead (#653) or, while the restaurant is closed,
- * for its next opening (#707); it ends by the clock, without an answer.
+ * an order wished for hours ahead (#653) or for an opening still to come
+ * (#707); it ends by the clock, without an answer, and does not come back.
  */
 export function useOrderStatus(
   orderId: Id,
@@ -69,7 +69,19 @@ export function useOrderStatus(
         )
       : 0,
   );
-  const isForLater = computed(() => minutesToKitchen.value > 0);
+  /**
+   * The page has said "in the kitchen": hours that arrive or change later, or
+   * a clock set back in autumn, do not take that back.
+   */
+  const hasStarted = ref(false);
+  const noteStarted = () => {
+    hasStarted.value ||=
+      status.value === "in_progress" && minutesToKitchen.value === 0;
+  };
+  watch([status, minutesToKitchen], noteStarted, { flush: "sync" });
+  const isForLater = computed(
+    () => !hasStarted.value && minutesToKitchen.value > 0,
+  );
   const expected = computed(() => {
     const time = expectedAt.value;
     if (!time) return null;
@@ -200,6 +212,16 @@ export function useOrderStatus(
     },
     { flush: "sync" },
   );
+  // after the look above: it was said by a wrong clock, or without the
+  // method's lead time
+  watch(
+    [shopTimeMoved, methods],
+    () => {
+      hasStarted.value = false;
+      noteStarted();
+    },
+    { flush: "sync" },
+  );
   const followRestore = (event: PageTransitionEvent) => {
     if (event.persisted) followVisibility();
   };
@@ -210,9 +232,10 @@ export function useOrderStatus(
     (loaded) => {
       if (!loaded || !ORDER_STATUS_MESSAGE[loaded.status]) return;
       stopWaiting();
+      // before the state: "in the kitchen" is not taken back
+      lookAtClock();
       status.value = loaded.status;
       noteAsked();
-      lookAtClock();
       isReadPastEnd = isPast.value;
       document.addEventListener("visibilitychange", followVisibility);
       window.addEventListener("pageshow", followRestore);

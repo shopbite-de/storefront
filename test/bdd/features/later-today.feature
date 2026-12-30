@@ -108,6 +108,7 @@ Feature: An order for a later opening today
     And I see where my details are asked for
     And <what happens>
     Then my time still stands there, and I read that it is too early
+    And the sign of the reason stands beside its first line
     And my details are asked for at the same place
 
     Examples:
@@ -345,6 +346,24 @@ Feature: An order for a later opening today
       | 375   |
       | 412   |
 
+  Scenario Outline: The restaurant opens while the checkout is open
+    Given the restaurant opens within the hour and again for dinner
+    And my screen is <width> px wide
+    When I go to the checkout
+    Then I am told that I order now for after the opening
+    When I see where my details are asked for
+    And I leave the checkout open until the restaurant has opened
+    Then I read below the time "Lieferzeit ca. 30 Minuten"
+    And I am no longer told that it is closed
+    And my details are asked for at the same place
+
+    Examples:
+      | width |
+      | 320   |
+      | 375   |
+      | 412   |
+      | 1350  |
+
   Scenario Outline: The kitchen has not started with an order before the opening
     Given the restaurant opens within the hour and again for dinner
     And my screen is a phone's
@@ -382,8 +401,10 @@ Feature: An order for a later opening today
   Scenario Outline: The start page names no minutes while closed
     Given the restaurant opens within the hour and again for dinner
     And my screen is <width> px wide
+    Then the start page promises nothing before it knows the hours
     When I open the start page
     Then the start page says "Geschlossen, öffnet 13:00 Uhr" and names no minutes
+    And its facts stand where the server put them
     When I stay on the start page until the restaurant opens
     Then the start page says "Jetzt geöffnet bis 14:30" and in how many minutes it delivers
     And nothing on the start page has moved

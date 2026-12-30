@@ -122,7 +122,7 @@ describe("the minutes until the kitchen has to start (#653)", () => {
  * Lunch 11:30 to 14:30, dinner 17:30 to 01:00 on Saturday; Sunday from 12:00.
  * 21 November 2026 is a Saturday, delivery takes 30 minutes.
  */
-describe("the minutes until the kitchen has to start while closed (#707)", () => {
+describe("the minutes until the kitchen starts, by the opening (#707)", () => {
   const span = (weekday: number, opens: number, closes: number) => ({
     weekday,
     interval: { opens: { minutes: opens }, closes: { minutes: closes } },
@@ -154,10 +154,10 @@ describe("the minutes until the kitchen has to start while closed (#707)", () =>
       160,
     ],
     [
-      "by the wished time in the opening before",
+      "until its opening, seen from the end of the one before",
       saturday(1050),
       "2026-11-21T13:30:00Z",
-      120,
+      180,
     ],
     ["0 when it is due in it", saturday(870), "2026-11-21T13:00:00Z", 0],
     ["0 after closing", saturday(870), "2026-11-21T13:31:00Z", 0],
@@ -168,15 +168,90 @@ describe("the minutes until the kitchen has to start while closed (#707)", () =>
       420,
     ],
     [
-      "until the time itself when no opening has it any more",
+      "0 when no opening has it any more: only the wished time counts",
       saturday(1030),
       "2026-11-21T15:50:00Z",
-      20,
+      0,
+    ],
+    [
+      "until its opening also while an earlier one runs",
+      saturday(1055),
+      "2026-11-21T13:20:00Z",
+      190,
     ],
   ])("%s", (_, placed, now, minutes) => {
     expect(minutesUntilKitchen(placed, 30, ZONE, new Date(now), schedule)).toBe(
       minutes,
     );
+  });
+
+  // "In der Küche" is never taken back: whatever the hours, through a
+  // day and a night, for times all over it
+  const close = {
+    ...schedule,
+    // 14:45 is within an hour of the end of the opening before
+    openingHours: {
+      intervals: [
+        span(6, 690, 870),
+        span(6, 885, 960),
+        span(6, 1050, 1440),
+        span(7, 0, 60),
+        span(7, 720, 1260),
+      ],
+    },
+  } as unknown as ServiceSchedule;
+  const holiday = (day: string) => ({
+    ...close,
+    holidays: [{ id: "h", firstDay: day, lastDay: day }],
+  });
+  const SUNDAY = holiday("2026-11-22") as unknown as ServiceSchedule;
+  const SATURDAY = holiday("2026-11-21") as unknown as ServiceSchedule;
+  it.each([
+    ["the hours stay", close, close],
+    ["Sunday is a holiday", SUNDAY, SUNDAY],
+    ["Saturday becomes a holiday", close, SATURDAY],
+    ["Sunday becomes a holiday", close, SUNDAY],
+    ["the hours can no longer be read", close, null],
+  ])("never begin again once they are over: %s", (_, before, after) => {
+    const start = Date.parse("2026-11-20T23:00:00Z");
+    const back: string[] = [];
+    for (const [date, last] of [
+      ["2026-11-21", 1435],
+      ["2026-11-22", 60],
+    ] as const) {
+      for (let minutes = 0; minutes <= last; minutes += 15) {
+        const placed = order("2026-11-20T23:00:00Z", { date, minutes });
+        const left = (at: number, hours: ServiceSchedule | null) =>
+          minutesUntilKitchen(
+            placed,
+            30,
+            ZONE,
+            new Date(start + at * 60_000),
+            hours,
+          );
+        let hasStarted = false;
+        for (let at = 0; at < 26 * 60; at += 5) {
+          if (hasStarted && (left(at, before) || left(at, after))) {
+            back.push(`${date} ${minutes} at ${at}`);
+            break;
+          }
+          hasStarted ||= left(at, before) === 0;
+        }
+      }
+    }
+    expect(back).toEqual([]);
+  });
+
+  it("stay over for an order after midnight on a holiday", () => {
+    const placed = order("2026-11-21T19:00:00Z", {
+      date: "2026-11-22",
+      minutes: 30,
+    });
+    for (const now of ["2026-11-21T22:59:00Z", "2026-11-21T23:00:00Z"]) {
+      expect(minutesUntilKitchen(placed, 30, ZONE, new Date(now), SUNDAY)).toBe(
+        0,
+      );
+    }
   });
 });
 
