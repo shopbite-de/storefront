@@ -10,8 +10,6 @@ addReservationMessages();
 
 defineProps<{ variant: "contact" | "fact" }>();
 const { hasPhone } = useReservationWords();
-// a request without an answer, left behind on the way here
-onMounted(keptTableAttempt);
 </script>
 
 <template>
