@@ -112,8 +112,10 @@ Feature: Asking for a table
   Scenario: A link that leads nowhere
     When I open the link of a table that does not exist
     Then I read "Nicht gefunden" and can call
+    And I am told "Bei Fragen rufen Sie uns gern an."
     When I open the link of a table without its code
     Then I read "Der Link ist unvollständig" and can call
+    And I am told "Bitte öffnen Sie den ganzen Link, oder rufen Sie uns an."
 
   Scenario: The secret code stays in the link
     Given what the page tells anybody is watched
@@ -225,6 +227,45 @@ Feature: Asking for a table
     When the shop answers again and I start over
     Then I choose people, day and time again
     And my first request is cancelled at the restaurant
+
+  Scenario: Starting over keeps a table that is confirmed meanwhile
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "19:00"
+    And I enter my name and number
+    And I tap twice on send, and the answer is lost
+    And the restaurant answers my request with "confirmed"
+    And the shop answers again and I start over
+    Then my table is "Bestätigt"
+    And my first request is still confirmed at the restaurant
+
+  Scenario: Nothing of a request without an answer stays for long
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "19:00"
+    And I enter my name and number
+    And I tap twice on send, and the answer is lost
+    Then the tab still knows my number
+    When I open the imprint, and half an hour passes
+    Then the tab no longer knows my number
+
+  Scenario: A table in another night than the one asked for
+    Given the restaurant is open until after midnight
+    And the restaurant offers the night before instead
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "00:30"
+    Then I am shown the night before, and can still decide
+
+  Scenario: Nothing can be changed while the tables are looked for
+    When I open the page for a table on a phone
+    And I look for a table, and the answer takes its time
+    Then people, day and time are locked until it is there
+
+  Scenario: Nothing free, and nobody to call
+    Given the shop has no telephone number
+    When I open the page for a table on a phone
+    And nothing is free
+    And I look for a table for 2 tomorrow at "19:00"
+    Then I read the heading "Nichts frei"
+    And nobody is asked to call
 
   Scenario: Starting over while the shop does not answer
     When I open the page for a table on a phone

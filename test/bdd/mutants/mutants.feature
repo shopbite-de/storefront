@@ -1809,3 +1809,40 @@ Feature: Mutants of the behaviour scenarios
     Given guests can ask for tables of 2, 4 and 4 online
     When I open the page for a table on a phone
     Then nobody is asked to call
+
+  @fail
+  Scenario: M227 a cancelled request said to be still confirmed
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I withdraw my request
+    Then my first request is still confirmed at the restaurant
+
+  @fail
+  Scenario: M228 a number said to be gone while the request waits
+    Given guests can ask for tables of 2, 4 and 4 online
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "19:00"
+    And I enter my name and number
+    And I tap twice on send, and the answer is lost
+    Then the tab no longer knows my number
+
+  @fail
+  Scenario: M229 the night asked for said to be the one before
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant is open until after midnight
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "01:00"
+    Then I am shown the night before, and can still decide
+
+  @fail
+  Scenario: M230 fields said to be locked before the search
+    Given guests can ask for tables of 2, 4 and 4 online
+    When I open the page for a table on a phone
+    Then people, day and time are locked until it is there
+
+  @fail
+  Scenario: M231 nothing said to be free while tables are
+    Given guests can ask for tables of 2, 4 and 4 online
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "19:00"
+    Then I read the heading "Nichts frei"
