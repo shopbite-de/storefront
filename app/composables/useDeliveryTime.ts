@@ -408,6 +408,17 @@ export function useDeliveryTime(
   }
 
   /**
+   * A time of last night's opening from before midnight, which has passed:
+   * read as one of today it would be after the opening's end.
+   */
+  function isBeforeMidnight(time: string): boolean {
+    const [last] = openings.value;
+    if (!last || last !== open.value || last.span.opens >= 0) return false;
+    const minutes = minutesInWindow(time, 0, MINUTES_PER_DAY) ?? 0;
+    return minutes >= last.span.opens + MINUTES_PER_DAY;
+  }
+
+  /**
    * A human-readable error for a chosen time, or null if it is valid (or
    * empty).
    */
@@ -419,6 +430,9 @@ export function useDeliveryTime(
     if (!open.value) return helperText.value;
     const minutes = minutesOf(selectedTime);
     if (minutes === null) return t("order.deliveryTime.invalidTime");
+    if (isBeforeMidnight(selectedTime)) {
+      return t("order.deliveryTime.passed", { time: minTime.value ?? "" });
+    }
     if (minutes < open.value.earliest) {
       return t("order.deliveryTime.tooEarly", { time: minTime.value ?? "" });
     }

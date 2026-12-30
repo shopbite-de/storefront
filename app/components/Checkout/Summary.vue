@@ -748,7 +748,6 @@ const isValidTime = ref(false);
 const wasImpossible = ref<boolean | null>(null);
 const canJudge = computed(
   () =>
-    isPressWithDaysAhead.value &&
     isKnown.value &&
     isMethodKnown.value &&
     selection.value?.shippingMethodId === pressedMethod.value,

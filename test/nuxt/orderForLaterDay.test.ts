@@ -1150,7 +1150,7 @@ describe("the checkout with orders for later days (#694)", () => {
       expect(told()).toContain(ONLY);
     });
 
-    it("leaves the message alone in a shop without days ahead", async () => {
+    it("goes in a shop without days ahead too", async () => {
       page.unmount();
       sessionStorage.clear();
       delete shop().preorderDays;
@@ -1164,7 +1164,7 @@ describe("the checkout with orders for later days (#694)", () => {
       expect(words).toContain("wurde noch nicht aufgegeben");
       await switchTo(30);
       expect(button()).toBe(ORDERS);
-      expect(told()).not.toBe("");
+      expect(told()).toBe("");
     });
   });
 

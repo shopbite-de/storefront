@@ -264,6 +264,46 @@ describe("the press on a checkout from the background (#653)", () => {
     expect(isTold(page)).toBe(false);
   });
 
+  it.each([
+    ["one opening a day", ONCE],
+    ["two openings", TWICE],
+  ])(
+    "takes the message back when another method makes the time possible, with %s",
+    async (_, schedule) => {
+      state.schedule = schedule;
+      const page = await checkoutAt("12:00");
+      await field(page).setValue("12:35");
+      setTime("12:12");
+      await press(page);
+      expect(isTold(page)).toBe(true);
+      expect(mocks.placeOrder).not.toHaveBeenCalled();
+      switchTo("pickup", 15);
+      await flushPromises();
+      expect(isTold(page)).toBe(false);
+      await press(page);
+      expect(orderedFor()).toEqual([{ date: "2026-11-19", time: "12:35" }]);
+    },
+  );
+
+  // the server refused what this page holds possible: only a choice helps
+  it("keeps the message when only the server refused the time", async () => {
+    state.schedule = ONCE;
+    mocks.placeOrder.mockRejectedValueOnce({
+      data: { data: { code: "outside_ordering_window" } },
+    });
+    const page = await checkoutAt("12:00");
+    await field(page).setValue("12:35");
+    await press(page);
+    expect(isTold(page)).toBe(true);
+    switchTo("pickup", 15);
+    await flushPromises();
+    switchTo("delivery", 45);
+    await flushPromises();
+    switchTo("pickup", 15);
+    await flushPromises();
+    expect(isTold(page)).toBe(true);
+  });
+
   it("names the earliest time of the moment while the message stands", async () => {
     state.schedule = TWICE;
     const page = await checkoutAt("12:00");
