@@ -121,16 +121,15 @@ export function answerReservations<Body, Answer>(
     sender: ReservationSender,
   ) => Promise<Answer>,
 ): Promise<Answer> {
+  // off in this shop: as if the route did not exist, like its pages. The
+  // backend's own "off" is the 409 `reservations_off`
+  if (!isFeatureOn("reservations", useRuntimeConfig(event))) {
+    throw createError({ statusCode: 404, statusMessage: "Not Found" });
+  }
   assertSameOriginWrite(event);
   answerPrivately(event);
   const { reservations } = useBackend(event);
   return answerDomain(async () => {
-    if (!isFeatureOn("reservations", useRuntimeConfig(event))) {
-      throw new DomainError(
-        "reservations_off",
-        "The shop has it switched off.",
-      );
-    }
     const body = read(await readSmallBody(event, MAX_BODY_BYTES));
     return ask(reservations, body, contactSender(event));
   });
