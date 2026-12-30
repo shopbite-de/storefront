@@ -3,17 +3,21 @@ import { shopLocale } from "#shopbite-locale";
 /**
  * How the pages of table requests (#714) name a day, a table and the
  * telephone. A visit after midnight belongs to the evening before, but its
- * date is the next one: it is named as the checkout names it.
+ * date is the next one: it is named as a night.
  */
 export function useReservationWords() {
   const { t } = useI18n();
   const contact = useShopContact();
 
-  /** "In der Nacht auf Samstag, 2. Januar", as the start of a line. */
-  function nightTo(date: string): string {
-    const words = t("order.deliveryTime.day.inTheNightTo", {
+  /** "in der Nacht auf Samstag, 2. Januar" */
+  const inTheNightTo = (date: string) =>
+    t("reservation.shared.night", {
+      from: longDay(shiftDate(date, -1), shopLocale.language),
       day: longDay(date, shopLocale.language),
     });
+  /** The same as the start of a line. */
+  function nightTo(date: string): string {
+    const words = inTheNightTo(date);
     return (
       words.charAt(0).toLocaleUpperCase(shopLocale.language) + words.slice(1)
     );
@@ -36,8 +40,17 @@ export function useReservationWords() {
   /** The text, and to call; without a number the text alone. */
   const orCall = (
     text: string,
-    call: "pleaseCall" | "mayCall" | "callFirst" = "pleaseCall",
+    call:
+      "pleaseCall" | "mayCall" | "callFirst" | "withQuestions" = "pleaseCall",
   ) => (hasPhone.value ? `${text} ${t(`reservation.shared.${call}`)}` : text);
 
-  return { nightTo, visitDay, visitTime, tableName, hasPhone, orCall };
+  return {
+    inTheNightTo,
+    nightTo,
+    visitDay,
+    visitTime,
+    tableName,
+    hasPhone,
+    orCall,
+  };
 }

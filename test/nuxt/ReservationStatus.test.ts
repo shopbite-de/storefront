@@ -48,6 +48,17 @@ describe("a reservation on its page (#714)", () => {
     expect(text).not.toContain("UhrFreitag");
   });
 
+  it("names the night of a hold time after midnight too", async () => {
+    const text = await shown({
+      startsAt: "2027-01-09T00:30:00+01:00",
+      endsAt: "2027-01-09T01:30:00+01:00",
+      answerBy: "2027-01-09T00:10:00+01:00",
+    });
+    expect(text).toContain(
+      "Wir antworten bis 00:10 Uhr in der Nacht auf Samstag, 9. Januar.",
+    );
+  });
+
   it("promises no moment that is the visit itself", async () => {
     const text = await shown({ answerBy: "2027-01-08T19:00:00+01:00" });
     expect(text).toContain("Wir antworten, bevor Ihr Besuch beginnt.");

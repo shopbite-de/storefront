@@ -5,9 +5,11 @@
       "people": "1 person | {count} people",
       "time": "{time}",
       "at": "{day}, {time}",
+      "night": "night of {from} to {day}",
       "call": "Call: {phone}",
       "pleaseCall": "Please call us.",
       "mayCall": "Feel free to call us.",
+      "withQuestions": "If you have any questions, feel free to call us.",
       "callFirst": "Please call us before you send a new request.",
       "table": "Table {table}, {room}",
       "failedTitle": "That did not work just now."
@@ -22,7 +24,7 @@
       "people": "People",
       "morePeople": "More",
       "largerGroup": "For more than {people} people, please call us.",
-      "largestGroup": "Online you can book for up to {people} people.",
+      "largestGroup": "You can request a table online for up to {people} people.",
       "day": "Day",
       "today": "Today, {day}",
       "tomorrow": "Tomorrow, {day}",
@@ -48,6 +50,7 @@
     "none": {
       "title": "Please call us",
       "titleWithoutPhone": "Not possible online right now",
+      "titleNothingFree": "Nothing free",
       "groupTooLarge": "A group of this size cannot be booked online.",
       "nothingFree": "Nothing is free online around that time.",
       "tooManyRequests": "Many requests are waiting for our answer right now.",
@@ -106,10 +109,12 @@
         "text": "This visit is over."
       },
       "answerBy": "We will answer by {when}.",
+      "answerByNight": "We will answer by {time} on the {night}.",
       "answerBefore": "We will answer before your visit begins.",
       "incomplete": {
         "title": "The link is incomplete",
-        "text": "Please open the whole link."
+        "text": "Please open the whole link.",
+        "textOrCall": "Please open the whole link, or call us."
       },
       "unknown": {
         "title": "Not found",

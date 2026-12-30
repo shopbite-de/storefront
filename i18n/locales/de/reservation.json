@@ -5,9 +5,11 @@
       "people": "1 Person | {count} Personen",
       "time": "{time} Uhr",
       "at": "{day}, {time} Uhr",
+      "night": "in der Nacht auf {day}",
       "call": "Anrufen: {phone}",
       "pleaseCall": "Bitte rufen Sie uns an.",
       "mayCall": "Rufen Sie uns gern an.",
+      "withQuestions": "Bei Fragen rufen Sie uns gern an.",
       "callFirst": "Bitte rufen Sie uns an, bevor Sie neu anfragen.",
       "table": "Tisch {table}, {room}",
       "failedTitle": "Das hat gerade nicht geklappt."
@@ -48,6 +50,7 @@
     "none": {
       "title": "Bitte rufen Sie uns an",
       "titleWithoutPhone": "Online geht es gerade nicht",
+      "titleNothingFree": "Nichts frei",
       "groupTooLarge": "Für so viele Personen geht es online nicht.",
       "nothingFree": "Online ist rund um diese Zeit nichts frei.",
       "tooManyRequests": "Gerade warten viele Anfragen auf unsere Antwort.",
@@ -106,10 +109,12 @@
         "text": "Dieser Termin ist vorbei."
       },
       "answerBy": "Wir antworten bis {when}.",
+      "answerByNight": "Wir antworten bis {time} Uhr {night}.",
       "answerBefore": "Wir antworten, bevor Ihr Besuch beginnt.",
       "incomplete": {
         "title": "Der Link ist unvollständig",
-        "text": "Bitte öffnen Sie den ganzen Link."
+        "text": "Bitte öffnen Sie den ganzen Link.",
+        "textOrCall": "Bitte öffnen Sie den ganzen Link, oder rufen Sie uns an."
       },
       "unknown": {
         "title": "Nicht gefunden",

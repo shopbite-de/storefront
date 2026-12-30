@@ -58,7 +58,9 @@ const TITLES = computed(
       details: "reservation.details.title",
       none: hasPhone.value
         ? "reservation.none.title"
-        : "reservation.none.titleWithoutPhone",
+        : none.value === "nothing_free"
+          ? "reservation.none.titleNothingFree"
+          : "reservation.none.titleWithoutPhone",
     }) as const,
 );
 /** Below the form: a search that failed, or a request nobody can tell of. */

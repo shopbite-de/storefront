@@ -9,7 +9,7 @@ import type { Reservation } from "../../../shared/domain";
  */
 const props = defineProps<{ reservation: Reservation | null }>();
 const { t } = useI18n();
-const { visitDay, tableName, orCall } = useReservationWords();
+const { inTheNightTo, visitDay, tableName, orCall } = useReservationWords();
 
 const STATES = {
   requested: "neutral",
@@ -52,8 +52,14 @@ const answerBy = computed(() => {
     return t("reservation.status.answerBefore");
   }
   const at = new Date(until);
-  const { date } = restaurantNow(at, timeZone);
+  const { date, minutes } = restaurantNow(at, timeZone);
   const isToday = date === restaurantNow(shopNow(), timeZone).date;
+  if (!isToday && partOfDayAt(minutes) === "night") {
+    return t("reservation.status.answerByNight", {
+      time: clockOf(until, timeZone),
+      night: inTheNightTo(date),
+    });
+  }
   return t("reservation.status.answerBy", {
     when: isToday
       ? t("reservation.shared.time", { time: clockOf(until, timeZone) })
