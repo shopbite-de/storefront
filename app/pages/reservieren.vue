@@ -1,0 +1,174 @@
+<script setup lang="ts">
+import "../../i18n/runtime/reservation";
+import type { RequestedReservation } from "../../shared/domain";
+import type { TableRequestStep } from "~/composables/useTableRequest";
+
+// A guest asks for a table (#714): people, day and time, a free time, name
+// and number. The answer is on the page /reservierung.
+assertReservationsOn();
+
+const { t } = useI18n();
+useSeoMeta({
+  title: t("reservation.form.title"),
+  robots: "noindex, nofollow",
+});
+
+const { config, timeZone } = useShopConfig();
+const { refresh: loadHours } = useOpeningHours();
+const { refresh: loadHolidays } = useHolidays();
+onServerPrefetch(() => Promise.all([loadHours(), loadHolidays()]));
+
+const router = useRouter();
+const answered = useState<RequestedReservation | null>("table-answer");
+const request = useTableRequest((reservation) => {
+  answered.value = reservation;
+  // the page of the request goes: "back" must not lead to a sent form
+  void router.replace({
+    name: "reservierung",
+    hash: `#${reservation.code}`,
+  });
+});
+const { step, wish, answer, option, details, problem, isLocked } = request;
+
+/** Known to the shop's configuration, which the browser reads live. */
+const offer = computed(() => config.value?.reservations);
+const none = computed(
+  () => request.none.value ?? (config.value && !offer.value ? "off" : null),
+);
+const NONE = {
+  off: "reservation.none.off",
+  group_too_large: "reservation.none.groupTooLarge",
+  nothing_free: "reservation.none.nothingFree",
+  too_many_requests: "reservation.none.tooManyRequests",
+} as const;
+/** The shop's switch counts at once, but never against an open request. */
+const isOff = computed(() => none.value === "off" && !isLocked.value);
+const shown = computed<TableRequestStep | "none">(() => {
+  if (isOff.value) return "none";
+  if (step.value === "options" && none.value) return "none";
+  return step.value;
+});
+const TITLES = {
+  wish: null,
+  options: "reservation.options.title",
+  details: "reservation.details.title",
+  none: "reservation.none.title",
+} as const;
+
+// Each step is an entry of the browser's history, so "back" leads to the
+// step before and not out of the form.
+const page = useTemplateRef<HTMLElement>("page");
+const heading = useTemplateRef<HTMLElement>("heading");
+let isFromHistory = false;
+watch(step, (next) => {
+  if (isFromHistory) return;
+  const state = { tableStep: next };
+  void router.push({ name: "reservieren", state, force: true });
+});
+const stopFollowing = router.afterEach((to) => {
+  if (to.name !== "reservieren") return;
+  const { tableStep = "wish" } = (history.state ?? {}) as {
+    tableStep?: TableRequestStep;
+  };
+  if (tableStep === step.value) return;
+  isFromHistory = true;
+  request.goTo(tableStep);
+  void nextTick(() => {
+    isFromHistory = false;
+  });
+});
+onBeforeUnmount(stopFollowing);
+watch(shown, async () => {
+  await nextTick();
+  heading.value?.focus({ preventScroll: true });
+  page.value?.scrollIntoView({ block: "start" });
+});
+
+onMounted(request.resume);
+</script>
+
+<template>
+  <div
+    ref="page"
+    class="mx-auto flex min-h-svh w-full max-w-xl scroll-mt-24 flex-col gap-6 px-4 pt-6 pb-16 font-body text-sb-ink sm:px-6 sm:pt-12"
+  >
+    <header class="flex flex-col gap-2">
+      <h1
+        :ref="TITLES[shown] ? undefined : 'heading'"
+        tabindex="-1"
+        class="font-display text-4xl leading-none focus:outline-none sm:text-5xl"
+      >
+        {{ $t("reservation.form.title") }}
+      </h1>
+      <p v-if="!isOff" class="text-sb-ink-muted">
+        {{ $t("reservation.shared.onlyConfirmed") }}
+      </p>
+    </header>
+    <h2
+      v-if="TITLES[shown]"
+      ref="heading"
+      tabindex="-1"
+      class="font-display text-2xl focus:outline-none"
+    >
+      {{ $t(TITLES[shown]!) }}
+    </h2>
+
+    <template v-if="shown === 'none' && none">
+      <p>{{ $t(NONE[none]) }}</p>
+      <TableRequestCallButton variant="primary" block />
+      <SbButton
+        v-if="!isOff"
+        variant="ghost"
+        block
+        @click="request.goTo('wish')"
+        >{{ $t("reservation.options.other") }}</SbButton
+      >
+    </template>
+    <template v-else-if="shown === 'options' && answer">
+      <TableRequestOptions
+        :answer="answer"
+        :asked="request.asked.value"
+        :is-gone="problem?.kind === 'gone'"
+        @choose="request.choose"
+        @back="request.goTo('wish')"
+      />
+    </template>
+    <TableRequestDetails
+      v-else-if="shown === 'details' && option"
+      v-model="details"
+      :option="option"
+      :people="wish.people"
+      :time-zone="answer?.timeZone ?? timeZone"
+      :problem="problem"
+      :refused-fields="request.refusedFields.value"
+      :sending="request.isSending.value"
+      :locked="isLocked"
+      @send="request.send"
+      @change="request.goTo('wish')"
+      @start-over="request.startOver"
+    />
+    <template v-else>
+      <TableRequestWish
+        v-model:people="wish.people"
+        v-model:day="wish.day"
+        v-model:time="wish.time"
+        :largest-group="offer?.largestGroup ?? 6"
+        :days-ahead="offer?.daysAhead ?? 14"
+        :loading="request.isSearching.value"
+        @search="request.findTables"
+      />
+      <SbLoadFailed
+        v-if="problem"
+        :title="$t('reservation.shared.failedTitle')"
+        :text="
+          problem.kind === 'limited' && problem.minutes
+            ? $t('reservation.details.limited', { minutes: problem.minutes })
+            : $t('reservation.form.searchFailed')
+        "
+        :loading="request.isSearching.value"
+        @retry="request.findTables"
+      />
+      <TableRequestCallButton block />
+    </template>
+  </div>
+</template>
