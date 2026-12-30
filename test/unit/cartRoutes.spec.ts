@@ -202,11 +202,33 @@ describe("a visitor who comes back", () => {
       });
       await vi.waitFor(() => expect(noteVisit).toHaveBeenCalledOnce());
 
-      // the page's other requests bring the new cookie
+      // the page's other requests bring the new cookie, and no write waits
       await send(client, { method: "GET", path: "/api/cart" });
+      expect((await addCola(client)).error).toBeUndefined();
       expect(noteVisit).toHaveBeenCalledOnce();
     },
   );
+
+  it("tells it once, also when a hundred requests bring the old cookie", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await setup();
+    const noteVisit = vi.fn(async () => {});
+    backend.customer.noteVisit = noteVisit;
+    const client = browser();
+    await addCola(client);
+    vi.setSystemTime(Date.now() + 25 * 3_600_000);
+    const old = Object.fromEntries(client.cookies);
+    const visit = () =>
+      send(browser(old), { method: "GET", path: "/api/cart" });
+    await Promise.all(Array.from({ length: 100 }, visit));
+    await vi.waitFor(() => expect(noteVisit).toHaveBeenCalled());
+    await visit();
+    expect(noteVisit).toHaveBeenCalledOnce();
+    // and again the next day
+    vi.setSystemTime(Date.now() + 25 * 3_600_000);
+    await visit();
+    await vi.waitFor(() => expect(noteVisit).toHaveBeenCalledTimes(2));
+  });
 });
 
 describe("POST /api/cart/lines", () => {

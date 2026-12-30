@@ -81,22 +81,19 @@ export async function answerVisitor<T>(
 
 /**
  * Tells the backend of the visitor's first request in more than a day,
- * while the answer is on its way. In the visitor's turn, so that it never
- * runs beside a change of theirs.
+ * while the answer is on its way. Not in the visitor's turn: their next
+ * write does not wait for it.
  */
 export function noteVisit(
   event: H3Event,
   backend: Backend,
   session: BackendSession,
 ): void {
-  const visitor = useVisitorSession(event);
-  if (!visitor.isExtended()) return;
-  const noted = visitor
-    .exclusive(() => backend.customer.noteVisit(session))
-    .catch((error) => {
-      // the next day's visit tells it again
-      console.warn("[session] visit not noted", statusOf(error));
-    });
+  if (!useVisitorSession(event).isExtended()) return;
+  const noted = backend.customer.noteVisit(session).catch((error) => {
+    // the next day's visit tells it again
+    console.warn("[session] visit not noted", statusOf(error));
+  });
   event.waitUntil?.(noted);
 }
 

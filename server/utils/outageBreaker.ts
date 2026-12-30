@@ -35,6 +35,9 @@ export function bypassOutageBreaker<T>(task: () => Promise<T>): Promise<T> {
 export const isOutageBreakerBypassed = (): boolean =>
   bypass.getStore() === true;
 
+/** Shopware does not answer: what nobody waits for need not ask. */
+export const isOutageBreakerOpen = (): boolean => Date.now() < openUntil;
+
 const NO_ANSWER_CODES = new Set([
   "ECONNREFUSED",
   "ECONNRESET",

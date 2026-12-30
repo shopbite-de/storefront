@@ -407,8 +407,11 @@ describe("Shopware cart: context token", () => {
     await cart.getCart(session);
     expect(write).not.toHaveBeenCalled();
 
-    // forgotten: the context is ended and the cart asked for again
-    send.mockResolvedValue({ data: {} as never, contextToken: "token-2" });
+    // forgotten: the login is ended and the cart asked for again
+    send.mockResolvedValue({
+      data: { customer: {} } as never,
+      contextToken: "token-2",
+    });
     send.mockClear();
     await cart.getCart(session);
     expect(write).toHaveBeenCalledExactlyOnceWith("token-2");
@@ -418,6 +421,7 @@ describe("Shopware cart: context token", () => {
       ),
     ).toEqual([
       "GET /checkout/cart token-1",
+      "GET /context token-1",
       "PATCH /context token-1",
       "GET /checkout/cart token-1",
     ]);

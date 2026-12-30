@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createShopwareBackend } from "../../../server/adapters/shopware";
 import type { VisitorStoreApi } from "../../../server/adapters/shopware/storeApi";
 import type { Backend, BackendSession } from "../../../server/ports";
@@ -45,6 +45,8 @@ function shopware(lifetimeDays: number) {
   const carts = new Map<string, number>();
   const requests: string[] = [];
   const down = new Set<string>();
+  /** A `PATCH /context` that Shopware has begun waits for it. */
+  const slow: { patch?: Promise<void> } = {};
 
   const rowOf = (customer: string) =>
     [...contexts].find(([, context]) => context.customer === customer)?.[0];
@@ -123,7 +125,10 @@ function shopware(lifetimeDays: number) {
         revoke();
       } else if (request === "PATCH /context") {
         const before = stored ?? { updatedAt: now, method: "delivery" };
-        if (isExpired && customer) contexts.delete(contextToken!);
+        await slow.patch;
+        // written to the customer's row, wherever it has gone meanwhile
+        const row = customer && !isDeleted ? rowOf(customer) : undefined;
+        if (row) contexts.delete(row);
         contexts.set(token, {
           ...(isExpired && !customer ? { method: "delivery" } : before),
           ...(customer && { customer }),
@@ -194,6 +199,7 @@ function shopware(lifetimeDays: number) {
     carts,
     requests,
     down,
+    slow,
     now: () => now,
     pass: (ms: number) => (now += ms),
   };
@@ -244,14 +250,12 @@ function storefront(sw: Shopware) {
           });
     const answered = value;
     if (visitor.isExtended()) {
-      background.push(
-        visitor
-          .exclusive(() => sw.backend.customer.noteVisit(session))
-          .catch(() => {}),
-      );
+      background.push(sw.backend.customer.noteVisit(session).catch(() => {}));
     }
-    await Promise.all(background);
-    background = [];
+    if (!sw.slow.patch) {
+      await Promise.all(background);
+      background = [];
+    }
     // the answer has left: nothing may change the cookie any more
     expect(value).toBe(answered);
     return { answer, cookie: value };
@@ -588,5 +592,65 @@ describe("two requests at once when the visit is told", () => {
     await guest.copy().account();
     sw.pass(9 * DAY);
     expect(await guest.account()).toBe(EMAIL);
+  });
+});
+
+describe("a visit Shopware is still taking note of", () => {
+  async function noting() {
+    const guest = await loggedIn(30);
+    let release = () => {};
+    guest.sw.slow.patch = new Promise((resolve) => (release = resolve));
+    guest.sw.pass(2 * DAY);
+    const copy = guest.guest.copy();
+    await guest.guest.account();
+    await vi.waitFor(() =>
+      expect(guest.sw.requests.at(-1)).toBe("PATCH /context"),
+    );
+    return { ...guest, copy, release };
+  }
+
+  it("does not keep the visitor's own writes waiting", async () => {
+    const { guest, release } = await noting();
+    await guest.does("write", ({ cart }, session) => cart.getCart(session));
+    release();
+  });
+
+  // its answer would write the login back to the old token
+  it("is waited for by a logout, which ends the login for good", async () => {
+    const { sw, shop, guest, copy, release } = await noting();
+    const out = guest.logOut();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sw.requests).not.toContain("POST /account/logout");
+    release();
+    await out;
+    delete sw.slow.patch;
+    shop.restart();
+    expect(await copy.account()).toBeNull();
+    expect(await guest.account()).toBeNull();
+  });
+
+  it("is not begun while a logout is on its way", async () => {
+    const { sw, shop, guest } = await loggedIn(30);
+    sw.pass(2 * DAY);
+    const tab = guest.copy();
+    await Promise.all([guest.logOut(), tab.account()]);
+    shop.restart();
+    expect(await tab.account()).toBeNull();
+  });
+});
+
+describe("a page that sends several requests after the login has ended", () => {
+  it("ends it once and leaves no context, so the cart stays", async () => {
+    const { sw, guest } = await loggedIn(1);
+    sw.pass(2 * DAY);
+    sw.requests.length = 0;
+    await Promise.all(Array.from({ length: 6 }, () => guest.copy().dishes()));
+    expect(sw.requests.filter((r) => r === "PATCH /context")).toHaveLength(1);
+    // the customer's own, under a token nobody knows
+    expect(sw.contexts.size).toBe(1);
+    for (let visit = 0; visit < 3; visit++) {
+      sw.pass(3 * DAY);
+      expect(await guest.dishes()).toBe(2);
+    }
   });
 });

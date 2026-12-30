@@ -59,7 +59,8 @@ export interface CustomerPort {
   /**
    * The visitor is back, asked about once a day after the answer is on its
    * way: a backend that forgets visitors some time after their last change
-   * counts from now. It only reads the session.
+   * counts from now. It only reads the session, and runs beside the
+   * visitor's other requests: one that ends a login must win.
    */
   noteVisit(session: BackendSession): Promise<void>;
   /**
