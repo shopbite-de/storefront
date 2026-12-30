@@ -52,6 +52,7 @@
       "tooLate": "This time is after the latest possible time. Until {time} at the latest.",
       "notOnGrid": "Please choose a time in 5-minute steps.",
       "retry": "Try again",
+      "openNow": "We are open now.",
       "holidayNotice": "We are closed for holidays and are not taking orders at the moment.",
       "hoursLoading": "Loading opening hours …",
       "opening": {

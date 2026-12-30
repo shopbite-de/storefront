@@ -354,7 +354,7 @@ Feature: An order for a later opening today
     When I see where my details are asked for
     And I leave the checkout open until the restaurant has opened
     Then I read below the time "Lieferzeit ca. 30 Minuten"
-    And I am no longer told that it is closed
+    And I am told that the restaurant is open now
     And my details are asked for at the same place
 
     Examples:

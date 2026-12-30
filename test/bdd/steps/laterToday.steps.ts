@@ -324,8 +324,15 @@ const closedNotice = (page: Page) =>
   when(page).getByText("Wir haben gerade geschlossen").filter({
     visible: true,
   });
-Then("I am no longer told that it is closed", async ({ page }) => {
+Then("I am told that the restaurant is open now", async ({ page }) => {
   await expect(closedNotice(page)).toHaveCount(0);
+  await expect(
+    when(page)
+      .getByRole("status")
+      .getByText("Wir haben jetzt geöffnet.")
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
 });
 
 Then(

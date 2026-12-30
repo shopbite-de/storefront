@@ -1664,9 +1664,9 @@ Feature: Mutants of the behaviour scenarios
     And the page does not say that the kitchen has started
 
   @fail
-  Scenario: M205 the notice said to be gone although the restaurant is closed
+  Scenario: M205 the restaurant said to be open although it is closed
     Given the restaurant opens within the hour and again for dinner
     And my cart holds a "Spaghetti Bolognese"
     When I go to the checkout
     Then I am told that I order now for after the opening
-    And I am no longer told that it is closed
+    And I am told that the restaurant is open now
