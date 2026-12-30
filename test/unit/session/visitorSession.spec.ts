@@ -454,14 +454,18 @@ describe("visitor session", () => {
     const early = visit(soon);
     await early.scope("shopware", { create: false }).read();
     expect(soon.set).toEqual([]);
-    expect(early.isExtended()).toBe(false);
+    expect(early.takeVisit()).toBe(false);
 
     now += 2 * DAY * 1000;
     const later = jar({ [COOKIE]: value });
     const back = visit(later);
     await back.scope("shopware", { create: false }).read();
     expect(later.set).toHaveLength(1);
-    expect(back.isExtended()).toBe(true);
+    // a page may extend the session and leave the visit to what it loads
+    const beside = visit(jar({ [COOKIE]: value }));
+    await beside.scope("shopware", { create: false }).read();
+    expect(beside.takeVisit()).toBe(true);
+    expect(back.takeVisit()).toBe(false);
     now += 29 * DAY * 1000;
     expect(
       await visit(jar({ [COOKIE]: later.set[0]!.value }))

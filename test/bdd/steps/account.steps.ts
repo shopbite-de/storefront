@@ -1,4 +1,5 @@
 import { expect, type Browser, type Page } from "@playwright/test";
+import { createSealer } from "../../../server/session/seal";
 import { Given, Then, When, type World } from "./fixtures";
 import {
   gotoHydrated,
@@ -243,7 +244,7 @@ Given("somebody has a copy of my session", async ({ page }) => {
 When("I do not visit the shop for a long time", async ({ page, backend }) => {
   // no tab is open that asks for anything meanwhile
   await page.goto("about:blank");
-  await backend.forgetVisitors();
+  await backend.letDaysPass(31);
 });
 
 Then(
@@ -265,3 +266,37 @@ Then(
     }
   },
 );
+
+/** The storefront's session as a browser has it that was away for days. */
+async function ageSession(page: Page, days: number) {
+  const context = page.context();
+  const cookie = (await context.cookies()).find(({ name }) =>
+    name.endsWith("shopbite-session"),
+  )!;
+  const sealer = createSealer({
+    passwords: [process.env.NUXT_VISITOR_SESSION_PASSWORD!],
+    name: cookie.name,
+  });
+  const payload = sealer.unseal(cookie.value) as { t: number };
+  await context.addCookies([
+    {
+      ...cookie,
+      value: sealer.seal({ ...payload, t: payload.t - days * 86_400_000 }),
+    },
+  ]);
+}
+
+When(
+  "I do not visit the shop for {int} days",
+  async ({ page, backend }, days: number) => {
+    // no tab is open that asks for anything meanwhile
+    await page.goto("about:blank");
+    await backend.letDaysPass(days);
+    await ageSession(page, days);
+  },
+);
+
+When("I only look at the start page", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+});

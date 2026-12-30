@@ -21,6 +21,7 @@ import {
 } from "./ordering";
 import { errorCodes, retryAfter, statusOf } from "./request";
 import { text } from "./shop";
+import { visitsNoted } from "./visitor";
 
 /*
  * The customer's account over the Store API with the visitor's context
@@ -367,6 +368,8 @@ export function createShopwareCustomer(
     },
 
     resetPassword: async (session, token, newPassword) => {
+      // one written after the reset would bring its login back
+      await visitsNoted();
       try {
         await shop.post(
           "/account/recovery-password-confirm",

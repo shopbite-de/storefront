@@ -8,7 +8,6 @@ import {
 } from "../../shared/domain";
 import type { BackendSession, CartPort } from "../ports";
 import { cartRevisions } from "./cartRevision";
-import { noteVisit } from "./checkoutRoutes";
 import { receiveBody } from "./requestBody";
 
 /**
@@ -34,14 +33,10 @@ export async function answerCart(
       create: access === "write",
     });
     if (access === "read") {
-      const answer = await cartRevisions.read(session, () =>
-        run(backend.cart, session),
-      );
-      noteVisit(event, backend, session);
-      return answer;
+      return cartRevisions.read(session, () => run(backend.cart, session));
     }
     const visitor = useVisitorSession(event);
-    const answer = await visitor.exclusive(async () => {
+    return visitor.exclusive(async () => {
       // the cookie is older than a state a parallel request sealed: acting
       // on it would write to a replaced token (a throwaway cart)
       if (await visitor.isStale()) {
@@ -52,8 +47,6 @@ export async function answerCart(
       }
       return cartRevisions.write(session, () => run(backend.cart, session));
     });
-    noteVisit(event, backend, session);
-    return answer;
   });
 }
 

@@ -240,7 +240,7 @@ function storefront(sw: Shopware) {
         create: false,
       }),
     };
-    // as `answerVisitor` does
+    // as `answerVisitor` does, and the plugin when the request has ended
     const answer =
       access === "read"
         ? await run(sw.backend, session)
@@ -249,7 +249,7 @@ function storefront(sw: Shopware) {
             return run(sw.backend, session);
           });
     const answered = value;
-    if (visitor.isExtended()) {
+    if (visitor.takeVisit()) {
       background.push(sw.backend.customer.noteVisit(session).catch(() => {}));
     }
     if (!sw.slow.patch) {
@@ -627,6 +627,21 @@ describe("a visit Shopware is still taking note of", () => {
     shop.restart();
     expect(await copy.account()).toBeNull();
     expect(await guest.account()).toBeNull();
+  });
+
+  it("is waited for by a password reset, which ends every login", async () => {
+    const { sw, shop, copy, release } = await noting();
+    const reset = sw.backend.customer.resetPassword(
+      { read: async () => undefined, write: async () => {} } as never,
+      "hash",
+      "another123",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    release();
+    await reset;
+    delete sw.slow.patch;
+    shop.restart();
+    expect(await copy.account()).toBeNull();
   });
 
   it("is not begun while a logout is on its way", async () => {

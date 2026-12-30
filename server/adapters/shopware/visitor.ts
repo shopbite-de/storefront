@@ -72,6 +72,14 @@ async function changeLogin<T>(token: string, run: () => Promise<T>) {
 }
 
 /**
+ * Resolves when the visits being noted now have been. For a password reset:
+ * it ends the logins of a customer whose tokens it does not know.
+ */
+export async function visitsNoted(): Promise<void> {
+  await Promise.allSettled(noting.values());
+}
+
+/**
  * A request with the visitor's token; a new one goes into the session.
  *
  * Shopware forgets a visitor `shopware.api.store.context_lifetime` after
@@ -132,7 +140,8 @@ export async function sendForVisitor<T>(
  * Accepted: a guest who went back to the default method has a stored context
  * that looks like none, so their cart ends that long after the change.
  *
- * Nobody waits for it, so its failure says nothing to the outage breaker.
+ * Nobody waits for it, so its failure says nothing to the outage breaker,
+ * and it is not sent again: the visit of another day tells it.
  */
 export async function noteVisit(
   api: VisitorStoreApi,

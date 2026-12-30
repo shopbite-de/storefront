@@ -124,8 +124,12 @@ async function send(client: ReturnType<typeof browser>, request: Request) {
     event: TestEvent,
   ) => Promise<unknown>;
   const event = eventOf(client, request);
+  const { noteVisit } = await import("../../server/utils/visitorSession");
   try {
-    return { event, body: await handler(event), error: undefined };
+    const body = await handler(event);
+    // as the plugin does when a request has ended
+    noteVisit(event as never);
+    return { event, body, error: undefined };
   } catch (error) {
     return {
       event,

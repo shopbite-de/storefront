@@ -189,11 +189,12 @@ export interface VisitorSession {
    */
   id(): Promise<string | null>;
   /**
-   * This request extended the session, the first one here in a day (more
-   * may bring the same cookie). A backend that forgets visitors is told of
-   * the visit then.
+   * Whether the backend is to be told of this visit: true once, for the
+   * first one of a day's requests that asks. Any request that extended the
+   * session may ask, since several bring the same cookie (a page and what
+   * it loads); one that does not ask leaves it to the others.
    */
-  isExtended(): boolean;
+  takeVisit(): boolean;
   /**
    * Takes over a backend token that an older storefront kept in a cookie
    * the browser could read (the Shopware layer's `sw-context-token`), once:
@@ -266,7 +267,7 @@ export function createVisitorSession(options: {
         ) {
           current = { ...payload, t: now() };
           seal(current);
-          extended = registry.isFirstOfDay(payload.sid, now());
+          extended = true;
           return current;
         }
       }
@@ -365,7 +366,8 @@ export function createVisitorSession(options: {
       await load();
       return current?.sid ?? null;
     },
-    isExtended: () => extended,
+    takeVisit: () =>
+      extended && !!current && registry.isFirstOfDay(current.sid, now()),
     exclusive: async (task) => {
       const payload = await load();
       if (!payload || holding) return task();

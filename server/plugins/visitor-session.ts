@@ -1,4 +1,8 @@
-import { sessionSettings, useVisitorSession } from "../utils/visitorSession";
+import {
+  noteVisit,
+  sessionSettings,
+  useVisitorSession,
+} from "../utils/visitorSession";
 
 /**
  * The storefront session (ADR 0001, step 4).
@@ -12,6 +16,9 @@ import { sessionSettings, useVisitorSession } from "../utils/visitorSession";
  * (the layer's context of steps 4 to 6 is gone, step 7).
  * `event.context.shopbiteHasVisitorSession` tells the app whether the
  * request brought a session (`app/plugins/visitor-has-session.server.ts`).
+ *
+ * The first request of a visitor in more than a day tells the backend of
+ * the visit when it has ended (`noteVisit`).
  */
 export default defineNitroPlugin((nitroApp) => {
   // the build prerenders pages without visitors (and without the secret)
@@ -31,5 +38,11 @@ export default defineNitroPlugin((nitroApp) => {
     // starts one before the first write when not
     event.context.shopbiteHasVisitorSession = async () =>
       (await useVisitorSession(event).id()) !== null;
+  });
+
+  // every request, a page like a route; a failed one ends in `error` only
+  nitroApp.hooks.hook("afterResponse", (event) => noteVisit(event));
+  nitroApp.hooks.hook("error", (_error, { event }) => {
+    if (event) noteVisit(event);
   });
 });

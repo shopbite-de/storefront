@@ -119,8 +119,10 @@ export interface Backend {
    * suggestions of the search are (memory only).
    */
   answerSectionDishes(answer: SectionDishes): Promise<void>;
-  /** During a scenario: nobody visits for so long that the backend forgets. */
-  forgetVisitors(): Promise<void>;
+  /** During a scenario: so many days pass at the backend without a visit. */
+  letDaysPass(days: number): Promise<void>;
+  /** A login lasts for weeks (the shopware project), not Shopware's day. */
+  keepsLogins(): Promise<boolean>;
   /** During a scenario: the guest can choose between two payment methods. */
   offerTwoPayments(): Promise<void>;
   /** During a scenario: a delivery cannot be paid in cash (memory only). */
@@ -172,6 +174,23 @@ async function poll<T>(
   }
 }
 
+/** SQL in the stack's database: no API reaches the visitors' contexts. */
+const database = (sql: string) =>
+  promisify(execFile)("docker", [
+    "compose",
+    "-p",
+    process.env.BDD_PROJECT ?? "bdd",
+    "exec",
+    "-T",
+    "database",
+    "mariadb",
+    "-ushopware",
+    "-pshopware",
+    "shopware",
+    "-e",
+    sql,
+  ]);
+
 // --- memory ----------------------------------------------------------------
 
 function memoryBackend(request: APIRequestContext): Backend {
@@ -184,7 +203,7 @@ function memoryBackend(request: APIRequestContext): Backend {
       freeExtra?: string;
       deliveryCosts?: number;
       holdsPaymentMethod?: boolean;
-      forgetsVisitors?: boolean;
+      daysPass?: number;
       searchFails?: boolean;
       sectionDishes?: SectionDishes;
       cashForPickupOnly?: boolean;
@@ -225,7 +244,7 @@ function memoryBackend(request: APIRequestContext): Backend {
         ...(scenario.holdsPaymentMethod !== undefined && {
           holdsPaymentMethod: scenario.holdsPaymentMethod,
         }),
-        ...(scenario.forgetsVisitors && { forgetsVisitors: true }),
+        ...(scenario.daysPass && { daysPass: scenario.daysPass }),
         ...(scenario.cashForPickupOnly !== undefined && {
           cashForPickupOnly: scenario.cashForPickupOnly,
         }),
@@ -276,7 +295,8 @@ function memoryBackend(request: APIRequestContext): Backend {
       const response = await request.get("/api/_test/held");
       return ((await response.json()) as { held: number }).held;
     },
-    forgetVisitors: () => send("PATCH", { forgetsVisitors: true }),
+    letDaysPass: (daysPass) => send("PATCH", { daysPass }),
+    keepsLogins: async () => true,
     // the demo restaurant takes cash and card
     offerTwoPayments: async () => {},
     takeCashForPickupOnly: () => send("PATCH", { cashForPickupOnly: true }),
@@ -698,23 +718,33 @@ function shopwareBackend(request: APIRequestContext): Backend {
     async heldPaymentMethods() {
       throw new Error("A Shopware cannot be held (@memory-only).");
     },
-    // no API reaches the visitors' contexts: in the stack's database. Longer
-    // than the lifetime of the shopware project (30 days) and Shopware's own
-    async forgetVisitors() {
-      await promisify(execFile)("docker", [
-        "compose",
-        "-p",
-        process.env.BDD_PROJECT ?? "bdd",
-        "exec",
-        "-T",
-        "database",
-        "mariadb",
-        "-ushopware",
-        "-pshopware",
-        "shopware",
-        "-e",
-        "UPDATE sales_channel_api_context SET updated_at = updated_at - INTERVAL 31 DAY",
-      ]);
+    letDaysPass: async (days) => {
+      await database(
+        `UPDATE sales_channel_api_context SET updated_at = updated_at - INTERVAL ${Math.trunc(days)} DAY`,
+      );
+    },
+    async keepsLogins() {
+      const send = async (method: string, token?: string) => {
+        const response = await request.fetch(`${shopware}/store-api/context`, {
+          method,
+          data: method === "PATCH" ? {} : undefined,
+          headers: {
+            "sw-access-key": process.env.NUXT_SHOPWARE_ACCESS_TOKEN ?? "",
+            ...(token && { "sw-context-token": token }),
+          },
+        });
+        if (!response.ok()) {
+          throw new Error(`Store API context: HTTP ${response.status()}`);
+        }
+        return response.headers()["sw-context-token"]!;
+      };
+      // of a visitor of its own: does Shopware still know them after 29 days?
+      const token = await send("PATCH");
+      if (!/^\w+$/.test(token)) throw new Error("Not a context token.");
+      await database(
+        `UPDATE sales_channel_api_context SET updated_at = updated_at - INTERVAL 29 DAY WHERE token = '${token}'`,
+      );
+      return (await send("GET", token)) === token;
     },
     async takeCashForPickupOnly() {
       throw new Error("The quickstart has no such rule (@memory-only).");
