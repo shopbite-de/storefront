@@ -10,8 +10,7 @@ export default defineNuxtPlugin({
       return; // no storage, so nothing is kept
     }
     onNuxtReady(async () => {
-      const { followTableAttempt } =
-        await import("~/utils/tableRequestAttempt");
+      const { followTableAttempt } = await import("~/utils/tableAttemptAge");
       followTableAttempt();
     });
   },
