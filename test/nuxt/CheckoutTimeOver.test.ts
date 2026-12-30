@@ -174,12 +174,16 @@ const isTold = (page: Checkout) =>
  * | time shown holds        |                   |                   |                         |
  * | the clock moves on, it  | told, the field   | told, the field   | the server refuses:     |
  * | holds no longer         | has the earliest  | has the earliest  | told                    |
+ * | the same, the guest     | told, it stays    | told, it stays    | the server refuses:     |
+ * | typed it (#708)         | and says why      | and says why      | told, the same          |
  * | its opening is over     | asked, no press   | told and asked    | the server refuses:     |
  * |                         | (unseen: told)    |                   | told and asked          |
  * | another method, it      | ordered           | ordered           | ordered                 |
  * | holds                   |                   |                   |                         |
  * | another method, it      | the field has the | told, the field   | the server refuses:     |
  * | holds no longer         | earliest, ordered | has the earliest  | told                    |
+ * | the same, typed (#708)  | it stays and says | told, it stays    | the server refuses:     |
+ * |                         | why, no press     | and says why      | told, the same          |
  * | the guest's change      | the new one is    | told, nothing     | the one pressed for is  |
  * |                         | ordered           | ordered           | ordered                 |
  */
@@ -234,8 +238,15 @@ describe("the press on a checkout from the background (#653)", () => {
       setTime("12:12");
       await press(page);
       expect(mocks.placeOrder).not.toHaveBeenCalled();
+      expect(page.text()).toContain("Frühestens möglich ist jetzt 12:45 Uhr");
+      if (typed) {
+        // the guest's own stays until they choose another one (#708)
+        expect(page.text()).toContain("Zu früh. Frühestens ab 12:42.");
+        expect(label(page)).toContain(ASKED);
+        await field(page).setValue("12:45");
+      }
       expect(field(page).element.value).toBe("12:45");
-      expect(isTold(page)).toBe(true);
+      expect(isTold(page)).toBe(!typed);
       await press(page);
       expect(mocks.placeOrder).toHaveBeenCalledOnce();
       expect(orderedFor()[0].time).toBe("12:45");
@@ -607,7 +618,7 @@ describe("the press on a checkout from the background (#653)", () => {
    * | --------------------------- | ---------------- | -------------------- |
    * | the guest's, it holds       | as it was        | orders both as shown |
    * | the guest's, it holds no    | as it was        | says so, the field   |
-   * | longer                      |                  | has the earliest     |
+   * | longer                      |                  | too, and keeps it    |
    * | preselected, the clock      | has the earliest | orders both as shown |
    * | moves on                    |                  |                      |
    * | the guest changes it        | the guest's new  | orders both as shown |
@@ -615,8 +626,8 @@ describe("the press on a checkout from the background (#653)", () => {
    * |                             | waits for a time |                      |
    * | none is left today: the answer is that, the change is at the dish      |
    *
-   * The field's own look at the clock moves a time too early on, whoever
-   * chose it, with and without a press.
+   * The field's own look at the clock moves a time too early on when nobody
+   * chose it, with and without a press; the guest's stays and says why (#708).
    */
   describe("when the cart changed as well", () => {
     const [soup, cake] = [
@@ -759,7 +770,10 @@ describe("the press on a checkout from the background (#653)", () => {
             expect(page.text()).toContain(
               "Frühestens möglich ist jetzt 12:45 Uhr",
             );
-            expect(field(page).element.value).toBe("12:45");
+            // it stays the guest's, with the reason (#708)
+            expect(page.text()).toContain("Zu früh. Frühestens ab 12:42.");
+            expect(label(page)).toContain(ASKED);
+            await field(page).setValue("12:45");
             await orders(page, TODAY, "12:45");
           },
         );

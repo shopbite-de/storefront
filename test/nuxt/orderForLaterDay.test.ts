@@ -32,7 +32,9 @@ import { eur } from "../support/dishes";
  * | the clock moves on             | stays      | stays             | orders |
  * | midnight passes                | now "today"| stays             | orders |
  * | another method, still possible | stays      | stays             | orders |
- * | another method, too early now  | stays      | the first possible| orders |
+ * | another method, too early now  |            |                   |        |
+ * |   filled in                    | stays      | the first possible| orders |
+ * |   typed (#708)                 | stays      | stays, with why   | a time |
  * | another method, not that day   | none       | none, asked again | a day/time |
  * | reloaded once that day is over | none       | none, asked again | a day  |
  * | the same, only in the opening  | none       | none, asked again | a day  |
@@ -490,6 +492,33 @@ describe("the checkout with orders for later days (#694)", () => {
         ORDERS,
       ]);
     });
+
+    it.each(["on the open page", "after a reload"])(
+      "another method moves one filled in, %s",
+      async (when) => {
+        if (when === "after a reload") await reload();
+        await switchTo(90);
+        expect(shown()[1]).toBe("19:00");
+      },
+    );
+
+    it.each(["on the open page", "after a reload"])(
+      "another method moves no typed one, %s (#708)",
+      async (when) => {
+        await type("18:15");
+        if (when === "after a reload") await reload();
+        await switchTo(90);
+        expect(page.text()).toContain("Zu früh. Frühestens ab 19:00.");
+        expect(page.text()).toContain("Noch keine gültige Zeit gewählt");
+        expect(button()).toBe(A_TIME);
+        await switchTo(30);
+        expect(shown()).toEqual([
+          "Morgen, Freitag, 20. November",
+          "18:15",
+          ORDERS,
+        ]);
+      },
+    );
 
     it("asks again when the method takes too long for it", async () => {
       await switchTo(400);

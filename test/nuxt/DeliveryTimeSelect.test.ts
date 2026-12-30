@@ -131,7 +131,8 @@ describe("DeliveryTimeSelect wording per fulfillment", () => {
   });
 });
 
-// Switching the shipping method moves the time to a valid 5-minute slot.
+// Switching the shipping method moves a time that was filled in to a valid
+// 5-minute slot, never one the guest typed (#708).
 describe("DeliveryTimeSelect after a shipping method switch", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -154,7 +155,7 @@ describe("DeliveryTimeSelect after a shipping method switch", () => {
     return wrapper.get<HTMLInputElement>('input[type="time"]');
   }
 
-  it("moves a chosen pickup time to the next delivery slot", async () => {
+  it("keeps a typed pickup time too early for a delivery, and says so", async () => {
     lead.fulfillment = "pickup";
     lead.leadTime = 15;
     const wrapper = await mountSelect();
@@ -163,8 +164,12 @@ describe("DeliveryTimeSelect after a shipping method switch", () => {
 
     await switchTo("delivery", 30);
 
-    expect(timeInput(wrapper).element.value).toBe("16:45");
-    expect(wrapper.text()).not.toContain("5-Minuten-Schritten");
+    expect(wrapper.emitted("update:modelValue")!.at(-1)).toEqual(["16:30"]);
+    expect(visible(wrapper)).toContain("Zu früh. Frühestens ab 16:43.");
+    expect(wrapper.emitted("update:valid")!.at(-1)).toEqual([false]);
+
+    await switchTo("pickup", 15);
+    expect(wrapper.emitted("update:modelValue")!.at(-1)).toEqual(["16:30"]);
     expect(wrapper.emitted("update:valid")!.at(-1)).toEqual([true]);
   });
 
@@ -316,6 +321,9 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
     Object.defineProperty(element, "value", { value: time, writable: true });
     await input(wrapper).trigger("input");
   };
+  /** The time in the field, for the same reason not read from it. */
+  const shown = (wrapper: Select) =>
+    (wrapper.emitted("update:modelValue")?.at(-1)?.[0] as string | null) ?? "";
   const radios = (wrapper: Select) => wrapper.findAll('[role="radio"]');
   const offered = (wrapper: Select) =>
     radios(wrapper).map((radio) => radio.text());
@@ -524,14 +532,16 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
       expect(input(wrapper).element.value).toBe("12:50");
     });
 
-    it("moves on in the same opening when the time has passed", async () => {
+    it("keeps the time in the same opening when it has passed", async () => {
       const first = await at("12:00");
       await input(first).setValue("12:45");
       first.unmount();
       const wrapper = await at("12:40");
       expect(chosen(wrapper)).toEqual([LUNCH]);
-      expect(input(wrapper).element.value).toBe("13:10");
-      expect(sessionStorage).toHaveLength(0);
+      expect(shown(wrapper)).toBe("12:45");
+      expect(isValid(wrapper)).toBe(false);
+      expect(visible(wrapper)).toContain("Zu früh. Frühestens ab 13:10.");
+      expect(sessionStorage).toHaveLength(1);
     });
 
     it("asks when the opening is over, and forgets it", async () => {
@@ -626,8 +636,8 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
    * |                          | the first       | that opening     |                    |
    * | then another method      | its earliest    | its earliest     | the typed one      |
    * | then the clock moves on  | the earliest    | the earliest     | the typed one      |
-   * | the clock passes the     | the earliest    | the earliest     | the opening's      |
-   * | time, then a reload      |                 |                  | earliest, forgotten |
+   * | the clock passes the     | the earliest    | the earliest     | the typed one, not |
+   * | time, then a reload      |                 |                  | possible (#708)    |
    * | its opening ends on the  | asks            | asks             | asks               |
    * | reloaded page            |                 |                  |                    |
    * | its opening ends, then a | the next        | asks, forgotten  | asks, forgotten    |
@@ -640,13 +650,13 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
    * | the device's             |                 | that opening     |                    |
    * | order refused for the    | follows at once | follows at once  | stays              |
    * | cart (1)                 |                 |                  |                    |
-   * | order refused for the    | the earliest    | the earliest     | the earliest       |
-   * | time (1)                 |                 |                  |                    |
+   * | order refused for the    | the earliest    | the earliest     | stays, not         |
+   * | time (1)                 |                 |                  | possible (#708)    |
    * | order placed (1)         | nothing kept    | forgotten        | forgotten          |
-   * | the typed time is not    | -               | -                | the opening is     |
-   * | possible, then a reload  |                 |                  | kept: filled in    |
+   * | the typed time is not    | -               | -                | the typed one,     |
+   * | possible, then a reload  |                 |                  | not possible       |
    * | ... and another method   | -               | -                | the typed one      |
-   * | made it possible before  |                 |                  |                    |
+   * | makes it possible        |                 |                  |                    |
    * | value of an older        | -               | as typed         | the typed one      |
    * | version                  |                 |                  |                    |
    * | storage blocked, reload  | the earliest    | as nobody chose  | as nobody chose    |
@@ -699,6 +709,8 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
     const pickup = () => switchTo("pickup", 15);
 
     const ASKS = "";
+    /** Typed, and by now before the earliest time. */
+    const TOO_EARLY = "13:00!";
     type Row = [
       event: string,
       reload: string,
@@ -732,7 +744,7 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
         "the clock had passed the time",
         "12:40",
         async () => {},
-        row("13:10", "13:10", "13:10"),
+        row("13:10", "13:10", TOO_EARLY),
       ],
       [
         "its opening ends after it",
@@ -776,9 +788,11 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
     )("%s: %s", async (state, _, reload, then, expected) => {
       const wrapper = await reloadedAt(reload, state);
       await then();
-      expect(value(wrapper)).toBe(expected);
+      expect(shown(wrapper)).toBe(expected.replace("!", ""));
       expect(asks(wrapper)).toBe(expected === ASKS);
-      expect(isValid(wrapper)).toBe(expected !== ASKS);
+      expect(isValid(wrapper)).toBe(
+        expected !== ASKS && expected !== TOO_EARLY,
+      );
       if (expected === ASKS) expect(sessionStorage).toHaveLength(0);
     });
 
@@ -796,6 +810,13 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
       const wrapper = await mountSelect();
       expect(value(wrapper)).toBe("12:30");
       expect(asks(wrapper)).toBe(false);
+      // and what is filled in instead is no choice
+      vi.setSystemTime(new Date("2026-11-20T12:11:20+01:00"));
+      vi.advanceTimersByTime(60_000);
+      await nextTick();
+      await nextTick();
+      expect(shown(wrapper)).toBe("12:45");
+      expect(isValid(wrapper)).toBe(true);
     });
 
     it("keeps the evening, and its earliest time follows", async () => {
@@ -876,22 +897,22 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
       },
     );
 
-    it("keeps only the opening of a time that is not possible", async () => {
+    it("keeps a time that is not possible, with its error", async () => {
       const first = await at("12:00");
       await pick(first, 1);
       await type(first, "16:00");
       first.unmount();
-      // twice: what is kept is the opening, not the time
       for (const now of ["12:12", "12:20"]) {
         const wrapper = await at(now);
         expect(chosen(wrapper)).toEqual([DINNER]);
-        expect(value(wrapper)).toBe("17:30");
-        expect(wrapper.emitted("preselect")!.at(-1)).toEqual([true]);
+        expect(shown(wrapper)).toBe("16:00");
+        expect(visible(wrapper)).toContain("Zu früh. Frühestens ab 17:30.");
+        expect(wrapper.emitted("preselect")!.at(-1)).toEqual([false]);
         wrapper.unmount();
       }
     });
 
-    it("does not come back as typed when it never was possible", async () => {
+    it("comes back as typed also when it never was possible", async () => {
       lead.fulfillment = "pickup";
       lead.leadTime = 15;
       const first = await at("14:03");
@@ -902,8 +923,9 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
       const wrapper = await at("14:06");
       expect(asks(wrapper)).toBe(true);
       await pickup();
-      expect(value(wrapper)).toBe("14:25");
-      expect(wrapper.emitted("preselect")!.at(-1)).toEqual([true]);
+      expect(shown(wrapper)).toBe("16:00");
+      expect(isValid(wrapper)).toBe(false);
+      expect(wrapper.emitted("preselect")!.at(-1)).toEqual([false]);
     });
 
     it("is kept as typed once another method makes it possible", async () => {
@@ -951,7 +973,7 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
   /**
    * A time outside the opening shows its error and stays as the guest typed
    * it (#692): moved into the opening, the button would order a time nobody
-   * chose. One that was possible still moves on when it is over.
+   * chose. The same for one that was possible (#708).
    */
   describe("a typed time that is not possible", () => {
     it.each([
@@ -981,7 +1003,182 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
       expect(input(wrapper).element.value).toBe("12:20");
       expect(isValid(wrapper)).toBe(true);
       await switchTo("delivery", 30);
-      expect(input(wrapper).element.value).toBe("12:30");
+      expect(shown(wrapper)).toBe("12:20");
+      expect(isValid(wrapper)).toBe(false);
+    });
+  });
+
+  /**
+   * What becomes of the time (#708), opened at 12:00 with a delivery in 30
+   * minutes; lunch ends at 14:30, dinner is from 17:30. "!": it stays, with
+   * the reason at the field. "asks": taken back, and the page asks for a new
+   * one. "none": taken back, nothing is left today, and the hint says so.
+   * Only the guest's next choice replaces a time they typed. "Typed for
+   * dinner": in the opening of the evening, which was picked before.
+   *
+   * | event                       | filled in | typed     | typed for | typed,       |
+   * |                             |           |           | dinner    | not possible |
+   * | --------------------------- | --------- | --------- | --------- | ------------ |
+   * | -                           | 12:30     | 12:45     | 19:15     | 16:00!       |
+   * | a faster method             | 12:15     | 12:45     | 19:15     | 16:00!       |
+   * | a method too slow for it    | 13:00     | 12:45!    | 19:15     | 16:00!       |
+   * | ... and back                | 12:30     | 12:45     | 19:15     | 16:00!       |
+   * | too slow for its opening    | asks      | asks      | 19:15     | asks         |
+   * | ... and back                | 12:30     | 12:45     | 19:15     | 16:00!       |
+   * | too slow for all of today   | none      | none      | none      | none         |
+   * | ... and back                | 12:30     | 12:45     | 19:15     | 16:00!       |
+   * | the clock passes it         | 12:50     | 12:45!    | 19:15     | 16:00!       |
+   * | the shop's time is later    | 12:50     | 12:45!    | 19:15     | 16:00!       |
+   * | its opening passes          | asks      | asks      | 19:15     | asks         |
+   * | ... and a faster method     | 14:20     | 12:45!    | 19:15     | 16:00!       |
+   * | makes that possible again   |           |           |           |              |
+   *
+   * The same after a reload, and with a time of a later day; that one, filled
+   * in, stands still while it is possible (`orderForLaterDay.test.ts`). When
+   * the shop learns at the press that the time is over: the rows of the clock
+   * and of the opening (`CheckoutTimeOver.test.ts`).
+   */
+  describe("a time while the method and the clock change (#708)", () => {
+    const pick = (wrapper: Select, index: number) =>
+      radios(wrapper)[index]!.trigger("click");
+    const STATES = {
+      "filled in": async (wrapper: Select) => {
+        await pick(wrapper, 1);
+        await pick(wrapper, 0);
+      },
+      typed: (wrapper: Select) => type(wrapper, "12:45"),
+      "typed for dinner": async (wrapper: Select) => {
+        await pick(wrapper, 1);
+        await type(wrapper, "19:15");
+      },
+      "typed, not possible": (wrapper: Select) => type(wrapper, "16:00"),
+    };
+    const delivery = (minutes: number) => () => switchTo("delivery", minutes);
+    const pickup = () => switchTo("pickup", 15);
+    const ROWS: [string, (() => Promise<void>)[], ...string[]][] = [
+      ["nothing", [], "12:30", "12:45", "19:15", "16:00!"],
+      ["a faster method", [pickup], "12:15", "12:45", "19:15", "16:00!"],
+      ["too slow for it", [delivery(60)], "13:00", "12:45!", "19:15", "16:00!"],
+      [
+        "too slow for it, and back",
+        [delivery(60), delivery(30)],
+        ...["12:30", "12:45", "19:15", "16:00!"],
+      ],
+      [
+        "too slow for its opening",
+        [delivery(160)],
+        ...["asks", "asks", "19:15", "asks"],
+      ],
+      [
+        "too slow for its opening, and back",
+        [delivery(160), delivery(30)],
+        ...["12:30", "12:45", "19:15", "16:00!"],
+      ],
+      [
+        "too slow for all of today",
+        [delivery(700)],
+        ...["none", "none", "none", "none"],
+      ],
+      [
+        "too slow for all of today, and back",
+        [delivery(700), delivery(30)],
+        ...["12:30", "12:45", "19:15", "16:00!"],
+      ],
+      [
+        "the clock passes it",
+        [() => until("12:19")],
+        ...["12:50", "12:45!", "19:15", "16:00!"],
+      ],
+      [
+        "the shop's time is later",
+        [
+          async () => {
+            setTime("12:20");
+            shopTimeMoved.value++;
+            await nextTick();
+          },
+        ],
+        ...["12:50", "12:45!", "19:15", "16:00!"],
+      ],
+      [
+        "its opening passes",
+        [() => until("14:04")],
+        ...["asks", "asks", "19:15", "asks"],
+      ],
+      [
+        "its opening passes, and a faster method",
+        [() => until("14:04"), pickup],
+        ...["14:20", "12:45!", "19:15", "16:00!"],
+      ],
+    ];
+    /** As in the table. */
+    const read = (wrapper: Select) => {
+      const time = shown(wrapper);
+      if (!time) {
+        expect(isValid(wrapper)).toBe(false);
+        if (asks(wrapper)) return "asks";
+        expect(visible(wrapper)).toContain("keine Lieferzeiten mehr verfügbar");
+        return "none";
+      }
+      const hasReason = wrapper.find("#delivery-time-error").exists();
+      expect(isValid(wrapper)).toBe(!hasReason);
+      expect(asks(wrapper)).toBe(false);
+      return hasReason ? `${time}!` : time;
+    };
+
+    it.each(
+      ROWS.flatMap(([event, steps, ...times]) =>
+        Object.keys(STATES).flatMap((state, index) =>
+          ["on the open page", "after a reload"].map(
+            (page) =>
+              [
+                state as keyof typeof STATES,
+                event,
+                page,
+                times[index]!,
+                steps,
+              ] as const,
+          ),
+        ),
+      ),
+    )("%s: %s, %s: %s", async (state, _, page, expected, steps) => {
+      let wrapper = await at("12:00");
+      await STATES[state](wrapper);
+      if (page === "after a reload") {
+        wrapper.unmount();
+        wrapper = await at("12:00");
+      }
+      for (const step of steps) await step();
+      expect(read(wrapper)).toBe(expected);
+    });
+
+    it("has the typed time also after a reload with the slow method", async () => {
+      const first = await at("12:00");
+      await STATES["typed for dinner"](first);
+      await delivery(700)();
+      first.unmount();
+      lead.leadTime = 700;
+      const wrapper = await at("12:01");
+      expect(read(wrapper)).toBe("none");
+      await delivery(30)();
+      expect(read(wrapper)).toBe("19:15");
+    });
+
+    it("follows the earliest time again once the guest empties the field", async () => {
+      const wrapper = await at("12:00");
+      await type(wrapper, "12:45");
+      await type(wrapper, "");
+      await until("12:19");
+      expect(read(wrapper)).toBe("12:50");
+      await until("12:29");
+      expect(read(wrapper)).toBe("13:00");
+    });
+
+    it("keeps the room of the hint under the reason", async () => {
+      const wrapper = await at("12:00");
+      const hint = wrapper.get("#delivery-time-hint").text();
+      await type(wrapper, "16:00");
+      expect(wrapper.get("#delivery-time-error .invisible").text()).toBe(hint);
     });
   });
 
@@ -1086,7 +1283,7 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
 
     it("says in about how many minutes while a new time is asked for", async () => {
       const wrapper = await at("13:50");
-      await until("14:05");
+      await until("14:04");
       expect(asks(wrapper)).toBe(true);
       expect(visible(wrapper)).toContain(IN_30);
     });

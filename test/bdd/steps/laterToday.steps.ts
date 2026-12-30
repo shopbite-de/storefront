@@ -98,6 +98,41 @@ When("I wish to get my order at {string}", async ({ page }, time: string) => {
   await timeField(page).fill(time);
 });
 
+When("I type the earliest time", async ({ page, world }) => {
+  await waitForHydration(page);
+  await expect(
+    when(page).getByRole("textbox", { name: "Wunschabholzeit" }),
+  ).toBeVisible();
+  world.wishedTime = await timeField(page).inputValue();
+  await timeField(page).fill(world.wishedTime);
+});
+
+When("a quarter of an hour passes", async ({ page }) => {
+  await letTimePass(page, 15 * 60_000);
+});
+
+Then(
+  "my time still stands there, and I read that it is too early",
+  async ({ page, world }) => {
+    // the checkout looks at the clock every 10 s
+    await expect(
+      when(page).getByText("Zu früh. Frühestens ab").filter({ visible: true }),
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(timeField(page)).toHaveValue(world.wishedTime!);
+  },
+);
+
+Then(
+  "my time still stands there, and it is possible",
+  async ({ page, world }) => {
+    await expect(when(page).getByText("Zu früh")).toHaveCount(0);
+    await expect(timeField(page)).toHaveValue(world.wishedTime!);
+    await expect(page.locator("#kasse-gewaehlte-zeit")).toContainText(
+      `${world.wishedTime} Uhr`,
+    );
+  },
+);
+
 Then(
   "the restaurant has my order for {string}",
   async ({ page }, time: string) => {
