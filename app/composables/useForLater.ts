@@ -13,15 +13,21 @@ export function useForLater(): (order: Order) => boolean {
   const { data: methods } =
     useNuxtData<readonly ShippingMethod[]>(SHIPPING_METHODS_KEY);
   const now = shallowRef(shopNow());
+  // "in progress" once said stays said, as on the order's own page
+  const started = new Set<string>();
+  watch([shopTimeMoved, methods], () => started.clear(), { flush: "sync" });
   followShopClock(() => {
     now.value = shopNow();
   }, 60_000);
-  return (order) =>
-    minutesUntilKitchen(
+  return (order) => {
+    const minutes = minutesUntilKitchen(
       order,
       shippingLeadTime(methods.value, order.shippingMethod.id).minutes,
       timeZone.value,
       now.value,
       schedule.value,
-    ) > 0;
+    );
+    if (!minutes && order.status === "in_progress") started.add(order.id);
+    return minutes > 0 && !started.has(order.id);
+  };
 }

@@ -691,8 +691,12 @@ describe("an order for later today", () => {
  * | the restaurant             | isForLater                              |
  * | -------------------------- | --------------------------------------- |
  * | closed                     | until it opens                          |
+ * | open, for a later opening  | until that opens                        |
+ * | closes before the opening  | the same                                |
  * | open                       | no                                      |
  * | its hours are not known    | no, as without them                     |
+ * | they arrive, or change,    | no: "in the kitchen" is not taken back  |
+ * | after "in the kitchen"     |                                         |
  */
 describe("an order for the next opening", () => {
   const opens = (minutes: number) => {
@@ -736,6 +740,34 @@ describe("an order for the next opening", () => {
 
   it("is for now while nobody knows the hours", async () => {
     const { isForLater } = await followed(orderOf("in_progress"));
+    expect(isForLater.value).toBe(false);
+  });
+
+  it("stays in the kitchen when the hours arrive or change", async () => {
+    const live = ref<unknown>(null);
+    hours.current = live;
+    const { isForLater } = await followed(orderOf("in_progress"));
+    expect(isForLater.value).toBe(false);
+    opens(18 * 60 + 20);
+    live.value = hours.current;
+    await flushPromises();
+    expect(isForLater.value).toBe(false);
+  });
+
+  it("is received until its opening, also over the end of another", async () => {
+    // lunch until 18:05, dinner from 18:20
+    opens(18 * 60 + 20);
+    const { intervals } = (
+      hours.current as {
+        openingHours: { intervals: { interval: { closes: object } }[] };
+      }
+    ).openingHours;
+    intervals[0]!.interval.closes = { minutes: 1085 };
+    const { isForLater } = await followed(orderOf("in_progress"));
+    expect(isForLater.value).toBe(true);
+    await pass(10 * 60_000);
+    expect(isForLater.value).toBe(true);
+    await pass(10 * 60_000);
     expect(isForLater.value).toBe(false);
   });
 });

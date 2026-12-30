@@ -14,7 +14,8 @@ export type FeatureCardProps = {
  * content/index.yml as four columns with a strong top rule. Today's hours
  * and the delivery and pickup times are live, like on the feature cards
  * (#332, shopbite#6), but while the restaurant is closed nothing comes in so
- * many minutes (#707): known in the browser only, like the store status.
+ * many minutes (#707). That is known in the browser only, like the store
+ * status: until then, or without the hours, the line is empty.
  */
 const props = defineProps<{ features: FeatureCardProps[] }>();
 
@@ -24,12 +25,11 @@ const { deliveryTime, pickupTime } = useShippingMethods();
 const hoursWords = useOpeningHoursWords();
 const { t } = useI18n();
 const { status } = useStoreStatus();
-const isClosed = computed(() => status.value?.open === false);
 
 const items = computed(() =>
   props.features.map((feature) => {
     let lead = feature.lead ?? "";
-    /** What stands there while closed, in the room of the lead time. */
+    /** What stands there while closed; the line keeps the room of both. */
     let whileClosed = "";
     // today in the restaurant's time zone; rendered in the browser only
     if (feature.kind === "hours" && openingHours.value) {
@@ -76,10 +76,12 @@ const items = computed(() =>
           </p>
         </ClientOnly>
         <OrderSteadyText
-          v-else-if="isClosed && item.whileClosed"
+          v-else-if="item.whileClosed"
           class="text-[14.5px] font-semibold"
-          :texts="[item.lead]"
-          >{{ item.whileClosed }}</OrderSteadyText
+          :texts="[item.lead, item.whileClosed]"
+          >{{
+            status && (status.open ? item.lead : item.whileClosed)
+          }}</OrderSteadyText
         >
         <p v-else-if="item.lead" class="text-[14.5px] font-semibold">
           {{ item.lead }}

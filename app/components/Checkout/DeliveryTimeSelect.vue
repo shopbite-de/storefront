@@ -138,6 +138,16 @@ const afterOpeningTexts = computed(() => [
   t("order.fulfillment.pickup.afterOpening"),
 ]);
 
+/** Said on this page: once the shop opens its room stays (#707). */
+const wasForAfterOpening = ref(false);
+watch(
+  isForAfterOpening,
+  (is) => {
+    wasForAfterOpening.value ||= is;
+  },
+  { immediate: true },
+);
+
 watch(
   isValid,
   (v) => {
@@ -551,6 +561,12 @@ const expectedOpening = computed(() => {
         :texts="afterOpeningTexts"
         >{{ wording("afterOpening") }}</OrderSteadyText
       >
+      <OrderSteadyText
+        v-else-if="wasForAfterOpening"
+        aria-hidden="true"
+        class="invisible p-4"
+        :texts="afterOpeningTexts"
+      />
       <p
         v-if="isAskingAgain && openings.length"
         role="alert"

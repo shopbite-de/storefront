@@ -449,8 +449,11 @@ test("a restaurant that opens within the hour names no minutes", async ({
     .filter({ visible: true });
   await gotoHydrated(page, "/");
   await expect(
-    page.getByRole("main").getByText("With you at your chosen time"),
-  ).toBeVisible();
+    page
+      .getByRole("main")
+      .getByText("With you at your chosen time")
+      .filter({ visible: true }),
+  ).toHaveCount(1);
   await expect(named).toHaveCount(0);
   await expectEnglish(page);
 
