@@ -77,6 +77,10 @@ The shop is now running on **http://localhost:3000**.
 
 See [`.env.example`](./.env.example) for the full list.
 
+### Table requests online (preview)
+
+`NUXT_SHOP_BITE_FEATURE_RESERVATIONS=true` lets guests ask for a table, if the backend offers it (ShopBite plugin: the setting `online`). Before you switch it on, check that Shopware sees the address of each guest: the plugin allows an address three requests in ten minutes, and the storefront's server passes the guest's address on in `X-Forwarded-For`. Shopware reads that header only from a proxy it trusts, so `TRUSTED_PROXIES` (Symfony's `framework.trusted_proxies`) must name the storefront and the proxies in front of it. Otherwise all guests share the limit of one. The proxy in front of the storefront must overwrite an `X-Forwarded-For` that a client sends.
+
 ## Use it as a Nuxt layer
 
 This package is published to npm and designed to be **extended**, not cloned.
