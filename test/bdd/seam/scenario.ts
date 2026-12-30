@@ -84,6 +84,11 @@ export type RestaurantScenario = Readonly<{
   cashIn?: string;
   /** The address and telephone in the backend; none: the demo's. */
   contact?: Pick<ShopConfig, "address" | "telephone">;
+  /**
+   * The tables guests can ask for online (#714), by the seats of each: "1",
+   * "2" … in the "Gastraum"; none: guests cannot ask.
+   */
+  tables?: readonly number[];
 }>;
 
 /** Open 10:00–22:00, around the restaurant's 12:xx. */
@@ -158,6 +163,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
     cashIn,
     contact,
     menu,
+    tables,
     ...rest
   } = body as Record<string, unknown>;
   const unknown = Object.keys(rest);
@@ -184,7 +190,14 @@ export function parseScenario(body: unknown): RestaurantScenario {
     cashIn?: string;
     contact?: Pick<ShopConfig, "address" | "telephone">;
     menu?: readonly MenuChange[];
+    tables?: readonly number[];
   } = {};
+  if (tables !== undefined) {
+    if (!Array.isArray(tables) || !tables.every(Number.isInteger)) {
+      throw new TypeError("tables are the seats of each, e.g. [2, 4].");
+    }
+    parsed.tables = tables;
+  }
   if (preorderDays !== undefined) {
     if (!Number.isInteger(preorderDays)) {
       throw new TypeError("preorderDays is a number of days.");
@@ -317,6 +330,28 @@ export function parseOrderStatus(body: unknown): {
   }
   return { number, status: status as OrderStatus };
 }
+
+const TABLE_ANSWERS = ["confirmed", "declined", "expired"] as const;
+export type TableAnswer = (typeof TABLE_ANSWERS)[number];
+
+/** Checks the body of `PATCH /api/_test/reservations`; throws like above. */
+export function parseTableAnswer(body: unknown): TableAnswer {
+  const { answer } = Object(body) as Record<string, unknown>;
+  if (!TABLE_ANSWERS.includes(answer as TableAnswer)) {
+    throw new TypeError(`answer is ${TABLE_ANSWERS.join(" | ")}.`);
+  }
+  return answer as TableAnswer;
+}
+
+/** The scenario's tables as the memory backend has them. */
+export const scenarioTables = ({
+  tables = [],
+}: RestaurantScenario): NonNullable<MemorySeed["tables"]> =>
+  tables.map((seats, index) => ({
+    name: String(index + 1),
+    room: { id: "room", name: "Gastraum" },
+    seats,
+  }));
 
 const toMoney = (amount: number, currency: CurrencyCode) =>
   money(Math.round(amount * 100), currency);
@@ -572,6 +607,12 @@ export function scenarioShop(
       timeZone: zone,
       acceptsOrders: scenario.acceptsOrders ?? true,
       ...(preorderDays && { preorderDays }),
+      ...(scenario.tables?.length && {
+        reservations: {
+          largestGroup: Math.max(...scenario.tables),
+          daysAhead: 14,
+        },
+      }),
     },
     openingHours: scenarioHours(scenario.openingHours),
     // the zone has no clock changes: a day has 24 hours

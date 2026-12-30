@@ -154,6 +154,8 @@ export default defineConfig<ConfigOptions>({
     env: {
       // off by default, but its form is tested too
       NUXT_PUBLIC_SHOP_BITE_FEATURE_CONTACT_FORM: "true",
+      // in preview; each scenario says whether its restaurant offers it
+      NUXT_SHOP_BITE_FEATURE_RESERVATIONS: "true",
       // a demo has the features in preview on: these tests are of any shop
       NUXT_PUBLIC_SHOP_BITE_FEATURE_DEMO_BANNER: "false",
       // what is reported to Matomo waits in the page's queue (`_paq`); the

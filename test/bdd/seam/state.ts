@@ -13,6 +13,7 @@ import type { Backend, BackendSession, ShopPort } from "../../../server/ports";
 import {
   createMemoryBackend,
   demoSeed,
+  type MemoryReservationDesk,
   type MemoryMail,
   type MemorySeed,
 } from "../../../server/adapters/memory";
@@ -25,7 +26,9 @@ import {
   scenarioPaymentMethods,
   scenarioShop,
   scenarioStock,
+  scenarioTables,
   type RestaurantScenario,
+  type TableAnswer,
 } from "./scenario";
 
 type Shop = {
@@ -63,6 +66,20 @@ const withStatus = (order: Order): Order => ({
   ...order,
   status: statuses.get(order.number) ?? order.status,
 });
+
+const tables: ReturnType<typeof scenarioTables>[number][] = [];
+let desk: MemoryReservationDesk | undefined;
+
+/** The requests for a table the running scenario's backend took. */
+export const tableRequests = () =>
+  (desk?.requests() ?? []).map(({ request }) => request);
+
+/** The restaurant answers the newest request for a table. */
+export function answerTableRequest(answer: TableAnswer) {
+  const newest = desk?.requests().at(-1);
+  if (!newest) throw new TypeError("There is no request for a table.");
+  desk!.answer(newest.code, answer);
+}
 
 let running: Running | undefined;
 let letDaysPass = (_days: number) => {};
@@ -141,6 +158,7 @@ export function startScenario(
   // the memory checkout reads `seed.shop.config.acceptsOrders` on every
   // order: `changeScenario` swaps the config object in this same `shop`
   const catalog = scenarioCatalog(demo.catalog, scenario);
+  tables.splice(0, tables.length, ...scenarioTables(scenario));
   const { backend: memory, pass } = forgetfulBackend(
     createMemoryBackend(
       {
@@ -148,6 +166,9 @@ export function startScenario(
         shop,
         checkout: seedCheckout,
         catalog,
+        // which ones are taken goes by the objects: a change only offers
+        // them or not (`scenarioShop`)
+        tables,
         cart: {
           vouchers: [],
           ...demo.cart,
@@ -155,7 +176,11 @@ export function startScenario(
           stockOf: (id) => stock.get(id),
         },
       },
-      { mail: (mail) => outbox.push(mail), pagePaths: shopLocale.pagePaths },
+      {
+        mail: (mail) => outbox.push(mail),
+        pagePaths: shopLocale.pagePaths,
+        desk: (opened) => (desk = opened),
+      },
     ),
   );
   letDaysPass = pass;
@@ -270,6 +295,9 @@ export function changeScenario(
         createMemoryBackend({ ...demo, catalog }).catalog,
       ),
     });
+  }
+  if (change.tables?.length) {
+    tables.splice(0, tables.length, ...scenarioTables(change));
   }
   if (change.stock)
     stock = scenarioStock(demoSeed(shopLocale).catalog, scenario);

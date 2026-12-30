@@ -1686,3 +1686,75 @@ Feature: Mutants of the behaviour scenarios
     When "Spaghetti Bolognese" costs "9,50 €" now
     And I load the page again
     Then my cart says that "Spaghetti Bolognese" costs "9,80 € statt 9,00 €"
+
+  # --- table-request.feature
+
+  @fail
+  Scenario: M208 a request said to be confirmed
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    Then my table is "Bestätigt"
+
+  @fail
+  Scenario: M209 two requests where there is one
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    Then the restaurant has 2 request for a table
+
+  @fail
+  Scenario: M210 details said to be kept although none were typed
+    Given guests can ask for tables of 2, 4 and 4 online
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "19:00"
+    Then my name and number are still there
+
+  @fail
+  Scenario: M211 a request said to be open although it was never sent
+    Given guests can ask for tables of 2, 4 and 4 online
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "19:00"
+    Then I am told that the request may have arrived, and it cannot be changed
+
+  @fail
+  Scenario: M212 fewer times than there are
+    Given guests can ask for tables of 2, 4 and 4 online
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "21:30"
+    Then I get at most 1 times to choose from
+
+  @fail
+  Scenario: M213 a shop that takes requests said to take none
+    Given guests can ask for tables of 2, 4 and 4 online
+    When I open the page for a table on a phone
+    Then I am asked to call instead
+
+  @fail
+  Scenario: M214 a cancellation said to be lost before there was one
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    Then I am told that the cancellation may not have arrived
+
+  @fail
+  Scenario: M215 the way to a table said to be missing
+    Given guests can ask for tables of 2, 4 and 4 online
+    When I open the start page
+    Then nothing offers a table online
+
+  @fail
+  Scenario: M216 the way to a table where there is none
+    Given guests can no longer ask for a table online
+    When I open the start page
+    Then I can ask for a table online, and the telephone stays
+
+  @fail
+  Scenario: M217 a link without its code said to be unknown
+    Given guests can ask for tables of 2, 4 and 4 online
+    When I open the link of a table that does not exist
+    And I open the link of a table without its code
+    Then I read "Nicht gefunden" and can call
+
+  @fail
+  Scenario: M218 a larger group than there are tables for
+    Given guests can ask for tables of 2, 4 and 4 online
+    When I open the page for a table on a phone
+    Then I can choose 1 to 6 people, and read whom to call for more

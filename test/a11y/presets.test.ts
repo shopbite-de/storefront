@@ -59,6 +59,79 @@ test("home page", async ({ page }) => {
   await expectNoSeriousViolations(page, "home");
 });
 
+/** A free table, each test at a time of its own. */
+async function askForTable(page: Page, people: string, time: string) {
+  // the limit counts each guest, not the test run
+  await page.setExtraHTTPHeaders({
+    "x-forwarded-for": `198.51.100.${1 + Math.floor(Math.random() * 250)}`,
+  });
+  await gotoHydrated(page, "/reservieren");
+  await page.getByRole("radio", { name: people, exact: true }).click();
+  await page.getByLabel("Tag", { exact: true }).selectOption({ index: 1 });
+  await page.getByLabel("Uhrzeit", { exact: true }).selectOption(time);
+  await page.getByRole("button", { name: "Freie Tische zeigen" }).click();
+}
+
+test("asking for a table", async ({ page }) => {
+  await gotoHydrated(page, "/reservieren");
+  await expect(page.getByRole("radio", { name: "2" })).toBeChecked();
+  await expectNoSeriousViolations(page, "table-wish");
+  // later than guests are taken: other times
+  await askForTable(page, "2", "21:30");
+  await expect(
+    page.getByRole("heading", { name: "Freie Zeiten" }),
+  ).toBeFocused();
+  await expectNoSeriousViolations(page, "table-options");
+  await page
+    .getByRole("main")
+    .getByRole("listitem")
+    .getByRole("button")
+    .first()
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Ihre Angaben" }),
+  ).toBeFocused();
+  await page.getByRole("button", { name: "Tisch anfragen" }).click();
+  await expect(page.getByLabel("Name", { exact: true })).toBeFocused();
+  await expectNoSeriousViolations(page, "table-details-errors");
+});
+
+test("a reservation, its cancellation and an unknown link", async ({
+  page,
+}) => {
+  await askForTable(page, "2", "19:00");
+  // the wished time or, when another test has it, one near it
+  const other = page
+    .getByRole("main")
+    .getByRole("listitem")
+    .getByRole("button");
+  await expect(
+    other.first().or(page.getByLabel("Name", { exact: true })),
+  ).toBeVisible();
+  if (await other.count()) await other.first().click();
+  await page.getByLabel("Name", { exact: true }).fill("Ada Beispiel");
+  await page.getByLabel("Telefon", { exact: true }).fill("030 1234567");
+  await page.getByRole("button", { name: "Tisch anfragen" }).click();
+  await expect(page.getByRole("main").getByRole("status")).toContainText(
+    "Angefragt",
+  );
+  await expectNoSeriousViolations(page, "reservation");
+  await page.getByRole("button", { name: "Anfrage zurückziehen" }).click();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await expectNoSeriousViolations(page, "reservation-cancel");
+  await page.getByRole("button", { name: "Ja, absagen" }).click();
+  await expect(page.getByRole("main").getByRole("status")).toContainText(
+    "Storniert",
+  );
+  await expectNoSeriousViolations(page, "reservation-cancelled");
+  await page.goto("about:blank");
+  await gotoHydrated(page, `/reservierung#${"x".repeat(43)}`);
+  await expect(
+    page.getByRole("heading", { name: "Nicht gefunden" }),
+  ).toBeVisible();
+  await expectNoSeriousViolations(page, "reservation-unknown");
+});
+
 test("menu page", async ({ page }) => {
   await gotoHydrated(page, await menuUrl(page));
   await expect(page.locator("main h1")).toBeVisible();

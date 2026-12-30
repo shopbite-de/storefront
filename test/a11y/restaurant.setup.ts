@@ -8,7 +8,8 @@ import { createBackend } from "../bdd/support/backends";
  * build has no test seams.
  */
 test("the demo restaurant is open", async ({ request }) => {
-  await createBackend("memory", request).start({
-    hours: "lunch-and-dinner",
-  });
+  const backend = createBackend("memory", request);
+  await backend.start({ hours: "lunch-and-dinner" });
+  // guests can ask for a table (#714): one for each test, and more
+  await backend.offerTables([2, 2, 4, 4, 6, 6]);
 });

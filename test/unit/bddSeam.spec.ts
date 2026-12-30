@@ -5,11 +5,13 @@ import {
   middayTimeZone,
   parseOrderStatus,
   parseScenario,
+  parseTableAnswer,
   scenarioCart,
   scenarioCatalog,
   scenarioCheckout,
   scenarioPaymentMethods,
   scenarioShop,
+  scenarioTables,
 } from "../bdd/seam/scenario";
 import { cart } from "../support/cart";
 
@@ -267,6 +269,26 @@ describe("behaviour test seam: the scenario's restaurant", () => {
       parseScenario({ openingHours: { from: "6", to: "11:00" } }),
     ).toThrow(/HH:MM/);
     expect(() => parseScenario([])).toThrow(/object/);
+  });
+});
+
+describe("behaviour test seam: tables (#714)", () => {
+  it("offers the scenario's tables, and none by itself", () => {
+    const scenario = parseScenario({ tables: [2, 4] });
+    const shop = scenarioShop(demoSeed().shop, scenario, "Etc/GMT-2");
+    expect(shop.config.reservations).toEqual({
+      largestGroup: 4,
+      daysAhead: 14,
+    });
+    expect(scenarioTables(scenario).map(({ seats }) => seats)).toEqual([2, 4]);
+    const other = scenarioShop(demoSeed().shop, {}, "Etc/GMT-2");
+    expect(other.config.reservations).toBeUndefined();
+    expect(() => parseScenario({ tables: ["2"] })).toThrow(TypeError);
+  });
+
+  it("knows the restaurant's answers", () => {
+    expect(parseTableAnswer({ answer: "declined" })).toBe("declined");
+    expect(() => parseTableAnswer({ answer: "maybe" })).toThrow(TypeError);
   });
 });
 

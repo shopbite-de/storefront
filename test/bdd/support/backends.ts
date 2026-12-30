@@ -82,6 +82,19 @@ export type SentMail = Readonly<{ to: string; links: readonly string[] }>;
 
 export interface Backend {
   readonly name: BackendName;
+  /**
+   * During a scenario: guests can ask for these tables online (#714), by
+   * the seats of each; none: they cannot (memory only).
+   */
+  offerTables(seats: readonly number[]): Promise<void>;
+  /** The restaurant answers the newest request (memory only). */
+  answerTableRequest(
+    answer: "confirmed" | "declined" | "expired",
+  ): Promise<void>;
+  /** The requests for a table it took (memory only). */
+  tableRequests(): Promise<
+    readonly { name: string; phone: string; people: number }[]
+  >;
   /** Before every scenario: the restaurant of the scenario. */
   start(scenario?: RestaurantScenario): Promise<void>;
   /** During a scenario: changes the restaurant, visitors stay. */
@@ -210,6 +223,7 @@ function memoryBackend(request: APIRequestContext): Backend {
       deliversTo?: string;
       cashIn?: string;
       contact?: RestaurantContact;
+      tables?: readonly number[];
       menu?: readonly {
         name: string;
         to: "gone" | "sold out" | number;
@@ -250,6 +264,7 @@ function memoryBackend(request: APIRequestContext): Backend {
         }),
         ...(scenario.deliversTo && { deliversTo: scenario.deliversTo }),
         ...(scenario.contact && { contact: scenario.contact }),
+        ...(scenario.tables && { tables: scenario.tables }),
         ...(scenario.cashIn && { cashIn: scenario.cashIn }),
         ...(scenario.menu && { menu: scenario.menu }),
       },
@@ -299,6 +314,21 @@ function memoryBackend(request: APIRequestContext): Backend {
     keepsLogins: async () => true,
     // the demo restaurant takes cash and card
     offerTwoPayments: async () => {},
+    offerTables: (tables) => send("PATCH", { tables }),
+    async answerTableRequest(answer) {
+      const response = await request.patch("/api/_test/reservations", {
+        data: { answer },
+      });
+      if (!response.ok()) {
+        throw new Error(
+          `PATCH /api/_test/reservations: HTTP ${response.status()} ${response.statusText()}`,
+        );
+      }
+    },
+    async tableRequests() {
+      const response = await request.get("/api/_test/reservations");
+      return (await response.json()).requests;
+    },
     takeCashForPickupOnly: () => send("PATCH", { cashForPickupOnly: true }),
     deliverOnlyTo: (deliversTo) => send("PATCH", { deliversTo }),
     takeCashOnlyIn: (cashIn) => send("PATCH", { cashIn }),
@@ -706,6 +736,15 @@ function shopwareBackend(request: APIRequestContext): Backend {
       return "preorderDays" in (await response.json());
     },
     setDeliveryCosts: putDeliveryCosts,
+    async offerTables() {
+      throw new Error("The quickstart has no tables (@memory-only).");
+    },
+    async answerTableRequest() {
+      throw new Error("The quickstart has no tables (@memory-only).");
+    },
+    async tableRequests() {
+      throw new Error("The quickstart has no tables (@memory-only).");
+    },
     async failSearch() {
       throw new Error("A Shopware's search cannot fail (@memory-only).");
     },
