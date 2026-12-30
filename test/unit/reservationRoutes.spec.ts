@@ -151,10 +151,40 @@ describe("table requests behind the BFF (#714)", () => {
     "has %s off in a shop that has not switched it on",
     async (route, body) => {
       feature = {};
-      expect((await refused(route, body)).data?.code).toBe("reservations_off");
+      const off = await refused(route, body);
+      expect(off.statusCode).toBe(404);
+      // not "no such reservation": there is no such route
+      expect(off.data).toBeUndefined();
       demoBanner = true;
       const answer = await post(route, body).catch((error: Refused) => error);
-      expect((answer as Refused).data?.code).not.toBe("reservations_off");
+      // an answer of the backend, be it that it knows no such code
+      expect(
+        answer instanceof Error ? (answer as Refused).data?.code : "answered",
+      ).toMatch(/^(answered|not_found)$/);
+    },
+  );
+
+  it.each(ALL)(
+    "keeps 409 for the backend's own off: %s",
+    async (route, body) => {
+      const { DomainError } = await import("../../shared/domain");
+      const off = () =>
+        Promise.reject(
+          new DomainError("reservations_off", "Guests cannot ask."),
+        );
+      backend = {
+        ...backend,
+        reservations: {
+          ...backend.reservations,
+          findTables: off,
+          request: off,
+          getReservation: off,
+          cancel: off,
+        },
+      };
+      const error = await refused(route, body);
+      expect(error.statusCode).toBe(409);
+      expect(error.data?.code).toBe("reservations_off");
     },
   );
 
