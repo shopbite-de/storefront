@@ -72,7 +72,10 @@ let desk: MemoryReservationDesk | undefined;
 
 /** The requests for a table the running scenario's backend took. */
 export const tableRequests = () =>
-  (desk?.requests() ?? []).map(({ request }) => request);
+  (desk?.requests() ?? []).map(({ request, state }) => ({
+    ...request,
+    state,
+  }));
 
 /** The restaurant answers the newest request for a table. */
 export function answerTableRequest(answer: TableAnswer) {

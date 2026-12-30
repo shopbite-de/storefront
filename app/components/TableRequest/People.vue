@@ -26,6 +26,10 @@ const chosen = computed({
     model.value = Number(value);
   },
 });
+const columns = computed(() =>
+  props.largest === 6 ? "grid-cols-6" : "grid-cols-5",
+);
+const { hasPhone } = useReservationWords();
 const legendId = useId();
 const CELL =
   "min-h-12 w-full rounded-sb-control border-[1.5px] font-body text-lg font-bold transition-colors focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sb-focus";
@@ -38,11 +42,15 @@ const CHOSEN = "border-sb-primary bg-sb-primary text-sb-on-primary";
     <span :id="legendId" class="text-sm font-bold">{{
       $t("reservation.form.people")
     }}</span>
-    <div :class="['grid gap-2', largest === 6 ? 'grid-cols-6' : 'grid-cols-5']">
+    <div :class="['grid gap-2', columns]">
+      <!-- a box of its own: without one it is no tab stop (reka-ui) -->
       <RadioGroupRoot
         v-model="chosen"
         :aria-labelledby="legendId"
-        class="contents"
+        :class="[
+          'col-span-full col-start-1 row-start-1 grid grid-cols-subgrid gap-2',
+          more.length && 'row-span-2 grid-rows-subgrid',
+        ]"
       >
         <RadioGroupItem
           v-for="count in buttons"
@@ -57,7 +65,11 @@ const CHOSEN = "border-sb-primary bg-sb-primary text-sb-on-primary";
         v-if="more.length"
         v-model="chosen"
         :aria-label="$t('reservation.form.people')"
-        :class="[CELL, 'text-center', model > buttons ? CHOSEN : REST]"
+        :class="[
+          CELL,
+          'col-start-5 row-start-2 appearance-none px-1 text-center [text-align-last:center]',
+          model > buttons ? CHOSEN : REST,
+        ]"
       >
         <option v-if="model <= buttons" :value="chosen" hidden>
           {{ $t("reservation.form.morePeople") }}
@@ -68,7 +80,14 @@ const CHOSEN = "border-sb-primary bg-sb-primary text-sb-on-primary";
       </select>
     </div>
     <p class="text-[13px] text-sb-ink-muted">
-      {{ $t("reservation.form.largerGroup", { people: largest }) }}
+      {{
+        $t(
+          hasPhone
+            ? "reservation.form.largerGroup"
+            : "reservation.form.largestGroup",
+          { people: largest },
+        )
+      }}
     </p>
   </div>
 </template>

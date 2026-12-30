@@ -1758,3 +1758,54 @@ Feature: Mutants of the behaviour scenarios
     Given guests can ask for tables of 2, 4 and 4 online
     When I open the page for a table on a phone
     Then I can choose 1 to 6 people, and read whom to call for more
+
+  @fail
+  Scenario: M219 a request for other people than chosen
+    Given guests can ask for tables of 2, 4 and 4 online
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "19:00"
+    Then the request is for "4 Personen"
+
+  @fail
+  Scenario: M220 other people at the restaurant than sent
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    Then the restaurant has a request for 4 people
+
+  @fail
+  Scenario: M221 a time in the evening said to be in the night
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant is open until after midnight
+    When I open the page for a table on a phone
+    And I choose tomorrow at "19:00"
+    Then the form names the night to the day after tomorrow
+
+  @fail
+  Scenario: M222 an evening's table said to be in the night
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    Then the page names the night to the day after tomorrow
+
+  @fail
+  Scenario: M223 a request said to be cancelled although it is open
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    Then my first request is cancelled at the restaurant
+
+  @fail
+  Scenario: M224 buttons said to dial while guests can ask online
+    Given guests can ask for tables of 2, 4 and 4 online
+    When I open the start page
+    Then both buttons to reserve a table dial
+
+  @fail
+  Scenario: M225 buttons said to lead to a form that is not there
+    Given guests can no longer ask for a table online
+    When I open the start page
+    Then both buttons to reserve a table lead to the form, also without JavaScript
+
+  @fail
+  Scenario: M226 a shop with a number said to ask nobody to call
+    Given guests can ask for tables of 2, 4 and 4 online
+    When I open the page for a table on a phone
+    Then nobody is asked to call

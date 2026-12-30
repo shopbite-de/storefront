@@ -14,6 +14,8 @@ const props = defineProps<{
   problem: TableRequestProblem | null;
   refusedFields: readonly TableDetailsField[];
   sending: boolean;
+  /** Starting over: the request sent before is being cancelled. */
+  settling: boolean;
   /** Sent without an answer: nothing of it can be changed. */
   locked: boolean;
 }>();
@@ -22,6 +24,7 @@ const details = defineModel<Record<TableDetailsField, string>>({
   required: true,
 });
 const { t } = useI18n();
+const { visitTime, tableName, orCall } = useReservationWords();
 
 // the backend's rules
 const MAX = { name: 100, note: 200, phone: 40 };
@@ -59,7 +62,7 @@ const focusInvalid = () =>
   });
 
 function submit() {
-  if (props.sending) return;
+  if (props.sending || props.settling) return;
   // sent before: it goes out again as it was
   errors.value = props.locked ? {} : check();
   if (Object.keys(errors.value).length) focusInvalid();
@@ -92,18 +95,21 @@ const text = computed(() => {
   if (!problem) return null;
   if (problem.kind === "limited") {
     return problem.minutes === null
-      ? t("reservation.details.limitedLong")
-      : t("reservation.details.limited", { minutes: problem.minutes });
+      ? orCall(t("reservation.details.limitedLong"))
+      : orCall(
+          t("reservation.details.limited", { minutes: problem.minutes }),
+          "mayCall",
+        );
+  }
+  if (problem.kind === "unsettled") {
+    return orCall(t("reservation.details.unsettled"), "callFirst");
   }
   return problem.kind === "refused"
     ? t("reservation.details.refused")
     : t("reservation.details.unanswered");
 });
 const when = computed(() =>
-  t("reservation.shared.at", {
-    day: longDay(props.option.day, shopLocale.language),
-    time: clockOf(props.option.startsAt, props.timeZone),
-  }),
+  visitTime(props.option.startsAt, props.option.day, props.timeZone),
 );
 </script>
 
@@ -116,7 +122,7 @@ const when = computed(() =>
         <strong>{{ when }}</strong>
         <span class="text-sm text-sb-ink-muted"
           >{{ $t("reservation.shared.people", people) }} ·
-          {{ option.room.name }}</span
+          {{ tableName(option.table.name, option.room.name) }}</span
         >
       </p>
       <SbButton
@@ -197,8 +203,15 @@ const when = computed(() =>
       v-if="locked && !sending"
       variant="ghost"
       block
+      :loading="settling"
       @click="emit('startOver')"
-      >{{ $t("reservation.details.startOver") }}</SbButton
+      >{{
+        $t(
+          problem?.kind === "unsettled"
+            ? "reservation.details.startOverAnyway"
+            : "reservation.details.startOver",
+        )
+      }}</SbButton
     >
     <i18n-t
       keypath="reservation.details.privacy"

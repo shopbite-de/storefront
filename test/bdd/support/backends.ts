@@ -27,7 +27,8 @@ export type RestaurantScenario = Readonly<{
    * `lunch-and-dinner`: lunch runs and dinner follows; `before-dinner`: the
    * same day after lunch; `dinner-only`: before the only opening of the day;
    * `afternoon-and-dinner`: before the first of two; `opens-soon`: the same,
-   * in the last hour before it.
+   * in the last hour before it; `into-the-night`: from the evening until
+   * after midnight.
    */
   hours?:
     | "open"
@@ -36,7 +37,8 @@ export type RestaurantScenario = Readonly<{
     | "before-dinner"
     | "dinner-only"
     | "afternoon-and-dinner"
-    | "opens-soon";
+    | "opens-soon"
+    | "into-the-night";
   /** The checkout switch (false: ordering paused). Default: true. */
   acceptsOrders?: boolean;
   /** How many days ahead it takes orders (#694). Default: only for today. */
@@ -71,6 +73,10 @@ const MEMORY_HOURS = {
     { from: "14:00", to: "16:00" },
     { from: "17:30", to: "22:00" },
   ],
+  "into-the-night": [
+    { from: "00:00", to: "01:30" },
+    { from: "17:00", to: "24:00" },
+  ],
   "opens-soon": [
     { from: "13:00", to: "14:30" },
     { from: "17:30", to: "22:00" },
@@ -93,7 +99,12 @@ export interface Backend {
   ): Promise<void>;
   /** The requests for a table it took (memory only). */
   tableRequests(): Promise<
-    readonly { name: string; phone: string; people: number }[]
+    readonly {
+      name: string;
+      phone: string;
+      people: number;
+      state: string;
+    }[]
   >;
   /** Before every scenario: the restaurant of the scenario. */
   start(scenario?: RestaurantScenario): Promise<void>;

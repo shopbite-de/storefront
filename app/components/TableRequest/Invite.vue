@@ -9,12 +9,21 @@ import { addReservationMessages } from "../../../i18n/runtime/reservation";
 addReservationMessages();
 
 defineProps<{ variant: "contact" | "fact" }>();
+const { hasPhone } = useReservationWords();
+// a request without an answer, left behind on the way here
+onMounted(keptTableAttempt);
 </script>
 
 <template>
   <template v-if="variant === 'fact'">
     <p class="text-[14.5px] leading-normal text-sb-ink-muted">
-      {{ $t("reservation.invite.text") }}
+      {{
+        $t(
+          hasPhone
+            ? "reservation.invite.text"
+            : "reservation.invite.onlineOnly",
+        )
+      }}
     </p>
     <NuxtLink
       :to="{ name: 'reservieren' }"
@@ -23,7 +32,15 @@ defineProps<{ variant: "contact" | "fact" }>();
     >
   </template>
   <template v-else>
-    <p class="text-sb-ink-muted">{{ $t("reservation.invite.text") }}</p>
+    <p class="text-sb-ink-muted">
+      {{
+        $t(
+          hasPhone
+            ? "reservation.invite.text"
+            : "reservation.invite.onlineOnly",
+        )
+      }}
+    </p>
     <SbButton :to="{ name: 'reservieren' }" class="self-start">{{
       $t("reservation.invite.action")
     }}</SbButton>

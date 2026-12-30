@@ -50,6 +50,8 @@ export type TableOption = Readonly<{
   startsAt: string;
   endsAt: string;
   room: Readonly<{ id: Id; name: string }>;
+  /** Free now; the request may get another one of the room. */
+  table: Readonly<{ name: string }>;
 }>;
 
 export type TableOptions = Readonly<{

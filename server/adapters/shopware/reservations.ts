@@ -32,6 +32,7 @@ type SwOptions = {
     startsAt: string;
     endsAt: string;
     room: { id: string; name: string };
+    table: { name: string };
   }[];
   reason?: string | null;
 };
@@ -78,11 +79,12 @@ function toOptions(answer: SwOptions | null | undefined): TableOptions {
   if (!Array.isArray(answer?.options) || !answer.timeZone) unreadable();
   const { timeZone, people, wished, reason } = answer;
   const options = answer.options.map(
-    ({ day, startsAt, endsAt, room }): TableOption => ({
+    ({ day, startsAt, endsAt, room, table }): TableOption => ({
       day,
       startsAt,
       endsAt,
       room: { id: room.id, name: room.name },
+      table: { name: table.name },
     }),
   );
   return deepFreeze({

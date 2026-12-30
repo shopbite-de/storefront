@@ -26,15 +26,22 @@ const phoneField = (page: Page) =>
 
 /** The restaurant's tomorrow, from the day the form offers second. */
 async function lookFor(page: Page, people: number, time: string) {
-  await main(page)
+  await choosePeople(page, people);
+  await chooseTomorrow(page, time);
+  await search(page);
+}
+const choosePeople = (page: Page, people: number) =>
+  main(page)
     .getByRole("radio", { name: String(people), exact: true })
     .click();
+async function chooseTomorrow(page: Page, time: string) {
   await main(page)
     .getByLabel("Tag", { exact: true })
     .selectOption({ index: 1 });
   await main(page).getByLabel("Uhrzeit", { exact: true }).selectOption(time);
-  await main(page).getByRole("button", { name: "Freie Tische zeigen" }).click();
 }
+const search = (page: Page) =>
+  main(page).getByRole("button", { name: "Freie Tische zeigen" }).click();
 
 async function enterDetails(page: Page) {
   await nameField(page).fill(NAME);
@@ -457,3 +464,204 @@ Then("nothing offers a table online", async ({ page }) => {
   await expect(invitation(page)).toHaveCount(0);
   await expect(page.locator(`a[href^="${FORM}"]`)).toHaveCount(0);
 });
+
+When(
+  "I look for a table tomorrow at {string}",
+  async ({ page }, time: string) => {
+    await chooseTomorrow(page, time);
+    await search(page);
+  },
+);
+When("I choose tomorrow at {string}", ({ page }, time: string) =>
+  chooseTomorrow(page, time),
+);
+When("I look for a table", ({ page }) => search(page));
+When("I choose {int} people", ({ page }, people: number) =>
+  choosePeople(page, people),
+);
+When("I go forward in the browser", ({ page }) => page.goForward());
+
+When(
+  "I go to the people with the Tab key and choose 4 with the arrow keys",
+  async ({ page }) => {
+    const two = main(page).getByRole("radio", { name: "2", exact: true });
+    const isThere = () => two.evaluate((el) => el === document.activeElement);
+    for (let tabs = 0; tabs < 30 && !(await isThere()); tabs++) {
+      await page.keyboard.press("Tab");
+    }
+    await expect(two).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    await expect(
+      main(page).getByRole("radio", { name: "4", exact: true }),
+    ).toBeChecked();
+  },
+);
+
+/** What the request is for, above name and number. */
+const summary = (page: Page) =>
+  main(page).locator("form p").filter({ hasText: "Person" }).first();
+Then("the request is for {string}", async ({ page }, people: string) => {
+  await expect(nameField(page)).toBeVisible();
+  await expect(summary(page)).toContainText(people);
+});
+Then(
+  "I choose people, day and time again, for {int}",
+  async ({ page }, people: number) => {
+    await expect(
+      main(page).getByRole("radio", { name: String(people), exact: true }),
+    ).toBeChecked();
+    await expect(nameField(page)).toHaveCount(0);
+  },
+);
+Then(
+  "the restaurant has a request for {int} people",
+  async ({ backend }, people: number) => {
+    expect((await requestsOf(backend)).map((sent) => sent.people)).toEqual([
+      people,
+    ]);
+  },
+);
+
+Given("the restaurant is open until after midnight", async ({ backend }) => {
+  await backend.change({ hours: "into-the-night" });
+});
+
+/** "In der Nacht auf Samstag, 2. Januar": the day after tomorrow. */
+async function nightWords(page: Page) {
+  const day = new Date(`${await tomorrow(page)}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + 1);
+  const name = new Intl.DateTimeFormat("de-DE", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  }).format(day);
+  return `In der Nacht auf ${name}`;
+}
+Then("the form names the night to the day after tomorrow", async ({ page }) => {
+  const words = await nightWords(page);
+  await expect(main(page).getByText(words, { exact: true })).toBeVisible();
+  // and in the list, where the time is chosen
+  await expect(main(page).locator("optgroup")).toHaveAttribute("label", words);
+});
+Then(
+  "the request names the night to the day after tomorrow",
+  async ({ page }) => {
+    await expect(summary(page)).toContainText(
+      `${await nightWords(page)}, 00:30 Uhr`,
+    );
+  },
+);
+Then("the page names the night to the day after tomorrow", async ({ page }) => {
+  await expect(main(page)).toContainText(await nightWords(page));
+});
+Then("so does the question whether to cancel", async ({ page }) => {
+  await main(page)
+    .getByRole("button", { name: "Anfrage zurückziehen" })
+    .click();
+  await expect(page.getByRole("alertdialog")).toContainText(
+    `${await nightWords(page)}, 00:30 Uhr, 2 Personen.`,
+  );
+});
+
+Then(
+  "I get the times in the order of the clock, each with its table",
+  async ({ page }) => {
+    await expect(options(page).first()).toBeVisible();
+    const texts = await options(page).allInnerTexts();
+    expect(texts.length).toBeGreaterThan(1);
+    // the service begins at 10:00 at the earliest: before that is the night
+    const minutes = texts.map((text) => {
+      const [, hours, rest] = /(\d\d):(\d\d) Uhr/.exec(text)!;
+      expect(text).toMatch(/Tisch \d, \S+/);
+      if (Number(hours) < 10) expect(text).toContain("In der Nacht auf ");
+      return ((Number(hours) + 14) % 24) * 60 + Number(rest);
+    });
+    expect(minutes).toEqual([...minutes].sort((one, other) => one - other));
+  },
+);
+
+When("I skip to the content with the keyboard", async ({ page }) => {
+  const link = page.getByRole("link", { name: "Zum Inhalt springen" });
+  await link.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#inhalt")).toBeFocused();
+});
+When("a link of the page jumps to its content", async ({ page }) => {
+  const link = page.url();
+  await page.evaluate(() => {
+    window.location.hash = "inhalt";
+  });
+  await expect(page).toHaveURL(link);
+});
+
+/** Hero and gallery of the shop's own content, both a `tel:` link. */
+async function expectTableButtons(page: Page, target: RegExp) {
+  const links = main(page).getByRole("link", { name: "Tisch reservieren" });
+  await expect(links).toHaveCount(2);
+  for (const link of await links.all()) {
+    await expect(link).toHaveAttribute("href", target);
+  }
+  // the server's page alone: nothing puts a wrong link right later
+  const { origin } = new URL(page.url());
+  const context = await page
+    .context()
+    .browser()!
+    .newContext({ javaScriptEnabled: false, baseURL: origin });
+  const plain = await context.newPage();
+  await plain.goto("/");
+  const sent = main(plain).getByRole("link", { name: "Tisch reservieren" });
+  await expect(sent).toHaveCount(2);
+  for (const link of await sent.all()) {
+    await expect(link).toHaveAttribute("href", target);
+  }
+  await context.close();
+}
+Then(
+  "both buttons to reserve a table lead to the form, also without JavaScript",
+  ({ page }) => expectTableButtons(page, new RegExp(`^${FORM}/?$`)),
+);
+Then("both buttons to reserve a table dial", ({ page }) =>
+  expectTableButtons(page, /^tel:/),
+);
+
+const startOver = (page: Page) =>
+  main(page).getByRole("button", { name: "Neu anfangen" }).click();
+When("I start over", ({ page }) => startOver(page));
+When("the shop answers again and I start over", async ({ page }) => {
+  await page.unroute("**/api/reservations");
+  await startOver(page);
+});
+Then("my first request is cancelled at the restaurant", async ({ backend }) => {
+  expect((await requestsOf(backend)).map(({ state: now }) => now)).toEqual([
+    "cancelled",
+  ]);
+});
+
+Given("the shop has no telephone number", async ({ backend }) => {
+  await backend.setContact({
+    address: { street: "Musterweg 1", postalCode: "12345", city: "Musterort" },
+    telephone: "",
+  });
+  // a change of the contact alone leaves no tables
+  await backend.offerTables([2, 4, 4]);
+});
+Then("nobody is asked to call", async ({ page }) => {
+  await expect(main(page).getByRole("heading").first()).toBeVisible();
+  await expect(main(page)).not.toContainText(/ruf(en|t)?\b|anrufen/i);
+  await expect(main(page).locator('a[href^="tel:"]')).toHaveCount(0);
+});
+
+Then(
+  "both pages for a table say noindex, in the page and in its headers",
+  async ({ page }) => {
+    for (const path of [FORM, STATUS]) {
+      const answer = await page.request.get(path);
+      expect(answer.headers()["x-robots-tag"]).toMatch(/^noindex/);
+      expect(await answer.text()).toMatch(
+        /<meta name="robots" content="noindex[^"]*"/,
+      );
+    }
+  },
+);

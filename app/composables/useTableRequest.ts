@@ -1,6 +1,7 @@
 import type {
   NoTableReason,
   RequestedReservation,
+  Reservation,
   TableOption,
   TableOptions,
   TableWish,
@@ -11,6 +12,8 @@ export type TableRequestStep = "wish" | "options" | "details";
 /** What went wrong, for the message of the step it is shown at. */
 export type TableRequestProblem =
   | Readonly<{ kind: "failed" | "gone" | "refused" | "unanswered" }>
+  /** Not to be told whether it arrived: starting over, or after a while. */
+  | Readonly<{ kind: "unsettled" | "lapsed" }>
   | Readonly<{ kind: "limited"; minutes: number | null }>;
 
 export type TableDetailsField = "name" | "phone" | "note";
@@ -19,6 +22,7 @@ export type TableDetailsField = "name" | "phone" | "note";
 const OPTIONS_LIMIT_MS = 15_000;
 /** The request too; its answer may be waited for a little longer. */
 const REQUEST_LIMIT_MS = 20_000;
+const CANCEL_LIMIT_MS = 20_000;
 /** After a reload within this time the request is sent again by itself. */
 const RESEND_WITHIN_MS = 120_000;
 /** A longer wait is not worth telling in minutes. */
@@ -34,6 +38,9 @@ const LONG_WAIT_SECONDS = 3_600;
  * - a request without a definite answer may have arrived: until there is one
  *   nothing of it can be changed and only the same attempt is sent, also
  *   after a reload
+ * - starting over asks for its answer first and cancels it, so no request
+ *   is left that the guest cannot see
+ * - its name and number stay in the tab for half an hour at the most
  */
 export function useTableRequest(
   /** Once per definite success: the reservation with its code. */
@@ -41,7 +48,10 @@ export function useTableRequest(
 ) {
   const step = ref<TableRequestStep>("wish");
   const wish = reactive({ people: 2, day: "", time: "" });
-  /** What the options shown were asked with. */
+  /**
+   * What the options shown were asked with. The one source of the people a
+   * request is shown and sent with; the time and the room are the option's.
+   */
   const asked = ref<TableWish | null>(null);
   const answer = ref<TableOptions | null>(null);
   const option = ref<TableOption | null>(null);
@@ -50,6 +60,8 @@ export function useTableRequest(
   const problem = ref<TableRequestProblem | null>(null);
   const isSearching = ref(false);
   const isSending = ref(false);
+  /** Starting over: the open attempt is asked for and cancelled. */
+  const isSettling = ref(false);
   /** The backend said that guests cannot ask online. */
   const isOff = ref(false);
   /** The request on its way or without a definite answer. */
@@ -123,6 +135,12 @@ export function useTableRequest(
     step.value = "details";
   }
 
+  /** The guest wishes for something else than the options were asked with. */
+  const isOutdated = () =>
+    (["people", "day", "time"] as const).some(
+      (part) => asked.value?.[part] !== wish[part],
+    );
+
   /** Back to a step the page has shown, never while a request is open. */
   function goTo(target: TableRequestStep) {
     if (attempt.value) return;
@@ -130,21 +148,22 @@ export function useTableRequest(
     search++;
     isSearching.value = false;
     problem.value = null;
-    step.value =
-      target === "details" && !option.value
-        ? "wish"
-        : target === "options" && !answer.value?.options.length
-          ? "wish"
-          : target;
+    const isThere =
+      target === "wish" ||
+      (!isOutdated() &&
+        (target === "details" ? option.value : answer.value?.options.length));
+    step.value = isThere ? target : "wish";
   }
 
   function send() {
-    if (isSending.value || !option.value) return;
+    if (isSending.value || isSettling.value) return;
+    if (!option.value || !asked.value) return;
+    if (attempt.value && !attemptLeftMs(attempt.value)) return lapse();
     if (!attempt.value) {
       attempt.value = {
         request: {
           attemptId: newTableAttemptId(),
-          people: answer.value?.people ?? wish.people,
+          people: asked.value.people,
           startsAt: option.value.startsAt,
           roomId: option.value.room.id,
           name: details.name.trim(),
@@ -152,6 +171,8 @@ export function useTableRequest(
           note: details.note.trim() || null,
         },
         option: option.value,
+        wish: { ...asked.value },
+        startedAt: Date.now(),
         sentAt: Date.now(),
       };
       wasUnanswered = false;
@@ -163,6 +184,7 @@ export function useTableRequest(
     const sent = { ...attempt.value!, sentAt: Date.now() };
     attempt.value = sent;
     keepTableAttempt(sent);
+    planLapse(sent);
     problem.value = null;
     refusedFields.value = [];
     isSending.value = true;
@@ -187,21 +209,25 @@ export function useTableRequest(
     isSending.value = false;
   }
 
+  /** The backend has no such request, and will have none. */
+  const isRefusal = (code: string | undefined) =>
+    code === "reservation_not_available" ||
+    code === "reservations_off" ||
+    code === "invalid_value" ||
+    code === "validation_failed";
+
   function refuse(error: unknown) {
     const code = domainErrorCode(error);
     const refused = domainErrorDetails(error);
     // the code only: the error of a request carries its body
     console.error("[reservation] request", code ?? "no answer");
     const isDefinite =
-      code === "reservation_not_available" ||
-      code === "reservations_off" ||
-      code === "invalid_value" ||
-      code === "validation_failed" ||
-      (code === "rate_limited" && !wasUnanswered);
+      isRefusal(code) || (code === "rate_limited" && !wasUnanswered);
     if (!isDefinite) {
       wasUnanswered = true;
       problem.value =
         code === "rate_limited" ? limited(error) : { kind: "unanswered" };
+      if (!attemptLeftMs(attempt.value!)) lapse();
       return;
     }
     attempt.value = null;
@@ -222,9 +248,8 @@ export function useTableRequest(
     }
   }
 
-  /** The guest gives a request without an answer up. */
-  function startOver() {
-    if (isSending.value) return;
+  /** To the first step; what the guest typed stays. */
+  function giveUp() {
     attempt.value = null;
     dropTableAttempt();
     problem.value = null;
@@ -232,27 +257,99 @@ export function useTableRequest(
     step.value = "wish";
   }
 
+  /**
+   * The guest wants something else, but the request may have arrived: the
+   * same attempt is asked for once more and cancelled. Without an answer the
+   * guest is told, and may start over all the same.
+   */
+  async function startOver() {
+    if (isSending.value || isSettling.value || !attempt.value) return;
+    if (problem.value?.kind === "unsettled") return giveUp();
+    problem.value = null;
+    isSettling.value = true;
+    let reservation: RequestedReservation | undefined;
+    try {
+      reservation = await postReservation<RequestedReservation>(
+        "",
+        attempt.value.request,
+        REQUEST_LIMIT_MS,
+      );
+      if (typeof reservation?.code !== "string") throw new Error("no answer");
+      if (["requested", "confirmed"].includes(reservation.state)) {
+        const { state } = await postReservation<Reservation>(
+          "/cancel",
+          { code: reservation.code },
+          CANCEL_LIMIT_MS,
+        );
+        if (state !== "cancelled") throw new Error("no answer");
+      }
+      if (!isGone) giveUp();
+    } catch (error) {
+      if (isGone) return;
+      const code = domainErrorCode(error);
+      console.error("[reservation] start over", code ?? "no answer");
+      if (typeof reservation?.code === "string") {
+        // it is there and not cancelled: its page shows it and can do that
+        dropTableAttempt();
+        onAnswer(reservation);
+        return;
+      }
+      if (isRefusal(code)) {
+        if (code === "reservations_off") isOff.value = true;
+        giveUp();
+      } else problem.value = { kind: "unsettled" };
+    } finally {
+      isSettling.value = false;
+    }
+    if (attempt.value && !attemptLeftMs(attempt.value)) lapse();
+  }
+
+  /** Too old to be kept: name and number go, also from the page. */
+  function lapse() {
+    const kept = keptTableAttempt();
+    if (isGone || isSending.value || isSettling.value) return;
+    if (!attempt.value || attemptLeftMs(attempt.value)) return;
+    giveUp();
+    Object.assign(details, { name: "", phone: "", note: "" });
+    if (kept === "lapsed") problem.value = { kind: "lapsed" };
+  }
+  /** Goes on when the guest walks through the shop. */
+  function planLapse(of: TableAttempt) {
+    setTimeout(lapse, attemptLeftMs(of));
+  }
+
   /** After mounting: a request this tab sent has no answer yet. */
   function resume() {
     const kept = keptTableAttempt();
     if (!kept) return;
+    if (kept === "lapsed") {
+      dropTableAttempt();
+      problem.value = { kind: "lapsed" };
+      return;
+    }
     attempt.value = kept;
     wasUnanswered = true;
     option.value = kept.option;
-    wish.people = kept.request.people;
+    asked.value = kept.wish;
+    Object.assign(wish, kept.wish);
     details.name = kept.request.name;
     details.phone = kept.request.phone;
     details.note = kept.request.note ?? "";
     step.value = "details";
     const since = Date.now() - kept.sentAt;
     if (since >= 0 && since < RESEND_WITHIN_MS) void deliver();
-    else problem.value = { kind: "unanswered" };
+    else {
+      problem.value = { kind: "unanswered" };
+      planLapse(kept);
+    }
   }
 
   return {
     step: readonly(step),
     wish,
     asked: readonly(asked),
+    /** How many the options and the request are for. */
+    people: computed(() => asked.value?.people ?? wish.people),
     answer: computed(() => answer.value),
     option: computed(() => option.value),
     details,
@@ -261,6 +358,7 @@ export function useTableRequest(
     none,
     isSearching: readonly(isSearching),
     isSending: readonly(isSending),
+    isSettling: readonly(isSettling),
     /** Sent and not answered: nothing of it can be changed. */
     isLocked: computed(() => !!attempt.value),
     findTables,

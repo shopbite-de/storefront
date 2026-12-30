@@ -31,9 +31,17 @@ import type { TableOption, TableOptions } from "../../shared/domain";
  * | sending    | page left                       | attempt kept, nobody is taken away     |
  * | unanswered | send again                      | same id, same body                     |
  * | unanswered | 429 on sending again            | locked, attempt kept, wait in minutes  |
- * | unanswered | start over                      | wish, attempt gone                     |
+ * | details    | back, wish changed, forward     | wish: the options answer another one   |
+ * | unanswered | start over                      | same attempt sent again, then cancelled|
+ * | settling   | cancelled, or never stored      | wish, attempt gone                     |
+ * | settling   | there, but not cancelled        | answer handed over: its page can       |
+ * | settling   | no answer                       | unsettled: told that it may be there   |
+ * | unsettled  | start over                      | wish, attempt gone                     |
+ * | unanswered | 30 min old, or its visit begins | lapsed: name and number gone, told     |
  * | reloaded   | sent less than 2 min ago        | sends the same attempt by itself       |
  * | reloaded   | sent longer ago                 | unanswered, the guest decides          |
+ * | reloaded   | 30 min old                      | lapsed: name and number gone, told     |
+ * | reloaded   | its visit has begun             | as if there were none                  |
  */
 const { fetched } = vi.hoisted(() => ({ fetched: vi.fn() }));
 mockNuxtImport("$fetch", () => fetched);
@@ -45,6 +53,7 @@ const option = (at: string): TableOption =>
     startsAt: `2027-01-08T${at}:00+01:00`,
     endsAt: `2027-01-08T22:00:00+01:00`,
     room: { id: "r1", name: "Gastraum" },
+    table: { name: "2" },
   }) as TableOption;
 const options = (values: Partial<TableOptions> = {}) =>
   ({
@@ -200,6 +209,33 @@ describe("the request", () => {
     expect(sessionStorage.getItem(KEY)).toContain("attemptId");
   });
 
+  it.each([
+    ["people", 2],
+    ["day", "2027-01-09"],
+    ["time", "20:30"],
+  ] as const)(
+    "is for what the options were asked with, not for another %s",
+    async (part, value) => {
+      const { request } = await atDetails();
+      expect(request.people.value).toBe(4);
+      request.goTo("wish");
+      Object.assign(request.wish, { [part]: value });
+      // forward in the browser
+      request.goTo("details");
+      expect(request.step.value).toBe("wish");
+      request.goTo("options");
+      expect(request.step.value).toBe("wish");
+      // as it was: the options are its answer again
+      Object.assign(request.wish, {
+        people: 4,
+        day: "2027-01-08",
+        time: "19:00",
+      });
+      request.goTo("details");
+      expect(request.step.value).toBe("details");
+    },
+  );
+
   it("offers new times when its own is gone; nothing typed is lost", async () => {
     const { request } = await atDetails();
     const fresh = options({ options: [option("21:00")] });
@@ -267,14 +303,130 @@ describe("the request", () => {
     expect(onAnswer).toHaveBeenCalledTimes(1);
   });
 
-  it("is given up only by the guest", async () => {
+  async function unanswered() {
     const { request } = await atDetails();
     fetched.mockRejectedValueOnce(lost());
     await request.send();
-    request.startOver();
+    return request;
+  }
+  const paths = () => fetched.mock.calls.map(([path]) => path);
+
+  it("is asked for again and cancelled when the guest starts over", async () => {
+    const request = await unanswered();
+    fetched.mockResolvedValueOnce(answered);
+    fetched.mockResolvedValueOnce({ state: "cancelled" });
+    const over = request.startOver();
+    expect(request.isSettling.value).toBe(true);
+    expect(request.step.value).toBe("details");
+    await over;
+    const [first, second] = sentBodies();
+    expect(second).toEqual(first);
+    expect(paths().at(-1)).toBe("/api/reservations/cancel");
+    expect(fetched.mock.calls.at(-1)![1].body).toEqual({ code: answered.code });
     expect(request.step.value).toBe("wish");
+    expect(request.isLocked.value).toBe(false);
     expect(request.details.name).toBe(" Ada ");
     expect(sessionStorage.getItem(KEY)).toBeNull();
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  it("has nothing to cancel when it was never stored or is over", async () => {
+    const refused = await unanswered();
+    fetched.mockRejectedValueOnce(
+      refusal("reservation_not_available", { options: options() }),
+    );
+    await refused.startOver();
+    expect(refused.step.value).toBe("wish");
+    const declined = await unanswered();
+    fetched.mockResolvedValueOnce({ ...answered, state: "declined" });
+    await declined.startOver();
+    expect(declined.step.value).toBe("wish");
+    expect(paths()).not.toContain("/api/reservations/cancel");
+  });
+
+  it.each([
+    ["lost", lost()],
+    ["limited", refusal("rate_limited", { retryAfterSeconds: 60 }, 429)],
+  ])("warns before starting over without an answer: %s", async (_n, error) => {
+    const request = await unanswered();
+    fetched.mockRejectedValueOnce(error);
+    await request.startOver();
+    expect(request.problem.value).toEqual({ kind: "unsettled" });
+    expect(request.isLocked.value).toBe(true);
+    expect(sessionStorage.getItem(KEY)).toContain("attemptId");
+    await request.startOver();
+    expect(request.step.value).toBe("wish");
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+    expect(sentBodies()).toHaveLength(2);
+  });
+
+  it("leads to its page when it is there but not cancelled", async () => {
+    const request = await unanswered();
+    fetched.mockResolvedValueOnce(answered);
+    fetched.mockRejectedValueOnce(lost());
+    await request.startOver();
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(answered);
+    expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  describe("without an answer for long", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      vi.setSystemTime(new Date("2027-01-08T12:00:00+01:00"));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("keeps name, number and note in the tab for half an hour", async () => {
+      const request = await unanswered();
+      request.details.note = "Fenster";
+      // sending again does not start the half hour anew
+      vi.advanceTimersByTime(29 * 60_000);
+      fetched.mockRejectedValueOnce(lost());
+      await request.send();
+      expect(sessionStorage.getItem(KEY)).toContain("1234567");
+      vi.advanceTimersByTime(60_000);
+      expect(sessionStorage.getItem(KEY)).toBeNull();
+      expect(request.problem.value).toEqual({ kind: "lapsed" });
+      expect(request.step.value).toBe("wish");
+      expect(request.details).toEqual({ name: "", phone: "", note: "" });
+    });
+
+    it("drops it once the visit has begun, however new it is", async () => {
+      vi.setSystemTime(new Date("2027-01-08T19:50:00+01:00"));
+      const request = await unanswered();
+      vi.advanceTimersByTime(10 * 60_000);
+      expect(sessionStorage.getItem(KEY)).toBeNull();
+      expect(request.isLocked.value).toBe(false);
+      expect(request.problem.value).toBeNull();
+    });
+
+    it("tells a guest who comes back later, once", async () => {
+      const { request, scope } = await atDetails();
+      fetched.mockRejectedValueOnce(lost());
+      await request.send();
+      scope.stop();
+      vi.setSystemTime(new Date("2027-01-08T12:31:00+01:00"));
+      const later = setup().request;
+      later.resume();
+      expect(later.problem.value).toEqual({ kind: "lapsed" });
+      expect(later.step.value).toBe("wish");
+      expect(sessionStorage.getItem(KEY)).toBeNull();
+      expect(sentBodies()).toHaveLength(1);
+    });
+
+    it("says nothing to one who comes back after the visit", async () => {
+      const { request, scope } = await atDetails();
+      fetched.mockRejectedValueOnce(lost());
+      await request.send();
+      scope.stop();
+      vi.setSystemTime(new Date("2027-01-09T12:00:00+01:00"));
+      const later = setup().request;
+      later.resume();
+      expect(later.problem.value).toBeNull();
+      expect(sessionStorage.getItem(KEY)).toBeNull();
+    });
   });
 
   it("takes nobody away who has left the page", async () => {

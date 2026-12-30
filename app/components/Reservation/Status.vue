@@ -9,6 +9,7 @@ import type { Reservation } from "../../../shared/domain";
  */
 const props = defineProps<{ reservation: Reservation | null }>();
 const { t } = useI18n();
+const { visitDay, tableName, orCall } = useReservationWords();
 
 const STATES = {
   requested: "neutral",
@@ -27,14 +28,22 @@ const words = (moment: string, day: string, timeZone: string) =>
 const table = computed(() => {
   const [first] = props.reservation?.tables ?? [];
   if (!first) return null;
-  return t("reservation.status.table", {
-    table: props
+  return tableName(
+    props
       .reservation!.tables.filter(({ room }) => room === first.room)
       .map(({ name }) => name)
       .join(" + "),
-    room: first.room,
-  });
+    first.room,
+  );
 });
+/** After a "no" the telephone is the way that is left. */
+const CALL = { declined: "mayCall", expired: "pleaseCall" } as const;
+function wordsOf(state: Reservation["state"]) {
+  const text = t(`reservation.status.${state}.text`);
+  return state === "declined" || state === "expired"
+    ? orCall(text, CALL[state])
+    : text;
+}
 const answerBy = computed(() => {
   const { answerBy: until, startsAt, timeZone, day } = props.reservation ?? {};
   if (!until || !timeZone || !startsAt) return null;
@@ -73,7 +82,11 @@ const answerBy = computed(() => {
       <p class="font-semibold">
         {{
           reservation
-            ? longDay(reservation.day, shopLocale.language)
+            ? visitDay(
+                reservation.startsAt,
+                reservation.day,
+                reservation.timeZone,
+              )
             : $t("reservation.status.loadingText")
         }}
       </p>
@@ -94,7 +107,7 @@ const answerBy = computed(() => {
           <SbStatusPill :tone="STATES[reservation.state]">{{
             $t(`reservation.status.${reservation.state}.title`)
           }}</SbStatusPill>
-          <p>{{ $t(`reservation.status.${reservation.state}.text`) }}</p>
+          <p>{{ wordsOf(reservation.state) }}</p>
         </template>
       </div>
       <div
@@ -106,7 +119,7 @@ const answerBy = computed(() => {
         <SbStatusPill>{{
           $t(`reservation.status.${state}.title`)
         }}</SbStatusPill>
-        <p>{{ $t(`reservation.status.${state}.text`) }}</p>
+        <p>{{ wordsOf(state) }}</p>
       </div>
     </div>
     <!-- its room stays when the answer is there -->

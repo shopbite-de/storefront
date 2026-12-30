@@ -6,10 +6,15 @@
       "time": "{time} Uhr",
       "at": "{day}, {time} Uhr",
       "call": "Anrufen: {phone}",
+      "pleaseCall": "Bitte rufen Sie uns an.",
+      "mayCall": "Rufen Sie uns gern an.",
+      "callFirst": "Bitte rufen Sie uns an, bevor Sie neu anfragen.",
+      "table": "Tisch {table}, {room}",
       "failedTitle": "Das hat gerade nicht geklappt."
     },
     "invite": {
       "text": "Fragen Sie online nach einem Tisch, oder rufen Sie uns an.",
+      "onlineOnly": "Fragen Sie online nach einem Tisch.",
       "action": "Tisch anfragen"
     },
     "form": {
@@ -17,6 +22,7 @@
       "people": "Personen",
       "morePeople": "Mehr",
       "largerGroup": "Für mehr als {people} Personen rufen Sie uns bitte an.",
+      "largestGroup": "Online geht es für bis zu {people} Personen.",
       "day": "Tag",
       "today": "Heute, {day}",
       "tomorrow": "Morgen, {day}",
@@ -26,13 +32,12 @@
       "search": "Freie Tische zeigen",
       "searchFailed": "Die freien Tische konnten nicht geladen werden.",
       "change": "Ändern",
-      "changeLabel": "Personen, Tag oder Uhrzeit ändern",
-      "orCall": "Lieber anrufen?"
+      "changeLabel": "Personen, Tag oder Uhrzeit ändern"
     },
     "options": {
       "title": "Freie Zeiten",
       "taken": "Um {time} Uhr ist kein Tisch mehr frei.",
-      "tooSoon": "So kurzfristig geht es nur telefonisch.",
+      "tooSoon": "So kurzfristig geht es online nicht.",
       "tooFar": "So weit im Voraus geht es noch nicht.",
       "holiday": "An diesem Tag haben wir geschlossen.",
       "closed": "Um {time} Uhr nehmen wir keine Gäste mehr auf.",
@@ -42,10 +47,11 @@
     },
     "none": {
       "title": "Bitte rufen Sie uns an",
-      "groupTooLarge": "Für so viele Personen planen wir gern mit Ihnen am Telefon.",
+      "titleWithoutPhone": "Online geht es gerade nicht",
+      "groupTooLarge": "Für so viele Personen geht es online nicht.",
       "nothingFree": "Online ist rund um diese Zeit nichts frei.",
       "tooManyRequests": "Gerade warten viele Anfragen auf unsere Antwort.",
-      "off": "Tische reservieren Sie zurzeit nur telefonisch."
+      "off": "Online nehmen wir zurzeit keine Tischanfragen an."
     },
     "details": {
       "title": "Ihre Angaben",
@@ -57,6 +63,7 @@
       "send": "Tisch anfragen",
       "sendAgain": "Noch einmal senden",
       "startOver": "Neu anfangen",
+      "startOverAnyway": "Trotzdem neu anfangen",
       "privacy": "Wie wir mit Ihren Angaben umgehen, steht in der {privacy}.",
       "privacyLink": "Datenschutzerklärung",
       "nameMissing": "Bitte geben Sie Ihren Namen an.",
@@ -65,14 +72,15 @@
       "noteInvalid": "Bitte kürzen Sie Ihren Wunsch auf {max} Zeichen.",
       "refused": "Bitte prüfen Sie Ihre Angaben.",
       "unanswered": "Wir wissen nicht, ob Ihre Anfrage angekommen ist. Senden Sie sie noch einmal, sie zählt nur einmal.",
-      "limited": "Gerade sind keine weiteren Anfragen möglich. Bitte versuchen Sie es in {minutes} Minuten noch einmal, oder rufen Sie uns an.",
-      "limitedLong": "Heute sind keine weiteren Anfragen möglich. Bitte rufen Sie uns an."
+      "unsettled": "Wir konnten Ihre Anfrage nicht zurückziehen. Sie kann bei uns angekommen sein.",
+      "lapsed": "Wir wissen nicht, ob Ihre letzte Anfrage angekommen ist.",
+      "limited": "Gerade sind keine weiteren Anfragen möglich. Bitte versuchen Sie es in {minutes} Minuten noch einmal.",
+      "limitedLong": "Heute sind keine weiteren Anfragen möglich."
     },
     "status": {
       "title": "Ihr Tisch",
       "loading": "Wird geladen",
       "loadingText": "Einen Moment bitte.",
-      "table": "Tisch {table}, {room}",
       "requested": {
         "title": "Angefragt",
         "text": "Ihr Tisch ist erst reserviert, wenn wir ihn bestätigen. Das steht dann hier."
@@ -83,11 +91,11 @@
       },
       "declined": {
         "title": "Abgelehnt",
-        "text": "Dieses Mal klappt es leider nicht. Rufen Sie uns gern an."
+        "text": "Dieses Mal klappt es leider nicht."
       },
       "expired": {
         "title": "Nicht bestätigt",
-        "text": "Wir haben nicht rechtzeitig geantwortet. Bitte rufen Sie uns an, ein Tisch ist nicht reserviert."
+        "text": "Wir haben nicht rechtzeitig geantwortet. Ein Tisch ist nicht reserviert."
       },
       "cancelled": {
         "title": "Storniert",
@@ -101,11 +109,11 @@
       "answerBefore": "Wir antworten, bevor Ihr Besuch beginnt.",
       "incomplete": {
         "title": "Der Link ist unvollständig",
-        "text": "Bitte öffnen Sie den ganzen Link, oder rufen Sie uns an."
+        "text": "Bitte öffnen Sie den ganzen Link."
       },
       "unknown": {
         "title": "Nicht gefunden",
-        "text": "Zu diesem Link gibt es keine Reservierung (mehr). Bei Fragen rufen Sie uns bitte an."
+        "text": "Zu diesem Link gibt es keine Reservierung (mehr)."
       },
       "failedText": "Der Stand Ihrer Reservierung konnte nicht geladen werden.",
       "keepLink": "Bewahren Sie den Link zu dieser Seite auf. Wir schicken keine E-Mail.",
@@ -122,7 +130,7 @@
       "text": "{when}, {people}. Der Tisch wird sofort wieder frei.",
       "confirm": "Ja, absagen",
       "keep": "Nein, behalten",
-      "tooLate": "Online lässt sich das nicht mehr stornieren. Bitte rufen Sie uns an.",
+      "tooLate": "Online lässt sich das nicht mehr stornieren.",
       "failed": "Wir wissen nicht, ob die Absage angekommen ist. Bitte versuchen Sie es noch einmal."
     }
   }
