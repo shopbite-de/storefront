@@ -122,6 +122,8 @@
       "dishHere": "“{dish}” is no longer available.",
       "extraHere": "“{extra}” is no longer available.",
       "quantityHere": "The quantity is now {quantity}, the dish cannot be ordered in another quantity right now.",
+      "price": "“{dish}” now costs {price} instead of {before}.",
+      "priceHere": "Now costs {price} instead of {before}.",
       "read": "Got it"
     },
     "quickView": {

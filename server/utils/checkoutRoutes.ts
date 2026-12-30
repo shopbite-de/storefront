@@ -62,18 +62,47 @@ export async function answerVisitor<T>(
     });
     const visitor = useVisitorSession(event);
     if (access === "read") {
-      return options.exclusiveRead
+      const answer = await (options.exclusiveRead
         ? visitor.exclusive(() => run(backend, session))
-        : run(backend, session);
+        : run(backend, session));
+      noteVisit(event, backend, session);
+      return answer;
     }
-    return visitor.exclusive(async () => {
+    const answer = await visitor.exclusive(async () => {
       const answered = options.known?.(backend, session);
       if (answered !== undefined) return answered;
       if (await visitor.isStale()) throw staleSession();
       return run(backend, session);
     });
+    noteVisit(event, backend, session);
+    return answer;
   });
 }
+
+/**
+ * Tells the backend of the visitor's first request in more than a day,
+ * while the answer is on its way. In the visitor's turn, so that it never
+ * runs beside a change of theirs.
+ */
+export function noteVisit(
+  event: H3Event,
+  backend: Backend,
+  session: BackendSession,
+): void {
+  const visitor = useVisitorSession(event);
+  if (!visitor.isExtended()) return;
+  const noted = visitor
+    .exclusive(() => backend.customer.noteVisit(session))
+    .catch((error) => {
+      // the next day's visit tells it again
+      console.warn("[session] visit not noted", statusOf(error));
+    });
+  event.waitUntil?.(noted);
+}
+
+const statusOf = (error: unknown) =>
+  (error as { statusCode?: number } | null)?.statusCode ??
+  (error as Error | null)?.name;
 
 export const staleSession = () =>
   new DomainError("stale_session", "The request carried an outdated session.");

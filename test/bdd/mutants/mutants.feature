@@ -1670,3 +1670,19 @@ Feature: Mutants of the behaviour scenarios
     When I go to the checkout
     Then I am told that I order now for after the opening
     And I am told that the restaurant is open now
+
+  # --- account.feature, cart-changes.feature: a guest who comes back
+
+  @fail
+  Scenario: M206 a copy of a session that is still logged in
+    Given I am a logged-in customer
+    And somebody has a copy of my session
+    Then the copy of my session opens no account
+
+  @fail
+  Scenario: M207 a new price said to be another one
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When "Spaghetti Bolognese" costs "9,50 €" now
+    And I load the page again
+    Then my cart says that "Spaghetti Bolognese" costs "9,80 € statt 9,00 €"

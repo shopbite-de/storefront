@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cartRows,
+  doubtfulLines,
   seeCart,
   type GuestChange,
   type SeenCart,
@@ -356,5 +357,128 @@ describe("several server processes", () => {
     expect(see(lowered, "p2:1", NOW + 60_000).changes).toEqual([]);
     // after a restart it is one process again
     expect(see(lowered, "p2:1", NOW + 11 * 60_000).changes).toHaveLength(1);
+  });
+});
+
+describe("a dish for another price", () => {
+  const at = (
+    minor: number,
+    quantity = 1,
+    extras: CartLine["extras"] = [],
+  ) => ({
+    ...line("Pizza", quantity, extras),
+    unitPrice: eur(minor),
+  });
+  const prices = (
+    before: SeenCart | null,
+    next: CartAnswer,
+    change?: GuestChange,
+  ) =>
+    seeCart(next, before, change, before?.changes ?? []).changes.map(
+      ({ code, price }) => [
+        code,
+        price?.before.amountMinor,
+        price?.now.amountMinor,
+      ],
+    );
+  const NEW_PRICE = [["price_changed", 900, 950]];
+
+  it("is told, whatever else happened to the cart meanwhile", () => {
+    const before = seen([at(900)]);
+    expect(prices(before, answer([at(950)]), "none")).toEqual(NEW_PRICE);
+    // another tab wrote, the server was restarted, a write of the guest's
+    expect(prices(before, answer([at(950)], "7", "6"), "none")).toEqual(
+      NEW_PRICE,
+    );
+    expect(
+      prices(before, {
+        ...answer([at(950)]),
+        revision: "p2:1",
+        follows: "p2:1",
+      }),
+    ).toEqual(NEW_PRICE);
+    expect(
+      prices(
+        before,
+        answer([at(950), line("Cola", 1)], "2", "1"),
+        add("Cola", 1),
+      ),
+    ).toEqual(NEW_PRICE);
+  });
+
+  it("is told until it is read or changes again", () => {
+    const told = seeCart(answer([at(950)]), seen([at(900)]), "none", []);
+    expect(prices(told, answer([at(950)]), "none")).toEqual(NEW_PRICE);
+    expect(prices(told, answer([at(980)]), "none")).toEqual([
+      ["price_changed", 950, 980],
+    ]);
+    expect(prices(told, answer([line("Cola", 1)]), "none")).toEqual([
+      ["dish_unavailable", undefined, undefined],
+    ]);
+  });
+
+  it("is not told for the price of another quantity or a lost extra", () => {
+    expect(
+      prices(seen([at(900)]), answer([at(850, 10)], "2", "1"), {
+        lineId: "Pizza",
+        quantity: 10,
+      }),
+    ).toEqual([]);
+    expect(
+      prices(seen([at(900, 1, [SALAMI])]), answer([at(800)]), "none"),
+    ).toEqual([["dish_unavailable", undefined, undefined]]);
+  });
+
+  it("needs a cart that kept its prices", () => {
+    const { lines, ...before } = seen([at(900)]);
+    const old = lines.map(({ unitPrice: _, ...kept }) => kept);
+    expect(
+      prices({ ...before, lines: old }, answer([at(950)]), "none"),
+    ).toEqual([]);
+  });
+});
+
+/** Weeks lie between two visits, and restarts of the server. */
+describe("a cart seen before the server was restarted", () => {
+  const before = seen([
+    line("Pizza", 1, [SALAMI]),
+    line("Cola", 2),
+    line("Tiramisu", 1),
+  ]);
+  const later = (lines: CartLine[]): CartAnswer => ({
+    ...answer(lines),
+    revision: "p2:1",
+    follows: "p2:1",
+  });
+  const next = later([line("Pizza", 1), line("Cola", 1)]);
+
+  it("asks the menu about the dishes that are missing", () => {
+    expect(doubtfulLines(next, before).map(({ id }) => id)).toEqual([
+      "Tiramisu",
+    ]);
+    // the same process knows it itself
+    expect(doubtfulLines(answer([]), before)).toEqual([]);
+    expect(doubtfulLines(next, null)).toEqual([]);
+    // no session any more: no cart to speak of
+    expect(doubtfulLines(answer([], null), before)).toEqual([]);
+  });
+
+  it("tells what the menu no longer has and a lost extra, nothing else", () => {
+    const toldLater = (gone = doubtfulLines(next, before)) =>
+      seeCart(next, before, "none", [], undefined, gone).changes.map(
+        ({ code, subjectName, extraName, at }) => [
+          code,
+          subjectName,
+          extraName,
+          at,
+        ],
+      );
+    const lostExtra = ["dish_unavailable", "Pizza", "Extra Salami", undefined];
+    expect(toldLater()).toEqual([
+      ["dish_unavailable", "Tiramisu", undefined, 2],
+      lostExtra,
+    ]);
+    // taken out on another device
+    expect(toldLater([])).toEqual([lostExtra]);
   });
 });

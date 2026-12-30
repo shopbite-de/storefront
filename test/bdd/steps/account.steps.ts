@@ -228,3 +228,40 @@ Then("I can log in with the new password", async ({ page, world }) => {
   await logIn(page, world.email, world.newPassword);
   await expectLoggedIn(page);
 });
+
+type StorageState = Awaited<
+  ReturnType<ReturnType<Page["context"]>["storageState"]>
+>;
+
+/** The cookies of a visitor as somebody else has them. */
+const copies = new WeakMap<Page, StorageState>();
+
+Given("somebody has a copy of my session", async ({ page }) => {
+  copies.set(page, await page.context().storageState());
+});
+
+When("I do not visit the shop for a long time", async ({ page, backend }) => {
+  // no tab is open that asks for anything meanwhile
+  await page.goto("about:blank");
+  await backend.forgetVisitors();
+});
+
+Then(
+  "the copy of my session opens no account",
+  async ({ page, browser, baseURL }) => {
+    const context = await browser.newContext({
+      baseURL,
+      storageState: copies.get(page)!,
+    });
+    try {
+      const { cookies } = await context.storageState();
+      expect(cookies.length, "cookies of the copy").toBeGreaterThan(0);
+      const account = await context.request.get("/api/account");
+      expect(await account.text()).not.toContain("@");
+      const orders = await context.request.get("/api/account/orders");
+      expect(orders.status()).toBe(401);
+    } finally {
+      await context.close();
+    }
+  },
+);

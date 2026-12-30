@@ -25,6 +25,7 @@ import { toIngredients, toMedia, translated, type SwProduct } from "./catalog";
 import { errorCodes, statusOf } from "./request";
 import type { AdapterLog } from "./shop";
 import type { StoreApi, VisitorStoreApi } from "./storeApi";
+import { sendForVisitor } from "./visitor";
 
 /*
  * The cart as the Store API and the ShopBite plugin keep it:
@@ -626,30 +627,18 @@ export function createShopwareCart(
     path: string,
     body?: Record<string, unknown>,
   ): Promise<SwCart> {
-    const token = await session.read();
     const run = () =>
-      visitorApi.send<SwCart>({
-        method,
-        path,
-        body,
-        contextToken: token,
-        ...(session.forwardedFor ? { forwardedFor: session.forwardedFor } : {}),
-      });
-    let answer;
+      sendForVisitor<SwCart>(visitorApi, session, { method, path, body });
     try {
-      answer = await run();
+      return await run();
     } catch (error) {
       const locked =
         statusOf(error) === CART_LOCKED_STATUS ||
         errorCodes(error).includes(CART_LOCKED_CODE);
       if (!locked || method === "GET") throw error;
       await new Promise((resolve) => setTimeout(resolve, lockDelay));
-      answer = await run();
+      return run();
     }
-    if (answer.contextToken && answer.contextToken !== token) {
-      await session.write(answer.contextToken);
-    }
-    return answer.data;
   }
 
   async function answer(cart: SwCart, session: BackendSession): Promise<Cart> {

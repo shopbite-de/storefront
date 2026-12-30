@@ -451,13 +451,17 @@ describe("visitor session", () => {
 
     now += 2 * 3600 * 1000;
     const soon = jar({ [COOKIE]: value });
-    await visit(soon).scope("shopware", { create: false }).read();
+    const early = visit(soon);
+    await early.scope("shopware", { create: false }).read();
     expect(soon.set).toEqual([]);
+    expect(early.isExtended()).toBe(false);
 
     now += 2 * DAY * 1000;
     const later = jar({ [COOKIE]: value });
-    await visit(later).scope("shopware", { create: false }).read();
+    const back = visit(later);
+    await back.scope("shopware", { create: false }).read();
     expect(later.set).toHaveLength(1);
+    expect(back.isExtended()).toBe(true);
     now += 29 * DAY * 1000;
     expect(
       await visit(jar({ [COOKIE]: later.set[0]!.value }))

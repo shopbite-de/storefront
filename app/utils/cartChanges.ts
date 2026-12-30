@@ -3,13 +3,15 @@ import type {
   CartLine,
   CartMessage,
   Id,
+  Money,
 } from "../../shared/domain";
 import type { CartLineRequest } from "../composables/useCartMutations";
 import { cartLineLabel } from "./dish";
+import { isSameMoney } from "./money";
 
 /**
  * What the shop changed in the cart (#660): a dish or an extra sold out, a
- * quantity it does not sell. A backend says so only once and to any request
+ * quantity it does not sell, another price. A backend says so only once and to any request
  * of the visitor, so the browser compares the cart it showed last with the
  * one now answered. The guest's own change is taken into account when this
  * tab made it; when another tab did, the answer follows another revision
@@ -21,6 +23,9 @@ type SeenLine = Readonly<{
   label: string;
   quantity: number;
   extras: readonly Readonly<{ id: Id; name: string }>[];
+  /** Null for a dish without variants. Older versions kept neither. */
+  variantId?: Id | null;
+  unitPrice?: Money;
 }>;
 
 /** `at`: for a dish that is gone, its place among the rows of the cart. */
@@ -52,11 +57,15 @@ export type GuestChange =
 
 /** The codes these messages have, also when the backend itself says it. */
 export const isCartChange = ({ code }: CartMessage) =>
-  code === "dish_unavailable" || code === "quantity_adjusted";
+  code === "dish_unavailable" ||
+  code === "quantity_adjusted" ||
+  code === "price_changed";
 
 /** The same message about the same line, extra and quantity. */
 export const isSameChange = (a: CartMessage, b: CartMessage) =>
-  isSameSubject(a, b) && a.quantity === b.quantity;
+  isSameSubject(a, b) &&
+  a.quantity === b.quantity &&
+  isSameMoney(a.price?.now ?? null, b.price?.now ?? null);
 
 const isSameSubject = (a: CartMessage, b: CartMessage) =>
   a.code === b.code &&
@@ -128,6 +137,8 @@ const seenLine = (line: CartLine): SeenLine => ({
   label: cartLineLabel(line),
   quantity: line.quantity,
   extras: line.extras.map(({ id, name }) => ({ id, name })),
+  variantId: line.configuration.variantId,
+  unitPrice: line.unitPrice,
 });
 
 const isSubset = (part: readonly Id[], whole: readonly Id[]) =>
@@ -212,7 +223,7 @@ function expectedLines(
 }
 
 const changeOf = (
-  code: "dish_unavailable" | "quantity_adjusted",
+  code: "dish_unavailable" | "quantity_adjusted" | "price_changed",
   subjectId: Id,
   about: Partial<CartMessage>,
 ): CartMessage => ({
@@ -256,13 +267,67 @@ function differences(
   });
 }
 
+/** The lines the cart still has, in the same quantity. */
+const untouched = (before: readonly SeenLine[], next: readonly CartLine[]) =>
+  before.filter(({ id, quantity }) =>
+    next.some((line) => line.id === id && line.quantity === quantity),
+  );
+
+/**
+ * The same dish with the same extras for another price, whoever changed the
+ * cart in between. Not with another quantity: that may have its own price.
+ */
+const newPrices = (
+  before: readonly SeenLine[],
+  next: readonly CartLine[],
+): CartMessage[] =>
+  untouched(before, next).flatMap(({ id, extras, unitPrice }) => {
+    const line = next.find((entry) => entry.id === id)!;
+    return unitPrice &&
+      line.extras.length === extras.length &&
+      !isSameMoney(line.unitPrice, unitPrice)
+      ? [
+          changeOf("price_changed", id, {
+            subjectName: cartLineLabel(line),
+            price: { now: line.unitPrice, before: unitPrice },
+          }),
+        ]
+      : [];
+  });
+
+/** What an answer of another process than the one before may leave open. */
+const isOfAnotherProcess = (next: CartAnswer, known: SeenCart | null) =>
+  !!next.revision &&
+  !!known?.revision &&
+  processOf(next.revision) !== processOf(known.revision);
+
+/**
+ * The dishes the guest saw last that a restart of the server (weeks may lie
+ * between two visits) leaves in doubt: gone by the shop, or taken out on
+ * another device. Only the menu can tell (`/api/cart/unavailable`).
+ */
+export const doubtfulLines = (
+  next: CartAnswer,
+  known: SeenCart | null,
+): readonly SeenLine[] =>
+  isOfAnotherProcess(next, known)
+    ? known!.lines.filter(
+        (seen) =>
+          seen.variantId !== undefined &&
+          !next.lines.some(({ id }) => id === seen.id),
+      )
+    : [];
+
 /** Whether a message told before is still true of the cart. */
 function stillApplies(
-  { code, subjectId, extraName, quantity }: CartMessage,
+  { code, subjectId, extraName, quantity, price }: CartMessage,
   lines: readonly CartLine[],
 ): boolean {
   const line = lines.find(({ id }) => id === subjectId);
   if (code === "quantity_adjusted") return line?.quantity === quantity;
+  if (code === "price_changed") {
+    return !!line && !!price && isSameMoney(line.unitPrice, price.now);
+  }
   if (extraName === undefined) return !line;
   return !!line && !line.extras.some(({ name }) => name === extraName);
 }
@@ -271,7 +336,8 @@ function stillApplies(
  * The cart just answered as the one seen, with what is to be told about it.
  * `known`: the cart this browser showed last, in any tab: an older one of
  * this tab may lack what another tab did. Without `change` nobody knows what
- * the guest did: nothing is compared.
+ * the guest did: only prices are compared. `gone`: the `doubtfulLines` that
+ * the menu no longer has.
  */
 export function seeCart(
   next: CartAnswer,
@@ -279,12 +345,10 @@ export function seeCart(
   change: GuestChange | undefined,
   told: readonly CartChange[],
   now = Date.now(),
+  gone: readonly SeenLine[] = [],
 ): SeenCart {
   const { revision, follows, lines } = next;
-  const isOther =
-    revision &&
-    known?.revision &&
-    processOf(revision) !== processOf(known.revision);
+  const isOther = isOfAnotherProcess(next, known);
   const mixedUntil = isOther ? now + MIXED_FOR_MS : (known?.mixedUntil ?? 0);
   const seen =
     follows === null
@@ -292,10 +356,20 @@ export function seeCart(
       : follows && follows === known?.revision && mixedUntil <= now
         ? known.lines
         : null;
-  const changes =
-    seen && change
+  const changes = [
+    ...(seen && change
       ? differences(expectedLines(seen, change, lines), lines)
-      : [];
+      : [
+          ...gone.map(({ id, label }) =>
+            changeOf("dish_unavailable", id, { subjectName: label }),
+          ),
+          // a guest who takes an extra off gets another line
+          ...(isOther
+            ? differences(untouched(known!.lines, lines), lines)
+            : []),
+        ]),
+    ...newPrices(known?.lines ?? [], lines),
+  ];
   // emptied by an order, a logout or an ended session: nothing to tell
   const kept = (seen && follows) || lines.length ? told : [];
   return {

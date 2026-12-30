@@ -4,6 +4,9 @@ import type { Cart, CartAnswer, Id } from "../../shared/domain";
 // newer cart. Browser only: the server never loads the cart.
 let seenHere: SeenCart | null = null;
 
+/** The cart waits for it: shown at once, the message would push it down. */
+const GONE_LIMIT_MS = 3_000;
+
 /**
  * What the shop changed in the cart by itself (#660), as cart messages:
  * they are also among `useCartData().messages`. One stays, over reloads and
@@ -12,8 +15,13 @@ let seenHere: SeenCart | null = null;
 export function useCartChanges() {
   const changes = useState<readonly CartChange[]>("cart-changes", () => []);
 
-  /** An answer of the BFF is shown; `change`: what the guest did for it. */
-  function see(next: Cart, change?: GuestChange) {
+  type Seen = SeenCart["lines"];
+
+  /**
+   * An answer of the BFF is shown; `change`: what the guest did for it,
+   * `gone`: of `goneFrom`.
+   */
+  function see(next: Cart, change?: GuestChange, gone?: Seen) {
     const known = seenHere ?? storedSeenCart();
     keep(
       seeCart(
@@ -21,8 +29,36 @@ export function useCartChanges() {
         known,
         change,
         known?.changes ?? changes.value,
+        undefined,
+        gone,
       ),
     );
+  }
+
+  /**
+   * The dishes missing in a cart loaded after a restart of the server that
+   * the menu no longer has. Asked only then, and never fails: a message may
+   * be missing, the cart is not.
+   */
+  async function goneFrom(next: Cart): Promise<Seen> {
+    const known = seenHere ?? storedSeenCart();
+    const lines = doubtfulLines(next as CartAnswer, known).slice(0, 50);
+    if (!lines.length) return [];
+    const keys = lines.map(({ dishId, variantId }) =>
+      variantId ? `${dishId}~${variantId}` : dishId,
+    );
+    try {
+      const gone = await answeredWithin(GONE_LIMIT_MS, (signal) =>
+        $fetch<string[]>("/api/cart/unavailable", {
+          query: { dish: keys },
+          retry: false,
+          signal,
+        }),
+      );
+      return lines.filter((_line, index) => gone.includes(keys[index]!));
+    } catch {
+      return [];
+    }
   }
 
   function keep(seen: SeenCart) {
@@ -38,5 +74,5 @@ export function useCartChanges() {
     if (known) keep({ ...known, changes: others });
   }
 
-  return { changes: computed(() => changes.value), see, forget };
+  return { changes: computed(() => changes.value), see, goneFrom, forget };
 }

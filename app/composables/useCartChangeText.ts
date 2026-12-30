@@ -6,8 +6,9 @@ import type { CartMessage } from "../../shared/domain";
  */
 export function useCartChangeText() {
   const { t } = useI18n();
+  const { getFormattedMoney } = useCommercePrice();
   return (
-    { code, subjectName, extraName, quantity }: CartMessage,
+    { code, subjectName, extraName, quantity, price }: CartMessage,
     isHere = false,
   ) => {
     const dish = subjectName ?? "";
@@ -17,6 +18,16 @@ export function useCartChangeText() {
           ? "order.cartChanges.quantityHere"
           : "order.cartChanges.quantity",
         { dish, quantity: quantity ?? 0 },
+      );
+    }
+    if (code === "price_changed" && price) {
+      return t(
+        isHere ? "order.cartChanges.priceHere" : "order.cartChanges.price",
+        {
+          dish,
+          price: getFormattedMoney(price.now),
+          before: getFormattedMoney(price.before),
+        },
       );
     }
     if (extraName) {

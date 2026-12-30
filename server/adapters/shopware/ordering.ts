@@ -55,6 +55,7 @@ import { toIngredients, toMedia, type SwProduct } from "./catalog";
 import { errorCodes, statusOf } from "./request";
 import { text, type AdapterLog } from "./shop";
 import type { StoreApi, VisitorStoreApi } from "./storeApi";
+import { noteVisit, sendForVisitor } from "./visitor";
 
 /*
  * Checkout and orders over the Store API with the visitor's context token
@@ -455,6 +456,7 @@ export type ShopwareVisitorTools = Readonly<{
   salutationId(salutation: Salutation | null): Promise<string>;
   readOrderer(session: BackendSession): Promise<Orderer | null>;
   storefrontUrlFor(preferred: string): Promise<string>;
+  noteVisit(session: BackendSession): Promise<void>;
 }>;
 
 /** How long the order request may take: it must not be cut off early. */
@@ -525,23 +527,21 @@ export function createShopwareOrdering(
     body?: Record<string, unknown>,
     ms: number = timeoutMs,
   ): Promise<T> {
-    const token = await session.read();
-    const answer = await deadline(
-      visitorApi.send<T>({
-        method,
-        path,
-        body,
-        contextToken: token,
-        ...(session.forwardedFor ? { forwardedFor: session.forwardedFor } : {}),
-        // the transport's own deadline must not cut the order off earlier
-        timeoutMs: ms,
-      }),
-      ms,
+    return sendForVisitor<T>(
+      {
+        send: (request) =>
+          deadline(
+            visitorApi.send({
+              ...request,
+              // the transport's own deadline must not cut the order off earlier
+              timeoutMs: ms,
+            }),
+            ms,
+          ),
+      },
+      session,
+      { method, path, body },
     );
-    if (answer.contextToken && answer.contextToken !== token) {
-      await session.write(answer.contextToken);
-    }
-    return answer.data;
   }
 
   /**
@@ -1063,8 +1063,8 @@ export function createShopwareOrdering(
    * An order a guest placed in this browser, asked for the way Shopware's
    * own storefront opens a guest's order (#700): deep link code, e-mail and
    * postal code, for guests' orders only, 30 days long. Shopware keeps a
-   * visitor's context for a day (`context_lifetime`); then it answers with
-   * the token of a new visitor. Sent without the visitor's token, since a
+   * visitor's context for its `context_lifetime`; then it answers with the
+   * token of a new visitor. Sent without the visitor's token, since a
    * context with another customer sees only that one's orders, and without
    * `login`, which would hand out the guest's whole session: the answer's
    * token is nobody's and is dropped.
@@ -1444,6 +1444,7 @@ export function createShopwareOrdering(
       salutationId,
       readOrderer,
       storefrontUrlFor,
+      noteVisit: (session) => noteVisit(visitorApi, session),
     },
   };
 }
