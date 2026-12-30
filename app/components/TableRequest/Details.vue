@@ -72,7 +72,8 @@ watch(
     if (!problem) return;
     if (problem.kind === "refused" && props.refusedFields.length) {
       const words = {
-        name: t("reservation.details.nameInvalid", { max: MAX.name }),
+        // too long is checked here before: the server sees nothing in it
+        name: t("reservation.details.nameMissing"),
         phone: t("reservation.details.phoneInvalid"),
         note: t("reservation.details.noteInvalid", { max: MAX.note }),
       };

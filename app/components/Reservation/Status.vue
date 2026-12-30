@@ -36,8 +36,12 @@ const table = computed(() => {
   });
 });
 const answerBy = computed(() => {
-  const { answerBy: until, timeZone, day } = props.reservation ?? {};
-  if (!until || !timeZone) return null;
+  const { answerBy: until, startsAt, timeZone, day } = props.reservation ?? {};
+  if (!until || !timeZone || !startsAt) return null;
+  // asked while closed, for a visit soon after the opening
+  if (Date.parse(until) >= Date.parse(startsAt)) {
+    return t("reservation.status.answerBefore");
+  }
   const at = new Date(until);
   const { date } = restaurantNow(at, timeZone);
   const isToday = date === restaurantNow(shopNow(), timeZone).date;

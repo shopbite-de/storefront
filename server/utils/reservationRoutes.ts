@@ -82,6 +82,8 @@ export function tableRequest(body: unknown): TableRequest {
   if (number.length > MAX_PHONE || number.replace(/\D/g, "").length < 7) {
     invalid("phone");
   }
+  const guest = textOf(name, "name", { required: true, max: MAX_NAME })!.trim();
+  if (!VISIBLE.test(guest)) invalid("name");
   return {
     attemptId: matching(attemptId, "attemptId", /^[\w-]{20,64}$/),
     people: peopleOf(people),
@@ -90,12 +92,15 @@ export function tableRequest(body: unknown): TableRequest {
       roomId === undefined || roomId === null
         ? null
         : (matching(roomId, "roomId", /^[\w-]{1,64}$/) as Id),
-    name: textOf(name, "name", { required: true, max: MAX_NAME })!.trim(),
+    name: guest,
     phone: number,
     note:
       textOf(note, "note", { max: MAX_NOTE, multiline: true })?.trim() || null,
   };
 }
+
+/** As the ShopBite plugin: what looks empty is no name. */
+const VISIBLE = /[^\p{C}\p{Z}\p{M}\u{115F}\u{1160}\u{3164}\u{FFA0}\u{2800}]/u;
 
 /** The code of a link; one of another shape belongs to no reservation. */
 export function reservationCode(body: unknown): string {

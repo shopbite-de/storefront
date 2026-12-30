@@ -146,3 +146,13 @@ Feature: Asking for a table
     Then nothing offers a table online
     When I open the page for a table on a phone
     Then I am asked to call instead
+
+  Scenario: The restaurant takes no more requests, but keeps mine
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When guests can no longer ask for a table online
+    And the restaurant answers my request with "confirmed"
+    And half a minute passes on the page
+    Then my table is "Bestätigt"
+    When I load the page of my request again
+    Then my table is "Bestätigt"
+    And nothing offers a table online

@@ -25,8 +25,9 @@ async function copy() {
 
 <template>
   <div class="flex flex-col gap-3 rounded-sb-card bg-sb-muted p-5">
-    <!-- as high as the words that take its place in the end -->
-    <p class="min-h-[2lh] font-semibold text-balance">
+    <!-- as high as the words that take its place in the end, and the largest
+         text of the page: it is there before the answer, so it is the LCP -->
+    <p class="min-h-[2lh] text-[17px] font-semibold">
       {{ $t("reservation.status.keepLink") }}
     </p>
     <input
