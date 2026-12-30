@@ -123,12 +123,17 @@ async function cancel() {
       </div>
     </template>
     <template v-else>
-      <template v-if="problem === 'incomplete' || problem === 'unknown'">
-        <h2 class="font-display text-2xl">
+      <!-- in a card like the one before it: wider text would be the LCP, and
+           only the browser knows that the link has no code -->
+      <div
+        v-if="problem === 'incomplete' || problem === 'unknown'"
+        class="flex flex-col gap-2 rounded-sb-card bg-sb-muted p-5"
+      >
+        <h2 class="font-display text-xl">
           {{ $t(`reservation.status.${problem}.title`) }}
         </h2>
         <p>{{ $t(`reservation.status.${problem}.text`) }}</p>
-      </template>
+      </div>
       <p v-else>{{ $t("reservation.none.off") }}</p>
       <TableRequestCallButton variant="primary" block />
     </template>
