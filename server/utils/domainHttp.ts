@@ -29,6 +29,9 @@ export const DOMAIN_ERROR_STATUS: Readonly<Record<DomainErrorCode, number>> = {
   address_in_use: 409,
   validation_failed: 422,
   stale_session: 409,
+  reservations_off: 409,
+  reservation_not_available: 409,
+  reservation_not_cancellable: 409,
 };
 
 /* eslint-disable shopbite/no-literal-text -- HTTP's reason phrases (RFC 9110), a protocol; the app shows its own message for data.code */

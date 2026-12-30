@@ -12,6 +12,7 @@ import {
   type Branch,
   type Holiday,
   type OpeningHours,
+  type ReservationOffer,
   type ShopConfig,
   type TimeZone,
   type Weekday,
@@ -76,6 +77,24 @@ export function daysAheadOf(
     : null;
 }
 
+/** The plugin names the form's limits only while guests can ask online. */
+function reservationsOf(
+  config: Partial<Schemas["ShopBiteConfig"]>,
+): ReservationOffer | null {
+  const { largestGroup, daysAhead } = Object(
+    (config as { reservations?: unknown }).reservations,
+  ) as Record<string, unknown>;
+  return Number.isInteger(largestGroup) &&
+    (largestGroup as number) >= 1 &&
+    Number.isInteger(daysAhead) &&
+    (daysAhead as number) >= 0
+    ? {
+        largestGroup: largestGroup as number,
+        daysAhead: daysAhead as number,
+      }
+    : null;
+}
+
 export function toShopConfig(
   config: Schemas["ShopBiteConfig"],
   timeZone: TimeZone,
@@ -85,9 +104,11 @@ export function toShopConfig(
   const postalCode = text(config.addressPostalCode);
   const city = text(config.addressCity);
   const preorderDays = daysAheadOf(config);
+  const reservations = reservationsOf(config);
   return {
     acceptsOrders: config.isCheckoutEnabled === true,
     ...(preorderDays && { preorderDays }),
+    ...(reservations && { reservations }),
     timeZone,
     telephone: text(config.telephone),
     address: street && postalCode && city ? { street, postalCode, city } : null,

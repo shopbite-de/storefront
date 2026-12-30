@@ -26,6 +26,7 @@ export type DemoLocale = {
     cash: { name: string; description: string };
     card: { name: string; description: string };
   };
+  rooms: { inside: string; terrace: string };
   address: { street: string; postalCode: string; city: string };
   navigation: {
     contact: string;
@@ -68,6 +69,7 @@ const DE: DemoLocale = {
       description: "Mit Karte bei Lieferung oder Abholung",
     },
   },
+  rooms: { inside: "Gastraum", terrace: "Terrasse" },
   address: {
     street: "Musterstraße 1",
     postalCode: "12345",
@@ -107,6 +109,7 @@ const EN: DemoLocale = {
     cash: { name: "Cash", description: "Cash on delivery or pickup" },
     card: { name: "Card", description: "By card on delivery or pickup" },
   },
+  rooms: { inside: "Dining room", terrace: "Terrace" },
   address: {
     street: "1 Sample Street",
     postalCode: "12345",

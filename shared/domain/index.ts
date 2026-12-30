@@ -8,4 +8,5 @@ export * from "./discoverability";
 export * from "./kernel";
 export * from "./menu";
 export * from "./ordering";
+export * from "./reservations";
 export * from "./restaurant";

@@ -75,6 +75,18 @@ export const DOMAIN_ERROR_CODES = [
    * it); the browser has the new one, so the request may be sent again.
    */
   "stale_session",
+  /** Guests cannot ask for a table online (not any more). */
+  "reservations_off",
+  /**
+   * The table a guest asked for is gone, or never was to be had;
+   * `details.options` has others (`TableOptions`). Nothing was stored.
+   */
+  "reservation_not_available",
+  /**
+   * The guest cannot cancel any more; `details.reservation` says how the
+   * reservation stands.
+   */
+  "reservation_not_cancellable",
 ] as const;
 
 export type DomainErrorCode = (typeof DOMAIN_ERROR_CODES)[number];

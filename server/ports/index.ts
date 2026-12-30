@@ -10,6 +10,7 @@ import type { ContactPort } from "./ContactPort";
 import type { CustomerPort } from "./CustomerPort";
 import type { NavigationPort } from "./NavigationPort";
 import type { OrderPort } from "./OrderPort";
+import type { ReservationPort } from "./ReservationPort";
 import type { ShopPort } from "./ShopPort";
 import type { WishlistPort } from "./WishlistPort";
 
@@ -20,6 +21,7 @@ export type * from "./ContactPort";
 export type * from "./CustomerPort";
 export type * from "./NavigationPort";
 export type * from "./OrderPort";
+export type * from "./ReservationPort";
 export type * from "./session";
 export type * from "./ShopPort";
 export type * from "./WishlistPort";
@@ -37,6 +39,7 @@ export interface Backend {
   readonly shop: ShopPort;
   readonly wishlist: WishlistPort;
   readonly contact: ContactPort;
+  readonly reservations: ReservationPort;
 }
 
 export type PortName = Exclude<keyof Backend, "name">;

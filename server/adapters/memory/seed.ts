@@ -20,6 +20,7 @@ import { demoLocale } from "./demoLocale";
 import { demoMenu } from "./demoMenu";
 import { demoNavigation } from "./demoNavigation";
 import type { MemoryNavigation } from "./navigation";
+import type { MemoryTable } from "./reservations";
 
 /** What the memory adapter's restaurant looks like, in domain terms. */
 export type MemorySeed = Readonly<{
@@ -60,6 +61,8 @@ export type MemorySeed = Readonly<{
     doubleOptIn?: boolean;
     countries?: readonly Country[];
   }>;
+  /** Tables guests can ask for while `shop.config.reservations` is set. */
+  tables?: readonly MemoryTable[];
   /**
    * The contact form: the restaurant's own confirmation (none without) and
    * the fields it requires beside e-mail, subject and message.
@@ -103,6 +106,21 @@ export function demoSeed(
   }
   return demo;
 }
+
+/** Six tables in two rooms, the largest for six. */
+const demoTables = ({
+  rooms,
+}: ReturnType<typeof demoLocale>): readonly MemoryTable[] =>
+  [2, 2, 4, 4, 6, 6].map((seats, index) => {
+    const isInside = index % 2 === 0;
+    return {
+      name: String(index + 1),
+      room: isInside
+        ? { id: "inside", name: rooms.inside }
+        : { id: "terrace", name: rooms.terrace },
+      seats,
+    };
+  });
 
 const buildDemoSeed = (locale: DemoSeedLocale): MemorySeed => {
   const words = demoLocale(locale.code);
@@ -165,6 +183,7 @@ const buildDemoSeed = (locale: DemoSeedLocale): MemorySeed => {
         },
       ],
     },
+    tables: demoTables(words),
     catalog,
     navigation: demoNavigation(catalog, words, locale),
     cart: { vouchers: [], unknownVoucher: words.unknownVoucher },

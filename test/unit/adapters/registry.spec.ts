@@ -47,6 +47,7 @@ describe("adapter registry", () => {
         "shop",
         "wishlist",
         "contact",
+        "reservations",
       ] as const) {
         expect(backend[port], port).toBeDefined();
       }
