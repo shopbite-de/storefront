@@ -65,7 +65,7 @@ const withStatus = (order: Order): Order => ({
 });
 
 let running: Running | undefined;
-let forgetVisitors = () => {};
+let letDaysPass = (_days: number) => {};
 let stock: ReadonlyMap<string, number> = new Map();
 
 /** Ends the wait of the payment methods held (`holdsPaymentMethod`). */
@@ -141,7 +141,7 @@ export function startScenario(
   // the memory checkout reads `seed.shop.config.acceptsOrders` on every
   // order: `changeScenario` swaps the config object in this same `shop`
   const catalog = scenarioCatalog(demo.catalog, scenario);
-  const { backend: memory, forget } = forgetfulBackend(
+  const { backend: memory, pass } = forgetfulBackend(
     createMemoryBackend(
       {
         ...demo,
@@ -158,7 +158,7 @@ export function startScenario(
       { mail: (mail) => outbox.push(mail), pagePaths: shopLocale.pagePaths },
     ),
   );
-  forgetVisitors = forget;
+  letDaysPass = pass;
   const postalCodeOf = async (session: BackendSession | undefined) =>
     session &&
     (await memory.checkout.getOrderer(session))?.deliveryAddress.postalCode;
@@ -235,7 +235,7 @@ export function changeScenario(
   change: RestaurantScenario,
 ): Running {
   if (!running) return startScenario(backend, change);
-  if (change.forgetsVisitors) forgetVisitors();
+  if (change.daysPass) letDaysPass(change.daysPass);
   if (change.holdsPaymentMethod !== undefined) {
     holdPaymentMethod(change.holdsPaymentMethod);
   }

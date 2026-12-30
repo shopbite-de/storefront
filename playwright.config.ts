@@ -11,6 +11,11 @@ if (process.env.NUXT_SHOP_BITE_BACKEND === "shopware") {
   dotenv.config({ path: path.resolve(".bdd-stack/storefront.env") });
 }
 
+// production does not start without one; a test value will do. The steps
+// that make a session older read it too
+process.env.NUXT_VISITOR_SESSION_PASSWORD ||=
+  "playwright-only-session-password-0123456789";
+
 /**
  * Behaviour tests (test/bdd): Gherkin features in English that match the
  * German UI, run against the backend the started storefront uses
@@ -163,10 +168,7 @@ export default defineConfig<ConfigOptions>({
       }),
       // in the footer larger than any other text of an empty checkout
       NUXT_PUBLIC_SITE_NAME: "ShopBite Demo",
-      // production does not start without one; a test value will do
-      NUXT_VISITOR_SESSION_PASSWORD:
-        process.env.NUXT_VISITOR_SESSION_PASSWORD ||
-        "playwright-only-session-password-0123456789",
+      NUXT_VISITOR_SESSION_PASSWORD: process.env.NUXT_VISITOR_SESSION_PASSWORD!,
     },
     url: process.env.NUXT_PUBLIC_STORE_URL || "http://localhost:3000",
     reuseExistingServer: !process.env.CI,

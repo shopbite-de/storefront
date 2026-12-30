@@ -134,6 +134,29 @@ export function useVisitorSession(event: H3Event): VisitorSession {
 }
 
 /**
+ * Tells the backend that a visitor is back, once a day (shopware#41): asked
+ * when a request has ended, whichever it was (`server/plugins/
+ * visitor-session.ts`), so a page counts as well as a route. Nobody waits
+ * for it, neither the page nor the visitor's next write.
+ */
+export function noteVisit(event: H3Event): void {
+  const visitor = (event.context as Record<string, unknown>)[CONTEXT_KEY] as
+    VisitorSession | undefined;
+  if (!visitor?.takeVisit()) return;
+  const backend = useBackend(event);
+  const noted = backend.customer
+    .noteVisit(viewOf(event, visitor, backend.name, { create: false }))
+    .catch((error: { statusCode?: number; name?: string } | null) => {
+      // the next day's visit tells it again
+      console.warn(
+        "[session] visit not noted",
+        error?.statusCode ?? error?.name,
+      );
+    });
+  event.waitUntil?.(noted);
+}
+
+/**
  * The adapter's view of the visitor's session. Read-only routes pass
  * `create: false`: a visitor without a session gets none from a read. The
  * context token cookie of the old Shopware layer is taken over first.
@@ -145,6 +168,15 @@ export async function backendSession(
 ): Promise<BackendSession> {
   const visitor = useVisitorSession(event);
   await visitor.migrateLegacyCookie(LEGACY_CONTEXT_COOKIE, "shopware");
+  return viewOf(event, visitor, adapter, options);
+}
+
+function viewOf(
+  event: H3Event,
+  visitor: VisitorSession,
+  adapter: string,
+  options: ScopeOptions,
+): BackendSession {
   return {
     ...visitor.scope(adapter, options),
     // never the reason to start a session

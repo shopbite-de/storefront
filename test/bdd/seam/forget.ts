@@ -5,28 +5,37 @@ const isSession = (value: unknown): value is BackendSession => {
   return typeof read === "function" && typeof write === "function";
 };
 
+/** The lifetime of a login in the shopware project. */
+const LIFETIME_DAYS = 30;
+
 /**
- * A backend that can forget its visitors, as Shopware does with one it has
- * not seen for a day: their state is then that of nobody, the storefront's
- * session goes on. (`forget` in the seam's state, and in the unit tests.)
+ * A backend that forgets its visitors, as Shopware does: `LIFETIME_DAYS`
+ * after the last change of their state or the last visit it was told of
+ * (`noteVisit`), and not after a read, their state is that of nobody. The
+ * storefront's session goes on. (`pass` in the seam's state, `forget` in
+ * the unit tests.)
  */
 export function forgetfulBackend(backend: Backend): {
   backend: Backend;
+  pass: (days: number) => void;
   forget: () => void;
 } {
-  const known = new Set<string>();
-  const forgotten = new Set<string>();
+  let today = 0;
+  /** The day each state was last changed or its visitor's visit told. */
+  const lastDay = new Map<string, number>();
+  const isForgotten = (state: string) =>
+    today - (lastDay.get(state) ?? today) > LIFETIME_DAYS;
 
   const seen = (session: BackendSession): BackendSession => ({
     ...session,
     read: async () => {
       const state = await session.read();
-      if (state === undefined || forgotten.has(state)) return undefined;
-      known.add(state);
+      if (state === undefined || isForgotten(state)) return undefined;
+      if (!lastDay.has(state)) lastDay.set(state, today);
       return state;
     },
     write: async (state) => {
-      if (state !== undefined) known.add(state);
+      if (state !== undefined) lastDay.set(state, today);
       await session.write(state);
     },
   });
@@ -49,8 +58,21 @@ export function forgetfulBackend(backend: Backend): {
           ),
     ]),
   ) as unknown as Backend;
+  const pass = (days: number) => {
+    today += days;
+  };
   return {
-    backend: wrapped,
-    forget: () => known.forEach((state) => forgotten.add(state)),
+    backend: {
+      ...wrapped,
+      customer: {
+        ...wrapped.customer,
+        noteVisit: async (session) => {
+          const state = await seen(session).read();
+          if (state !== undefined) lastDay.set(state, today);
+        },
+      },
+    },
+    pass,
+    forget: () => pass(LIFETIME_DAYS + 1),
   };
 }

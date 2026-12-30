@@ -279,7 +279,8 @@ When(
     orderPages.set(page, orderPageOf(page));
     // no tab is open that asks for the order meanwhile
     await page.goto("about:blank");
-    await backend.forgetVisitors();
+    // longer than any backend remembers a visitor
+    await backend.letDaysPass(31);
   },
 );
 

@@ -31,6 +31,14 @@ Feature: Customer account
     Then I am logged out
     And the copy of my session opens no account
 
+  @keeps-logins
+  Scenario: A customer who only looks at the start page stays logged in
+    Given I am a logged-in customer
+    When I do not visit the shop for 20 days
+    And I only look at the start page
+    And I do not visit the shop for 20 days
+    Then I am logged in
+
   Scenario: A wrong password does not log in
     Given I have an account
     When I log in with a wrong password

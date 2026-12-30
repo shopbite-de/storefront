@@ -67,8 +67,8 @@ export type RestaurantScenario = Readonly<{
   deliveryCosts?: number;
   /** The backend does not finish saving a payment method while this is on. */
   holdsPaymentMethod?: boolean;
-  /** The backend forgets the visitors it has now (only as a change). */
-  forgetsVisitors?: boolean;
+  /** So many days pass; it forgets a visitor after 30 (only as a change). */
+  daysPass?: number;
   /** The backend answers no search while this is on. */
   searchFails?: boolean;
   /**
@@ -150,7 +150,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
     freeExtra,
     deliveryCosts,
     holdsPaymentMethod,
-    forgetsVisitors,
+    daysPass,
     searchFails,
     sectionDishes,
     cashForPickupOnly,
@@ -176,7 +176,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
     freeExtra?: string;
     deliveryCosts?: number;
     holdsPaymentMethod?: boolean;
-    forgetsVisitors?: boolean;
+    daysPass?: number;
     searchFails?: boolean;
     sectionDishes?: SectionDishes;
     cashForPickupOnly?: boolean;
@@ -260,11 +260,11 @@ export function parseScenario(body: unknown): RestaurantScenario {
     }
     parsed.sectionDishes = sectionDishes as SectionDishes;
   }
-  if (forgetsVisitors !== undefined) {
-    if (typeof forgetsVisitors !== "boolean") {
-      throw new TypeError("forgetsVisitors is a boolean.");
+  if (daysPass !== undefined) {
+    if (typeof daysPass !== "number" || !(daysPass >= 1)) {
+      throw new TypeError("daysPass is a number from 1.");
     }
-    parsed.forgetsVisitors = forgetsVisitors;
+    parsed.daysPass = daysPass;
   }
   if (holdsPaymentMethod !== undefined) {
     if (typeof holdsPaymentMethod !== "boolean") {

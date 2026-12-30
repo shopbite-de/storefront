@@ -49,6 +49,12 @@ export const test = base.extend<{ backend: Backend; world: World }>({
           "the ShopBite plugin does not name the main variant yet",
         );
       }
+      if (testInfo.tags.includes("@keeps-logins")) {
+        testInfo.skip(
+          !(await backend.keepsLogins()),
+          "this Shopware ends a login after a day",
+        );
+      }
       if (testInfo.tags.includes("@takes-preorders")) {
         testInfo.skip(
           !(await backend.takesPreorders()),
