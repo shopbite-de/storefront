@@ -1,6 +1,6 @@
 import type { RouteLocationRaw } from "vue-router";
 
-/** A link of the shop's content (hero, gallery). */
+/** A link of the shop's content (hero, gallery, facts). */
 export type ContentLink = {
   label: string;
   to: string;
@@ -9,7 +9,12 @@ export type ContentLink = {
   reservation?: boolean;
 };
 
-const TABLE = /tisch|table|reserv|book/i;
+/**
+ * Whole words only: no "Stammtisch", no "Comfortable". Without a lookbehind,
+ * which older Safari does not know.
+ */
+const TABLE =
+  /(?:^|[^\p{L}\p{M}])(?:tische?|tables?|book(?:ing)?|(?:tisch|platz|online)?reserv\p{L}*)(?![\p{L}\p{M}])/iu;
 
 /**
  * "Reserve a table" by telephone leads to the form while guests can ask
