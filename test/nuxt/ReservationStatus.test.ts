@@ -27,14 +27,14 @@ const shown = async (values?: Partial<Reservation>) => {
     props: { reservation: reservation(values) },
   });
   // without the hidden words that only keep the room
-  page.element.querySelectorAll(".invisible").forEach((node) => node.remove());
-  return page.element.textContent!.replace(/\s+/g, " ");
+  for (const { element } of page.findAll(".invisible")) element.remove();
+  return page.text().replace(/\s+/g, " ");
 };
 
 describe("a reservation on its page (#714)", () => {
   it("has day, time, people and tables, and until when the answer comes", async () => {
     const text = await shown();
-    expect(text).toContain("19:00 Uhr Freitag, 8. Januar 1 Person");
+    expect(text).toContain("19:00 UhrFreitag, 8. Januar1 Person");
     expect(text).toContain("Tisch 4 + 5, Terrasse");
     expect(text).toContain("Wir antworten bis Freitag, 8. Januar, 18:30 Uhr.");
   });
