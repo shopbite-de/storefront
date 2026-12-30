@@ -11,6 +11,7 @@ const PORT_INTERFACES: Record<PortName, string> = {
   shop: "ShopPort",
   wishlist: "WishlistPort",
   contact: "ContactPort",
+  reservations: "ReservationPort",
 };
 
 /**

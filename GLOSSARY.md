@@ -266,6 +266,28 @@ _Avoid_: sales channel, store, channel
 **Contact message** ("Kontakt"):
 A message from a visitor to the restaurant through the contact form; the restaurant may answer it with its own confirmation text. The backend may limit messages per visitor address.
 
+## Reservations
+
+**Table request** ("Tischanfrage"):
+What a guest sends to have a table at a time; the shop backend holds a table for it, but nothing is reserved until the restaurant confirms it.
+_Avoid_: booking, inquiry
+
+**Reservation** ("Reservierung"):
+A table request together with the restaurant's answer. Its state is _requested_, _confirmed_ (the only one with a reserved table), _declined_, _expired_ (nobody answered in time, which can still happen), _cancelled_ or _over_.
+_Avoid_: booking, appointment
+
+**Reservation link** ("Link zu Ihrer Reservierung"):
+The status page of one reservation. Its fragment holds the **code**, the only key to the reservation: it reaches no server address, no log and no statistics.
+_Avoid_: token, tracking link
+
+**Table option** ("Freie Zeit"):
+A time near the wished one at which a table is free; it holds nothing.
+_Avoid_: slot
+
+**Reservation offer**:
+That guests can ask for a table online, up to which number of people and how many days ahead; missing while they can only call.
+_Avoid_: reservations enabled
+
 ## Discoverability
 
 **Path**:
@@ -335,4 +357,5 @@ These Shopware words stay inside the Shopware adapter. Code outside it, the UI a
 | `shopbite_wishlist_item`, `without`, `extras`         | wishlist entry with its dish configuration        |
 | Shopware wishlist (`/customer/wishlist`)              | (moved into the wishlist on a read)               |
 | `contact-form`, `comment`, `individualSuccessMessage` | contact message, its message, the confirmation    |
+| `SHOPBITE__RESERVATION_*`, `holdUntil`, `roomName`    | domain error codes, `answerBy`, the table's room  |
 | `/context` currency, `languageInfo.localeCode`        | `ShopConfig.currency`, `ShopConfig.locale`        |

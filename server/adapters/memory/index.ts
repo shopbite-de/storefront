@@ -22,6 +22,10 @@ import { createMemoryContact, type MemoryContactMessage } from "./contact";
 import { createMemoryCustomer, type MemoryMail } from "./customer";
 import { createMemoryNavigation } from "./navigation";
 import { createMemoryOrdering, type MemoryAccountsView } from "./ordering";
+import {
+  createMemoryReservations,
+  type MemoryReservationDesk,
+} from "./reservations";
 import type { BackendRuntimeConfig } from "../runtimeConfig";
 import { demoSeed, type MemorySeed } from "./seed";
 import { createMemoryWishlist } from "./wishlist";
@@ -34,6 +38,7 @@ export type { MemoryVoucher } from "./cart";
 export type { MemoryNavigation } from "./navigation";
 export type { MemoryMail } from "./customer";
 export type { MemoryContactMessage } from "./contact";
+export type { MemoryReservationDesk, MemoryTable } from "./reservations";
 
 function createMemoryShop(seed: MemorySeed["shop"]): ShopPort {
   // a frozen copy: neither the seed's owner nor a caller can change it
@@ -58,6 +63,10 @@ export function createMemoryBackend(
     mail?: (mail: MemoryMail) => void;
     /** Where contact messages go (default: nowhere, the demo sends none). */
     contact?: (message: MemoryContactMessage) => void;
+    /** Takes the restaurant's side of the reservations (tests). */
+    desk?: (desk: MemoryReservationDesk) => void;
+    /** The clock of the reservations (tests). */
+    now?: () => number;
     /** The storefront's page paths the mails link to (German default). */
     pagePaths?: PathTable;
   } = {},
@@ -122,8 +131,20 @@ export function createMemoryBackend(
     listShippingMethods: async () => shippingMethods,
     ...ordering.checkout,
   };
+  const desk = createMemoryReservations({
+    offer: () => seed.shop.config.reservations,
+    schedule: () => ({
+      timeZone: seed.shop.config.timeZone,
+      openingHours: seed.shop.openingHours,
+      holidays: seed.shop.holidays,
+    }),
+    tables: () => seed.tables ?? [],
+    now: options.now,
+  });
+  options.desk?.(desk);
   return {
     name,
+    reservations: desk.port,
     catalog: createMemoryCatalog(seed.catalog),
     navigation: createMemoryNavigation(seed.catalog, seed.navigation),
     cart,
@@ -153,6 +174,8 @@ export function memoryFromRuntimeConfig(config: BackendRuntimeConfig): Backend {
         ...demo.shop,
         config: {
           ...demo.shop.config,
+          // shown where the feature is switched on (previewFeature.ts)
+          reservations: { largestGroup: 6, daysAhead: 60 },
           timeZone: timeZone(config.shopBite.timeZone),
         },
       },

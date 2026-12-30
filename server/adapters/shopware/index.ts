@@ -29,6 +29,7 @@ import {
 import { createShopwareCustomer } from "./customer";
 import { createShopwareNavigation } from "./navigation";
 import { createShopwareOrdering } from "./ordering";
+import { createShopwareReservations } from "./reservations";
 import { createShopwareShop, type AdapterLog } from "./shop";
 import { createShopwareWishlist } from "./wishlist";
 import {
@@ -102,6 +103,10 @@ export function createShopwareBackend(
         countryId: options.countryId,
       })
     : undefined;
+  // no session, but the visitor's address for the backend's limits
+  const guestTransport = options.visitorApi
+    ? contactOverVisitorApi(options.visitorApi)
+    : contactOverStoreApi(storeApi);
   return {
     name,
     catalog: createShopwareCatalog(storeApi, {
@@ -133,17 +138,15 @@ export function createShopwareBackend(
     wishlist: ordering
       ? createShopwareWishlist(ordering.visitor, { log })
       : notImplemented("wishlist", name),
-    contact: createShopwareContact(
-      options.visitorApi
-        ? contactOverVisitorApi(options.visitorApi)
-        : contactOverStoreApi(storeApi),
-      {
-        requestTimeoutMs: options.requestTimeoutMs,
-        log,
-        pluginConfig: () =>
-          storeApi.get<Record<string, unknown>>("/shopbite/config"),
-      },
-    ),
+    reservations: createShopwareReservations(guestTransport, {
+      requestTimeoutMs: options.requestTimeoutMs,
+    }),
+    contact: createShopwareContact(guestTransport, {
+      requestTimeoutMs: options.requestTimeoutMs,
+      log,
+      pluginConfig: () =>
+        storeApi.get<Record<string, unknown>>("/shopbite/config"),
+    }),
   };
 }
 

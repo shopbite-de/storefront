@@ -68,7 +68,11 @@ const offsetAt = (at: number, timeZone: string) => {
  * of `date`: one, two in the hour that comes twice, none in the one that is
  * skipped. `instead` is as much later as the clock then skips.
  */
-function instantsOf(date: CalendarDate, minutes: number, timeZone: string) {
+export function instantsOf(
+  date: CalendarDate,
+  minutes: number,
+  timeZone: string,
+) {
   const wall = Date.parse(date) + minutes * MINUTE_MS;
   const [before, after] = [-DAY_MS, DAY_MS].map(
     (away) => wall - offsetAt(wall + away, timeZone),
@@ -262,7 +266,7 @@ export function decideWish(
 }
 
 /** ISO 8601 with the restaurant's offset, `2027-01-02T18:30:00+01:00`. */
-function isoIn(at: number, timeZone: string): string {
+export function isoIn(at: number, timeZone: string): string {
   const offset = offsetAt(at, timeZone);
   const minutes = Math.abs(offset) / MINUTE_MS;
   const pad = (n: number) => String(n).padStart(2, "0");
