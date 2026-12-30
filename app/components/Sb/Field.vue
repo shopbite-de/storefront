@@ -53,9 +53,11 @@ const describedBy = computed(
     <p
       v-if="error"
       :id="errorId"
-      class="flex items-center gap-1.5 text-sm font-semibold text-sb-danger"
+      class="flex items-start gap-1.5 text-sm font-semibold text-sb-danger"
     >
+      <!-- beside the first line, also of a longer reason -->
       <svg
+        class="mt-1 shrink-0"
         width="14"
         height="14"
         viewBox="0 0 24 24"

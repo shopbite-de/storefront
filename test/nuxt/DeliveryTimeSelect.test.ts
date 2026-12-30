@@ -218,24 +218,26 @@ describe("DeliveryTimeSelect in a late-night opening", () => {
     vi.useRealTimers();
   });
 
+  // Friday 17:00–24:00 and Saturday 00:00–01:30, as the domain keeps it
+  const LATE = {
+    timeZone: "Europe/Berlin",
+    openingHours: {
+      intervals: [
+        {
+          weekday: 5,
+          interval: { opens: { minutes: 1020 }, closes: { minutes: 1440 } },
+        },
+        {
+          weekday: 6,
+          interval: { opens: { minutes: 0 }, closes: { minutes: 90 } },
+        },
+      ],
+    },
+    holidays: [],
+  };
+
   it("offers times after midnight until the late-night opening closes", async () => {
-    // Friday 17:00–24:00 and Saturday 00:00–01:30, as the domain keeps it
-    schedule.current = {
-      timeZone: "Europe/Berlin",
-      openingHours: {
-        intervals: [
-          {
-            weekday: 5,
-            interval: { opens: { minutes: 1020 }, closes: { minutes: 1440 } },
-          },
-          {
-            weekday: 6,
-            interval: { opens: { minutes: 0 }, closes: { minutes: 90 } },
-          },
-        ],
-      },
-      holidays: [],
-    };
+    schedule.current = LATE;
     const wrapper = await mountSelect();
     const input = wrapper.get<HTMLInputElement>('input[type="time"]');
 
@@ -243,6 +245,34 @@ describe("DeliveryTimeSelect in a late-night opening", () => {
     expect(input.attributes("min")).toBe("00:20");
     expect(input.attributes("max")).toBe("01:30");
     expect(wrapper.emitted("update:valid")!.at(-1)).toEqual([true]);
+  });
+
+  // typed at 22:50, and the page is still open at 00:10 (#708)
+  it.each([
+    ["23:30", "Schon vorbei. Frühestens ab 00:40."],
+    ["17:00", "Schon vorbei. Frühestens ab 00:40."],
+    ["00:20", "Zu früh. Frühestens ab 00:40."],
+    ["02:00", "Spätestens bis 01:30."],
+    ["16:00", "Spätestens bis 01:30."],
+  ])("says after midnight of %s: %s", async (time, reason) => {
+    schedule.current = LATE;
+    vi.setSystemTime(new Date("2026-11-21T00:10:00+01:00"));
+    for (const preorderDays of [0, 7]) {
+      useNuxtApp().payload.data["shop-config"] = {
+        acceptsOrders: true,
+        preorderDays,
+      };
+      const wrapper = await mountSelect();
+      const field = wrapper.get("input");
+      // this DOM empties a field with a time out of its range, no browser does
+      Object.defineProperty(field.element, "value", {
+        value: time,
+        writable: true,
+      });
+      await field.trigger("input");
+      expect(wrapper.get("#delivery-time-error").text()).toContain(reason);
+    }
+    useNuxtApp().payload.data["shop-config"] = undefined;
   });
 });
 
