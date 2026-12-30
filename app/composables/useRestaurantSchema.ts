@@ -19,7 +19,7 @@ export function useRestaurantSchema() {
   const { openingHours, refresh: refreshOpeningHours } = useOpeningHours();
   const { holidays, refresh: refreshHolidays } = useHolidays();
   const { menuCardMenu } = useNavigation(true);
-  const { acceptsOrders } = useShopConfig();
+  const { acceptsOrders, config } = useShopConfig();
   const { currencyCode } = useCommercePrice();
   const { t } = useI18n();
 
@@ -74,7 +74,8 @@ export function useRestaurantSchema() {
         address: contact.value.address,
         deliveryAreas: splitList(site.deliveryAreas),
         geo: contact.value.geo,
-        acceptsReservations: site.acceptsReservations,
+        acceptsReservations:
+          !!config.value?.reservations || site.acceptsReservations,
       },
       openingHours: openingHours.value ?? undefined,
       holidays: holidays.value ?? [],

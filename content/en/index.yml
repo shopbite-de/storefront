@@ -132,6 +132,7 @@ faq:
       answer: Yes, vegetarian and vegan dishes are marked on the menu.
     - question: Can I book a table?
       answer: We take table bookings by phone only.
+      answerWithReservations: Yes, online or by phone. The table is reserved once we confirm it.
 cta:
   title: Order now!
   description: Enjoy Italian food, freshly prepared and delivered straight to you, or enjoy it with us.

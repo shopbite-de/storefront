@@ -20,7 +20,7 @@ export type FeatureCardProps = {
 const props = defineProps<{ features: FeatureCardProps[] }>();
 
 const { openingHours } = useOpeningHours();
-const { timeZone } = useShopConfig();
+const { timeZone, config } = useShopConfig();
 const { deliveryTime, pickupTime } = useShippingMethods();
 const hoursWords = useOpeningHoursWords();
 const { t } = useI18n();
@@ -70,7 +70,12 @@ const items = computed(() =>
         class="flex flex-col gap-1.5 border-t-[1.5px] border-sb-ink pt-4"
       >
         <h2 class="font-body text-[15px] font-bold">{{ item.title }}</h2>
-        <ClientOnly v-if="item.kind === 'hours'">
+        <!-- instead of "by telephone only"; that stays the second way (#714) -->
+        <LazyTableRequestInvite
+          v-if="item.kind === 'reservation' && config?.reservations"
+          variant="fact"
+        />
+        <ClientOnly v-else-if="item.kind === 'hours'">
           <p v-if="item.lead" class="text-[14.5px] font-semibold">
             {{ item.lead }}
           </p>
@@ -86,7 +91,10 @@ const items = computed(() =>
         <p v-else-if="item.lead" class="text-[14.5px] font-semibold">
           {{ item.lead }}
         </p>
-        <p class="text-[14.5px] leading-normal text-sb-ink-muted">
+        <p
+          v-if="item.kind !== 'reservation' || !config?.reservations"
+          class="text-[14.5px] leading-normal text-sb-ink-muted"
+        >
           {{ item.description }}
         </p>
         <NuxtLink

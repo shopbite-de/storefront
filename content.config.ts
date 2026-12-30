@@ -118,6 +118,9 @@ export default defineContentConfig({
             items: z.array(
               z.object({
                 question: z.string().nonempty(),
+                // instead of `answer` while guests can ask for a table
+                // online (#714)
+                answerWithReservations: z.string().optional(),
                 answer: z.string().nonempty(),
               }),
             ),

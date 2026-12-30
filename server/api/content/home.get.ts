@@ -1,4 +1,6 @@
 import { queryCollection } from "@nuxt/content/server";
+import { faqAnswers } from "../../utils/faqAnswers";
+import { shopConfigData } from "../../utils/shopData";
 
 // The pages query Nuxt Content through these routes instead of
 // `queryCollection()` in the browser: on client-side navigation the latter
@@ -10,5 +12,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: "Page not found" });
   }
 
-  return page;
+  if (!page.faq?.items) return page;
+  const shop = await shopConfigData.cached().catch(() => null);
+  const items = faqAnswers(page.faq.items, !!shop?.reservations);
+  return { ...page, faq: { ...page.faq, items } };
 });

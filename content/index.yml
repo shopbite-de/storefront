@@ -132,6 +132,7 @@ faq:
       answer: Ja, vegetarische und vegane Gerichte sind auf der Speisekarte gekennzeichnet.
     - question: Kann ich einen Tisch reservieren?
       answer: Tischreservierungen nehmen wir nur telefonisch entgegen.
+      answerWithReservations: Ja, online oder telefonisch. Der Tisch ist reserviert, sobald wir ihn bestätigen.
 cta:
   title: Jetzt bestellen!
   description: Genießen Sie die italienische Küche, frisch zubereitet, direkt zu Ihnen geliefert oder bei uns vor Ort.
