@@ -1,0 +1,287 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Backend } from "../../server/ports";
+import type { MemoryReservationDesk } from "../../server/adapters/memory";
+import { stubNitro } from "./nitroStubs";
+
+/**
+ * Table requests behind the BFF (#714): checked, private, same-origin, no
+ * session, the visitor's address for the backend's limits, and neither the
+ * code of a link nor a guest's name or number in an answer's error or a log.
+ */
+const CODE = "Kq3vT0aQ9_sX-81mPq7TrVbKq3vT0aQ9_sX-81mPq7T";
+const WISH = { people: 2, day: "2027-01-08", time: "19:00" };
+const REQUEST = {
+  attemptId: "Zk3f0aQ9_sX-81mPq7TrVb",
+  people: 2,
+  startsAt: "2027-01-08T19:00:00+01:00",
+  name: " Erika Muster ",
+  phone: "0123 / 45 67-89",
+  note: "",
+};
+const NOW = Date.parse("2027-01-08T14:00:00+01:00");
+
+type Route = "options" | "index" | "status" | "cancel";
+let backend: Backend;
+let desk: MemoryReservationDesk;
+let feature: { reservations?: boolean };
+let demoBanner: boolean;
+let headers: Record<string, string>;
+const cookies = vi.fn();
+
+beforeEach(async () => {
+  vi.resetModules();
+  feature = { reservations: true };
+  demoBanner = false;
+  headers = {};
+  cookies.mockClear();
+  const memory = await import("../../server/adapters/memory");
+  const demo = memory.demoSeed();
+  backend = memory.createMemoryBackend(
+    {
+      ...demo,
+      shop: {
+        ...demo.shop,
+        config: {
+          ...demo.shop.config,
+          reservations: { largestGroup: 6, daysAhead: 60 },
+        },
+      },
+    },
+    { desk: (made) => (desk = made), now: () => NOW },
+  );
+  stubNitro({
+    ...(await import("../../server/utils/domainHttp")),
+    ...(await import("../../server/utils/visitorSession")),
+    ...(await import("../../server/utils/reservationRoutes")),
+    useBackend: () => backend,
+    useRuntimeConfig: () => ({
+      shopBite: { feature },
+      public: {
+        storeUrl: "http://localhost:3000",
+        shopBite: { feature: { demoBanner } },
+      },
+    }),
+    getCookie: cookies,
+    setCookie: cookies,
+    getRequestHeader: (
+      event: { headers: Record<string, string> },
+      name: string,
+    ) => event.headers[name],
+    setResponseHeader: (_: unknown, name: string, value: string) => {
+      headers[name.toLowerCase()] = value;
+    },
+    readBody: async (event: { body: unknown }) => event.body,
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+type Refused = Error & {
+  statusCode: number;
+  data?: { code: string; details?: Record<string, unknown> };
+};
+
+async function post(
+  route: Route,
+  body: unknown,
+  extra: Record<string, string> = {},
+) {
+  const handler = (
+    await import(`../../server/api/reservations/${route}.post.ts`)
+  ).default as (event: unknown) => Promise<unknown>;
+  return handler({
+    method: "POST",
+    body,
+    context: {},
+    headers: {
+      host: "localhost:3000",
+      origin: "http://localhost:3000",
+      ...extra,
+    },
+    node: { req: { socket: { remoteAddress: "10.0.0.5" } } },
+  });
+}
+const refused = (...args: Parameters<typeof post>): Promise<Refused> =>
+  post(...args).then(
+    () => {
+      throw new Error("expected a refusal");
+    },
+    (error: Refused) => error,
+  );
+const ALL: [Route, unknown][] = [
+  ["options", WISH],
+  ["index", REQUEST],
+  ["status", { code: CODE }],
+  ["cancel", { code: CODE }],
+];
+
+describe("table requests behind the BFF (#714)", () => {
+  it("walks from the options to a cancelled reservation", async () => {
+    expect(await post("options", WISH)).toMatchObject({ wished: "free" });
+    const made = (await post("index", REQUEST)) as { code: string };
+    expect(desk.requests()[0]!.request).toEqual({
+      ...REQUEST,
+      roomId: null,
+      name: "Erika Muster",
+      note: null,
+    });
+    const { code } = made;
+    expect(await post("status", { code })).toMatchObject({
+      state: "requested",
+    });
+    expect(await post("cancel", { code })).toMatchObject({
+      state: "cancelled",
+    });
+    expect(headers["cache-control"]).toMatch(/no-store/);
+    expect(cookies).not.toHaveBeenCalled();
+  });
+
+  it.each(ALL)("answers %s to its own pages only", async (route, body) => {
+    const error = await refused(route, body, {
+      origin: "https://evil.example",
+    });
+    expect(error.statusCode).toBe(403);
+    expect(desk.requests()).toHaveLength(0);
+  });
+
+  it.each(ALL)(
+    "has %s off in a shop that has not switched it on",
+    async (route, body) => {
+      feature = {};
+      expect((await refused(route, body)).data?.code).toBe("reservations_off");
+      demoBanner = true;
+      const answer = await post(route, body).catch((error: Refused) => error);
+      expect((answer as Refused).data?.code).not.toBe("reservations_off");
+    },
+  );
+
+  it("passes the visitor's address chain on", async () => {
+    const send = vi
+      .spyOn(backend.reservations, "findTables")
+      .mockResolvedValue({} as never);
+    backend = {
+      ...backend,
+      reservations: { ...backend.reservations, findTables: send },
+    };
+    await post("options", WISH, { "x-forwarded-for": "203.0.113.7" });
+    expect(send).toHaveBeenCalledWith(WISH, {
+      forwardedFor: "203.0.113.7, 10.0.0.5",
+    });
+  });
+
+  it.each([
+    ["options", { ...WISH, people: 0 }, "people"],
+    ["options", { ...WISH, people: "2" }, "people"],
+    ["options", { ...WISH, day: "2027-02-30" }, "day"],
+    ["options", { ...WISH, time: "24:00" }, "time"],
+    ["options", null, "body"],
+    ["index", { ...REQUEST, attemptId: "short" }, "attemptId"],
+    ["index", { ...REQUEST, startsAt: "2027-01-08T19:00" }, "startsAt"],
+    ["index", { ...REQUEST, roomId: "../x" }, "roomId"],
+    ["index", { ...REQUEST, name: "  " }, "name"],
+    ["index", { ...REQUEST, name: "a\nb" }, "name"],
+    ["index", { ...REQUEST, name: "x".repeat(101) }, "name"],
+    ["index", { ...REQUEST, phone: "12345" }, "phone"],
+    ["index", { ...REQUEST, phone: "ruf mich an" }, "phone"],
+    ["index", { ...REQUEST, note: "x".repeat(201) }, "note"],
+  ] as const)("refuses %s %o", async (route, body, field) => {
+    const error = await refused(route, body);
+    expect(error.statusCode).toBe(400);
+    expect(error.data).toEqual({ code: "invalid_value", details: { field } });
+    expect(desk.requests()).toHaveLength(0);
+  });
+
+  it("knows a code of another shape without asking the backend", async () => {
+    const read = vi.spyOn(backend.reservations, "getReservation");
+    for (const code of ["", "short", 5, "a/b".repeat(10), "x".repeat(101)]) {
+      expect((await refused("status", { code })).statusCode).toBe(404);
+    }
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("refuses a body that is too large before it is read", async () => {
+    const error = await refused("index", REQUEST, { "content-length": "5000" });
+    expect(error.statusCode).toBe(413);
+  });
+});
+
+describe("table requests while Shopware fails", () => {
+  /** `$fetch` as the Shopware transport uses it. */
+  async function shopware(raw: () => Promise<unknown>, requestTimeoutMs = 50) {
+    const { createShopwareBackend } =
+      await import("../../server/adapters/shopware");
+    backend = createShopwareBackend({
+      storeApi: { get: raw, post: raw } as never,
+      visitorApi: { send: raw } as never,
+      storeUrl: "http://localhost:3000",
+      timeZone: "Europe/Berlin",
+      requestTimeoutMs,
+      log: () => {},
+    });
+  }
+
+  it.each([
+    ["does not answer", () => new Promise(() => {})],
+    [
+      "is busy",
+      () =>
+        Promise.reject(
+          Object.assign(new Error(`body ${JSON.stringify(REQUEST)}`), {
+            statusCode: 503,
+            data: { errors: [{ code: "SHOPBITE__RESERVATION_BUSY" }] },
+          }),
+        ),
+    ],
+    [
+      "has no such route",
+      () =>
+        Promise.reject(
+          Object.assign(new Error(`body ${CODE}`), {
+            statusCode: 404,
+            data: { errors: [{ code: "0" }] },
+          }),
+        ),
+    ],
+    ["answers a page of a proxy", async () => ({ data: "<html>" })],
+  ])("answers 503 in time and logs no secret when it %s", async (_, raw) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await shopware(raw as () => Promise<unknown>);
+    for (const [route, body] of ALL) {
+      const error = await refused(route, body);
+      expect(error.statusCode).toBe(503);
+      expect(error.data).toEqual({ code: "backend_unavailable" });
+    }
+    const { inspect } = await import("node:util");
+    const logged = inspect(log.mock.calls, { depth: 9 });
+    expect(log).toHaveBeenCalled();
+    for (const secret of [CODE, "Erika", "45 67-89"]) {
+      expect(logged).not.toContain(secret);
+    }
+  });
+});
+
+describe("the offer in the shop's configuration", () => {
+  it.each([
+    [{}, false, false],
+    [{ reservations: false }, false, false],
+    [{ reservations: true }, false, true],
+    [{}, true, true],
+  ])("setting %o, demo %s: %s", async (setting, demo, isShown) => {
+    feature = setting;
+    demoBanner = demo;
+    vi.stubGlobal("useRuntimeConfig", () => ({
+      shopBite: { feature },
+      public: {
+        shopBite: { cacheTtl: { config: 60 }, feature: { demoBanner } },
+      },
+    }));
+    const { shopConfigData } = await import("../../server/utils/shopData");
+    for (const read of [shopConfigData.cached, shopConfigData.fresh]) {
+      const config = await read();
+      expect("reservations" in config).toBe(isShown);
+    }
+  });
+});
