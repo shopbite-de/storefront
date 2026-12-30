@@ -85,6 +85,8 @@ export interface SessionRegistry {
    * the session, wherever it was kept, no longer has it in this process.
    */
   forget(sid: string, name: string, ver: number): void;
+  /** The session's first request here in more than a day. */
+  isFirstOfDay(sid: string, at: number): boolean;
   /** Whether a cookie of this version still has the state. */
   has(sid: string, name: string, ver: number): boolean;
   exclusive<T>(sid: string, task: () => Promise<T>): Promise<T>;
@@ -96,7 +98,12 @@ export function createSessionRegistry(options: {
 }): SessionRegistry {
   const versions = new Map<
     string,
-    { ver: number; at: number; forgotten?: Record<string, number> }
+    {
+      ver: number;
+      at: number;
+      forgotten?: Record<string, number>;
+      visit?: number;
+    }
   >();
   const locks = new Map<string, Promise<unknown>>();
   return {
@@ -116,6 +123,14 @@ export function createSessionRegistry(options: {
     forget: (sid, name, ver) => {
       const known = versions.get(sid);
       if (known) known.forgotten = { ...known.forgotten, [name]: ver };
+    },
+    isFirstOfDay: (sid, at) => {
+      const known = versions.get(sid);
+      if (!known || at - (known.visit ?? -Infinity) <= TOUCH_AFTER_MS) {
+        return false;
+      }
+      known.visit = at;
+      return true;
     },
     has: (sid, name, ver) => ver >= (versions.get(sid)?.forgotten?.[name] ?? 0),
     exclusive: <T>(sid: string, task: () => Promise<T>): Promise<T> => {
@@ -174,8 +189,9 @@ export interface VisitorSession {
    */
   id(): Promise<string | null>;
   /**
-   * This request extended the session: the visitor's first in more than a
-   * day. A backend that forgets visitors is told of the visit then.
+   * This request extended the session, the first one here in a day (more
+   * may bring the same cookie). A backend that forgets visitors is told of
+   * the visit then.
    */
   isExtended(): boolean;
   /**
@@ -250,7 +266,7 @@ export function createVisitorSession(options: {
         ) {
           current = { ...payload, t: now() };
           seal(current);
-          extended = true;
+          extended = registry.isFirstOfDay(payload.sid, now());
           return current;
         }
       }
