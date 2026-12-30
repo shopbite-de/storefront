@@ -122,6 +122,7 @@ export default defineNuxtConfig({
 | Wishlist     | `/merkliste`                                       | `/favourites`                                   |
 | Search       | `/suche`                                           | `/search`                                       |
 | Contact      | `/kontakt`                                         | `/contact`                                      |
+| Table        | `/reservieren`, `/reservierung`                    | `/book-a-table`, `/reservation`                 |
 | Password     | `/passwort-vergessen`, `/account/recover/password` | `/forgot-password`, `/account/recover/password` |
 
 Menu sections keep the paths the backend gives them. Texts, dates, times and prices follow the locale (`de-DE`, `en-GB`); prices stay in the backend's currency and times in the restaurant's time zone. The content folder holds the shop's pages in its language. Single paths can be changed with `shopBite.paths`, by route name or content page (`imprint`, `privacy`, `terms`, `shipping`):

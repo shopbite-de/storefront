@@ -36,6 +36,7 @@ Ports are TypeScript interfaces in `server/ports/`, cut along ShopBite's languag
 | `WishlistPort`   | Guest & Account       | the customer's wishlist of dish configurations                         |
 | `ShopPort`       | Restaurant operations | configuration, opening hours, holidays, branches                       |
 | `ContactPort`    | Restaurant operations | contact messages                                                       |
+| `ReservationPort` | Restaurant operations | free tables, a guest's request for one, its state, cancelling it |
 
 The ports live on the server because only the server talks to a backend and holds the session. The domain types live in `shared/domain/` so the app can type the BFF answers with them.
 
