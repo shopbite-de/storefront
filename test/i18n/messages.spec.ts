@@ -34,6 +34,8 @@ const WORDS = {
       "/suche?query=pizza",
       "/merkliste",
       "/kontakt",
+      "/reservieren",
+      "/reservierung",
       "/impressum",
       "/datenschutz",
       "/agb",
@@ -62,6 +64,8 @@ const WORDS = {
       "/search?query=pizza",
       "/favourites",
       "/contact",
+      "/book-a-table",
+      "/reservation",
       "/imprint",
       "/privacy",
       "/terms",
@@ -80,7 +84,7 @@ const WORDS = {
 
 /** A message key (`menu.cart.title`) or an unfilled placeholder (`{count}`). */
 const RAW =
-  /\b(?:common|menu|order|auth|account|contact|server)\.[a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)*|\{\s*[a-zA-Z]\w*\s*\}/g;
+  /\b(?:common|menu|order|auth|account|contact|reservation|server)\.[a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)*|\{\s*[a-zA-Z]\w*\s*\}/g;
 
 const raw = (text: string) => [...new Set(text.match(RAW) ?? [])];
 
