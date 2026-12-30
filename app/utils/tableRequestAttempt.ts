@@ -3,13 +3,14 @@
  * definite answer: after a reload the same attempt is sent again, and the
  * backend counts it once. It holds the guest's name and number, so it never
  * leaves the tab, goes with the answer, and is dropped half an hour after it
- * was first sent or once the visit would have begun. What stays then is the
+ * was first sent or once the visit would have begun, whatever page the guest
+ * is on (`plugins/table-attempt.client.ts`). What stays then is the
  * start of the visit alone, to tell the guest that it may have arrived.
  */
 import type { TableOption, TableRequest, TableWish } from "../../shared/domain";
 import { shopNow } from "./shopClock";
+import { TABLE_ATTEMPT_KEY as KEY } from "./tableAttemptKey";
 
-const KEY = "shopbite-table-request";
 export const KEEP_ATTEMPT_MS = 30 * 60_000;
 
 export type TableAttempt = Readonly<{
@@ -80,6 +81,14 @@ export function keptTableAttempt(): TableAttempt | "lapsed" | null {
   }
   keep({ lapsed: startsAt });
   return "lapsed";
+}
+
+/** On a page that did not send it: takes it out of the tab when it is time. */
+export function followTableAttempt(): void {
+  const kept = keptTableAttempt();
+  if (kept && kept !== "lapsed") {
+    setTimeout(keptTableAttempt, attemptLeftMs(kept));
+  }
 }
 
 export function dropTableAttempt(): void {
