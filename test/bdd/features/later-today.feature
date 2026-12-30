@@ -99,6 +99,36 @@ Feature: An order for a later opening today
     Then I am asked for my wished pickup time
     And I read above the order button "Noch keine gültige Zeit gewählt"
 
+  Scenario Outline: A time I typed stays when it is no longer possible
+    Given the restaurant serves lunch now and dinner later
+    And my screen is <width> px wide
+    When I go to the checkout
+    And I choose "Abholung"
+    And I type the earliest time
+    And I see where my details are asked for
+    And <what happens>
+    Then my time still stands there, and I read that it is too early
+    And my details are asked for at the same place
+
+    Examples:
+      | width | what happens              |
+      | 320   | I choose "Lieferung"      |
+      | 375   | I choose "Lieferung"      |
+      | 412   | I choose "Lieferung"      |
+      | 320   | a quarter of an hour passes |
+      | 375   | a quarter of an hour passes |
+      | 412   | a quarter of an hour passes |
+
+  Scenario: A time I typed is possible again with the method I had
+    Given the restaurant serves lunch now and dinner later
+    When I go to the checkout
+    And I choose "Abholung"
+    And I type the earliest time
+    And I choose "Lieferung"
+    Then my time still stands there, and I read that it is too early
+    When I choose "Abholung"
+    Then my time still stands there, and it is possible
+
   Scenario: A wrong time in a restaurant with one opening does not read as closed
     Given the restaurant is open
     When I go to the checkout

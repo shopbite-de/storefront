@@ -47,7 +47,7 @@
       "earliestToday": "Earliest from {time} (today), possible: {range}",
       "invalidFormat": "Please enter a valid time in the format HH:MM.",
       "invalidTime": "Please choose a valid time.",
-      "tooEarly": "This time is before the earliest possible time. From {time} at the earliest.",
+      "tooEarly": "Too early. From {time} at the earliest.",
       "tooLate": "This time is after the latest possible time. Until {time} at the latest.",
       "notOnGrid": "Please choose a time in 5-minute steps.",
       "retry": "Try again",

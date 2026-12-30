@@ -68,7 +68,7 @@ const describedBy = computed(
         <circle cx="12" cy="12" r="9" />
         <path d="M12 8v5M12 16h.01" />
       </svg>
-      {{ error }}
+      <slot name="error">{{ error }}</slot>
     </p>
     <p v-if="hint" :id="hintId" class="text-[13px] text-sb-ink-muted">
       <slot name="hint">{{ hint }}</slot>

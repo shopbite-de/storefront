@@ -185,8 +185,11 @@ const remembered = shallowRef<RememberedTime | null>(null);
 let rememberedAtFirst: RememberedTime | null = null;
 /** The guest chose an opening or a time on this page. */
 let hasChosen = false;
-/** The guest typed a time that is not possible, and reads why at the field. */
-let isMistyped = false;
+/**
+ * The guest typed the time (#708): no other one replaces it. While it is not
+ * possible it stays, with the reason at the field.
+ */
+let isTyped = false;
 
 /**
  * The shop's time is another than this device's (#682), and what is filled in
@@ -241,18 +244,17 @@ function keepChoice(): void {
     rememberTime({
       opening: chosenOpening.value,
       time,
-      // of a time that is not possible only the opening is a choice
-      isFilledIn: isPrefilled.value || isMistyped || !selected.value,
+      isFilledIn: !isTyped || !selected.value,
       ...(isLaterDayChosen.value && { isLaterDay: true }),
     });
   }
 }
 
 /**
- * Takes up the remembered choice, if it is still possible. Of a time that was
- * only filled in that is the opening: its earliest time follows the clock and
- * the shipping method as before the reload (#692). Returns whether the time is
- * settled with it.
+ * Takes up the remembered choice, if its opening is still possible. Of a time
+ * that was only filled in that is the opening: its earliest time follows the
+ * clock and the shipping method as before the reload (#692). Returns whether
+ * the time is settled with it.
  */
 function takeUpRemembered(next: TodayOpening): boolean {
   if (!remembered.value) return false;
@@ -273,22 +275,25 @@ function takeUpRemembered(next: TodayOpening): boolean {
   if (!isPossible && !isMethodKnown.value && !isLaterDay) return false;
   remembered.value = null;
   isLaterDayChosen.value = isLaterDay;
-  if (!isPossible && !staysKept()) forgetTime();
-  if (opening) {
+  const takeUp = () => {
     chosenOpening.value = key;
     isOpeningPicked = true;
-    isPrefilled.value = isFilledIn || !isPossible;
+    isTyped = !isFilledIn;
+    // the times of a later day stand still
+    isPrefilled.value = isFilledIn && !isLaterDay;
+  };
+  if (opening) {
+    takeUp();
     setSelected(isPrefilled.value ? (firstSlotTime.value ?? "") : time);
     return false;
   }
+  if (!staysKept()) forgetTime();
   // over since then: asked for again, like on an open page. In a shop that
   // takes orders for today only, a choice of the day before says nothing
   // about this one.
   if (!staysKept() && openingDay(key) !== openingDay(next.key)) return false;
-  chosenOpening.value = key;
-  isOpeningPicked = true;
+  takeUp();
   isAskingAgain.value = true;
-  isPrefilled.value = isFilledIn;
   formerTime = time;
   clearSelected();
   return true;
@@ -308,8 +313,8 @@ function followOpenings(): void {
   wasMethodKnown ||= isMethodKnown.value;
   const [first] = openings.value;
   if (!first) {
-    // the time of a later day comes back with its day
-    if (isLaterDayChosen.value && selected.value) {
+    // what the guest chose comes back with its opening
+    if (isOpeningPicked && selected.value) {
       isAskingAgain.value = true;
       formerTime = selected.value;
     }
@@ -336,14 +341,11 @@ function followOpenings(): void {
     chosenOpening.value = nextOpening.value?.key ?? null;
     if (!nextOpening.value) return clearSelected();
   }
-  if (isMistyped && validate(selected.value) === null) {
-    isMistyped = false;
-    keepChoice();
-  }
   if (!selected.value || isPrefilled.value) {
     setSelected(firstSlotTime.value ?? "");
     isPrefilled.value = true;
-  } else if (!isMistyped && !isWithinWindow(selected.value)) {
+    isTyped = false;
+  } else if (!isTyped && !isWithinWindow(selected.value)) {
     setSelected(slotFor(selected.value) ?? "");
   }
 }
@@ -356,7 +358,7 @@ function pickOpening(key: number): void {
   // the times of a later day stand still: what is filled in is the choice
   isLaterDayChosen.value = daysAhead(key) > 0;
   isPrefilled.value = !isLaterDayChosen.value;
-  isMistyped = false;
+  isTyped = false;
   remembered.value = null;
   setSelected(firstSlotTime.value ?? "");
   keepChoice();
@@ -430,7 +432,7 @@ function handleTimeInput(event: Event): void {
   }
   remembered.value = null;
   selected.value = value;
-  isMistyped = validate(value) !== null;
+  isTyped = true;
   emit("update:modelValue", value || null);
   keepChoice();
   emit("choose");
@@ -611,6 +613,20 @@ const expectedOpening = computed(() => {
           <OrderSteadyText tag="span" :texts="[nextHelperText]">{{
             helperText
           }}</OrderSteadyText>
+        </template>
+        <!-- the room of the hint: a typed time may get too early by itself -->
+        <template #error>
+          <OrderSteadyText
+            tag="span"
+            class="min-w-0 flex-1 leading-[19.5px]"
+          >
+            {{ validationError }}
+            <template #reserve>
+              <span class="-ml-5 block text-[13px] font-normal">{{
+                nextHelperText ?? helperText
+              }}</span>
+            </template>
+          </OrderSteadyText>
         </template>
         <template #default="{ id, describedBy, invalid }">
           <ClientOnly>

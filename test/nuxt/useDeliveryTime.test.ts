@@ -139,9 +139,7 @@ describe("useDeliveryTime", () => {
     expect(validate("invalid")).toBe(
       "Bitte eine gültige Uhrzeit im Format HH:MM eingeben.",
     );
-    expect(validate("12:40")).toBe(
-      "Die Zeit liegt vor dem frühestmöglichen Zeitpunkt. Frühestens ab 12:45.",
-    );
+    expect(validate("12:40")).toBe("Zu früh. Frühestens ab 12:45.");
     expect(validate("15:00")).toBe(
       "Die Zeit liegt nach dem spätestmöglichen Zeitpunkt. Spätestens bis 14:30.",
     );
@@ -161,7 +159,7 @@ describe("useDeliveryTime", () => {
       "Frühestmöglich ab 00:10, erlaubt: 17:30 – 01:30",
     );
     expect(validate("00:30")).toBeNull();
-    expect(validate("23:55")).toContain("vor dem frühestmöglichen Zeitpunkt");
+    expect(validate("23:55")).toContain("Zu früh.");
     expect(validate("02:00")).toContain("Spätestens bis 01:30");
   });
 
@@ -195,7 +193,7 @@ describe("useDeliveryTime", () => {
     expect(maxTime.value).toBe("23:55");
     expect(firstSlotTime.value).toBe("23:50");
     expect(validate("23:55")).toBeNull();
-    expect(validate("00:00")).toContain("vor dem frühestmöglichen Zeitpunkt");
+    expect(validate("00:00")).toContain("Zu früh.");
   });
 
   it("moves a time into the window on the grid", () => {

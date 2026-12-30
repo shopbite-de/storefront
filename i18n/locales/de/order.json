@@ -47,7 +47,7 @@
       "earliestToday": "Frühestmöglich ab {time} (heute), erlaubt: {range}",
       "invalidFormat": "Bitte eine gültige Uhrzeit im Format HH:MM eingeben.",
       "invalidTime": "Bitte eine gültige Uhrzeit auswählen.",
-      "tooEarly": "Die Zeit liegt vor dem frühestmöglichen Zeitpunkt. Frühestens ab {time}.",
+      "tooEarly": "Zu früh. Frühestens ab {time}.",
       "tooLate": "Die Zeit liegt nach dem spätestmöglichen Zeitpunkt. Spätestens bis {time}.",
       "notOnGrid": "Bitte eine Zeit in 5-Minuten-Schritten auswählen.",
       "retry": "Erneut versuchen",

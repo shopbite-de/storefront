@@ -1617,3 +1617,24 @@ Feature: Mutants of the behaviour scenarios
     And I see where my details are asked for
     And a notice pushes the page down
     Then my details are asked for at the same place
+
+  # --- later-today.feature: a typed time (#708)
+
+  @fail
+  Scenario: M200 a possible time said to be too early
+    Given the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I choose "Abholung"
+    And I type the earliest time
+    Then my time still stands there, and I read that it is too early
+
+  @fail
+  Scenario: M201 a time that is too early said to be possible
+    Given the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I choose "Abholung"
+    And I type the earliest time
+    And I choose "Lieferung"
+    Then my time still stands there, and it is possible
