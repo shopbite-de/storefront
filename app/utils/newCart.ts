@@ -35,11 +35,15 @@ export function dropTimeOfCart(): void {
 }
 
 /**
- * Whether this answer ends the cart the guest had: it is empty, or it holds
- * no more than what the guest has just added, so it was empty before that
- * (another tab ordered, or an order without an answer landed). `known`: the
- * cart shown until now. An answer that follows it is the same cart, however
- * little of the dish the shop sells.
+ * Whether this answer ends the cart the guest had. It is empty, or it was
+ * empty before what the guest has just added (another tab ordered, or an
+ * order without an answer landed). It was when all of this holds:
+ *
+ * - The answer does not follow `known`, the cart shown until now.
+ * - Every line is one of the dishes just added.
+ * - The cart holds no more dishes in all than were added.
+ *
+ * A load says nothing of an add before it, so only an empty one ends a cart.
  */
 export function isNewCart(
   next: Cart,
@@ -56,11 +60,18 @@ export function isNewCart(
   ) {
     return false;
   }
-  if ("reordered" in change) {
-    return next.lines.every(({ configuration }) =>
-      change.reordered.includes(configuration.dishId),
-    );
-  }
+  const [dishIds, added] =
+    "added" in change
+      ? [[change.added.dishId], change.added.quantity]
+      : [change.reordered, change.quantity];
   const count = next.lines.reduce((sum, line) => sum + line.quantity, 0);
-  return count <= change.added.quantity;
+  return (
+    count <= added &&
+    next.lines.every(
+      ({ configuration: { dishId, variantId } }) =>
+        dishIds.includes(dishId) ||
+        // a variant may be ordered as the dish itself (the upsell)
+        (variantId !== null && dishIds.includes(variantId)),
+    )
+  );
 }

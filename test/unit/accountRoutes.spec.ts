@@ -905,6 +905,7 @@ describe("an earlier order again and what the shop changed (#660)", () => {
         const reorder = body as Reorder;
         const told = see(reorder.cart as CartAnswer, {
           reordered: reorder.lines.map(({ dishId }) => dishId),
+          quantity: reorder.lines.reduce((sum, { added }) => sum + added, 0),
         });
         return { told, reorder };
       },

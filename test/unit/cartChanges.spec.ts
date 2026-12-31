@@ -119,7 +119,7 @@ describe("an earlier order put into the cart again", () => {
     line("Cola", 3),
     line("Tiramisu", 1),
   ]);
-  const again: GuestChange = { reordered: ["Pizza", "Cola"] };
+  const again: GuestChange = { reordered: ["Pizza", "Cola"], quantity: 2 };
   const plainPizza = line("pizza", 1, [], "Pizza");
 
   it.each([

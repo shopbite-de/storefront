@@ -249,6 +249,7 @@ watch(
   () => {
     hasChosen = false;
     isLaterDayChosen.value = false;
+    announced.value = "";
     startAnew();
   },
   { flush: "sync" },

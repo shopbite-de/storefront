@@ -26,10 +26,20 @@ import { cart, cartLine } from "../support/cart";
  * |                               | answer asked for before is not    |         |
  * |                               | taken                             |         |
  * | the shop sells no more of it  | the same dish, as often as before | kept    |
+ * | order again on top of it      | more than was ordered again       | kept    |
+ * | a dish is added, not taken    | only other dishes                 | kept    |
+ * | one more added, does not land | an error, then its dishes         | kept    |
  *
- * An order that is confirmed: `CheckoutTimeOver.test.ts`. Not covered: a
- * second tab that orders and fills the new cart itself. This tab cannot tell
- * that one from the cart it knew.
+ * "Only what was just added": every line is one of the dishes just added, no
+ * more of them in all than were added, and the answer does not follow the
+ * cart this tab knew.
+ *
+ * An order that is confirmed: `CheckoutTimeOver.test.ts`. Two limits, both
+ * after another tab has placed the order; the time stays:
+ * - That tab fills the new cart itself. This tab cannot tell it from the one
+ *   it knew.
+ * - The answer to this tab's next add is lost. The cart loaded after that says
+ *   nothing about the add: it reads like the last row.
  */
 const { server } = vi.hoisted(() => ({
   server: {
@@ -154,6 +164,7 @@ describe("the remembered time and its cart (#716)", () => {
       async () => {
         useCartData().setCart(answer([pizza(), pasta], "p:9", "p:8"), {
           reordered: ["d21", "d41"],
+          quantity: 2,
         });
       },
     ],
@@ -163,7 +174,60 @@ describe("the remembered time and its cart (#716)", () => {
       async () => {
         useCartData().setCart(answer([pizza(2), pasta], "p:2", "p:1"), {
           reordered: ["d21", "d41"],
+          quantity: 2,
         });
+      },
+    ],
+    [
+      "the same dish again on top of the cart, another tab had added one more",
+      true,
+      async () => {
+        useCartData().setCart(answer([pizza(3)], "p:3", "p:2"), {
+          reordered: ["d21"],
+          quantity: 1,
+        });
+      },
+    ],
+    [
+      "the same dish again on top of a cart this page has not loaded yet",
+      true,
+      async () => {
+        useState("cart").value = null;
+        useCartData().setCart(answer([pizza(2)], "p:2", "p:1"), {
+          reordered: ["d21"],
+          quantity: 1,
+        });
+      },
+    ],
+    [
+      "another dish added but not taken, another tab had changed the cart",
+      true,
+      async () => {
+        server.write = () => answer([pizza()], "p:3", "p:2");
+        await add("d41");
+      },
+    ],
+    [
+      "one more of the dish added, which does not land",
+      true,
+      async () => {
+        server.write = () => {
+          throw createError({ statusCode: 503 });
+        };
+        server.read = () => answer([pizza()], "p:3", "p:2");
+        await add("d21");
+        await load();
+      },
+    ],
+    [
+      "second tab placed it, this one adds a variant by its own id",
+      false,
+      async () => {
+        const large = cartLine({
+          configuration: { ...pizza().configuration, variantId: "d21-l" },
+        });
+        server.write = () => answer([large], "p:9", "p:8");
+        await add("d21-l");
       },
     ],
     [

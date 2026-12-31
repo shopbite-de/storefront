@@ -130,6 +130,32 @@ When("I order it again", async ({ page }) => {
   await press(page);
 });
 
+When(
+  "I open my orders and order it again before my cart is loaded",
+  async ({ page }) => {
+    let letGo = () => {};
+    const isAnswered = new Promise<void>((done) => (letGo = done));
+    await page.route("**/api/cart", async (route) => {
+      await isAnswered;
+      await route.continue();
+    });
+    // the page never comes to rest: press until it is hydrated
+    await page.goto("/konto/bestellungen");
+    const answered = page.waitForResponse(/\/again$/);
+    let isSent = false;
+    page.once("request", function note(request) {
+      if (request.url().endsWith("/again")) isSent = true;
+      else page.once("request", note);
+    });
+    await expect(async () => {
+      if (!isSent) await againButton(page).click({ timeout: 1_000 });
+      await expect.poll(() => isSent, { timeout: 500 }).toBe(true);
+    }).toPass({ timeout: 15_000 });
+    await answered;
+    letGo();
+  },
+);
+
 When("I order it again after a reload", async ({ page }) => {
   await page.unroute(AGAIN);
   await page.reload();

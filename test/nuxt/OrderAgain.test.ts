@@ -191,6 +191,45 @@ describe("a press", () => {
     expect(new Set(attempts()).size).toBe(2);
   });
 
+  // the dishes that came without an extra are among those just added
+  it("tells the cart how many dishes the press has added (#716)", async () => {
+    const reduced = {
+      name: "Pizza Salami",
+      variant: [],
+      extras: [],
+      removedIngredients: [],
+      quantity: 1,
+    };
+    for (const [inCart, isKept] of [
+      [3, false],
+      [4, true],
+    ] as const) {
+      sessionStorage.setItem("shopbite-wished-time", "{}");
+      useOrderAgainResult().result.value = null;
+      mocks.again.mockReturnValue(
+        answer(
+          [
+            line({ dishId: "d21", added: 2 }),
+            line({ dishId: "d21", added: 0, changed: [reduced] }),
+          ],
+          inCart,
+        ),
+      );
+      const wrapper = await mountButton();
+      await vi.waitFor(() =>
+        expect(wrapper.find("button").exists()).toBe(true),
+      );
+      await wrapper.find("button").trigger("click");
+      await vi.waitFor(() =>
+        expect(useOrderAgainResult().result.value).not.toBeNull(),
+      );
+      expect(sessionStorage.getItem("shopbite-wished-time") !== null).toBe(
+        isKept,
+      );
+      wrapper.unmount();
+    }
+  });
+
   it("goes on with the same attempt after no answer, and shows the cart", async () => {
     mocks.again.mockImplementation(() => {
       throw refusal(503, "backend_unavailable");
