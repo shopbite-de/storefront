@@ -88,3 +88,46 @@ Feature: A device with a wrong clock
       | wrong         |
       | 400 days slow |
       | 400 days fast |
+
+  # the ShopBite plugin's side of it is not released yet
+  @memory-only
+  Scenario Outline: The form for a table keeps to today with a clock that is <wrong>
+    Given the clock of my device is <wrong>
+    And the restaurant is open
+    And guests can ask for tables of 2, 4 and 4 online
+    And the shop's live answers take their time
+    When I open the form for a table
+    And the shop's live answers arrive
+    Then today is selected
+    And the days never changed
+    And the page came to life as the server sent it
+
+    Examples:
+      | wrong         |
+      | 12 hours slow |
+      | 12 hours fast |
+      | 24 hours fast |
+      | 400 days slow |
+      | 400 days fast |
+
+  # the ShopBite plugin's side of it is not released yet
+  @memory-only
+  Scenario: The day I chose for a table stays with a clock that is 400 days fast
+    Given the clock of my device is 400 days fast
+    And the restaurant is open
+    And guests can ask for tables of 2, 4 and 4 online
+    And the shop's live answers take their time
+    When I open the form for a table
+    And I choose the day after tomorrow
+    And the shop's live answers arrive
+    Then the day after tomorrow is still selected
+
+  # the ShopBite plugin's side of it is not released yet
+  @memory-only
+  Scenario: A later visit to the form for a table starts from the present day
+    Given the restaurant is open
+    And guests can ask for tables of 2, 4 and 4 online
+    When I open the form for a table
+    And I leave the form for the start page, and a day passes
+    And I go to the form again
+    Then the day selected is the new day
