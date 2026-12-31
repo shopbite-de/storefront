@@ -124,9 +124,6 @@ const isEnded = computed(() =>
   ["declined", "cancelled", "over"].includes(reservation.value?.state ?? ""),
 );
 
-// "Ihr Tisch" is over: told once
-const vTelling = useTelling();
-
 const isAsking = ref(false);
 const focusHeading = () => nextTick(() => heading.value?.focus());
 const what = computed(() => {
@@ -174,9 +171,11 @@ async function cancel() {
         @retry="status.reload"
         @leave="focusHeading"
       />
-      <div v-else v-telling="(isEnded && status.keptId.value) || undefined">
-        <ReservationStatus :reservation="reservation" />
-      </div>
+      <ReservationStatus
+        v-else
+        :reservation="reservation"
+        :kept="status.keptId.value"
+      />
       <p v-if="cancelProblem === 'tooLate'" role="alert" class="font-semibold">
         {{ orCall($t("reservation.cancel.tooLate")) }}
       </p>

@@ -29,6 +29,7 @@ import type { KeptReservation, Reservation } from "../../shared/domain";
  * | ended          | passed by, or hidden               | the next page has it                    |
  * | ended          | telling got no answer              | the next page has it and tells it again |
  * | told           | next page                          | gone                                    |
+ * | told           | its page: the staff has restored it| kept again                              |
  * | kept           | no answer                          | stays as last known                     |
  * | asked for      | the guest changes one meanwhile    | that one stays, the others are answered |
  * | asked for      | logout, account deleted meanwhile  | the late answer is dropped              |
@@ -255,6 +256,21 @@ describe("how they stand now", () => {
     expect(forgets()).toEqual([]);
     useKeptReservations().dropTold();
     expect(state().value).toEqual([ended]);
+  });
+
+  it("shows one again that the staff restored after it was told", async () => {
+    fetched.mockResolvedValue({ kept: null });
+    const ended = one({ id: "restored".padEnd(16, "x"), state: "cancelled" });
+    await shown("bar", ended);
+    await pause(1_100);
+    expect(forgets()).toEqual([ended.id]);
+    const { note, dropTold } = useKeptReservations();
+    dropTold();
+    expect(state().value).toEqual([]);
+    // its page was opened and says so
+    note(ended.id, { ...ended, state: "confirmed" } as unknown as Reservation);
+    dropTold();
+    expect(state().value).toEqual([{ ...ended, state: "confirmed" }]);
   });
 
   it("tells only what was in view of a list", async () => {
