@@ -258,8 +258,14 @@ function keepChoice(): void {
   if (isAskingAgain.value) return;
   const time = keptTime();
   if (chosenOpening.value === null || !time) forgetTime();
-  // after midnight today may open once: an older choice must not outlive this
-  else if (isPreorder.value || opensAgain.value || rememberedTime()) {
+  // With one opening a day only a typed time is a choice (#716). After midnight
+  // today may open once: an older choice must not outlive this one.
+  else if (
+    isTyped ||
+    isPreorder.value ||
+    opensAgain.value ||
+    rememberedTime()
+  ) {
     rememberTime({
       opening: chosenOpening.value,
       time,
