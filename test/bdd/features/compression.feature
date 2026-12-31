@@ -34,6 +34,15 @@ Feature: Compressed pages
     When another site opens the menu in my browser
     Then the page arrives uncompressed
 
+  # the browser renders this page, so no page of the app says what it holds
+  @memory-only
+  Scenario: Another site opens the wishlist of a guest with a table
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When another site opens the wishlist in my browser
+    Then the page holds the time of my table
+    And the page arrives uncompressed
+
   Scenario: A logged-in customer opens the menu in the shop
     Given I am a logged-in customer
     When I follow a link of the shop to the menu
