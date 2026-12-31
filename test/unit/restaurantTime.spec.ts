@@ -83,6 +83,36 @@ describe("serviceSpans", () => {
     ]);
   });
 
+  it("takes every row from 00:00 as the evening's, in either order (#722)", () => {
+    const rows: [Weekday, string, string][] = [
+      [6, "00:00", "01:00"],
+      [6, "00:00", "03:00"],
+    ];
+    for (const night of [rows, [...rows].reverse()]) {
+      const entered = hours([
+        [5, "17:00", "24:00"],
+        ...night,
+        [6, "17:00", "23:00"],
+      ]);
+      expect(serviceSpans(entered, 5)).toEqual([
+        { opens: 1020, closes: 1440 + 180 },
+      ]);
+      expect(serviceSpans(entered, 6)).toEqual([{ opens: 1020, closes: 1380 }]);
+    }
+  });
+
+  it("keeps rows from 00:00 after a day that closes before midnight", () => {
+    const own = hours([
+      [5, "17:00", "23:00"],
+      [6, "00:00", "01:00"],
+      [6, "00:00", "03:00"],
+    ]);
+    expect(serviceSpans(own, 6)).toEqual([
+      { opens: 0, closes: 60 },
+      { opens: 0, closes: 180 },
+    ]);
+  });
+
   it("keeps an interval up to 24:00 without continuation as it is", () => {
     expect(serviceSpans(SCHEDULE.openingHours, 7)).toEqual([
       { opens: 720, closes: 1440 },

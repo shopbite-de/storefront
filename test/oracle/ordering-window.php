@@ -79,6 +79,7 @@ namespace {
     foreach (['WishDecision', 'Preorder', 'OrderingWindow'] as $class) {
         require '/plugin/Checkout/Cart/Ordering/' . $class . '.php';
     }
+    require '/plugin/BusinessHour/OpeningHours.php';
 
     $answered = [];
     foreach (json_decode(stream_get_contents(STDIN), true, flags: \JSON_THROW_ON_ERROR) as $case) {

@@ -149,6 +149,7 @@ function rowIntervals(
       intervals.push({
         weekday: nextWeekday(row.dayOfWeek),
         interval: openingInterval(timeOfDay(0), closingTime(tomorrow)),
+        isAfterMidnight: true,
       });
     }
     return intervals;
