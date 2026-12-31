@@ -31,6 +31,7 @@ function keptTable() {
     "confirmed",
     visit.toISOString().slice(0, 10),
     visit.toISOString(),
+    Date.now(),
   ]);
   return `shopbite-table-${id}=${value}`;
 }
