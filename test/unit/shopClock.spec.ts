@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   forgetShopTime,
+  isShopTimeKnown,
   noteShopTime,
   readClocks,
   shopNow,
@@ -247,5 +248,13 @@ describe("the shop's time on a device", () => {
     setDevice(-HOUR);
     noteShopTime(new Date(real).toUTCString(), asked);
     expect(shopNow().getTime()).toBe(device());
+  });
+
+  it("is known from the first answer with a time, right clock or not", () => {
+    expect(isShopTimeKnown.value).toBe(false);
+    noteShopTime(null, readClocks());
+    expect(isShopTimeKnown.value).toBe(false);
+    answer();
+    expect(isShopTimeKnown.value).toBe(true);
   });
 });

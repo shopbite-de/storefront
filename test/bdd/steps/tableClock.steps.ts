@@ -4,6 +4,7 @@ import {
   hold,
   hydrated,
   letTimePass,
+  restaurantDate,
   waitForHydration,
 } from "../support/storefront";
 import { Given, Then, When } from "./fixtures";
@@ -12,8 +13,8 @@ const FORM = "/reservieren";
 const DAY_MS = 86_400_000;
 const picker = (page: Page) =>
   page.getByRole("main").getByLabel("Tag", { exact: true });
-const inBerlin = (ms: number) =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(ms);
+const timePicker = (page: Page) =>
+  page.getByRole("main").getByLabel("Uhrzeit", { exact: true });
 
 const releases = new WeakMap<Page, () => void>();
 
@@ -51,7 +52,7 @@ When("the shop's live answers arrive", async ({ page }) => {
 });
 
 Then("today is selected", async ({ page }) => {
-  await expect(picker(page)).toHaveValue(inBerlin(Date.now()));
+  await expect(picker(page)).toHaveValue(await restaurantDate(page));
   await expect(picker(page).locator("option").first()).toHaveText(/Heute, /);
 });
 
@@ -68,7 +69,7 @@ When("I choose the day after tomorrow", async ({ page }) => {
 });
 
 Then("the day after tomorrow is still selected", async ({ page }) => {
-  await expect(picker(page)).toHaveValue(inBerlin(Date.now() + 2 * DAY_MS));
+  await expect(picker(page)).toHaveValue(await restaurantDate(page, 2));
 });
 
 When(
@@ -90,5 +91,72 @@ When("I go to the form again", async ({ page }) => {
 });
 
 Then("the day selected is the new day", async ({ page }) => {
-  await expect(picker(page)).toHaveValue(inBerlin(Date.now() + DAY_MS));
+  await expect(picker(page)).toHaveValue(await restaurantDate(page, 1));
+});
+
+/** Tomorrow is preselected; the guest takes it, with its first time. */
+When("I choose the first time of tomorrow", async ({ page }) => {
+  await expect(picker(page)).toHaveValue(await restaurantDate(page, 1));
+  await timePicker(page).selectOption({ index: 0 });
+});
+
+/** The server renders the page with hours it has kept. */
+Given(
+  "only the shop's live answers, which take their time, say that it is still open",
+  async ({ page }) => {
+    const { release } = await hold(page, "**/api/**fresh=1", "GET");
+    let arrive = () => {};
+    const arrived = new Promise<void>((resolve) => (arrive = resolve));
+    await page.route(/\/api\/shop\/opening-hours\?fresh=1/, async (route) => {
+      const response = await route.fetch();
+      const hours = await response.json();
+      for (const { interval } of hours.intervals) {
+        interval.closes = { minutes: 22 * 60 };
+      }
+      await arrived;
+      await route.fulfill({ response, json: hours });
+    });
+    releases.set(page, () => {
+      release();
+      arrive();
+    });
+  },
+);
+
+Then("today can be chosen now", ({ page }) =>
+  expect(picker(page).locator("option").first()).toBeEnabled(),
+);
+
+Then("tomorrow is still selected, with its first time", async ({ page }) => {
+  await expect(picker(page)).toHaveValue(await restaurantDate(page, 1));
+  expect(
+    await timePicker(page).evaluate(
+      (times: HTMLSelectElement) => times.selectedIndex,
+    ),
+  ).toBe(0);
+});
+
+When("I look at another tab for a moment", ({ page }) =>
+  page.evaluate(async () => {
+    for (const state of ["hidden", "visible"]) {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: state,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }),
+);
+
+When("I look for a table and go back before the answers", async ({ page }) => {
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "Freie Tische zeigen" })
+    .click();
+  await expect(picker(page)).toHaveCount(0);
+  // the step has its entry in the history
+  await page.waitForFunction(() => history.state?.tableStep !== undefined);
+  await page.goBack();
+  await expect(picker(page)).toBeVisible();
 });

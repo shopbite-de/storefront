@@ -1894,3 +1894,17 @@ Feature: Mutants of the behaviour scenarios
     And guests can ask for tables of 2, 4 and 4 online
     When I open the form for a table
     Then the day selected is the new day
+
+  @fail
+  Scenario: M255 tomorrow said to be selected with its first time before a choice
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant has closed for today
+    When I open the form for a table
+    Then tomorrow is still selected, with its first time
+
+  @fail
+  Scenario: M256 today said to be open when the restaurant has closed
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant has closed for today
+    When I open the form for a table
+    Then today can be chosen now
