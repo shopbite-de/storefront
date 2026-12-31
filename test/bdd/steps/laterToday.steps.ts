@@ -1,7 +1,10 @@
 import { expect, type Page } from "@playwright/test";
 import { Given, Then, When } from "./fixtures";
 import {
+  cartWritten,
+  dishCard,
   letTimePass,
+  openCart,
   tellLaterTime,
   waitForHydration,
 } from "../support/storefront";
@@ -463,6 +466,63 @@ Then("the choice pushed nothing down", async ({ page }) => {
 When("I reload the checkout", async ({ page }) => {
   await page.reload();
   await waitForHydration(page);
+});
+
+When("I place the order but its answer gets lost", async ({ page }) => {
+  await page.route("**/api/checkout/orders", async (route) => {
+    expect((await route.fetch()).ok()).toBe(true);
+    await route.abort();
+  });
+  await orderButton(page).click();
+});
+
+Then(
+  "the checkout is empty, although nobody said what became of my order",
+  async ({ page }) => {
+    const main = page.getByRole("main");
+    await expect(main).toContainText("Ihr Warenkorb ist noch leer.");
+    await expect(main.getByRole("alert")).toContainText(
+      "Wir konnten nicht feststellen, ob Ihre Bestellung eingegangen ist",
+    );
+  },
+);
+
+When("I place the order in another tab", async ({ page }) => {
+  const other = await page.context().newPage();
+  await other.goto("/bestellung/kasse");
+  await waitForHydration(other);
+  await expect(orderButton(other)).toBeEnabled();
+  await orderButton(other).click();
+  await other.waitForURL(/\/erfolg\/?$/);
+  await other.close();
+});
+
+// no page is loaded anew, so nothing asks for the cart in between
+When(
+  "I add a {string} from the menu on the same page",
+  async ({ page }, name: string) => {
+    await page
+      .getByRole("banner")
+      .getByRole("link", { name: "Speisekarte" })
+      .first()
+      .click();
+    await page.waitForURL(/\/speisekarte\/$/i);
+    const add = dishCard(page, name).getByRole("button", {
+      name: `${name} hinzufügen`,
+    });
+    await add.scrollIntoViewIfNeeded();
+    // cards hydrate when they come close to the viewport
+    await expect(async () => {
+      await Promise.all([cartWritten(page), add.click({ timeout: 2_000 })]);
+    }).toPass({ timeout: 20_000 });
+  },
+);
+
+When("I go on to the checkout", async ({ page }) => {
+  const cart = await openCart(page);
+  await cart.getByRole("link", { name: "Zur Kasse" }).click();
+  await page.waitForURL(/\/bestellung\/kasse\/?$/);
+  await expect(timeField(page)).toBeVisible();
 });
 
 When("I look at the menu and come back", async ({ page }) => {

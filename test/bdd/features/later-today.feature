@@ -105,6 +105,49 @@ Feature: An order for a later opening today
     When I go to the checkout
     Then the earliest time is filled in
 
+  Scenario Outline: The time of an order whose answer got lost is not left for the next one
+    Given <hours>
+    When I go to the checkout
+    And I enter my details as a guest
+    And I wish to get my order at "13:55"
+    And I place the order but its answer gets lost
+    Then the checkout is empty, although nobody said what became of my order
+    When I add a "Spaghetti Bolognese" from the menu on the same page
+    And I go on to the checkout
+    Then the earliest time is filled in
+
+    Examples:
+      | hours                                            |
+      | the restaurant is open                           |
+      | the restaurant serves lunch now and dinner later |
+
+  # this tab hears of the order only with the next dish
+  Scenario Outline: The time of an order another tab placed is not left for the next one
+    Given <hours>
+    When I go to the checkout
+    And I enter my details as a guest
+    And I wish to get my order at "13:55"
+    And I place the order in another tab
+    And I add a "Spaghetti Napoli" from the menu on the same page
+    And I go on to the checkout
+    Then the earliest time is filled in
+
+    Examples:
+      | hours                                            |
+      | the restaurant is open                           |
+      | the restaurant serves lunch now and dinner later |
+
+  Scenario: The time stays when another dish joins the cart
+    Given the restaurant is open
+    When I go to the checkout
+    And I wish to get my order at "13:55"
+    And I add a "Spaghetti Napoli" from the menu on the same page
+    And I go on to the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    And the restaurant has my order for "13:55"
+
   Scenario: A time outside the opening is not replaced without a word
     Given the restaurant serves lunch now and dinner later
     When I go to the checkout

@@ -66,6 +66,7 @@ export function useCartData() {
     const gone = await goneFrom(next);
     if (!counts() && cart.value) return cart.value;
     see(next, "none", gone);
+    if (isNewCart(next, cart.value)) dropTimeOfCart();
     cart.value = next;
     // one asked for before the failed one does not have what that was for
     if (load > newestFailed) isUnsure.value = false;
@@ -79,6 +80,7 @@ export function useCartData() {
   function setCart(next: Cart, change?: GuestChange) {
     order.outdate();
     see(next, change);
+    if (isNewCart(next, cart.value, change)) dropTimeOfCart();
     cart.value = next;
     isUnsure.value = false;
   }

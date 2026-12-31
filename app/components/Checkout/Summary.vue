@@ -576,7 +576,7 @@ async function handleCreateOrder() {
       },
     });
     trackOrder(placed.order);
-    forgetTime();
+    dropTime();
     forgetPaymentReplacement();
 
     // the order emptied the cart, also before a payment elsewhere
@@ -634,7 +634,7 @@ async function handleCreateOrder() {
       });
     }
     const placedId = domainErrorDetails(error).orderId;
-    if (code === "order_already_placed") forgetTime();
+    if (code === "order_already_placed") dropTime();
     reportError(
       code === "order_already_placed" && typeof placedId === "string"
         ? {

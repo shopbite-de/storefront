@@ -744,8 +744,9 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
    * | version                  |                 |                  |                    |
    * | storage blocked, reload  | the earliest    | as nobody chose  | as nobody chose    |
    * | another tab              | has a storage of its own: knows nothing of it |        |
+   * | its cart is gone (2)     | nothing kept    | forgotten        | forgotten          |
    *
-   * (1) in CheckoutTimeOver.test.ts.
+   * (1) in CheckoutTimeOver.test.ts. (2) in rememberedTimeOfCart.test.ts.
    *
    * An older version did not keep whether the time was filled in. Such a value
    * counts as typed: at worst the next press is refused for the time and the
@@ -1084,7 +1085,8 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
    * | and goes on                |                    |        |            |
    * | storage blocked            | 12:30              | 12:30  | 12:30      |
    *
-   * An order placed or refused: `CheckoutTimeOver.test.ts`.
+   * An order placed or refused: `CheckoutTimeOver.test.ts`. The cart it was
+   * chosen for is gone: `rememberedTimeOfCart.test.ts`.
    */
   describe("a time after a reload with one opening a day (#716)", () => {
     const STATES = {
@@ -1341,6 +1343,51 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
       const wrapper = await mountSelect();
       expect(shown(wrapper)).toBe("01:15");
       expect(isValid(wrapper)).toBe(true);
+    });
+
+    /** The shop's time is found to be another one, with the page open. */
+    const correctTime = async () => {
+      setTime("12:12");
+      shopTimeMoved.value++;
+      await nextTick();
+    };
+
+    it.each(["ordered", "another cart"])(
+      "is not taken up again once dropped: %s, then the shop's time",
+      async (why) => {
+        const first = await at("12:00");
+        await type(first, "13:00");
+        const wrapper = await reload(first);
+        expect(read(wrapper)).toBe("13:00");
+        // of the branch: not there before this ticket
+        const { dropTime, dropTimeOfCart } = await import("~/utils/newCart");
+        if (why === "ordered") dropTime();
+        else dropTimeOfCart();
+        await correctTime();
+        expect(sessionStorage).toHaveLength(0);
+        expect(read(wrapper)).toBe("12:45");
+      },
+    );
+
+    it("is taken up again after the shop's time when it was not dropped", async () => {
+      const first = await at("12:00");
+      await type(first, "13:00");
+      const wrapper = await reload(first);
+      await correctTime();
+      expect(read(wrapper)).toBe("13:00");
+      expect(sessionStorage).toHaveLength(1);
+    });
+
+    it("starts anew on an open checkout when its cart is gone", async () => {
+      const wrapper = await at("12:00");
+      await type(wrapper, "13:00");
+      const { dropTimeOfCart } = await import("~/utils/newCart");
+      dropTimeOfCart();
+      await nextTick();
+      expect(read(wrapper)).toBe("12:30");
+      await until("12:12");
+      expect(read(wrapper)).toBe("12:45");
+      expect(sessionStorage).toHaveLength(0);
     });
 
     it("starts anew without a storage", async () => {
