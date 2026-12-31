@@ -268,7 +268,12 @@ When("I tap twice on send, and the answer is lost", async ({ page }) => {
     await route.fetch();
     await route.abort();
   });
+  // a later step takes the route away: not while the abort is still to come
+  const lost = page.waitForEvent("requestfailed", (request) =>
+    request.url().endsWith("/api/reservations"),
+  );
   await sendButton(page).dblclick();
+  await lost;
 });
 
 Then(
@@ -289,7 +294,11 @@ When("I load the page of my request again", async ({ page }) => {
   await page.reload();
 });
 
-When("I go back in the browser", ({ page }) => page.goBack());
+When("I go back in the browser", async ({ page }) => {
+  // the step gets its entry in the history a moment after it is shown
+  await page.waitForFunction(() => history.state?.tableStep === "details");
+  await page.goBack();
+});
 
 Then("I choose people, day and time again", async ({ page }) => {
   await expect(main(page).getByRole("radio", { name: "2" })).toBeChecked();
@@ -893,12 +902,23 @@ Then("the shop tells me {string}", async ({ page }, word: string) => {
   await expect(keptTables(page)).not.toContainText("Ihr Tisch");
   await expect(keptTables(page).getByRole("link")).toHaveCount(0);
 });
+/** Ended ones that the next page would still have; it is not opened. */
+const untold = async (page: Page) =>
+  (await (await page.request.get("/")).text()).match(
+    /"(declined|cancelled|over)"/g,
+  ) ?? [];
 When("I have had a moment to read it", ({ page }) =>
-  expect.poll(() => tableCookies(page)).toEqual([]),
+  expect.poll(() => untold(page)).toEqual([]),
 );
 Then("the shop shows no table of mine", async ({ page }) => {
   await expect(page.getByRole("heading").first()).toBeVisible();
   await expect(keptTables(page)).toHaveCount(0);
+  // neither has the next page
+  expect(await (await page.request.get("/")).text()).not.toContain(
+    "kept-reservations",
+  );
+});
+Then("this device keeps nothing of it", async ({ page }) => {
   expect(await tableCookies(page)).toEqual([]);
 });
 const tableCookies = async (page: Page) =>
@@ -1148,8 +1168,74 @@ When("a tab in the background loads the shop", async ({ page }) => {
 When("I close the browser and come back to the wishlist", ({ page }) =>
   comeBack(page, "/merkliste"),
 );
+When("I close the browser and come back to the page of my table", ({ page }) =>
+  comeBack(page, STATUS),
+);
 When("I open the wishlist", ({ page }) => gotoHydrated(page, "/merkliste"));
 When("I go on to the page for a table", async ({ page }) => {
   await goOn(page, FORM);
   await page.waitForURL(`**${FORM}`);
+});
+
+const DAYS = [1, 2, 3, 4, 5];
+Given(
+  "I have four confirmed tables and then a declined one",
+  async ({ page, backend }) => {
+    const first = new Date(`${await tomorrow(page)}T00:00:00Z`);
+    for (const ahead of DAYS) {
+      const day = new Date(first);
+      day.setUTCDate(day.getUTCDate() + ahead - 1);
+      const headers = { "x-forwarded-for": `198.51.100.${++guests}` };
+      const wish = { people: 2, day: day.toISOString().slice(0, 10) };
+      const { options: free } = await page.request
+        .post("/api/reservations/options", {
+          headers,
+          data: { ...wish, time: "19:00" },
+        })
+        .then((answer) => answer.json());
+      const answer = await page.request.post("/api/reservations", {
+        headers,
+        data: {
+          attemptId: `one-of-several-${guests}-${Date.now()}`,
+          people: 2,
+          startsAt: free[0].startsAt,
+          roomId: free[0].room.id,
+          name: NAME,
+          phone: PHONE,
+        },
+      });
+      expect(answer.status()).toBe(200);
+      await backend.answerTableRequest(
+        ahead < DAYS.length ? "confirmed" : "declined",
+      );
+    }
+  },
+);
+const SMALL = {
+  "phone held sideways": { width: 740, height: 360 },
+  // 1280x1024 at 400 %
+  "very small screen": { width: 320, height: 256 },
+};
+When(
+  /^I open the list of my tables on a (phone held sideways|very small screen)$/,
+  async ({ page }, screen: string) => {
+    await page.setViewportSize(SMALL[screen as keyof typeof SMALL]);
+    await gotoHydrated(page, STATUS);
+    await expect(keptTables(page)).toBeVisible();
+  },
+);
+When("I look at the top of it for a while", ({ page }) =>
+  page.waitForTimeout(2_500),
+);
+Then("the shop has not told me {string} yet", async ({ page }, end: string) => {
+  await expect(keptTables(page)).toContainText(end);
+  await expect(keptTables(page).getByText(end)).not.toBeInViewport();
+  expect(await untold(page)).toHaveLength(1);
+});
+When("I scroll to {string}", ({ page }, end: string) =>
+  keptTables(page).getByText(end).scrollIntoViewIfNeeded(),
+);
+Then("{string} is no longer among my tables", async ({ page }, end: string) => {
+  await expect(keptTables(page).getByRole("link")).toHaveCount(4);
+  await expect(keptTables(page)).not.toContainText(end);
 });
