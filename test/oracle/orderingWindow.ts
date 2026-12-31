@@ -1,6 +1,6 @@
 /**
  * The ordering window of the ShopBite plugin (`OrderingWindow::decide()` and
- * `closedReason()` of 1.17.0), ported line by line, to compare what the
+ * the `OpeningHours` it asks, of 1.20.2), ported line by line, to compare what the
  * checkout offers with what the plugin accepts. It shares nothing with
  * `app/utils/orderDays.ts` on purpose. `orderingWindow.json` holds answers
  * of the PHP code itself (`ordering-window.php`); `orderDays.spec.ts` checks
@@ -76,20 +76,30 @@ const minutesOf = (time: string) =>
 
 type Span = [opens: number, closes: number];
 
+/** Whether a row runs past midnight is read from its times, not its moments. */
 function intervals(shop: PluginCase, date: string): Span[] {
+  const zone = shop.timeZone;
   return shop.rows
     .filter((row) => row.day === weekday(date))
-    .map((row) => {
-      const start = setTime(date, minutesOf(row.opens), shop.timeZone);
-      let end = setTime(date, minutesOf(row.closes), shop.timeZone);
-      if (end <= start) {
-        // modify('+1 day'): the same time on the clock
-        const [day, time] = wallOf(end, shop.timeZone).split(" ");
-        end = setTime(addDays(day!, 1), minutesOf(time!), shop.timeZone);
-      }
-      return [start, end];
-    });
+    .map((row): Span => {
+      const opens = minutesOf(row.opens);
+      const closes = minutesOf(row.closes);
+      return [
+        setTime(date, opens, zone),
+        setTime(closes <= opens ? addDays(date, 1) : date, closes, zone),
+      ];
+    })
+    .filter(([start, end]) => start < end);
 }
+
+/** A row of `date` up to the midnight after it that began after 00:00. */
+const runsUpTo = ([opens, closes]: Span, date: string, zone: string) =>
+  closes === setTime(addDays(date, 1), 0, zone) &&
+  opens > setTime(date, 0, zone);
+
+/** Whether the evening before can go on in this row of `date`. */
+const continues = ([opens, closes]: Span, date: string, zone: string) =>
+  opens === setTime(date, 0, zone) && dateOf(closes, zone) === date;
 
 function secondPass(at: number, zone: string): number {
   const again = [60, 30].find(
@@ -101,18 +111,27 @@ function secondPass(at: number, zone: string): number {
 function services(shop: PluginCase, date: string): Span[] {
   const zone = shop.timeZone;
   const nextDate = addDays(date, 1);
-  const midnight = setTime(nextDate, 0, zone);
-  return intervals(shop, date).map(([opens, ends]) => {
-    let closes = ends;
-    if (closes === midnight && opens > setTime(date, 0, zone)) {
-      for (const [nextOpens, nextCloses] of intervals(shop, nextDate)) {
-        if (nextOpens === midnight && dateOf(nextCloses, zone) === nextDate) {
-          closes = Math.max(closes, nextCloses);
-        }
+  return intervals(shop, date).map((row) => {
+    let closes = row[1];
+    if (runsUpTo(row, date, zone)) {
+      for (const next of intervals(shop, nextDate)) {
+        if (continues(next, nextDate, zone)) closes = Math.max(closes, next[1]);
       }
     }
-    return [opens, secondPass(closes, zone)];
+    return [row[0], secondPass(closes, zone)];
   });
+}
+
+/** Without the rows from 00:00 in which only the evening before goes on. */
+function ownServices(shop: PluginCase, date: string): Span[] {
+  const zone = shop.timeZone;
+  const yesterday = addDays(date, -1);
+  const goesOn = intervals(shop, yesterday).some((row) =>
+    runsUpTo(row, yesterday, zone),
+  );
+  return services(shop, date).filter(
+    (service) => !goesOn || !continues(service, date, zone),
+  );
 }
 
 /** `today`, `later`, or the key of the refusal. */
@@ -132,7 +151,7 @@ export function decide(
   let refusal: string | null = null;
   for (const serviceDay of [addDays(day, -1), day]) {
     const ahead = daysBetween(today, serviceDay);
-    for (const [opens, closes] of services(shop, serviceDay)) {
+    for (const [opens, closes] of ownServices(shop, serviceDay)) {
       if (wishedAt < opens || wishedAt > closes) continue;
       let reason: string | null = null;
       if (ahead <= 0) {
@@ -237,4 +256,71 @@ export function randomCase(random: () => number): {
   const lead = pick([1, 5, 15, 30, 45, 60, 90, 120, 600, 1440]);
   const preorderDays = pick([0, 1, 2, 7, 14]);
   return { shop: { timeZone, rows, holidays, lead, preorderDays }, now };
+}
+
+export type NightHoliday = "none" | "before" | "on" | "both";
+
+/**
+ * A night entered as two rows (up to 24:00, and from 00:00 the next day, there
+ * once or twice) in a random restaurant, with a moment around it: on any day or
+ * over a clock change, with a holiday before it, on the day it ends, or none.
+ */
+export function nightCase(random: () => number): {
+  shop: PluginCase;
+  now: number;
+  /** The midnight in the night. */
+  midnight: number;
+  holiday: NightHoliday;
+  /** The clock is set forward or back in the night. */
+  change: "forward" | "back" | null;
+} {
+  const upTo = (n: number) => Math.floor(random() * n);
+  const pick = <T>(list: readonly T[]) => list[upTo(list.length)]!;
+  const { shop } = randomCase(random);
+  const zone = shop.timeZone;
+  const changes = CHANGES[zone];
+  const day =
+    changes && random() < 0.6
+      ? dateOf(Date.parse(pick(changes)), zone)
+      : addDays("2027-01-02", upTo(360));
+  const evening = addDays(day, -1);
+  const midnight = setTime(day, 0, zone);
+  const length = setTime(addDays(day, 1), 0, zone) - midnight;
+  const holiday = pick<NightHoliday>(["none", "before", "on", "both"]);
+  const closes = ["01:00", "01:30", "02:00", "02:30", "03:00", "03:15"];
+  return {
+    shop: {
+      ...shop,
+      rows: [
+        ...shop.rows.filter(
+          (row) => row.day !== weekday(evening) && row.day !== weekday(day),
+        ),
+        {
+          day: weekday(evening),
+          opens: pick(["12:00", "17:00", "18:30"]),
+          closes: pick(["24:00", "00:00"]),
+        },
+        ...Array.from({ length: pick([1, 2, 2]) }, () => ({
+          day: weekday(day),
+          opens: "00:00",
+          closes: pick(closes),
+        })),
+        { day: weekday(day), opens: "17:00", closes: "22:00" },
+      ],
+      holidays: [
+        ...(holiday === "before" || holiday === "both" ? [evening] : []),
+        ...(holiday === "on" || holiday === "both" ? [day] : []),
+      ],
+      lead: pick([1, 15, 30, 45, 60, 90]),
+    },
+    now: midnight + (upTo(28 * 60) - 25 * 60) * MINUTE,
+    midnight,
+    holiday,
+    change:
+      length === 1440 * MINUTE
+        ? null
+        : length < 1440 * MINUTE
+          ? "forward"
+          : "back",
+  };
 }
