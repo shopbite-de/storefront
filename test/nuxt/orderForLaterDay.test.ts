@@ -378,6 +378,18 @@ describe("the checkout with orders for later days (#694)", () => {
   });
 
   describe("B: the guest chooses", () => {
+    it("and nothing of it is read out once the cart is another one (#716)", async () => {
+      await openedAt("19T12:00");
+      await pickDay(SATURDAY);
+      const spoken = () => page.get('[role="status"].sr-only').text();
+      expect(spoken()).toContain("am Samstag, 21. November");
+      const { dropTimeOfCart } = await import("~/utils/newCart");
+      dropTimeOfCart();
+      await flushPromises();
+      expect(field().element.value).toBe("12:30");
+      expect(spoken()).toBe("");
+    });
+
     it("another day, another opening of it and a time", async () => {
       await openedAt("19T12:00");
       await pickDay(SATURDAY);

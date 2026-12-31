@@ -51,9 +51,10 @@ export type GuestChange =
     }>
   /**
    * The dishes of an earlier order, ordered again: that answer itself says
-   * what became of them (`Order/AgainResult.vue`).
+   * what became of them (`Order/AgainResult.vue`). `quantity`: how many came
+   * into the cart, in whatever form.
    */
-  | Readonly<{ reordered: readonly Id[] }>;
+  | Readonly<{ reordered: readonly Id[]; quantity: number }>;
 
 /** The codes these messages have, also when the backend itself says it. */
 export const isCartChange = ({ code }: CartMessage) =>

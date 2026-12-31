@@ -22,6 +22,31 @@ Feature: Order again
       | 1 | Pizza Margherita +Extra Salami +Extra Oliven | Groß 40 cm |
       | 3 | Insalata verde -Zwiebeln                     |            |
 
+  # The memory restaurant's clock reads 12:xx: 13:55 is always possible.
+  @memory-only
+  Scenario: The time I chose stays when I order the same dish again
+    Given the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I wish to get my order at "13:55"
+    And I open my orders
+    And another tab adds one more "Spaghetti Bolognese"
+    And I order it again
+    Then my cart holds 9 dishes
+    When I go to the checkout
+    Then I read above the order button "Lieferung heute Mittag, 13:55 Uhr"
+
+  @memory-only
+  Scenario: The time I chose stays when I order again before my cart is there
+    Given the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I wish to get my order at "13:55"
+    And I open my orders and order it again before my cart is loaded
+    Then my cart holds 8 dishes
+    When I go to the checkout
+    Then I read above the order button "Lieferung heute Mittag, 13:55 Uhr"
+
   Scenario: From the page of the order, with the keyboard
     When I open that order
     And I order it again with the keyboard

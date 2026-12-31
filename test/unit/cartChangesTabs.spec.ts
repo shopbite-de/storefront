@@ -213,7 +213,10 @@ async function shop(
             return;
           }
           order.outdate();
-          see(answer, { reordered: ORDERED.map(({ dish }) => dish) });
+          see(answer, {
+            reordered: ORDERED.map(({ dish }) => dish),
+            quantity: 3,
+          });
         });
         queue = job;
         return job.then(() => Promise.all(later)).then(() => this.load());

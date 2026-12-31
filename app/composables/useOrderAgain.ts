@@ -95,6 +95,12 @@ export function useOrderAgain(orderId: Id) {
       endAttempt(orderId);
       setCart(answer.cart, {
         reordered: answer.lines.map(({ dishId }) => dishId),
+        quantity: answer.lines
+          .flatMap(({ added, changed }) => [
+            added,
+            ...changed.map(({ quantity }) => quantity),
+          ])
+          .reduce((sum, quantity) => sum + quantity, 0),
       });
       result.value = answer;
       await show();
