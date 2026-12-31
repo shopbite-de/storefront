@@ -46,9 +46,7 @@ const target = ({ id }: KeptReservation) => ({
   }),
 });
 
-useTelling(useTemplateRef<HTMLElement>("place"), () =>
-  rows.value.filter(isEnded).map(({ id }) => id),
-);
+const vTelling = useTelling();
 
 if (props.variant === "bar") {
   const ask = () => {
@@ -74,7 +72,6 @@ if (props.variant === "bar") {
 <template>
   <section
     v-if="rows.length"
-    ref="place"
     :aria-label="$t('reservation.kept.label')"
     :class="
       variant === 'bar'
@@ -85,6 +82,7 @@ if (props.variant === "bar") {
     <div
       v-for="one in rows"
       :key="one.id"
+      v-telling="isEnded(one) ? one.id : undefined"
       :class="
         variant === 'bar'
           ? 'mx-auto w-full max-w-(--sb-container) px-4 sm:px-6 lg:px-8'

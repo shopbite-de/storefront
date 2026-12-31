@@ -24,9 +24,10 @@ import type { KeptReservation, Reservation } from "../../shared/domain";
  * | kept           | tab hidden or prerendered          | nothing asked, nothing told             |
  * | kept           | moved, confirmed                   | the new time and words, same place      |
  * | kept           | declined, cancelled, over          | told in its place without a link        |
- * | ended          | in view for a second               | told: this device forgets it            |
+ * | ended          | in view for a second               | told: only its own page has it then     |
+ * | several ended  | some in view, a list of any height | only these are told                     |
  * | ended          | passed by, or hidden               | the next page has it                    |
- * | ended          | telling got no answer              | the next page has it                    |
+ * | ended          | telling got no answer              | the next page has it and tells it again |
  * | told           | next page                          | gone                                    |
  * | kept           | no answer                          | stays as last known                     |
  * | asked for      | the guest changes one meanwhile    | that one stays, the others are answered |
@@ -77,15 +78,29 @@ const asks = () =>
 const look = () => document.dispatchEvent(new Event("visibilitychange"));
 
 let visibility: DocumentVisibilityState = "visible";
-let isInView = true;
+/** Whether an element with these words is in view. */
+let isInView: (text: string) => boolean;
+let scroll = () => {};
 /** The browser of the tests has none. */
 class InView {
-  constructor(private readonly tell: (entries: unknown[]) => void) {}
-  observe() {
-    this.tell([{ isIntersecting: isInView }]);
+  private readonly targets = new Set<Element>();
+  constructor(private readonly tell: (entries: unknown[]) => void) {
+    scroll = () => this.targets.forEach((target) => this.look(target));
   }
-  unobserve() {}
-  disconnect() {}
+  private look(target: Element) {
+    const isIntersecting = isInView(target.textContent ?? "");
+    this.tell([{ target, isIntersecting }]);
+  }
+  observe(target: Element) {
+    this.targets.add(target);
+    this.look(target);
+  }
+  unobserve(target: Element) {
+    this.targets.delete(target);
+  }
+  disconnect() {
+    this.targets.clear();
+  }
 }
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const forgets = () =>
@@ -95,7 +110,7 @@ const forgets = () =>
 
 beforeEach(() => {
   visibility = "visible";
-  isInView = true;
+  isInView = () => true;
   vi.stubGlobal("IntersectionObserver", InView);
   vi.spyOn(document, "visibilityState", "get").mockImplementation(
     () => visibility,
@@ -208,6 +223,10 @@ describe("how they stand now", () => {
     expect(links()).toEqual([]);
     expect(forgets()).toEqual([]);
     await pause(1_100);
+    expect(fetched).toHaveBeenLastCalledWith(
+      "/api/reservations/forget",
+      expect.objectContaining({ body: { kept: id, isTold: true } }),
+    );
     expect(forgets()).toEqual([id]);
     // it stays where it is, the next page has it no more
     expect(text()).toContain(word);
@@ -230,7 +249,7 @@ describe("how they stand now", () => {
     await pause(200);
     page!.unmount();
     // scrolled out of view
-    isInView = false;
+    isInView = () => false;
     await shown("bar", ended);
     await pause(1_100);
     expect(forgets()).toEqual([]);
@@ -238,13 +257,55 @@ describe("how they stand now", () => {
     expect(state().value).toEqual([ended]);
   });
 
-  it("is told again when this device could not forget it", async () => {
+  it("tells only what was in view of a list", async () => {
+    fetched.mockResolvedValue({ kept: null });
+    const above = one({ id: "above".padEnd(16, "x"), state: "declined" });
+    const below = { ...later, id: "below".padEnd(16, "x"), state: "cancelled" };
+    isInView = (row) => row.includes("Abgelehnt");
+    await shown("list", above, later, below as KeptReservation);
+    await pause(1_100);
+    expect(forgets()).toEqual([above.id]);
+    // scrolled on: never both at once
+    isInView = (row) => row.includes("Storniert");
+    scroll();
+    await pause(1_100);
+    expect(forgets()).toEqual([above.id, below.id]);
+    useKeptReservations().dropTold();
+    expect(state().value).toEqual([later]);
+  });
+
+  it("tells one that comes into view while another is being told", async () => {
+    let answer!: (value: unknown) => void;
+    fetched.mockImplementation(() => new Promise((done) => (answer = done)));
+    const first = one({ id: "first".padEnd(16, "x"), state: "declined" });
+    const next = { ...later, id: "next".padEnd(16, "x"), state: "cancelled" };
+    isInView = (row) => row.includes("Abgelehnt");
+    await shown("list", first, next as KeptReservation);
+    await pause(1_100);
+    isInView = () => true;
+    scroll();
+    await pause(1_100);
+    expect(forgets()).toEqual([first.id]);
+    fetched.mockResolvedValue({ kept: null });
+    answer({ kept: null });
+    await flushPromises();
+    expect(forgets()).toEqual([first.id, next.id]);
+  });
+
+  it("is told again on the next page when that got no answer, by the bar alone", async () => {
     const ended = one({ id: "lost".padEnd(16, "x"), state: "declined" });
-    await shown("list", ended);
+    await shown("bar", ended);
     await pause(1_100);
     expect(forgets()).toHaveLength(1);
-    useKeptReservations().dropTold();
+    await useRouter().push("/kontakt");
+    await flushPromises();
     expect(state().value).toEqual([ended]);
+    fetched.mockResolvedValue({ kept: null });
+    await pause(1_100);
+    expect(forgets()).toHaveLength(2);
+    await useRouter().push("/");
+    await flushPromises();
+    expect(state().value).toEqual([]);
   });
 
   it("asks again while none is known because reservations are off", async () => {

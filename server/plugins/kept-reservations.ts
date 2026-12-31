@@ -28,7 +28,5 @@ export default defineNitroPlugin((nitroApp) => {
     if (!kept.length) return;
     const content = attribute(JSON.stringify(kept));
     html.head.push(`<meta name="shopbite-kept" content="${content}">`);
-    // the guest's own: `server/plugins/compress-html.ts`
-    event.context.shopbitePageHoldsCustomer = true;
   });
 });

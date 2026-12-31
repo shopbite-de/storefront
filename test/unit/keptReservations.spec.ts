@@ -21,16 +21,20 @@ import { stubNitro } from "./nitroStubs";
  * | kept              | asked: confirmed, expired          | kept with the new state                  |
  * | kept              | asked: moved by the staff          | kept with the new time, until its end    |
  * | kept              | asked: declined, cancelled, over   | kept with its end, so that a page tells  |
- * | ended             | a page has shown it                | forgotten                                |
+ * | ended             | a page has shown it                | told                                     |
  * | ended             | nobody has seen it                 | stays, until its visit would have ended  |
  * | kept              | asked: deleted, or a new secret    | forgotten                                |
  * | kept              | asked: no answer, limit reached    | stays as last known                      |
  * | kept              | asked: switched off                | kept, not shown; back when on again      |
  * | kept              | back to `book`                     | as before, can be cancelled              |
  * | kept              | opened by its id                   | its state and its code                   |
- * | kept              | the guest cancels                  | forgotten                                |
+ * | kept              | the guest cancels                  | told                                     |
  * | kept              | the cancel's answer is lost        | stays; the next answer has its end       |
- * | forgotten         | a late answer sets its cookie again| not looked at, until its visit ends      |
+ * | told              | any page, asked                    | no bar or list has it, nothing is asked  |
+ * | told              | opened by its id, page reloaded    | its state and code, until its visit ends |
+ * | told              | a late answer sets its cookie again| not looked at                            |
+ * | told              | logout, taken off this device      | forgotten                                |
+ * | forgotten         | a late answer sets its cookie again| not looked at, also with a later visit   |
  * | forgotten         | the same request is sent again     | kept again                               |
  * | kept              | cancel too late                    | kept as it stands, or forgotten when over|
  * | kept              | taken off this device              | forgotten, the reservation stays         |
@@ -41,8 +45,8 @@ import { stubNitro } from "./nitroStubs";
  * | kept              | the shop's password rotated        | stays, sealed anew when asked            |
  * | kept              | cookie changed or copied to an id  | as if there were none                    |
  * | one kept          | two tabs ask for a table at once   | both kept                                |
- * | five kept         | another request                    | the newest and four are kept; an ended   |
- * |                   |                                    | one gives way first                      |
+ * | five kept         | another request                    | the newest and four are kept; one that   |
+ * |                   |                                    | was told gives way first, then an ended  |
  * | kept              | page rendered for the shop's cache | nothing of it, whoever filled the cache  |
  * | more than allowed | any page                           | ten looked at, five shown and asked for  |
  */
@@ -299,7 +303,7 @@ describe("what is kept", () => {
     expect(text).not.toMatch(/Erika|Muster|0123|456789/);
   });
 
-  it("opens by its id, with the code for its address", async () => {
+  it("opens by its id, with the code for its copied link", async () => {
     const { code, id } = await asked("confirmed");
     expect(await post("status", { kept: id })).toMatchObject({
       state: "confirmed",
@@ -338,9 +342,8 @@ describe("asked for how it stands", () => {
       // asked by a tab nobody looks at: the next page still has it
       expect(await states()).toEqual([state]);
       expect(await refresh()).toEqual([expect.objectContaining({ state })]);
-      await post("forget", { kept: id });
+      await post("forget", { kept: id, isTold: true });
       expect(await page()).toEqual([]);
-      expect(tables()).toEqual([]);
       expect(await refresh()).toEqual([]);
     },
   );
@@ -415,12 +418,53 @@ describe("asked for how it stands", () => {
 });
 
 describe("cancelling and forgetting", () => {
-  it("forgets a cancelled one", async () => {
-    const { code } = await asked("confirmed");
-    expect(await post("cancel", { code })).toMatchObject({
-      state: "cancelled",
-    });
+  /** How the guest gets to know that it has ended. */
+  async function end(how: "cancels" | "is told") {
+    const { code, id } = await asked(
+      how === "cancels" ? "confirmed" : "declined",
+    );
+    if (how === "cancels") {
+      const answer = await post("cancel", { code });
+      expect(answer).toMatchObject({ state: "cancelled" });
+      expect(answer).not.toHaveProperty("kept");
+    } else {
+      await refresh();
+      await post("forget", { kept: id, isTold: true });
+    }
+    return { code, id, state: how === "cancels" ? "cancelled" : "declined" };
+  }
+
+  it.each(["cancels", "is told"] as const)(
+    "shows the end to a guest who %s only on its own page, until the visit ends",
+    async (how) => {
+      const { code, id, state } = await end(how);
+      const asks = read();
+      expect(await page()).toEqual([]);
+      expect(await refresh()).toEqual([]);
+      expect(asks).not.toHaveBeenCalled();
+      // twice: what that answer writes keeps it told
+      passwords = {
+        password: "another-kept-session-password-0123456789",
+        previousPasswords: PASSWORD,
+      };
+      vi.resetModules();
+      await load();
+      for (let reload = 0; reload < 2; reload++) {
+        const answer = await post("status", { kept: id });
+        expect(answer).toMatchObject({ state, code });
+        expect(answer).not.toHaveProperty("kept");
+        expect(await page()).toEqual([]);
+      }
+      vi.setSystemTime(START + 9 * HOUR);
+      expect(await codeOf(post("status", { kept: id }))).toBe("not_found");
+    },
+  );
+
+  it("forgets a told one that is taken off this device", async () => {
+    const { id } = await end("cancels");
+    await post("forget", { kept: id });
     expect(tables()).toEqual([]);
+    expect(await codeOf(post("status", { kept: id }))).toBe("not_found");
   });
 
   it("learns of a cancel whose answer was lost, or of another tab", async () => {
@@ -511,7 +555,7 @@ describe("an answer that was on its way when the guest forgot", () => {
       desk.answer(code, "confirmed");
       const arrives = await onItsWay("kept");
       await leave(how, id);
-      expect(tables()).toEqual([]);
+      expect(tables()).toHaveLength(how === "cancel" ? 1 : 0);
       arrives();
       // the browser took the cookie; nobody looks at it
       expect(tables()).toHaveLength(1);
@@ -525,14 +569,29 @@ describe("an answer that was on its way when the guest forgot", () => {
     },
   );
 
-  it("notes it without the code, until the visit ends", async () => {
+  it("brings nothing back when the staff moved the visit, however late", async () => {
+    const { code, id } = await asked("confirmed");
+    desk.move(code, 14 * 24 * 60);
+    const arrives = await onItsWay("kept");
+    await post("forget", { kept: id });
+    arrives();
+    // past the end the device knew when it forgot
+    vi.setSystemTime(START + 48 * HOUR);
+    for (const [name, { maxAge }] of device) {
+      if (maxAge < 48 * 3_600) device.delete(name);
+    }
+    expect(tables()).toHaveLength(1);
+    expect(await page()).toEqual([]);
+  });
+
+  it("notes it without the code, longer than a guest can ask ahead", async () => {
     const { code, id } = await asked();
     await post("forget", { kept: id });
     const [[name, { value, maxAge }]] = [...device] as unknown as [
       [string, { value: string; maxAge: number }],
     ];
     expect(name).toBe("__Host-shopbite-tables-gone");
-    expect(maxAge).toBe(9 * 3_600);
+    expect(maxAge).toBe(400 * 86_400);
     expect(value).not.toContain(id);
     const { createSealer } = await import("../../server/session/seal");
     const open = createSealer({
@@ -589,6 +648,26 @@ describe("several, and too many", () => {
       "14",
       "20",
     ]);
+  });
+
+  it("lets one that was told give way before one that was not", async () => {
+    const days = ["10", "11", "12", "13", "14"];
+    const ids: string[] = [];
+    for (const day of days) {
+      const answer = day < "12" ? "declined" : "confirmed";
+      ids.push((await asked(answer, `2027-01-${day}`)).id);
+    }
+    await refresh();
+    await post("forget", { kept: ids[0], isTold: true });
+    await asked("confirmed", "2027-01-20");
+    expect((await page()).map(({ day }) => day.slice(-2))).toEqual([
+      "11",
+      "12",
+      "13",
+      "14",
+      "20",
+    ]);
+    expect(tables()).toHaveLength(5);
   });
 
   it("keeps both of two tabs that ask at once", async () => {

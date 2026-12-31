@@ -1993,10 +1993,10 @@ Feature: Mutants of the behaviour scenarios
     Then the shop shows no table, but keeps it
 
   @fail
-  Scenario: M271 a table that waits said to have been told
+  Scenario: M271 an end below the fold said to have been told
     Given guests can ask for tables of 2, 4 and 4 online
-    And I have asked for a table for 2 tomorrow at "19:00"
-    When I close the browser and come back to the start page
+    And I have four confirmed tables and then a declined one
+    When I open the list of my tables on a phone held sideways
     And I have had a moment to read it
 
   @fail
@@ -2005,6 +2005,34 @@ Feature: Mutants of the behaviour scenarios
     And I have asked for a table for 2 tomorrow at "19:00"
     When I close the browser and come back to the start page
     Then the late answer has brought no table back
+
+  @fail
+  Scenario: M273 a table that is kept said to have left nothing
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    Then this device keeps nothing of it
+
+  @fail
+  Scenario: M274 an end the guest looked at said to be untold
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have four confirmed tables and then a declined one
+    When I open the list of my tables on a phone held sideways
+    And I scroll to "Abgelehnt"
+    And I have had a moment to read it
+    Then the shop has not told me "Abgelehnt" yet
+
+  @fail
+  Scenario: M275 an end that nobody has seen said to be gone
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have four confirmed tables and then a declined one
+    When I open the list of my tables on a very small screen
+    Then "Abgelehnt" is no longer among my tables
+
+  @fail
+  Scenario: M276 the wishlist of a guest without a table said to hold one
+    Given guests can ask for tables of 2, 4 and 4 online
+    When another site opens the wishlist in my browser
+    Then the page holds the time of my table
 
   @fail
   Scenario: M277 a table said to be at another time

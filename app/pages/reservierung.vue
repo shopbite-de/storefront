@@ -44,7 +44,11 @@ function open() {
   isForgotten.value = false;
   isChoosing.value = !code.value && kept.value.length > 1;
   const only = kept.value[0] ?? allKept.value[0];
-  if (!code.value && only && !isChoosing.value) code.value = `~${only.id}`;
+  if (!code.value && only && !isChoosing.value) {
+    // so that it can be reloaded also when no list has it any more
+    code.value = link.value = `~${only.id}`;
+    setAddress();
+  }
   status.open(known?.code === code.value ? known : null);
   // from the form: the router looked for the code as a place on the page
   if (known) {
@@ -121,9 +125,7 @@ const isEnded = computed(() =>
 );
 
 // "Ihr Tisch" is over: told once
-useTelling(useTemplateRef<HTMLElement>("state"), () =>
-  isEnded.value && status.keptId.value ? [status.keptId.value] : [],
-);
+const vTelling = useTelling();
 
 const isAsking = ref(false);
 const focusHeading = () => nextTick(() => heading.value?.focus());
@@ -172,7 +174,7 @@ async function cancel() {
         @retry="status.reload"
         @leave="focusHeading"
       />
-      <div v-else ref="state">
+      <div v-else v-telling="(isEnded && status.keptId.value) || undefined">
         <ReservationStatus :reservation="reservation" />
       </div>
       <p v-if="cancelProblem === 'tooLate'" role="alert" class="font-semibold">
