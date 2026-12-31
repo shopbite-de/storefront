@@ -67,7 +67,9 @@ registerEndpoint("/api/account/orders/order-1/again", {
     return {
       orderNumber: "10042",
       cart: answer(before),
-      lines: [{ id: "line-1", dishId: "a", quantity: 1, added: 1 }],
+      lines: [
+        { id: "line-1", dishId: "a", quantity: 1, added: 1, changed: [] },
+      ],
       isUnsettled: false,
     } as unknown as Reorder;
   },
