@@ -705,18 +705,12 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
         expect(chosen(await at("12:00"))).toEqual([LUNCH]);
       },
     );
-
-    it("keeps nothing with one opening a day", async () => {
-      schedule.current = DAILY;
-      const wrapper = await at("12:00");
-      await input(wrapper).setValue("13:00");
-      expect(sessionStorage).toHaveLength(0);
-    });
   });
 
   /**
    * What a reload leaves of the time (#692). Kept for the tab: the opening the
-   * guest chose, the time in it, and whether the page filled that in.
+   * guest chose, the time in it, and whether the page filled that in. With one
+   * opening a day: the next table (#716).
    *
    * | event                    | nobody chose    | opening chosen,  | time typed         |
    * |                          |                 | time filled in   |                    |
@@ -1057,6 +1051,311 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
         expect(value(await at("12:00"))).toBe("13:00");
       },
     );
+  });
+
+  /**
+   * The same with one opening a day (#716), from 11:00 to 22:00, opened at
+   * 12:00 with a delivery in 30 minutes. Only a typed time is kept: there is no
+   * opening to choose, so a time filled in is nobody's choice. "!": it stays,
+   * with the reason at the field. "asks" and "none" as in the table of #708.
+   * Every row begins with a reload.
+   *
+   * | event                      | nobody chose, or   | typed  | typed, not |
+   * |                            | typed and emptied  |        | possible   |
+   * | -------------------------- | ------------------ | ------ | ---------- |
+   * | -                          | 12:30              | 13:00  | 22:30!     |
+   * | a second reload            | 12:30              | 13:00  | 22:30!     |
+   * | a faster method            | 12:15              | 13:00  | 22:30!     |
+   * | a method too slow for it   | 13:15              | 13:00! | 22:30!     |
+   * | ... and back               | 12:30              | 13:00  | 22:30!     |
+   * | too slow for all of today  | none               | none   | none       |
+   * | ... and back               | 12:30              | 13:00  | 22:30!     |
+   * | the clock moves on         | 12:45              | 13:00  | 22:30!     |
+   * | the clock passes it        | 13:10              | 13:00! | 22:30!     |
+   * | it had passed before       | 13:10              | 13:00! | 22:30!     |
+   * | the shop's time is later   | 13:10              | 13:00! | 22:30!     |
+   * | the opening ends           | none               | none   | none       |
+   * | it had ended before        | none               | none   | none       |
+   * | ... and a faster method    | 21:55              | 13:00! | 22:30!     |
+   * | makes it possible again    |                    |        |            |
+   * | the next day comes         | asks               | asks   | asks       |
+   * | it had come before         | 12:30              | 12:30  | 12:30      |
+   * | ordering is paused,        | 12:30              | 13:00  | 22:30!     |
+   * | and goes on                |                    |        |            |
+   * | storage blocked            | 12:30              | 12:30  | 12:30      |
+   *
+   * An order placed or refused: `CheckoutTimeOver.test.ts`.
+   */
+  describe("a time after a reload with one opening a day (#716)", () => {
+    const STATES = {
+      "nobody chose": async () => {},
+      "typed and emptied": async (wrapper: Select) => {
+        await type(wrapper, "13:00");
+        await type(wrapper, "");
+      },
+      typed: (wrapper: Select) => type(wrapper, "13:00"),
+      "typed, not possible": (wrapper: Select) => type(wrapper, "22:30"),
+    };
+    type State = keyof typeof STATES;
+
+    const NEXT_DAY = "2026-11-20T12:00:20+01:00";
+    const useMethod = (
+      fulfillment: "delivery" | "pickup",
+      minutes: number,
+    ): void => {
+      lead.fulfillment = fulfillment;
+      lead.leadTime = minutes;
+    };
+    const pause = (isPaused: boolean) => {
+      useNuxtApp().payload.data[SHOP_CONFIG] = { acceptsOrders: !isPaused };
+      return nextTick();
+    };
+    const reload = async (wrapper: Select, time = "12:00") => {
+      wrapper.unmount();
+      return at(time);
+    };
+
+    beforeEach(() => {
+      schedule.current = DAILY;
+      useNuxtApp().payload.data[SHOP_CONFIG] = { acceptsOrders: true };
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    /** From the open page to the one after the reload and the event. */
+    type Event = (wrapper: Select) => Promise<Select>;
+    const afterReload =
+      (...steps: (() => unknown)[]): Event =>
+      async (first) => {
+        const wrapper = await reload(first);
+        for (const step of steps) await step();
+        return wrapper;
+      };
+    const delivery = (minutes: number) => () => switchTo("delivery", minutes);
+    const pickup = () => switchTo("pickup", 15);
+
+    const ROWS: [string, Event, string, string, string][] = [
+      ["a reload", afterReload(), "12:30", "13:00", "22:30!"],
+      [
+        "a second reload",
+        async (first) => reload(await reload(first)),
+        ...(["12:30", "13:00", "22:30!"] as const),
+      ],
+      ["a faster method", afterReload(pickup), "12:15", "13:00", "22:30!"],
+      [
+        "a method too slow for it",
+        afterReload(delivery(75)),
+        ...(["13:15", "13:00!", "22:30!"] as const),
+      ],
+      [
+        "a method too slow for it, and back",
+        afterReload(delivery(75), delivery(30)),
+        ...(["12:30", "13:00", "22:30!"] as const),
+      ],
+      [
+        "too slow for all of today",
+        afterReload(delivery(700)),
+        ...(["none", "none", "none"] as const),
+      ],
+      [
+        "too slow for all of today, and back",
+        afterReload(delivery(700), delivery(30)),
+        ...(["12:30", "13:00", "22:30!"] as const),
+      ],
+      [
+        "the clock moves on",
+        afterReload(() => until("12:12")),
+        ...(["12:45", "13:00", "22:30!"] as const),
+      ],
+      [
+        "the clock passes it",
+        afterReload(() => until("12:39")),
+        ...(["13:10", "13:00!", "22:30!"] as const),
+      ],
+      [
+        "it had passed before",
+        (first) => reload(first, "12:40"),
+        ...(["13:10", "13:00!", "22:30!"] as const),
+      ],
+      [
+        "the shop's time is later",
+        afterReload(() => {
+          setTime("12:40");
+          shopTimeMoved.value++;
+          return nextTick();
+        }),
+        ...(["13:10", "13:00!", "22:30!"] as const),
+      ],
+      [
+        "the opening ends",
+        afterReload(() => until("21:40")),
+        ...(["none", "none", "none"] as const),
+      ],
+      [
+        "it had ended before",
+        (first) => reload(first, "21:40"),
+        ...(["none", "none", "none"] as const),
+      ],
+      [
+        "it had ended before, and a faster method",
+        async (first) => {
+          const wrapper = await reload(first, "21:40");
+          await pickup();
+          return wrapper;
+        },
+        ...(["21:55", "13:00!", "22:30!"] as const),
+      ],
+      [
+        "the next day comes",
+        afterReload(
+          () => until("21:40"),
+          async () => {
+            vi.setSystemTime(new Date(NEXT_DAY));
+            vi.advanceTimersByTime(60_000);
+            await nextTick();
+            await nextTick();
+          },
+        ),
+        ...(["asks", "asks", "asks"] as const),
+      ],
+      [
+        "the next day had come before",
+        async (first) => {
+          first.unmount();
+          vi.setSystemTime(new Date(NEXT_DAY));
+          return mountSelect();
+        },
+        ...(["12:30", "12:30", "12:30"] as const),
+      ],
+      [
+        "ordering is paused, and goes on",
+        async (first) => {
+          await pause(true);
+          const wrapper = await reload(first);
+          await pause(false);
+          return wrapper;
+        },
+        ...(["12:30", "13:00", "22:30!"] as const),
+      ],
+    ];
+    /** As in the table. */
+    const read = (wrapper: Select) => {
+      const time = shown(wrapper);
+      if (!time) {
+        expect(isValid(wrapper)).toBe(false);
+        if (asks(wrapper)) return "asks";
+        expect(visible(wrapper)).toContain("keine Lieferzeiten mehr verfügbar");
+        return "none";
+      }
+      const hasReason = wrapper.find("#delivery-time-error").exists();
+      expect(isValid(wrapper)).toBe(!hasReason);
+      expect(asks(wrapper)).toBe(false);
+      return hasReason ? `${time}!` : time;
+    };
+
+    it.each(
+      ROWS.flatMap(([name, event, unchosen, typed, impossible]) =>
+        Object.entries({
+          "nobody chose": unchosen,
+          "typed and emptied": unchosen,
+          typed,
+          "typed, not possible": impossible,
+        }).map(
+          ([state, expected]) =>
+            [state as State, name, expected, event] as const,
+        ),
+      ),
+    )("%s: %s: %s", async (state, _, expected, event) => {
+      const first = await at("12:00");
+      await STATES[state](first);
+      const wrapper = await event(first);
+      expect(read(wrapper)).toBe(expected);
+      // a time nobody typed never counts as the guest's
+      if (!state.startsWith("typed,") && state !== "typed") {
+        expect(sessionStorage).toHaveLength(0);
+      }
+    });
+
+    it("tells the page whether somebody chose the time", async () => {
+      const first = await at("12:00");
+      const before = await reload(first);
+      expect(before.emitted("preselect")!.at(-1)).toEqual([true]);
+      await type(before, "13:00");
+      const after = await reload(before);
+      expect(after.emitted("preselect")!.at(-1)).toEqual([false]);
+    });
+
+    it("keeps nothing of a typed time on the next day", async () => {
+      const first = await at("12:00");
+      await type(first, "13:00");
+      first.unmount();
+      vi.setSystemTime(new Date(NEXT_DAY));
+      await mountSelect();
+      expect(sessionStorage).toHaveLength(0);
+    });
+
+    it("comes back once the method of the reload is fast enough", async () => {
+      const first = await at("12:00");
+      await type(first, "13:00");
+      useMethod("delivery", 700);
+      const wrapper = await reload(first);
+      expect(read(wrapper)).toBe("none");
+      await delivery(30)();
+      expect(read(wrapper)).toBe("13:00");
+    });
+
+    it("waits for the lead time before it gives up a time", async () => {
+      useMethod("pickup", 15);
+      const first = await at("21:30");
+      await type(first, "21:55");
+      lead.leadTime = null;
+      lead.isMethodKnown = false;
+      const wrapper = await reload(first, "21:31");
+      await switchTo("pickup", 15);
+      expect(shown(wrapper)).toBe("21:55");
+      expect(isValid(wrapper)).toBe(true);
+    });
+
+    it("keeps a time after midnight in the opening of last night", async () => {
+      // 17:00 to 01:30, split at midnight as the domain keeps it
+      schedule.current = {
+        ...DAILY,
+        openingHours: {
+          intervals: [1, 2, 3, 4, 5, 6, 7].flatMap((weekday) => [
+            {
+              weekday,
+              interval: { opens: { minutes: 1020 }, closes: { minutes: 1440 } },
+            },
+            {
+              weekday,
+              interval: { opens: { minutes: 0 }, closes: { minutes: 90 } },
+            },
+          ]),
+        },
+      };
+      const first = await at("23:40");
+      await type(first, "01:15");
+      expect(shown(await reload(first, "23:50"))).toBe("01:15");
+      vi.setSystemTime(new Date("2026-11-20T00:20:20+01:00"));
+      const wrapper = await mountSelect();
+      expect(shown(wrapper)).toBe("01:15");
+      expect(isValid(wrapper)).toBe(true);
+    });
+
+    it("starts anew without a storage", async () => {
+      const blocked = () => {
+        throw new DOMException("blocked", "SecurityError");
+      };
+      vi.stubGlobal("sessionStorage", {
+        getItem: blocked,
+        setItem: blocked,
+        removeItem: blocked,
+      });
+      const first = await at("12:00");
+      await type(first, "13:00");
+      expect(read(await reload(first))).toBe("12:30");
+    });
   });
 
   /**

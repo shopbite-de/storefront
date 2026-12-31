@@ -91,6 +91,20 @@ Feature: An order for a later opening today
     Then I am asked for my wished pickup time
     And I read above the order button "Abholung heute Mittag, 13:55 Uhr"
 
+  Scenario: A time I typed stays after a reload in a restaurant with one opening
+    Given the restaurant is open
+    When I go to the checkout
+    And I wish to get my order at "13:55"
+    And I reload the checkout
+    And I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    And the restaurant has my order for "13:55"
+    # nothing of it is left for the next order
+    Given my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then the earliest time is filled in
+
   Scenario: A time outside the opening is not replaced without a word
     Given the restaurant serves lunch now and dinner later
     When I go to the checkout

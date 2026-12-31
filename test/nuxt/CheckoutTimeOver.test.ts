@@ -255,6 +255,61 @@ describe("the press on a checkout from the background (#653)", () => {
     },
   );
 
+  /**
+   * A time typed with one opening a day, on the page after a reload (#716):
+   *
+   * | event                        | the field      | kept for the tab |
+   * | ---------------------------- | -------------- | ---------------- |
+   * | order placed                 | -              | nothing          |
+   * | the next order               | the earliest   | nothing          |
+   * | order refused, a new reload  | the typed one  | the typed one    |
+   * | order already placed         | -              | nothing          |
+   */
+  describe("a time typed before a reload with one opening a day (#716)", () => {
+    const typedAndReloaded = async () => {
+      state.schedule = ONCE;
+      const before = await checkoutAt("12:00");
+      await field(before).setValue("13:00");
+      before.unmount();
+      return checkoutAt("12:02");
+    };
+
+    it("is ordered, and nothing is left for the next order", async () => {
+      const page = await typedAndReloaded();
+      await press(page);
+      expect(orderedFor()).toEqual([{ date: "2026-11-19", time: "13:00" }]);
+      expect(sessionStorage).toHaveLength(0);
+      page.unmount();
+      expect(field(await checkoutAt("12:04")).element.value).toBe("12:35");
+    });
+
+    it("stays when the order is refused, also after a reload", async () => {
+      const page = await typedAndReloaded();
+      setTime("12:42");
+      await press(page);
+      expect(isTold(page)).toBe(true);
+      expect(mocks.placeOrder).not.toHaveBeenCalled();
+      page.unmount();
+      const again = await checkoutAt("12:42");
+      // this DOM empties a field with a time out of its range, no browser does
+      expect(sessionStorage.getItem("shopbite-wished-time")).toContain("13:00");
+      expect(again.text()).toContain("Zu früh. Frühestens ab 13:12.");
+      expect(label(again)).toContain(ASKED);
+    });
+
+    it("is gone once the order turns out to be placed already", async () => {
+      const page = await typedAndReloaded();
+      mocks.placeOrder.mockRejectedValueOnce({
+        data: { data: { code: "order_already_placed" } },
+      });
+      await press(page);
+      expect(mocks.placeOrder).toHaveBeenCalledOnce();
+      expect(sessionStorage).toHaveLength(0);
+      page.unmount();
+      expect(field(await checkoutAt("12:04")).element.value).toBe("12:35");
+    });
+  });
+
   it("takes the message back once the guest chooses", async () => {
     state.schedule = ONCE;
     const page = await checkoutAt("12:00");
