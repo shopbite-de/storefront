@@ -126,7 +126,9 @@
       "copied": "Link copied",
       "linkLabel": "Link to this page",
       "newRequest": "Request another table",
-      "another": "Would you like to try another time?"
+      "another": "Would you like to try another time?",
+      "otherDevice": "Without this link you cannot cancel on another device yourself.",
+      "otherDeviceCall": "On another device without this link, please call us and we will cancel for you."
     },
     "cancel": {
       "request": "Withdraw request",
@@ -137,6 +139,20 @@
       "keep": "No, keep it",
       "tooLate": "This can no longer be cancelled online.",
       "failed": "We do not know whether the cancellation has arrived. Please try again."
+    },
+    "kept": {
+      "label": "Your reservations on this device",
+      "table": "Your table",
+      "tables": "Your table and 1 more visit | Your table and {count} more visits",
+      "request": "Your table request",
+      "requests": "Your table request and 1 more visit | Your table request and {count} more visits",
+      "open": "View or cancel",
+      "forget": "No longer show on this device",
+      "forgetTitle": "No longer show it?",
+      "forgetText": "Your reservation stays. After this you only get to this page with the link.",
+      "forgetConfirm": "No longer show",
+      "forgetFailed": "That did not work. Please try again.",
+      "forgotten": "This device no longer shows your table. The reservation itself is not cancelled."
     }
   }
 }

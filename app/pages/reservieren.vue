@@ -20,6 +20,13 @@ const { refresh: loadHolidays } = useHolidays();
 onServerPrefetch(() => Promise.all([loadHours(), loadHolidays()]));
 
 const { hasPhone, orCall } = useReservationWords();
+// the tables this device keeps come first, also when guests can only call
+const { kept } = useKeptReservations();
+const showsKept = computed(
+  () =>
+    !!kept.value.length && (shown.value === "wish" || shown.value === "none"),
+);
+
 const router = useRouter();
 const answered = useState<RequestedReservation | null>("table-answer");
 const request = useTableRequest((reservation) => {
@@ -127,6 +134,7 @@ onMounted(request.resume);
         {{ $t("reservation.shared.onlyConfirmed") }}
       </p>
     </header>
+    <LazyReservationKept v-if="showsKept" variant="list" />
     <h2
       v-if="TITLES[shown]"
       ref="heading"

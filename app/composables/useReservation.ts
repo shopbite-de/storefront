@@ -1,4 +1,8 @@
-import type { Reservation, ReservationState } from "../../shared/domain";
+import type {
+  FollowedReservation,
+  Reservation,
+  ReservationState,
+} from "../../shared/domain";
 
 /** A state's words, `reservation.status.<state>.*`. */
 const KNOWN: Readonly<Record<ReservationState, true>> = {
@@ -31,10 +35,17 @@ const CANCEL_LIMIT = 20_000;
  *   within 15 s of the last request, in every state that can still change
  * - an answer older than the newest one is dropped, also than a cancel's
  *
- * The code goes into the bodies of the requests only.
+ * The code goes into the bodies of the requests only. Instead of a code
+ * there may be `~<id>` of one this device keeps: `keptCode` then is the
+ * code from its first answer.
  */
 export function useReservation(code: Readonly<Ref<string>>) {
+  const { note } = useKeptReservations();
   const reservation = shallowRef<Reservation | null>(null);
+  /** The code of the one asked for by its id. */
+  const keptCode = ref<string | null>(null);
+  /** Its id, while this device keeps it. */
+  const keptId = ref<string | null>(null);
   const problem = ref<ReservationProblem | null>(null);
   const isLoading = ref(true);
   const isCancelling = ref(false);
@@ -75,15 +86,24 @@ export function useReservation(code: Readonly<Ref<string>>) {
   }
 
   const read = (path: "/status" | "/cancel", limit: number) =>
-    postReservation<Reservation>(path, { code: code.value }, limit).then(
-      (answer) => {
-        // a hotspot's login page answers 200 too
-        if (!KNOWN[answer?.state]) throw new Error("no answer");
-        return answer;
-      },
-    );
+    postReservation<FollowedReservation>(
+      path,
+      code.value.startsWith("~")
+        ? { kept: code.value.slice(1) }
+        : { code: code.value },
+      limit,
+    ).then((answer) => {
+      // a hotspot's login page answers 200 too
+      if (!KNOWN[answer?.state]) throw new Error("no answer");
+      return answer;
+    });
 
-  function take(answer: Reservation) {
+  function take({ code: itsCode, kept, ...answer }: FollowedReservation) {
+    const id = kept ?? keptId.value;
+    // without the cookie this device does not keep it, whatever it was told
+    if (id) note(id, kept ? answer : null);
+    keptId.value = kept ?? null;
+    if (itsCode) keptCode.value = itsCode;
     reservation.value = answer;
     problem.value = null;
     failures = 0;
@@ -91,8 +111,11 @@ export function useReservation(code: Readonly<Ref<string>>) {
 
   function fail(error: unknown) {
     const reason = domainErrorCode(error);
-    if (reason === "not_found") problem.value = "unknown";
-    else if (reason === "reservations_off") problem.value = "off";
+    if (reason === "not_found") {
+      if (keptId.value) note(keptId.value, null);
+      keptId.value = null;
+      problem.value = "unknown";
+    } else if (reason === "reservations_off") problem.value = "off";
     else {
       failures++;
       // the last known state stays; without one the page says so
@@ -140,7 +163,10 @@ export function useReservation(code: Readonly<Ref<string>>) {
       if (of !== code.value) return true;
       if (reason === "reservation_not_cancellable") {
         const { reservation: now } = domainErrorDetails(error);
-        if (now) take(now as Reservation);
+        if (now) {
+          const kept = keptId.value ?? undefined;
+          take({ ...(now as Reservation), ...(kept && { kept }) });
+        }
         cancelProblem.value = "tooLate";
       } else if (reason === "not_found" || reason === "reservations_off") {
         fail(error);
@@ -172,15 +198,23 @@ export function useReservation(code: Readonly<Ref<string>>) {
   };
 
   /** Another link, or the first one; `known`: its request's own answer. */
-  function open(known?: Reservation | null) {
+  function open(known?: FollowedReservation | null) {
     order = answerOrder();
     running = undefined;
     clearTimeout(timer);
     failures = 0;
     cancelProblem.value = null;
-    reservation.value = known ?? null;
+    keptCode.value = null;
+    keptId.value = code.value.startsWith("~") ? code.value.slice(1) : null;
+    reservation.value = null;
+    // the request's own answer cannot tell whether the browser took a cookie
+    if (known) {
+      take(navigator.cookieEnabled ? known : { ...known, kept: undefined });
+    }
     openedAt = performance.now();
-    problem.value = /^[\w-]{20,100}$/.test(code.value) ? null : "incomplete";
+    problem.value = /^(~[\w-]{16}|[\w-]{20,100})$/.test(code.value)
+      ? null
+      : "incomplete";
     isLoading.value = false;
     if (problem.value) return;
     if (known) {
@@ -204,6 +238,8 @@ export function useReservation(code: Readonly<Ref<string>>) {
 
   return {
     reservation: computed(() => reservation.value),
+    keptCode: readonly(keptCode),
+    keptId: readonly(keptId),
     problem: readonly(problem),
     isLoading: readonly(isLoading),
     isCancelling: readonly(isCancelling),

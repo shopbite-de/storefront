@@ -280,6 +280,10 @@ _Avoid_: booking, appointment
 The status page of one reservation. Its fragment holds the **code**, the only key to the reservation: it reaches no server address, no log and no statistics.
 _Avoid_: token, tracking link
 
+**Kept reservation** ("Ihr Tisch" on this device):
+A reservation the guest's device remembers until the visit is over, so that its page is found without the link. Taking it off the device leaves the reservation itself as it is.
+_Avoid_: saved, stored, remembered booking
+
 **Table option** ("Freie Zeit"):
 A time near the wished one at which a table is free; it holds nothing.
 _Avoid_: slot

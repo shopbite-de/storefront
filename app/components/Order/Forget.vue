@@ -14,7 +14,7 @@ async function forget() {
   isRunning.value = true;
   hasFailed.value = false;
   try {
-    await logout();
+    await logout(true);
     emit("forgotten");
   } catch (error) {
     console.error("[order][forget]", domainErrorCode(error) ?? "no answer");

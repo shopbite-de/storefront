@@ -30,6 +30,12 @@ import type { Reservation, ReservationState } from "../../shared/domain";
  * | cancelling                 | too late (409)           | the new state, "tooLate"         |
  * | cancelling                 | tapped again             | nothing                          |
  * | another link in the tab    | an older read answers    | dropped                          |
+ * | the id of a kept one       | open                     | asked by it, then has its code   |
+ * | the id of a kept one       | failed                   | "failed", asked by it again      |
+ * | the id of a kept one       | 404                      | "unknown", kept no more          |
+ * | the request's own answer   | cookies are blocked      | not kept                         |
+ * | kept                       | answered: still kept     | noted with its state and time    |
+ * | kept                       | answered: not kept, final| kept no more                     |
  */
 const NOW = new Date("2027-01-08T12:00:00Z");
 const CODE = "a".repeat(32);
@@ -49,6 +55,11 @@ const reservation = (state: ReservationState): Reservation =>
     answerBy: null,
     canCancel: state === "requested" || state === "confirmed",
   }) as Reservation;
+const ID = "k".repeat(16);
+const kept = () =>
+  (useState<{ id: string; state: string }[]>("kept-reservations").value ?? [])
+    .map(({ id, state }) => `${id} ${state}`)
+    .join();
 const failure = (code: string, details = {}, statusCode = 409) =>
   Object.assign(new Error(code), {
     statusCode,
@@ -88,6 +99,7 @@ beforeEach(() => {
   );
   vi.spyOn(console, "error").mockImplementation(() => {});
   fetched.mockReset();
+  useState("kept-reservations").value = undefined;
 });
 afterEach(() => {
   page?.unmount();
@@ -289,5 +301,70 @@ describe("cancelling", () => {
     expect(await status.cancel()).toBe(true);
     expect(status.cancelProblem.value).toBe("tooLate");
     expect(status.reservation.value?.state).toBe("over");
+  });
+});
+
+describe("one this device keeps", () => {
+  const isKept = (state: ReservationState) => ({
+    ...reservation(state),
+    kept: ID,
+  });
+
+  it("is asked for by its id, and tells its code once", async () => {
+    fetched.mockResolvedValueOnce({ ...isKept("requested"), code: CODE });
+    const { status, link } = await opened(`~${ID}`);
+    expect(fetched.mock.calls[0]![1].body).toEqual({ kept: ID });
+    expect(status.keptCode.value).toBe(CODE);
+    expect(status.reservation.value).not.toHaveProperty("code");
+    expect(kept()).toBe(`${ID} requested`);
+    // the page puts it into the address
+    link.value = CODE;
+    fetched.mockResolvedValue(isKept("confirmed"));
+    await wait(15);
+    expect(fetched.mock.lastCall![1].body).toEqual({ code: CODE });
+    expect(kept()).toBe(`${ID} confirmed`);
+  });
+
+  it("can be tried again when the shop did not answer", async () => {
+    fetched.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const { status } = await opened(`~${ID}`);
+    expect(status.problem.value).toBe("failed");
+    fetched.mockResolvedValue({ ...isKept("confirmed"), code: CODE });
+    await status.reload();
+    expect(status.problem.value).toBeNull();
+    expect(status.keptCode.value).toBe(CODE);
+  });
+
+  it("is kept no more when there is none", async () => {
+    useState("kept-reservations").value = [{ id: ID, state: "confirmed" }];
+    fetched.mockRejectedValue(failure("not_found", {}, 404));
+    const { status } = await opened(`~${ID}`);
+    expect(status.problem.value).toBe("unknown");
+    expect(kept()).toBe("");
+  });
+
+  it("is kept with the request's own answer, unless cookies are blocked", async () => {
+    await opened(CODE, isKept("requested"));
+    expect(kept()).toBe(`${ID} requested`);
+    page!.unmount();
+    useState("kept-reservations").value = undefined;
+    vi.spyOn(navigator, "cookieEnabled", "get").mockReturnValue(false);
+    const { status } = await opened(CODE, isKept("requested"));
+    expect(kept()).toBe("");
+    expect(status.keptId.value).toBeNull();
+  });
+
+  it("goes with a cookie that did not stay, and when it is cancelled", async () => {
+    await opened(CODE, isKept("requested"));
+    fetched.mockResolvedValue(reservation("requested"));
+    await wait(15);
+    expect(kept()).toBe("");
+    page!.unmount();
+    const { status } = await opened(CODE, isKept("confirmed"));
+    expect(kept()).toBe(`${ID} confirmed`);
+    fetched.mockResolvedValue(reservation("cancelled"));
+    await status.cancel();
+    expect(kept()).toBe("");
+    expect(status.keptId.value).toBeNull();
   });
 });
