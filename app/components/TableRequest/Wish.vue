@@ -21,13 +21,19 @@ const { language } = shopLocale;
 const { timeZone } = useShopConfig();
 const { schedule } = useServiceSchedule();
 
-// the server's moment first, so the browser takes the page over as it is
-const renderedAt = useState("table-request-now", () => Date.now());
-const now = shallowRef(new Date(renderedAt.value));
+// The server's moment while the browser takes its page over, a later visit
+// starts from the present one (#727). No look on mounting: before the first
+// live answer the shop's clock is still the device's.
+const present = () => shopNow().getTime();
+const isServersPage = import.meta.server || useNuxtApp().isHydrating;
+const now = shallowRef(
+  new Date(
+    isServersPage ? useState("table-request-now", present).value : present(),
+  ),
+);
 const look = () => {
   now.value = shopNow();
 };
-onMounted(look);
 followShopClock(look, 60_000);
 
 const days = computed(() =>
@@ -90,17 +96,20 @@ const nightOptions = computed(() =>
     : null,
 );
 
-// a day or a time that is over, or that the live hours do not have, gives
-// way to the nearest one
+// A day or a time that is over, or that the live hours do not have, gives
+// way to the nearest one. The day nobody chose is always the first: a wrong
+// clock put right must not leave another one selected.
+let preselected = "";
 watch(
   days,
   (offered) => {
-    if (offered.some(({ date, isOpen }) => isOpen && date === day.value))
-      return;
-    day.value =
-      offered.find(({ date, isOpen }) => isOpen && date >= day.value)?.date ??
-      offered.find(({ isOpen }) => isOpen)?.date ??
-      "";
+    const open = offered.filter(({ isOpen }) => isOpen);
+    const first = open[0]?.date ?? "";
+    if (day.value === preselected) {
+      day.value = preselected = first;
+    } else if (!open.some(({ date }) => date === day.value)) {
+      day.value = open.find(({ date }) => date >= day.value)?.date ?? first;
+    }
   },
   { immediate: true },
 );
