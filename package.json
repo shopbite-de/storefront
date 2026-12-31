@@ -45,7 +45,7 @@
     "typecheck": "nuxt typecheck"
   },
   "dependencies": {
-    "@intlify/core-base": "11.7.1",
+    "@intlify/core-base": "11.7.2",
     "@intlify/message-compiler": "11.7.1",
     "@nuxt/content": "3.17.1",
     "@nuxt/fonts": "^1.2.0",
