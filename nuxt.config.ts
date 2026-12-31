@@ -142,7 +142,9 @@ export default defineNuxtConfig({
       permissionsPolicy:
         "camera=(), microphone=(), geolocation=(), usb=(), browsing-topics=()",
       // Server-rendered HTML may contain the visitor's cart or login, so
-      // no shared or browser cache keeps it.
+      // no shared or browser cache keeps it. HTML that a cache keeps all the
+      // same shows the day of its rendering in the form for a table until
+      // the live answers arrive.
       htmlCacheControl: "private, no-store",
       // Report-only policy for pages: self, Matomo
       // and inline scripts by hash. Extra hosts (e.g. a RUM collector) are

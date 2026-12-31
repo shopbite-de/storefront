@@ -1908,3 +1908,10 @@ Feature: Mutants of the behaviour scenarios
     And the restaurant has closed for today
     When I open the form for a table
     Then today can be chosen now
+
+  @fail
+  Scenario: M257 the free times said to be there at the first step
+    Given the restaurant is open
+    And guests can ask for tables of 2, 4 and 4 online
+    When I open the form for a table
+    Then I can choose from the free times again

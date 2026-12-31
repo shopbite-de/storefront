@@ -160,3 +160,53 @@ When("I look for a table and go back before the answers", async ({ page }) => {
   await page.goBack();
   await expect(picker(page)).toBeVisible();
 });
+
+Given("no live answer of the shop arrives", ({ page }) =>
+  page.route("**/api/**fresh=1", (route) => route.abort()),
+);
+
+/** The device's clock goes on, `performance.now()` stands still. */
+When("my device sleeps for {int} {word}", async ({ page }, amount, unit) => {
+  const ms = amount * (unit.startsWith("hour") ? 3_600_000 : 60_000);
+  await page.evaluate(async (slept) => {
+    const now = Date.now.bind(Date);
+    for (const state of ["hidden", "visible"]) {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: state,
+      });
+      if (state === "visible") Date.now = () => now() + slept;
+      document.dispatchEvent(new Event("visibilitychange"));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }, ms);
+});
+
+/** The day stays as preselected; the shop offers two other times of it. */
+When("I look for a table, and only other times are free", async ({ page }) => {
+  await page.route("**/api/reservations/options", async (route) => {
+    const response = await route.fetch();
+    const answer = await response.json();
+    const [option] = answer.options;
+    const later = new Date(Date.parse(option.startsAt) + 1_800_000);
+    await route.fulfill({
+      response,
+      json: {
+        ...answer,
+        wished: "full",
+        options: [option, { ...option, startsAt: later.toISOString() }],
+      },
+    });
+  });
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "Freie Tische zeigen" })
+    .click();
+  await expect(freeTimes(page)).toHaveCount(2);
+});
+
+const freeTimes = (page: Page) =>
+  page.getByRole("main").getByRole("listitem").getByRole("button");
+Then("I can choose from the free times again", ({ page }) =>
+  expect(freeTimes(page)).toHaveCount(2),
+);

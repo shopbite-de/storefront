@@ -57,17 +57,27 @@ export const isShopTimeKnown = shallowRef(false);
 const agree = (one: number, other: number, within = AGREES_MS) =>
   Math.abs(one - other) < within;
 
-function reckon(): number {
+function reckon(from = told, wasDeviceWrong = isDeviceWrong): number {
   const { device, steady } = readClocks();
-  if (!told) return device;
-  const onSteady = told.time + steady - told.steady;
-  const onDevice = told.time + device - told.device;
+  if (!from) return device;
+  const onSteady = from.time + steady - from.steady;
+  const onDevice = from.time + device - from.device;
   // When they no longer go together: with the device's ahead, it slept (the
   // steady clock may stand still then) or was put right; behind, it was set.
   const time = Math.max(onSteady, onDevice);
   const isPutRight = agree(onSteady, device, PUT_RIGHT_MS);
-  const within = isDeviceWrong ? AGREES_AGAIN_MS : AGREES_MS;
+  const within = wasDeviceWrong ? AGREES_AGAIN_MS : AGREES_MS;
   return isPutRight || agree(time, device, within) ? device : time;
+}
+
+/**
+ * Counts on from a time known now, by the same rules as from an answer's
+ * (#727). `shopNow()` knows nothing of it.
+ */
+export function countOnFrom(time: number): () => number {
+  const from = { ...readClocks(), time };
+  const isWrong = !agree(time, from.device);
+  return () => reckon(from, isWrong);
 }
 
 /** The time in the shop. A computed that reads it follows `shopTimeMoved`. */
@@ -91,8 +101,9 @@ export function noteShopTime(date: string | null, asked: Clocks): void {
   told = { ...heard, time: isSame ? before : answered };
   const within = isDeviceWrong ? AGREES_AGAIN_MS : AGREES_MS;
   isDeviceWrong = !agree(told.time, heard.device, within);
-  isShopTimeKnown.value = true;
   if (!agree(before, reckon())) shopTimeMoved.value++;
+  // last: whoever watches both can tell the first answer from a later one
+  isShopTimeKnown.value = true;
 }
 
 /**

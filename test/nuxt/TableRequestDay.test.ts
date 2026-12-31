@@ -3,7 +3,11 @@ import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSSRApp, h, ref, type App } from "vue";
 import { renderToString } from "vue/server-renderer";
-import { SERVER_MOMENT_KEY, useTableClock } from "~/composables/useTableClock";
+import {
+  noteServerMoment,
+  SERVER_MOMENT_KEY,
+  useTableClock,
+} from "~/composables/useTableClock";
 import { useTableRequest } from "~/composables/useTableRequest";
 import Wish from "~/components/TableRequest/Wish.vue";
 import { forgetShopTime, noteShopTime, readClocks } from "~/utils/shopClock";
@@ -22,7 +26,12 @@ import { addReservationMessages } from "../../i18n/runtime/reservation";
  * | hours: an earlier day opens    | stays               | stays                | stays          |
  * | hours, holiday: the day closes | the next open day   | the next open day    | the same       |
  * | no answer; tab hidden, shown   | stays: counted on from the server's moment            |||
+ * | the device slept 2 minutes     | stays               | stays                | stays          |
+ * | it slept past midnight         | the next open day   | the next open day    | the same       |
  * | midnight, its last time passes | the next open day   | the next open day    | the same       |
+ *
+ * A sleep: the device's clock goes on, `performance.now()` stands still. Both
+ * rows hold before and after the first answer.
  *
  * A later step and back changes none of the three; what happens meanwhile
  * counts as if the form had been there. A new visit starts with a day
@@ -135,7 +144,7 @@ function mount(page: Element) {
   };
 }
 type Form = ReturnType<typeof mount>;
-/** What `plugins/server-moment.server.ts` puts into every page. */
+/** What `plugins/server-moment.ts` puts into every page. */
 const renderedAt = (moment: number) => {
   useState(SERVER_MOMENT_KEY).value = moment;
 };
@@ -147,6 +156,7 @@ async function open(wrong: number, moment = NOON) {
   const page = document.createElement("div");
   page.innerHTML = await renderToString(form().made);
   vi.setSystemTime(NOON + wrong);
+  noteServerMoment(moment);
   const shown = mount(page);
   await flushPromises();
   useNuxtApp().isHydrating = false;
@@ -162,6 +172,12 @@ async function show(tab: "hidden" | "visible") {
   document.dispatchEvent(new Event("visibilitychange"));
   await flushPromises();
 }
+/** The device's clock goes on, the steady one stands still. */
+async function sleep(ms: number) {
+  await show("hidden");
+  vi.setSystemTime(Date.now() + ms);
+  await show("visible");
+}
 async function hours(schedule: unknown) {
   state.schedule.value = schedule;
   await flushPromises();
@@ -174,6 +190,7 @@ async function answer(at: number) {
 beforeEach(() => {
   addReservationMessages();
   forgetShopTime();
+  noteServerMoment(undefined);
   clearNuxtState();
   state.schedule = ref(daily(11, 22));
   screen.mockReturnValue("visible");
@@ -187,9 +204,16 @@ afterEach(() => {
   app?.unmount();
   vi.useRealTimers();
   forgetShopTime();
+  noteServerMoment(undefined);
   clearNuxtState();
   useNuxtApp().isHydrating = false;
 });
+
+/** By hand: another day and back, as the same one again is no choice. */
+async function chooseToday(page: Form) {
+  await page.choose("2026-11-22");
+  await page.choose("2026-11-19");
+}
 
 describe("the day in the form for a table", () => {
   it.each(CLOCKS)(
@@ -276,6 +300,7 @@ describe("the day in the form for a table", () => {
     async (_, off) => {
       vi.setSystemTime(NOON + off);
       renderedAt(NOON);
+      noteServerMoment(NOON);
       vi.advanceTimersByTime(5_000);
       const page = mount(document.createElement("div"));
       await flushPromises();
@@ -331,7 +356,7 @@ describe("the day in the form for a table", () => {
   it.each([
     ["untouched", async () => {}],
     ["accepted", (page: Form) => page.chooseTime("20:00")],
-    ["chosen", (page: Form) => page.choose("2026-11-19")],
+    ["chosen", chooseToday],
   ])("gives way to the next when it is a holiday: %s", async (_, touch) => {
     const page = await open(0);
     await touch(page);
@@ -351,4 +376,79 @@ describe("the day in the form for a table", () => {
     await page.goBack();
     expect(page.wish).toMatchObject({ day: "2026-11-20", time: "20:00" });
   });
+
+  describe("when the device slept", () => {
+    const TOUCHES = [
+      ["untouched", async () => {}],
+      ["accepted", (page: Form) => page.chooseTime("20:00")],
+      ["chosen", chooseToday],
+    ] as const;
+    const CELLS = (["before", "after"] as const).flatMap((when) =>
+      TOUCHES.map(([name, touch]) => [when, name, touch] as const),
+    );
+
+    it.each(CELLS)(
+      "stays for a short sleep %s the first answer, also at a later step: %s",
+      async (when, _, touch) => {
+        const page = await open(0);
+        if (when === "after") await answer(NOON);
+        await touch(page);
+        const wished = { ...page.wish };
+        await sleep(2 * 60_000);
+        expect(page.wish).toEqual(wished);
+        await page.goOn();
+        await sleep(2 * 60_000);
+        // what the free times were asked with: "back" leads to them
+        expect(page.wish).toEqual(wished);
+        await answer(NOON + 4 * 60_000);
+        await pass(61_000);
+        expect(page.wish).toEqual(wished);
+        await page.goBack();
+        expect(page.wish).toEqual(wished);
+      },
+    );
+
+    it.each(CELLS)(
+      "is the new day after a night %s the first answer: %s",
+      async (when, _, touch) => {
+        const page = await open(0);
+        if (when === "after") await answer(NOON);
+        await touch(page);
+        await sleep(14 * HOUR);
+        expect(page.wish.day).toBe("2026-11-20");
+        await answer(NOON + 14 * HOUR);
+        expect(page.wish.day).toBe("2026-11-20");
+      },
+    );
+
+    it.each(["before", "after"])(
+      "keeps a later day the guest chose, %s the first answer",
+      async (when) => {
+        const page = await open(0);
+        if (when === "after") await answer(NOON);
+        await page.choose("2026-11-22");
+        await sleep(14 * HOUR);
+        expect(page.wish.day).toBe("2026-11-22");
+      },
+    );
+
+    it.each(CLOCKS)(
+      "is the new day before any answer: clock %s",
+      async (_, off) => {
+        const page = await open(off);
+        await sleep(14 * HOUR);
+        expect(page.wish.day).toBe("2026-11-20");
+      },
+    );
+  });
+
+  it.each(CLOCKS)(
+    "stays today when the clock is put right before any answer: clock %s",
+    async (_, off) => {
+      const page = await open(off);
+      await sleep(-off);
+      expect(page.wish.day).toBe("2026-11-19");
+      expect(page.days()).toContain("Heute, 19. Nov.");
+    },
+  );
 });
