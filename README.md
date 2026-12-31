@@ -30,26 +30,27 @@ Generic shop templates don't know that a kitchen closes at 22:00, that a pizza c
 with four toppings priced individually, or that "delivery in 30 minutes" has to be
 validated against today's opening hours _and_ the public holiday calendar.
 
-ShopBite does. It's a pure headless frontend — no Shopware template engine, no Twig —
-talking to the Store API and to the custom routes added by the
-[ShopBite Shopware plugin](https://github.com/shopbite-de/shopware-plugin).
+ShopBite does. It's a pure headless frontend — no Shopware template engine, no Twig.
+Its own server talks to the Store API and to the custom routes added by the
+[ShopBite Shopware plugin](https://github.com/shopbite-de/shopware-plugin); the
+browser calls neither.
 
 ## Features
 
-|                             |                                                                             |
-| --------------------------- | --------------------------------------------------------------------------- |
-| 🕒 **Opening hours**        | Multi-interval business hours per weekday, live open/closed state           |
-| 📅 **Delivery slots**       | 5-minute increments, respects prep time, holidays and closing times         |
-| 🧀 **Extras & toppings**    | Configurable products grouped into container line items (UUID v5 reference) |
-| 📍 **Address autocomplete** | Geoapify via a server proxy — the API key never reaches the browser         |
-| 🚚 **Delivery zones**       | City/postcode validation before checkout even starts                        |
-| 🎟️ **Vouchers**             | Discount codes backed by the ShopBite plugin                                |
-| 📱 **Installable PWA**      | Offline-aware service worker, app manifest, mobile bottom navigation        |
-| ⚡ **SSR + caching**        | Server routes with tuned TTLs for products, listings, categories            |
-| 🔍 **SEO ready**            | Sitemap, canonical URLs, share previews, title template, structured data    |
-| 📊 **Analytics**            | Matomo via `@nuxt/scripts`                                                  |
-| 🎨 **Themeable**            | Nuxt UI + Tailwind v4 tokens — brand a shop by overriding CSS variables     |
-| 🌐 **Multi-channel**        | Optional sales channel switching for multi-location businesses              |
+|                             |                                                                                                             |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 🕒 **Opening hours**        | Multi-interval business hours per weekday, live open/closed state                                           |
+| 📅 **Delivery slots**       | 5-minute increments, respects lead time, holidays and closing times                                         |
+| 🧀 **Extras & toppings**    | A dish with its extras and removed ingredients is one line of the cart                                      |
+| 📍 **Address autocomplete** | Geoapify via a server proxy — the API key never reaches the browser                                         |
+| 🚚 **Delivery areas**       | Shipping methods follow Shopware's rules, e.g. for the postcode; the checkout says when one is not possible |
+| 🎟️ **Vouchers**             | Shopware's promotion codes in cart and checkout                                                             |
+| 📱 **Installable PWA**      | App manifest and a service worker that keeps the app's files, never a page                                  |
+| ⚡ **SSR + caching**        | Server routes with tuned TTLs for the menu, navigation, opening hours and configuration                     |
+| 🔍 **SEO ready**            | Sitemap, canonical URLs, share previews, title template, structured data                                    |
+| 📊 **Analytics**            | Matomo via `@nuxt/scripts`                                                                                  |
+| 🎨 **Themeable**            | Style presets (`trattoria`, `grill`, `asia`) with colour overrides, on Tailwind v4 tokens                   |
+| 🌐 **Multi-channel**        | Optional switch between the branches of a restaurant, each with its own storefront                          |
 
 ## Quick start
 
@@ -61,21 +62,25 @@ pnpm dev
 
 The shop is now running on **http://localhost:3000**.
 
-> **Prerequisites** — Node.js LTS, pnpm 10+, and a Shopware 6 instance with the
-> [ShopBite plugin](https://github.com/shopbite-de/shopware-plugin) installed
-> (required for business hours, holidays and shop config).
+> **Prerequisites** — Node.js 26 (what CI and the Docker image use), pnpm 12 (the
+> exact version is pinned in [`package.json`](./package.json)), and a Shopware 6
+> instance with the [ShopBite plugin](https://github.com/shopbite-de/shopware-plugin)
+> installed (required for business hours, holidays and shop config).
+
+Without a Shopware, `NUXT_SHOP_BITE_BACKEND=memory pnpm dev` runs the storefront on a demo restaurant in memory.
 
 ### Minimum configuration
 
-| Variable                                     | What it does                                                  |
-| -------------------------------------------- | ------------------------------------------------------------- |
-| `NUXT_SHOPWARE_ENDPOINT`                     | Store API base URL, e.g. `https://shop.example.com/store-api` |
-| `NUXT_SHOPWARE_ACCESS_TOKEN`                 | Sales channel access key                                      |
-| `NUXT_PUBLIC_STORE_URL`                      | Public shop URL, base for canonical URLs and the sitemap      |
-| `NUXT_STORE_NAME` / `NUXT_STORE_DESCRIPTION` | Branding for `<head>`, PWA manifest and OG tags               |
-| `NUXT_GEOAPIFY_API_KEY`                      | Server-side key for address autocomplete (optional)           |
+| Variable                                     | What it does                                                                                       |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `NUXT_SHOPWARE_ENDPOINT`                     | Store API base URL, e.g. `https://shop.example.com/store-api`                                      |
+| `NUXT_SHOPWARE_ACCESS_TOKEN`                 | Sales channel access key                                                                           |
+| `NUXT_VISITOR_SESSION_PASSWORD`              | Seals the session cookie (cart, login), at least 32 random characters, e.g. `openssl rand -hex 32` |
+| `NUXT_PUBLIC_STORE_URL`                      | Public shop URL, base for canonical URLs and the sitemap                                           |
+| `NUXT_STORE_NAME` / `NUXT_STORE_DESCRIPTION` | Branding for `<head>`, PWA manifest and OG tags                                                    |
+| `NUXT_GEOAPIFY_API_KEY`                      | Server-side key for address autocomplete (optional)                                                |
 
-See [`.env.example`](./.env.example) for the full list.
+In production the server does not start without the session password, and with Shopware as the backend not without endpoint and access key. See [`.env.example`](./.env.example) for more settings and [`nuxt.config.ts`](./nuxt.config.ts) for all of them.
 
 ### Table requests online (preview)
 
@@ -139,7 +144,7 @@ export default defineNuxtConfig({
 | Table        | `/reservieren`, `/reservierung`                    | `/book-a-table`, `/reservation`                 |
 | Password     | `/passwort-vergessen`, `/account/recover/password` | `/forgot-password`, `/account/recover/password` |
 
-Menu sections keep the paths the backend gives them. Texts, dates, times and prices follow the locale (`de-DE`, `en-GB`); prices stay in the backend's currency and times in the restaurant's time zone. The content folder holds the shop's pages in its language. Single paths can be changed with `shopBite.paths`, by route name or content page (`imprint`, `privacy`, `terms`, `shipping`):
+Menu sections keep the paths the backend gives them. Texts, dates, times and prices follow the locale (`de-DE`, `en-GB`); prices stay in the backend's currency and times in the restaurant's time zone. The content folder holds the shop's pages in its language. Single paths can be changed with `shopBite.paths`, by route name, content page (`imprint`, `privacy`, `terms`, `shipping`) or `menu`, the menu's own path in the backend:
 
 ```ts
 shopBite: { locale: "en", paths: { merkliste: "/saved-dishes", terms: "/terms-of-sale" } },
@@ -187,7 +192,7 @@ pnpm typecheck        # nuxt typecheck — must stay at zero errors
 pnpm lint:fix         # Prettier + ESLint, autofix
 
 pnpm test:unit        # Vitest (unit + Nuxt environments)
-pnpm bdd:memory       # behaviour tests (Gherkin, test/bdd) on the memory backend
+pnpm bdd:memory       # behaviour tests (Gherkin, test/bdd) on the memory backend; makes its own build first
 pnpm bdd:shopware     # the same features against the quickstart's Shopware (CLAUDE.md, Behaviour tests)
 pnpm test:a11y        # axe on the main and account pages, memory backend, needs a build with SHOPBITE_TEST_SEAMS=1
 pnpm i18n:en          # an English build: main flows in English, no German left, no message key (test/i18n)
@@ -196,7 +201,7 @@ pnpm test:ui          # Vitest UI
 pnpm generate-types   # Regenerate Store API types after plugin changes
 ```
 
-Run a single test:
+Run a single test (a behaviour test needs a build with `SHOPBITE_TEST_SEAMS=1`, as `pnpm bdd:memory` leaves it):
 
 ```bash
 pnpm vitest run test/nuxt/useDeliveryTime.test.ts
@@ -207,38 +212,57 @@ pnpm test:bdd cart.feature
 
 ```
 app/
-├── components/     Cart, Checkout, Product, Food, Navigation, Header, …
-├── composables/    Business logic — useOpeningHours, useDeliveryTime, useAddToCart, …
+├── components/     Cart, Checkout, Menu, Product, Order, Navigation, …; Sb/ has the base components
+├── composables/    State and logic of the pages — useOpeningHours, useDeliveryTime, useAddToCart, …
 ├── pages/          Routes at the German paths (/bestellung, /konto); other locales move them (i18n/shopLocale.ts)
+├── utils/          Pure helpers — restaurant time, money, dishes, …
 ├── validation/     Zod schemas for forms
 └── assets/css/     Tailwind v4 theme tokens
-server/api/         BFF routes (domain types from the ports), cached Store API proxies, the Geoapify key guard
-api-types/          Auto-generated Store API types (pnpm generate-types)
-content/            Legal pages as Markdown (@nuxt/content)
-test/               unit · nuxt · contract · bdd (Gherkin behaviour tests) · a11y
+shared/
+├── domain/         Domain types and rules in the words of GLOSSARY.md, without a framework
+└── theme/          Style presets
+server/
+├── api/            BFF routes: everything the browser asks for, answered in domain types
+├── ports/          What the storefront needs from a shop backend, as interfaces
+├── adapters/       shopware (Store API) and memory (demo restaurant)
+└── session/        The sealed session cookie
+modules/            Nuxt modules: locale, style preset, test seams, …
+i18n/               Messages and paths per locale
+api-types/          Auto-generated Store API types (pnpm generate-types), used by the Shopware adapter only
+content/            Home page texts and legal pages (@nuxt/content)
+test/               unit · nuxt · contract · bdd (Gherkin behaviour tests) · a11y · i18n · layer (a shop that extends this one)
 ```
 
-**Composables carry the domain.** `@shopware/composables` is extended as a Nuxt layer,
-so project composables in `app/composables/` transparently override the upstream ones.
-API responses are validated with Zod before they reach a component.
+**Ports and adapters.** The browser asks only the storefront's own routes (`server/api/`).
+They ask a backend through the interfaces in `server/ports/`; Shopware is one adapter behind
+them, the in-memory demo restaurant another, and `NUXT_SHOP_BITE_BACKEND` selects it. One
+contract suite per port ([`test/contract/`](./test/contract/)) runs against both. The browser never calls
+the Store API and gets neither its access key nor a context token. Decisions and progress:
+[ADR 0001](./docs/adr/0001-backend-agnostic-storefront.md); the words used in code:
+[`GLOSSARY.md`](./GLOSSARY.md).
 
-Key ones worth knowing:
+**No UI framework.** The components are the storefront's own, some of them on the primitives
+of [Reka UI](https://reka-ui.com), styled with Tailwind v4. Forms are validated with Zod.
+
+Key composables worth knowing:
 
 - **`useOpeningHours`**, **`useHolidays`**, **`useShopConfig`**, **`useShippingMethods`** — restaurant operations from the storefront's own routes (`/api/shop/*`, `/api/checkout/shipping-methods`), in the restaurant's time zone
 - **`useDeliveryTime`** — the wished time window in 5-minute steps, lead time and holiday aware
-- **`useAddToCart`** — extras/toppings become a container line item keyed by UUID v5
+- **`useAddToCart`** — a dish with its variant, extras and removed ingredients for the cart; the Shopware adapter makes the plugin's container line item of it
 - **`useAddressAutocomplete`** — Geoapify behind `/api/address/autocomplete`
 
 ## Docker
 
 ```bash
 docker compose up --build     # → http://localhost:3000
-./container pnpm -v           # run a command inside the container
+./container node -v           # run a command inside the running container
 ```
+
+It is the production image with the settings of your `.env`, so fill in endpoint, access key and session password first.
 
 ## Contributing
 
-CI runs **setup → lint → unit → behaviour tests (memory backend)** on every push; the same features run against Shopware nightly (`bdd-shopware.yaml`). Before opening a PR:
+CI builds the storefront, then runs **lint and typecheck, unit tests, a build as a layer, accessibility and behaviour tests** (memory backend) on every pull request; the behaviour tests run against Shopware nightly ([`bdd-shopware.yaml`](./.github/workflows/bdd-shopware.yaml)). Before opening a PR:
 
 ```bash
 pnpm lint:fix && pnpm typecheck && pnpm test:unit
@@ -249,11 +273,13 @@ day-to-day conventions and gotchas are in [`CLAUDE.md`](./CLAUDE.md).
 
 ## Related services
 
-| Repo                                                                | Role                                                        |
-| ------------------------------------------------------------------- | ----------------------------------------------------------- |
-| [`shopware-plugin`](https://github.com/shopbite-de/shopware-plugin) | Custom Store API routes, DAL entities, checkout processors  |
-| `migrator`                                                          | Scrapes restaurant menus and imports them via the Admin API |
-| `order-printer`                                                     | Polls orders and prints them on an ESC/POS thermal printer  |
+| Repo                                                                | Role                                                                          |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| [`shopbite`](https://github.com/shopbite-de/shopbite)               | Quickstart: the whole stack with `docker compose up -d`                       |
+| [`shopware-plugin`](https://github.com/shopbite-de/shopware-plugin) | Business hours, holidays, configured dishes and the Store API routes for them |
+| [`shopware`](https://github.com/shopbite-de/shopware)               | Shopware 6 installation (Docker) used as the backend                          |
+| [`backoffice`](https://github.com/shopbite-de/backoffice)           | Orders and settings for the restaurant's staff                                |
+| [`order-printer`](https://github.com/shopbite-de/order-printer)     | Prints new orders on an ESC/POS receipt printer                               |
 
 ## License
 
