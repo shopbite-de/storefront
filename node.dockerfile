@@ -1,7 +1,7 @@
 
 FROM node:26-alpine AS build
 
-ARG PNPM_VERSION=12.21.0
+ARG PNPM_VERSION=12.31.0
 # The build needs no Shopware settings: NUXT_SHOPWARE_ENDPOINT and
 # NUXT_SHOPWARE_ACCESS_TOKEN are runtime settings of the container.
 ENV NODE_ENV=production
