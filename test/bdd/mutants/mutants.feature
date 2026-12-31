@@ -1987,3 +1987,20 @@ Feature: Mutants of the behaviour scenarios
     And I have asked for a table for 2 tomorrow at "19:00"
     When I close the browser and come back to the start page
     Then the shop shows "Ihre Tischanfrage" for tomorrow at "20:00"
+
+  @fail
+  Scenario: M278 an end read on its own page said to be untold
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "cancelled"
+    And I close the browser and come back to the page of my table on a phone held sideways
+    And I scroll to "Storniert" on the page
+    And I have had a moment to read it
+    Then the page of my table has not told me "Storniert" yet
+
+  @fail
+  Scenario: M279 the page of a kept table said to find none
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I close the browser and come back to the page of my table
+    Then I am told "Zu diesem Link gibt es keine Reservierung"

@@ -32,9 +32,9 @@ import { stubNitro } from "./nitroStubs";
  * | kept              | the cancel's answer is lost        | stays; the next answer has its end       |
  * | told              | any page, asked                    | no bar or list has it, nothing is asked  |
  * | told              | opened by its id, page reloaded    | its state and code, until its visit ends |
- * | told              | a late answer sets its cookie again| not looked at                            |
+ * | told              | its page: the staff has restored it| kept again                               |
  * | told              | logout, taken off this device      | forgotten                                |
- * | forgotten         | a late answer sets its cookie again| not looked at, also with a later visit   |
+ * | told, forgotten   | a late answer sets its cookie again| the note holds, see `LATE` below         |
  * | forgotten         | the same request is sent again     | kept again                               |
  * | kept              | cancel too late                    | kept as it stands, or forgotten when over|
  * | kept              | taken off this device              | forgotten, the reservation stays         |
@@ -49,6 +49,24 @@ import { stubNitro } from "./nitroStubs";
  * |                   |                                    | was told gives way first, then an ended  |
  * | kept              | page rendered for the shop's cache | nothing of it, whoever filled the cache  |
  * | more than allowed | any page                           | ten looked at, five shown and asked for  |
+ *
+ * `LATE`: what the device then has, by what it had and which answer arrives.
+ * Late: its request left before the device came to that state.
+ *
+ * | answer to              | open  | ended | told | forgotten | told and forgotten |
+ * | ---------------------- | ----- | ----- | ---- | --------- | ------------------ |
+ * | cancel                 | told  | told  | told | gone      | gone               |
+ * | told                   | shown | told  | told | gone      | gone               |
+ * | status, kept           | shown | shown | told | gone      | gone               |
+ * | a page                 | shown | shown | told | gone      | gone               |
+ * | logout, deleted, forget| gone  | gone  | gone | gone      | gone               |
+ * | the request again      | shown | told  | told | on time: shown while it is open;    |
+ * |                        |       |       |      | late: gone                          |
+ *
+ * shown: the bar and the lists have it; told: only its own page; gone:
+ * nothing, not even its page by its id. Late and on time are the same but
+ * where it says so. Of two late answers the stronger one holds, in either
+ * order: gone, told, shown.
  */
 const HOUR = 3_600_000;
 const START = Date.parse("2027-01-08T12:00:00+01:00");
@@ -534,41 +552,224 @@ describe("cancelling and forgetting", () => {
   });
 });
 
-describe("an answer that was on its way when the guest forgot", () => {
-  async function leave(how: "forget" | "logout" | "cancel", id: string) {
-    if (how === "forget") return void (await post("forget", { kept: id }));
-    if (how === "cancel") {
-      const { code } = await post("status", { kept: id });
-      return void (await post("cancel", { code }));
+type Kept = Awaited<ReturnType<typeof asked>> & {
+  sent: ReturnType<typeof request>;
+};
+type Has = "shown" | "told" | "gone";
+const LEAVING = ["logout", "deleted", "forget"] as const;
+const ANSWERS = [
+  "cancel",
+  "told",
+  "status",
+  "kept",
+  "page",
+  "again",
+  ...LEAVING,
+] as const;
+type AnswerTo = (typeof ANSWERS)[number];
+
+describe("answers in any order", () => {
+  /** Sends the request; its answer arrives when the result is called. */
+  async function send(what: AnswerTo, { id, code, sent }: Kept) {
+    const bodies = {
+      cancel: ["cancel", { code }],
+      told: ["forget", { kept: id, isTold: true }],
+      status: ["status", { kept: id }],
+      kept: ["kept", {}],
+      again: ["index", sent],
+      forget: ["forget", { kept: id }],
+    } as const;
+    if (what === "page") {
+      await page();
+      return () => {};
     }
-    const { forgetReservations } =
-      await import("../../server/utils/keptReservations");
-    const event = eventOf();
-    forgetReservations(event as never);
-    event.answers.forEach((arrive) => arrive());
+    if (what === "logout" || what === "deleted") {
+      // both routes call it: `accountRoutes.spec.ts`
+      const { forgetReservations } =
+        await import("../../server/utils/keptReservations");
+      const event = eventOf();
+      forgetReservations(event as never);
+      return () => event.answers.forEach((arrive) => arrive());
+    }
+    const [route, body] = bodies[what];
+    // a refusal has no answer to wait for
+    return onItsWay(route, body).catch(() => () => {});
+  }
+  const now = async (what: AnswerTo, kept: Kept) => (await send(what, kept))();
+
+  /** What the device has, asked in every way there is. */
+  async function has({ id, code }: Kept): Promise<Has> {
+    const before = new Map(device);
+    const isShown = (await page()).some((one) => one.id === id);
+    const byId = await codeOf(post("status", { kept: id }));
+    device = new Map(before);
+    const isAsked = (await refresh()).some((one) => one.id === id);
+    device = new Map(before);
+    expect(isAsked).toBe(isShown);
+    // the link itself always opens, and keeps nothing by that
+    expect((await post("status", { code })).kept).toBe(
+      isShown ? id : undefined,
+    );
+    device = before;
+    if (isShown) return "shown";
+    return byId === "answered" ? "told" : "gone";
   }
 
-  it.each(["forget", "logout", "cancel"] as const)(
-    "brings nothing back after %s",
-    async (how) => {
-      const { code, id } = await asked();
-      desk.answer(code, "confirmed");
-      const arrives = await onItsWay("kept");
-      await leave(how, id);
-      expect(tables()).toHaveLength(how === "cancel" ? 1 : 0);
-      arrives();
-      // the browser took the cookie; nobody looks at it
-      expect(tables()).toHaveLength(1);
-      expect(await page()).toEqual([]);
-      const asks = read();
-      expect(await refresh()).toEqual([]);
-      expect(asks).not.toHaveBeenCalled();
-      expect(await codeOf(post("status", { kept: id }))).toBe("not_found");
-      expect(await post("status", { code })).not.toHaveProperty("kept");
-      expect(await page()).toEqual([]);
+  let day = 0;
+  async function asking(state: "open" | "ended"): Promise<Kept> {
+    device = new Map();
+    const sent = request(
+      new Date(START + (++day % 50) * 24 * HOUR).toISOString().slice(0, 10),
+    );
+    const { code, kept } = await post("index", sent);
+    desk.answer(code!, state === "open" ? "confirmed" : "cancelled");
+    await refresh();
+    return { code: code!, id: kept!, sent };
+  }
+  async function rotate() {
+    passwords = {
+      password: "another-kept-session-password-0123456789",
+      previousPasswords: PASSWORD,
+    };
+    vi.resetModules();
+    await load();
+  }
+
+  const isLeaving = (what: AnswerTo) =>
+    (LEAVING as readonly string[]).includes(what);
+  /** The table `LATE` for a device that has it open or ended. */
+  const alone = (what: AnswerTo, from: "open" | "ended"): Has => {
+    if (isLeaving(what)) return "gone";
+    if (what === "cancel" || (what === "told" && from === "ended")) {
+      return "told";
+    }
+    // the request's own page shows how it ended
+    if (what === "again" && from === "ended") return "told";
+    return "shown";
+  };
+  const STRENGTH: readonly Has[] = ["shown", "told", "gone"];
+  const stronger = (one: Has, other: Has) =>
+    STRENGTH[Math.max(STRENGTH.indexOf(one), STRENGTH.indexOf(other))]!;
+
+  /** How a device comes to the other states. */
+  const WAYS = {
+    told: [["cancel"], ["told"]],
+    forgotten: LEAVING.map((leaving) => [leaving]),
+    "told and forgotten": LEAVING.flatMap((leaving) => [
+      ["cancel", leaving],
+      ["told", leaving],
+    ]),
+  } as const satisfies Record<string, readonly (readonly AnswerTo[])[]>;
+
+  describe.each([false, true])("password rotated: %s", (isRotated) => {
+    it.each(ANSWERS)("on an open and an ended one: %s", async (what) => {
+      for (const from of ["open", "ended"] as const) {
+        const kept = await asking(from);
+        if (isRotated) await rotate();
+        await now(what, kept);
+        expect([from, await has(kept)]).toEqual([from, alone(what, from)]);
+      }
+    });
+
+    for (const [state, ways] of Object.entries(WAYS)) {
+      it.each(ANSWERS)(
+        `on one ${state}, on time and late: %s`,
+        async (what) => {
+          for (const way of ways as readonly (readonly AnswerTo[])[]) {
+            for (const from of ["open", "ended"] as const) {
+              if (from === "open" && way.includes("told")) continue;
+              for (const isLate of [false, true]) {
+                const kept = await asking(from);
+                if (isRotated) await rotate();
+                const late = isLate && (await send(what, kept));
+                for (const step of way) await now(step, kept);
+                if (late) late();
+                else await now(what, kept);
+                const isOpenAgain =
+                  what === "again" &&
+                  !isLate &&
+                  from === "open" &&
+                  !way.includes("cancel");
+                const expected: Has =
+                  state === "told"
+                    ? isLeaving(what)
+                      ? "gone"
+                      : "told"
+                    : isOpenAgain
+                      ? "shown"
+                      : "gone";
+                const cell = [way.join(), from, isLate ? "late" : "on time"];
+                expect([...cell, await has(kept)]).toEqual([...cell, expected]);
+              }
+            }
+          }
+        },
+      );
+    }
+  });
+
+  it.each(ANSWERS)(
+    "of two late answers the stronger holds: %s",
+    async (one) => {
+      for (const from of ["open", "ended"] as const) {
+        for (const other of ANSWERS) {
+          for (const isReversed of [false, true]) {
+            const kept = await asking(from);
+            const late = [await send(one, kept), await send(other, kept)];
+            if (isReversed) late.reverse();
+            late.forEach((arrive) => arrive());
+            const cell = [from, other, isReversed];
+            expect([...cell, await has(kept)]).toEqual([
+              ...cell,
+              stronger(alone(one, from), alone(other, from)),
+            ]);
+          }
+        }
+      }
     },
   );
 
+  it.each([
+    ["forget", "forget"],
+    ["forget", "cancel"],
+    ["cancel", "forget"],
+    ["logout", "cancel"],
+  ] as const)(
+    "two tabs that %s one and %s another lose neither note",
+    async (one, other) => {
+      const [first, second] = [
+        await asked("confirmed", "2027-01-10"),
+        await asked("confirmed", "2027-01-11"),
+      ].map((kept) => ({ ...kept, sent: request() })) as [Kept, Kept];
+      const brings = await send("kept", first);
+      const late = [await send(one, first), await send(other, second)];
+      late.forEach((arrive) => arrive());
+      brings();
+      expect(await page()).toEqual([]);
+      expect(await has(first)).toBe(alone(one, "open"));
+      expect(await has(second)).toBe(
+        one === "logout" ? "gone" : alone(other, "open"),
+      );
+    },
+  );
+
+  it("shows one again that the staff has restored, once its page is opened", async () => {
+    const kept = await asking("open");
+    const late = await send("kept", kept);
+    await now("cancel", kept);
+    desk.answer(kept.code, "confirmed");
+    // from before the cancel: it cannot know
+    late();
+    expect(await page()).toEqual([]);
+    expect(await post("status", { kept: kept.id })).toMatchObject({
+      state: "confirmed",
+      kept: kept.id,
+    });
+    expect(await has(kept)).toBe("shown");
+  });
+});
+
+describe("an answer that was on its way when the guest forgot", () => {
   it("brings nothing back when the staff moved the visit, however late", async () => {
     const { code, id } = await asked("confirmed");
     desk.move(code, 14 * 24 * 60);
@@ -590,34 +791,44 @@ describe("an answer that was on its way when the guest forgot", () => {
     const [[name, { value, maxAge }]] = [...device] as unknown as [
       [string, { value: string; maxAge: number }],
     ];
-    expect(name).toBe("__Host-shopbite-tables-gone");
+    expect(device.size).toBe(1);
+    expect(name).toBe(`__Host-shopbite-gone-${id}`);
     expect(maxAge).toBe(400 * 86_400);
-    expect(value).not.toContain(id);
-    const { createSealer } = await import("../../server/session/seal");
-    const open = createSealer({
-      passwords: [PASSWORD],
-      name: "shopbite-tables-gone",
+    expect(value).toMatch(/^\d{13}$/);
+    expect(name).not.toContain(code);
+    expect(written.at(-1)!.options).toMatchObject({
+      httpOnly: true,
+      secure: true,
+      sameSite: "lax",
+      path: "/",
     });
-    expect(JSON.stringify(open.unseal(value))).not.toContain(code);
-    // one cookie cannot stand in for the other
-    device.set(`__Host-shopbite-table-${id}`, { value, maxAge: 9 });
-    expect(await page()).toEqual([]);
   });
 
-  it("notes ten at the most, and none for what was not kept", async () => {
+  it("notes that it was told until the visit ends", async () => {
+    const { code, id } = await asked("confirmed");
+    await post("cancel", { code });
+    expect(device.get(`__Host-shopbite-told-${id}`)).toEqual({
+      value: "1",
+      maxAge: 9 * 3_600,
+    });
+  });
+
+  it("notes ten at the most, the newest, and none for what was not kept", async () => {
     await post("forget", { kept: "z".repeat(16) });
     expect(device.size).toBe(0);
+    const ids: string[] = [];
     for (let day = 10; day < 25; day++) {
       const { id } = await asked("confirmed", `2027-01-${day}`);
+      vi.setSystemTime(START + day * 1_000);
       await post("forget", { kept: id });
+      ids.push(id);
     }
-    const { createSealer } = await import("../../server/session/seal");
-    const { value } = device.get("__Host-shopbite-tables-gone")!;
-    const open = createSealer({
-      passwords: [PASSWORD],
-      name: "shopbite-tables-gone",
-    });
-    expect(open.unseal(value)).toHaveLength(10);
+    expect([...device.keys()].sort()).toEqual(
+      ids
+        .slice(-10)
+        .map((id) => `__Host-shopbite-gone-${id}`)
+        .sort(),
+    );
   });
 
   it("leaves the others, and one that is asked for again", async () => {

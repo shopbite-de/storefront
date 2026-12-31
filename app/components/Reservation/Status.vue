@@ -7,7 +7,11 @@ import type { Reservation } from "../../../shared/domain";
  * the words of every state keep their room, so an answer that comes while
  * the guest looks at it moves nothing.
  */
-const props = defineProps<{ reservation: Reservation | null }>();
+const props = defineProps<{
+  reservation: Reservation | null;
+  /** Its id while this device keeps it: an end is told once. */
+  kept?: string | null;
+}>();
 const { t } = useI18n();
 const { inTheNightTo, visitDay, tableName, orCall } = useReservationWords();
 
@@ -19,6 +23,14 @@ const STATES = {
   cancelled: "closed",
   over: "neutral",
 } as const satisfies Record<Reservation["state"], string>;
+
+const vTelling = useTelling();
+/** Told when these words were in view, not the card above them. */
+const ended = computed(() => {
+  const { state = "" } = props.reservation ?? {};
+  const isEnded = ["declined", "cancelled", "over"].includes(state);
+  return (isEnded && props.kept) || undefined;
+});
 
 const words = (moment: string, day: string, timeZone: string) =>
   t("reservation.shared.at", {
@@ -104,17 +116,17 @@ const answerBy = computed(() => {
       </p>
     </div>
     <div class="grid grid-cols-[minmax(0,1fr)] border-t border-sb-line pt-5">
-      <div
-        role="status"
-        aria-atomic="true"
-        class="col-start-1 row-start-1 flex flex-col items-start gap-2"
-      >
-        <template v-if="reservation">
+      <div role="status" aria-atomic="true" class="col-start-1 row-start-1">
+        <div
+          v-if="reservation"
+          v-telling="ended"
+          class="flex flex-col items-start gap-2"
+        >
           <SbStatusPill :tone="STATES[reservation.state]">{{
             $t(`reservation.status.${reservation.state}.title`)
           }}</SbStatusPill>
           <p>{{ wordsOf(reservation.state) }}</p>
-        </template>
+        </div>
       </div>
       <div
         v-for="(_, state) in STATES"

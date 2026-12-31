@@ -456,6 +456,15 @@ Feature: Asking for a table
     And I open the start page
     Then the late answer has brought no table back
 
+  Scenario: The answer to a cancel in another tab comes after the table was taken off
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And I close the browser and come back to the start page
+    And I open my table from there
+    And I take the table off this device while another tab still waits for its cancel
+    And I open the address my table had
+    Then I am told "Zu diesem Link gibt es keine Reservierung"
+
   Scenario: A tab in the background does not tell in my place
     Given I have asked for a table for 2 tomorrow at "19:00"
     When the restaurant answers my request with "declined"
@@ -524,3 +533,14 @@ Feature: Asking for a table
     And I withdraw my request
     And I load the page of my request again
     Then my table is "Storniert"
+
+  Scenario: The end below the fold of its own page is told when I get there
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "cancelled"
+    And I close the browser and come back to the page of my table on a phone held sideways
+    And I look at the top of it for a while
+    Then the page of my table has not told me "Storniert" yet
+    When I scroll to "Storniert" on the page
+    And I have had a moment to read it
+    And I open the start page
+    Then the shop shows no table of mine

@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, request, type Page } from "@playwright/test";
 import type { Backend } from "../support/backends";
 import {
   escape,
@@ -838,7 +838,7 @@ Then("I read the heading {string}", ({ page }, name: string) =>
 /** The same phone as in the acceptance: what is seen without scrolling. */
 const PHONE_SCREEN = { width: 390, height: 844 };
 /** The tab is gone, and a session's cookies; what is meant to last stays. */
-async function comeBack(page: Page, path: string) {
+async function comeBack(page: Page, path: string, screen = PHONE_SCREEN) {
   // no page of the app: a closed one writes down where it was scrolled to
   await page.goto("/robots.txt");
   await page.evaluate(() => sessionStorage.clear());
@@ -848,7 +848,7 @@ async function comeBack(page: Page, path: string) {
   );
   await context.clearCookies();
   await context.addCookies(lasting);
-  await page.setViewportSize(PHONE_SCREEN);
+  await page.setViewportSize(screen);
   await gotoHydrated(page, path);
 }
 When("I close the browser and come back to the start page", ({ page }) =>
@@ -1239,3 +1239,59 @@ Then("{string} is no longer among my tables", async ({ page }, end: string) => {
   await expect(keptTables(page).getByRole("link")).toHaveCount(4);
   await expect(keptTables(page)).not.toContainText(end);
 });
+
+When(
+  "I take the table off this device while another tab still waits for its cancel",
+  async ({ page, world }) => {
+    const context = page.context();
+    await page.waitForURL(/#~/);
+    tableAddresses.set(world, page.url());
+    const [, kept] = page.url().split("#~");
+    // the other tab, with the cookies of now
+    const tab = await request.newContext({
+      baseURL: new URL(page.url()).origin,
+      storageState: await context.storageState(),
+    });
+    const { code } = await tab
+      .post("/api/reservations/status", { data: { kept } })
+      .then((answer) => answer.json());
+    const answer = await tab.post("/api/reservations/cancel", {
+      data: { code },
+    });
+    expect((await answer.json()).state).toBe("cancelled");
+    // what its answer sets when it arrives at last
+    const late = (await tab.storageState()).cookies.filter(({ name }) =>
+      /shopbite-(table|told)/.test(name),
+    );
+    await tab.dispose();
+    await hide(page);
+    await expect(main(page)).toContainText("Dieses Gerät zeigt Ihren Tisch");
+    await context.addCookies(late);
+    expect(await tableCookies(page)).toHaveLength(1);
+  },
+);
+/** The page of a table, as the browser's history has it. */
+const tableAddresses = new WeakMap<object, string>();
+When("I open the address my table had", async ({ page, world }) => {
+  await page.goto("about:blank");
+  await gotoHydrated(page, tableAddresses.get(world)!);
+});
+
+When(
+  "I close the browser and come back to the page of my table on a phone held sideways",
+  ({ page }) => comeBack(page, STATUS, SMALL["phone held sideways"]),
+);
+const endOnPage = (page: Page, end: string) =>
+  main(page).getByText(end, { exact: true }).locator("visible=true");
+Then(
+  "the page of my table has not told me {string} yet",
+  async ({ page }, end: string) => {
+    await expect(endOnPage(page, end)).not.toBeInViewport({ ratio: 1 });
+    expect(await untold(page)).toHaveLength(1);
+  },
+);
+When("I scroll to {string} on the page", ({ page }, end: string) =>
+  endOnPage(page, end).evaluate((word) =>
+    word.scrollIntoView({ block: "center", behavior: "instant" }),
+  ),
+);
