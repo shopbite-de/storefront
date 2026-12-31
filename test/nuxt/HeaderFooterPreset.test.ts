@@ -53,6 +53,7 @@ mockNuxtImport("useWishlistEntries", () => () => ({
 }));
 mockNuxtImport("useShopConfig", () => () => ({
   acceptsOrders: ref(true),
+  timeZone: ref("Europe/Berlin"),
 }));
 // the session's customer through the BFF (ADR 0001, step 6)
 mockNuxtImport("useCustomer", () => () => ({

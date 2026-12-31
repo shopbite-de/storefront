@@ -1853,3 +1853,12 @@ Feature: Mutants of the behaviour scenarios
     When I open the page for a table on a phone
     And I look for a table for 2 tomorrow at "19:00"
     Then I read the heading "Nichts frei"
+
+  # --- device-clock.feature, the year in the footer
+
+  @fail
+  Scenario: M232 the device's year said to be in the footer
+    Given the clock of my device is 400 days fast
+    And the restaurant is open
+    When I open the start page
+    Then the footer shows the year on my device
