@@ -81,6 +81,8 @@ let hasFeature: boolean;
 let passwords: { password: string; previousPasswords: string };
 /** Set-Cookie headers in the order of the answers. */
 let written: { name: string; options: Record<string, unknown> }[];
+/** How often a header was parsed, and how many were set (also to erase). */
+let work: { parsed: number; set: number };
 
 type Event = { jar: Jar; answers: (() => void)[] };
 
@@ -98,8 +100,12 @@ async function load() {
       public: { storeUrl: "https://shop.example" },
     }),
     // as the browser sent them, whatever the answer sets
-    parseCookies: ({ jar }: Event) =>
-      Object.fromEntries([...jar].map(([name, { value }]) => [name, value])),
+    parseCookies: ({ jar }: Event) => {
+      work.parsed++;
+      return Object.fromEntries(
+        [...jar].map(([name, { value }]) => [name, value]),
+      );
+    },
     getCookie: ({ jar }: Event, name: string) => jar.get(name)?.value,
     setCookie: (
       { answers }: Event,
@@ -107,10 +113,12 @@ async function load() {
       value: string,
       options: { maxAge: number },
     ) => {
+      work.set++;
       written.push({ name, options });
       answers.push(() => device.set(name, { value, maxAge: options.maxAge }));
     },
     deleteCookie: ({ answers }: Event, name: string) => {
+      work.set++;
       answers.push(() => device.delete(name));
     },
     getRequestHeader: (
@@ -126,6 +134,7 @@ beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   device = new Map();
   written = [];
+  work = { parsed: 0, set: 0 };
   hasFeature = true;
   passwords = { password: PASSWORD, previousPasswords: "" };
   vi.resetModules();
@@ -950,5 +959,205 @@ describe("several, and too many", () => {
     vi.resetModules();
     await load();
     expect(await states()).toEqual(["confirmed"]);
+  });
+});
+
+describe("a browser that brings hundreds", () => {
+  const COUNT = 600;
+  /** With ids of the real shape, and of any other. */
+  const forged = (kind: string, isShaped: boolean): Jar =>
+    new Map(
+      Array.from({ length: COUNT }, (_, index) => [
+        `__Host-shopbite-${kind}-${isShaped ? String(index).padStart(16, "x") : index.toString(36)}`,
+        { value: "", maxAge: 9 },
+      ]),
+    );
+  async function logout() {
+    const { forgetReservations } =
+      await import("../../server/utils/keptReservations");
+    const event = eventOf();
+    forgetReservations(event as never);
+    event.answers.forEach((arrive) => arrive());
+  }
+  const unknown = "u".repeat(16);
+  const DOES = {
+    logout,
+    page: () => page(),
+    kept: () => post("kept"),
+    status: () => codeOf(post("status", { kept: unknown })),
+    forget: () => post("forget", { kept: unknown }),
+    told: () => post("forget", { kept: unknown, isTold: true }),
+    request: () => post("index", request()),
+  } as const;
+  const KINDS = [
+    ["table", true],
+    ["table", false],
+    ["gone", true],
+    ["gone", false],
+    ["told", true],
+  ] as const;
+
+  describe.each(KINDS)("as shopbite-%s-, real shape: %s", (kind, isShaped) => {
+    it.each(Object.keys(DOES) as (keyof typeof DOES)[])(
+      "does little work: %s",
+      async (what) => {
+        device = forged(kind, isShaped);
+        work = { parsed: 0, set: 0 };
+        await DOES[what]();
+        expect(work.parsed).toBeLessThanOrEqual(1);
+        // ten that are looked at and the note for the rest
+        expect(work.set).toBeLessThanOrEqual(isShaped ? 21 : 1);
+      },
+    );
+
+    it("does none at all with the feature off", async () => {
+      device = forged(kind, isShaped);
+      hasFeature = false;
+      work = { parsed: 0, set: 0 };
+      await logout();
+      for (const what of [
+        "kept",
+        "status",
+        "forget",
+        "told",
+        "request",
+      ] as const) {
+        await codeOf((async (): Promise<unknown> => DOES[what]())());
+      }
+      expect(work).toEqual({ parsed: 0, set: 0 });
+    });
+  });
+
+  it("asks no page for them with the feature off", async () => {
+    const hooks = new Map<string, (...of: never[]) => void>();
+    vi.stubGlobal("defineNitroPlugin", (setup: (app: unknown) => void) =>
+      setup({
+        hooks: {
+          hook: (name: string, run: (...of: never[]) => void) =>
+            hooks.set(name, run),
+        },
+      }),
+    );
+    vi.stubGlobal("getRouteRules", () => ({ ssr: false }));
+    await import("../../server/plugins/kept-reservations");
+    device = forged("table", true);
+    for (const [isOn, parsed] of [
+      [false, 0],
+      [true, 1],
+    ] as const) {
+      const event = eventOf() as ReturnType<typeof eventOf> & {
+        context: Record<string, unknown>;
+      };
+      event.context.shopbiteHasReservations = isOn;
+      work = { parsed: 0, set: 0 };
+      hooks.get("request")!(event as never);
+      const read = event.context.shopbiteKeptReservations as (
+        of: unknown,
+      ) => unknown;
+      expect(read(event)).toEqual([]);
+      hooks.get("render:html")!({ head: [] } as never, { event } as never);
+      expect(work).toEqual({ parsed, set: 0 });
+    }
+  });
+
+  /** Each asked for on a device of its own, then all on one. */
+  async function many(count: number, then?: (id: string) => Promise<unknown>) {
+    const all: Jar = new Map();
+    const kept: { id: string; code: string }[] = [];
+    for (let index = 0; index < count; index++) {
+      device = new Map();
+      const day = new Date(START + (1 + (index % 50)) * 24 * HOUR);
+      const one = await asked("confirmed", day.toISOString().slice(0, 10));
+      await then?.(one.id);
+      kept.push(one);
+      for (const [name, cookie] of device) all.set(name, cookie);
+    }
+    device = all;
+    return kept;
+  }
+  async function expectNothing(of: readonly { id: string; code: string }[]) {
+    expect(await page()).toEqual([]);
+    expect(await refresh()).toEqual([]);
+    for (const { id, code } of of) {
+      expect(await codeOf(post("status", { kept: id }))).toBe("not_found");
+      expect(await post("status", { code })).not.toHaveProperty("kept");
+    }
+  }
+
+  it("a logout takes along all that a device can have", async () => {
+    const open = await many(5);
+    const jar = device;
+    const cancelled = await many(5, async (id) => {
+      const { code } = await post("status", { kept: id });
+      await post("cancel", { code });
+    });
+    device.forEach((cookie, name) => jar.set(name, cookie));
+    // forgotten, and brought back by a late answer
+    const forgotten = await many(10, async (id) => {
+      const before = new Map(device);
+      await post("forget", { kept: id });
+      before.forEach((cookie, name) => device.set(name, cookie));
+    });
+    device.forEach((cookie, name) => jar.set(name, cookie));
+    device = jar;
+    expect(tables()).toHaveLength(20);
+    expect(await page()).toHaveLength(5);
+    const late = new Map(device);
+    work = { parsed: 0, set: 0 };
+    await logout();
+    expect(work.parsed).toBe(1);
+    // what the answer's header has room for behind a usual proxy
+    expect(work.set).toBeLessThanOrEqual(60);
+    expect(tables()).toEqual([]);
+    const all = [...open, ...cancelled, ...forgotten];
+    await expectNothing(all);
+    // every one of them comes back late
+    for (const [name, cookie] of late) {
+      if (/-(table|told)-/.test(name)) device.set(name, cookie);
+    }
+    await expectNothing(all);
+  });
+
+  it.each([0, COUNT])(
+    "more than are looked at never open after a logout, behind %i others",
+    async (others) => {
+      const kept = await many(30);
+      device = new Map([...(others ? forged("table", true) : []), ...device]);
+      const late = new Map(device);
+      const { id } = kept.at(-1)!;
+      expect(await codeOf(post("status", { kept: id }))).toBe("answered");
+      await logout();
+      await expectNothing(kept);
+      for (const [name, cookie] of late) device.set(name, cookie);
+      await expectNothing(kept);
+      // what is asked for from now on is kept as ever
+      vi.setSystemTime(START + 1_000);
+      const next = await asked("confirmed");
+      expect(await post("status", { kept: next.id })).toMatchObject({
+        kept: next.id,
+      });
+    },
+  );
+
+  it("takes one off this device behind any number of others", async () => {
+    const [kept] = await many(1);
+    device = new Map([...forged("table", true), ...device]);
+    const late = await onItsWay("status", { kept: kept!.id });
+    await post("forget", { kept: kept!.id });
+    late();
+    await expectNothing([kept!]);
+  });
+
+  it("keeps one forgotten that came back late when ten newer notes push its own out", async () => {
+    const [kept] = await many(1);
+    const table = [...device][0]!;
+    await post("forget", { kept: kept!.id });
+    device.set(...table);
+    for (let count = 1; count <= 12; count++) {
+      vi.setSystemTime(START + count * 1_000);
+      const { id } = await asked("confirmed", `2027-01-${count + 10}`);
+      await post("forget", { kept: id });
+    }
+    await expectNothing([kept!]);
   });
 });
