@@ -81,7 +81,8 @@ export const tableRequests = () =>
 export function answerTableRequest(answer: TableAnswer) {
   const newest = desk?.requests().at(-1);
   if (!newest) throw new TypeError("There is no request for a table.");
-  desk!.answer(newest.code, answer);
+  if (answer === "moved") desk!.move(newest.code, 60);
+  else desk!.answer(newest.code, answer);
 }
 
 let running: Running | undefined;

@@ -320,12 +320,15 @@ Then("I am asked to call instead", async ({ page }) => {
 
 async function withdraw(page: Page) {
   await main(page)
-    .getByRole("button", { name: "Anfrage zurückziehen" })
+    .getByRole("button", {
+      name: /^(Anfrage zurückziehen|Reservierung stornieren)$/,
+    })
     .click();
   await page.getByRole("button", { name: "Ja, absagen" }).click();
 }
 
 When("I withdraw my request", ({ page }) => withdraw(page));
+When("I cancel my reservation", ({ page }) => withdraw(page));
 
 When("I withdraw my request, and the answer is lost", async ({ page }) => {
   await page.route("**/api/reservations/cancel", async (route) => {
@@ -416,6 +419,7 @@ When("I open the link of my table again", async ({ page }) => {
 Then(
   "its code stood in no address, referrer, statistics or message",
   async ({ page }) => {
+    await noteStatistics(page);
     const code = new URL(page.url()).hash.slice(1);
     const seen = told.get(page)!;
     expect(code).toMatch(/^[\w-]{43}$/);
@@ -818,3 +822,212 @@ When("nothing is free", async ({ page }) => {
 Then("I read the heading {string}", ({ page }, name: string) =>
   expect(main(page).getByRole("heading", { name, exact: true })).toBeVisible(),
 );
+
+/** The same phone as in the acceptance: what is seen without scrolling. */
+const PHONE_SCREEN = { width: 390, height: 844 };
+/** The tab is gone, and a session's cookies; what is meant to last stays. */
+async function comeBack(page: Page, path: string) {
+  // no page of the app: a closed one writes down where it was scrolled to
+  await page.goto("/robots.txt");
+  await page.evaluate(() => sessionStorage.clear());
+  const context = page.context();
+  const lasting = (await context.cookies()).filter(
+    ({ expires }) => expires > 0,
+  );
+  await context.clearCookies();
+  await context.addCookies(lasting);
+  await page.setViewportSize(PHONE_SCREEN);
+  await gotoHydrated(page, path);
+}
+When("I close the browser and come back to the start page", ({ page }) =>
+  comeBack(page, "/"),
+);
+When("I close the browser and come back to the page for a table", ({ page }) =>
+  comeBack(page, FORM),
+);
+const PAGES = {
+  "start page": "/",
+  "page for a table": FORM,
+  "page of my table": STATUS,
+};
+When(
+  /^I come back to the (start page|page for a table|page of my table) on a slow phone$/,
+  async ({ page }, name: string) => {
+    await page.route("**/api/**", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      await route.continue().catch(() => {});
+    });
+    await comeBack(page, PAGES[name as keyof typeof PAGES]);
+    await page.waitForTimeout(1_500);
+  },
+);
+
+const keptTables = (page: Page) =>
+  page.getByRole("region", { name: "Ihre Reservierungen auf diesem Gerät" });
+/** "Samstag, 2. Januar", the restaurant's tomorrow. */
+async function tomorrowWords(page: Page) {
+  return new Intl.DateTimeFormat("de-DE", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  }).format(new Date(`${await tomorrow(page)}T00:00:00Z`));
+}
+Then(
+  "the shop shows {string} for tomorrow at {string}",
+  async ({ page }, title: string, time: string) => {
+    const link = keptTables(page).getByRole("link");
+    await expect(link).toHaveCount(1);
+    await expect(link).toContainText(
+      new RegExp(
+        `^\\s*${escape(title)}\\s*${escape(await tomorrowWords(page))}, ${time}\\sUhr`,
+      ),
+    );
+  },
+);
+Then("the shop tells me {string}", async ({ page }, word: string) => {
+  await expect(keptTables(page)).toContainText(word);
+  await expect(keptTables(page)).not.toContainText("Ihr Tisch");
+  await expect(keptTables(page).getByRole("link")).toHaveCount(0);
+});
+Then("the shop shows no table of mine", async ({ page }) => {
+  await expect(page.getByRole("heading").first()).toBeVisible();
+  await expect(keptTables(page)).toHaveCount(0);
+  expect(await tableCookies(page)).toEqual([]);
+});
+const tableCookies = async (page: Page) =>
+  (await page.context().cookies())
+    .map(({ name }) => name)
+    .filter((name) => name.includes("shopbite-table-"));
+
+When("I open my table from there", ({ page }) =>
+  keptTables(page).getByRole("link").click(),
+);
+Then("the address is the link of my table", async ({ page }) => {
+  await expect(page).toHaveURL(/\/reservierung\/?#[\w-]{43}$/);
+});
+Then("the address is no link of a table", async ({ page }) => {
+  await expect(page).toHaveURL(/\/reservierung\/?$/);
+});
+Then("I see {string} without scrolling", async ({ page }, name: string) => {
+  await expect(state(page)).toBeVisible();
+  const button = main(page).getByRole("button", { name, exact: true });
+  await expect(button).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  const { y, height } = (await button.boundingBox())!;
+  expect(y + height).toBeLessThanOrEqual(PHONE_SCREEN.height);
+  // a button with an edge, but not the filled one of a main action
+  const { border, fill } = await button.evaluate((element) => {
+    const { borderTopColor, backgroundColor } = getComputedStyle(element);
+    return { border: borderTopColor, fill: backgroundColor };
+  });
+  const NONE = "rgba(0, 0, 0, 0)";
+  expect(border).not.toBe(NONE);
+  expect(fill).toBe(
+    await main(page)
+      .getByRole("button", { name: "Link kopieren" })
+      .evaluate((element) => getComputedStyle(element).backgroundColor),
+  );
+});
+When(
+  "I press {string} and think better of it",
+  async ({ page }, name: string) => {
+    await main(page).getByRole("button", { name, exact: true }).click();
+    // Enter alone cancels nothing
+    await expect(
+      page.getByRole("button", { name: "Nein, behalten" }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  },
+);
+Then(
+  "I can choose between my tables at {string} and {string}",
+  async ({ page }, first: string, second: string) => {
+    const links = keptTables(page).getByRole("link");
+    await expect(links).toHaveCount(2);
+    await expect(links.nth(0)).toContainText(first);
+    await expect(links.nth(1)).toContainText(second);
+  },
+);
+When("I choose the one at {string}", ({ page }, time: string) =>
+  keptTables(page).getByRole("link", { name: time }).click(),
+);
+When("I take the table off this device", async ({ page }) => {
+  await main(page)
+    .getByRole("button", { name: "Auf diesem Gerät nicht mehr anzeigen" })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Nicht mehr anzeigen" })
+    .click();
+});
+
+const others = new WeakMap<Page, Page>();
+When("I open the link on another device", async ({ page }) => {
+  const context = await page.context().browser()!.newContext();
+  const other = await context.newPage();
+  others.set(page, other);
+  await gotoHydrated(other, page.url());
+});
+Then("the other device shows my table, and keeps none", async ({ page }) => {
+  const other = others.get(page)!;
+  await expect(state(other)).toContainText("Angefragt");
+  await expect(
+    main(other).getByRole("button", { name: /auf diesem Gerät/i }),
+  ).toHaveCount(0);
+  expect(await tableCookies(other)).toEqual([]);
+  await other.context().close();
+});
+
+const ABOUT_TABLES = "**/api/reservations/**";
+When("the shop no longer answers about tables", ({ page }) =>
+  page.route(ABOUT_TABLES, (route) => route.abort()),
+);
+When(
+  "the shop answers about tables again, and I try again",
+  async ({ page }) => {
+    await page.unroute(ABOUT_TABLES);
+    await main(page).getByRole("button", { name: "Erneut versuchen" }).click();
+  },
+);
+
+Then("nothing was asked or kept about a table", async ({ page }) => {
+  await page.waitForLoadState("networkidle");
+  const seen = told.get(page)!;
+  expect(seen.some((text) => text.includes("/api/"))).toBe(true);
+  expect(seen.filter((text) => text.includes("/api/reservations"))).toEqual([]);
+  expect(await tableCookies(page)).toEqual([]);
+  expect(await page.content()).not.toContain("kept-reservations");
+  await expect(keptTables(page)).toHaveCount(0);
+});
+Then("the page and what a script can read hold no code", async ({ page }) => {
+  await expect(keptTables(page)).toBeVisible();
+  const readable = await page.evaluate(() =>
+    [
+      document.cookie,
+      JSON.stringify({ ...localStorage }),
+      JSON.stringify({ ...sessionStorage }),
+    ].join(),
+  );
+  expect(readable).not.toContain("shopbite-table-");
+  // a code has 43 characters
+  const html = await (await page.request.get("/")).text();
+  expect(html).toContain("kept-reservations");
+  for (const text of [readable, await keptTables(page).innerHTML()]) {
+    expect(text).not.toMatch(/(?<![\w-])[\w-]{43}(?![\w-])/);
+  }
+  const [cookie] = (await page.context().cookies()).filter(({ name }) =>
+    name.includes("shopbite-table-"),
+  );
+  expect(cookie).toMatchObject({ httpOnly: true, sameSite: "Lax" });
+});
+When("I go to my table with the keyboard", async ({ page }) => {
+  const link = keptTables(page).getByRole("link");
+  const isThere = () => link.evaluate((el) => el === document.activeElement);
+  for (let tabs = 0; tabs < 30 && !(await isThere()); tabs++) {
+    await page.keyboard.press("Tab");
+  }
+  await expect(link).toBeFocused();
+  await page.keyboard.press("Enter");
+});

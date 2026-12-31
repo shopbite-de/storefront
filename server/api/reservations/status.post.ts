@@ -1,6 +1,21 @@
-/** The `Reservation` of a link (`{ code }`), 404 `not_found` without one. */
+/**
+ * The `Reservation` of a link (`{ code }`), or one this device keeps
+ * (`{ kept }`, its id), then with its `code`. 404 `not_found` without one.
+ */
 export default defineEventHandler((event) =>
-  answerReservations(event, reservationCode, (port, code, sender) =>
-    port.getReservation(code, sender),
+  answerReservations(
+    event,
+    (body) => {
+      const { kept } = Object(body) as { kept?: unknown };
+      return kept === undefined
+        ? { code: reservationCode(body), isKept: false }
+        : { code: keptCode(event, kept), isKept: true };
+    },
+    async (port, { code, isKept }, sender) => {
+      const reservation = await followReservation(event, code, () =>
+        port.getReservation(code, sender),
+      );
+      return isKept ? { ...reservation, code } : reservation;
+    },
   ),
 );

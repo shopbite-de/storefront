@@ -112,6 +112,8 @@ async function setup(given?: Backend) {
     setResponseHeader: (event: TestEvent, name: string, value: string) => {
       event.responseHeaders[name] = value;
     },
+    ...(await import("../../server/utils/requestBody")),
+    ...(await import("../../server/utils/keptReservations")),
     readBody: async (event: TestEvent) => event.body,
     getRouterParam: (event: TestEvent, name: string) => event.params[name],
     setResponseStatus: () => {},
