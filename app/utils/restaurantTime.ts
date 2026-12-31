@@ -108,50 +108,62 @@ const nextWeekday = (weekday: Weekday) => ((weekday % 7) + 1) as Weekday;
 const previousWeekday = (weekday: Weekday) =>
   (((weekday + 5) % 7) + 1) as Weekday;
 
-function intervalsOf(hours: OpeningHours, weekday: Weekday): ServiceSpan[] {
+type Row = ServiceSpan & Readonly<{ isAfterMidnight: boolean }>;
+
+function rowsOf(hours: OpeningHours, weekday: Weekday): Row[] {
   return hours.intervals
     .filter((entry) => entry.weekday === weekday)
-    .map(({ interval }) => ({
+    .map(({ interval, isAfterMidnight = false }) => ({
       opens: interval.opens.minutes,
       closes: interval.closes.minutes,
+      isAfterMidnight,
     }))
     .sort((a, b) => a.opens - b.opens);
 }
 
-/** A late evening up to 24:00 that the next weekday continues from 00:00. */
-function continuation(
-  span: ServiceSpan,
-  next: readonly ServiceSpan[],
-): ServiceSpan | undefined {
-  if (span.closes !== MINUTES_PER_DAY || span.opens === 0) return undefined;
-  return next.find(
-    (after) => after.opens === 0 && after.closes < MINUTES_PER_DAY,
+const runsUpToMidnight = ({ opens, closes }: Row) =>
+  closes === MINUTES_PER_DAY && opens > 0;
+
+/**
+ * The rows from 00:00 in which only the evening before goes on: those the
+ * domain split off at midnight, and any other that does not last all day when
+ * the evening before has a row that was entered up to 24:00.
+ */
+function nightRows(evening: readonly Row[], morning: readonly Row[]): Row[] {
+  const split = morning.filter((row) => row.isAfterMidnight);
+  const isEnteredInTwo = evening.filter(runsUpToMidnight).length > split.length;
+  return morning.filter(
+    (row) =>
+      row.isAfterMidnight ||
+      (isEnteredInTwo && row.opens === 0 && row.closes < MINUTES_PER_DAY),
   );
 }
 
 /**
  * The spans of a weekday with a late-night opening joined again: the
  * domain splits it at midnight (Fri 17:00–24:00, Sat 00:00–01:30), the
- * guest reads it as Fri 17:00–01:30. The continuation is left out of the
- * next weekday's spans.
+ * guest reads it as Fri 17:00–01:30. With several rows from 00:00 the night
+ * ends with the longest, and none of them is an opening of the next weekday
+ * (`OpeningHours::ownServices()` of the ShopBite plugin, #722).
  */
 export function serviceSpans(
   hours: OpeningHours,
   weekday: Weekday,
 ): ServiceSpan[] {
-  const own = intervalsOf(hours, weekday);
-  const next = intervalsOf(hours, nextWeekday(weekday));
-  const carriedOver = intervalsOf(hours, previousWeekday(weekday))
-    .map((span) => continuation(span, own))
-    .find((span) => span !== undefined);
+  const own = rowsOf(hours, weekday);
+  const ofLastNight = nightRows(rowsOf(hours, previousWeekday(weekday)), own);
+  const nightEnds = Math.max(
+    0,
+    ...nightRows(own, rowsOf(hours, nextWeekday(weekday))).map(
+      ({ closes }) => closes,
+    ),
+  );
   return own
-    .filter((span) => span !== carriedOver)
-    .map((span) => {
-      const after = continuation(span, next);
-      return after
-        ? { opens: span.opens, closes: MINUTES_PER_DAY + after.closes }
-        : span;
-    });
+    .filter((row) => !ofLastNight.includes(row))
+    .map((row) => ({
+      opens: row.opens,
+      closes: runsUpToMidnight(row) ? row.closes + nightEnds : row.closes,
+    }));
 }
 
 /**
