@@ -26,7 +26,18 @@ const locality = computed(() =>
     .filter(Boolean)
     .join(" "),
 );
-const year = new Date().getFullYear();
+
+// The restaurant's year (#724). The server's moment first, so the browser
+// takes the page over as it is; then the shop's clock, but not on mounting:
+// before the first live answer that is still the device's.
+const { timeZone } = useShopConfig();
+const now = useState("footer-now", () => shopNow().getTime());
+followShopClock(() => {
+  now.value = shopNow().getTime();
+}, 60_000);
+const year = computed(() =>
+  restaurantNow(new Date(now.value), timeZone.value).date.slice(0, 4),
+);
 
 function linkTarget(link: NavigationMenuItem): string | undefined {
   return typeof link.target === "string" ? link.target : undefined;

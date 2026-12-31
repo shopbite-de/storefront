@@ -22,7 +22,11 @@ When("the restaurant pauses ordering", async ({ backend }) => {
 Given(
   "the clock of my device is {int} {word} {word}",
   async ({ page }, amount: number, unit: string, way: string) => {
-    const ms = amount * (unit.startsWith("hour") ? 3_600_000 : 60_000);
+    const unitMs = { minute: 60_000, hour: 3_600_000, day: 86_400_000 }[
+      unit.replace(/s$/, "")
+    ];
+    expect(unitMs).toBeDefined();
+    const ms = amount * unitMs!;
     expect(["slow", "fast"]).toContain(way);
     watchHydration(page);
     await page.clock.install({
@@ -34,6 +38,24 @@ Given(
 When("I open the start page", async ({ page }) => {
   await gotoHydrated(page, "/");
 });
+
+/** The footer comes to life only when it is seen; its status shows that. */
+Then(
+  /^the footer shows the year (at the restaurant|on my device)$/,
+  async ({ page }, place: string) => {
+    const footer = page.getByRole("contentinfo");
+    await footer.scrollIntoViewIfNeeded();
+    await expect(footer.getByRole("status")).toBeVisible();
+    const year =
+      place === "on my device"
+        ? await page.evaluate(() => new Date().getFullYear())
+        : new Intl.DateTimeFormat("en", {
+            year: "numeric",
+            timeZone: "Europe/Berlin",
+          }).format();
+    await expect(footer).toContainText(`© ${year} `);
+  },
+);
 
 Then("the header says that the restaurant is open", async ({ page }) => {
   await expect(page.getByRole("banner").getByRole("status")).toHaveText(

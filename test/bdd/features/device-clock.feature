@@ -75,3 +75,16 @@ Feature: A device with a wrong clock
       | wrong         |
       | 3 hours slow  |
       | 12 hours fast |
+
+  # more than a year, so that it is another one on every day (#724)
+  Scenario Outline: The footer shows the restaurant's year with a clock that is <wrong>
+    Given the clock of my device is <wrong>
+    And the restaurant is open
+    When I open the start page
+    Then the footer shows the year at the restaurant
+    And the page came to life as the server sent it
+
+    Examples:
+      | wrong         |
+      | 400 days slow |
+      | 400 days fast |
