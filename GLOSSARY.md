@@ -240,7 +240,7 @@ The weekly times the restaurant is open and takes orders.
 _Avoid_: business hours, service hours
 
 **Opening interval** ("11:30–14:30"):
-One span of a weekday in the opening hours, at the latest until 24:00 (the end of the day); a late-night opening is two intervals, one until 24:00 and one from 00:00 of the next weekday.
+One span of a weekday in the opening hours, at the latest until 24:00 (the end of the day); a late-night opening is two intervals, one until 24:00 and one from 00:00 of the next weekday, marked as the part after midnight when the backend has the night as one opening.
 _Avoid_: shift, service interval
 
 **Weekly closing day** ("Ruhetag"):

@@ -218,6 +218,18 @@ describe("a night in two rows (#722)", () => {
       "1: 17:30 to 22:00",
     ]);
   });
+
+  it("offers all of it on the evening without orders for later days", () => {
+    const shop = { rows, preorderDays: 0 };
+    const now = at("20T20:00");
+    expect(offered(now, shop)).toEqual(["0: 20:30 to 03:00"]);
+    expect(decided(now, "2026-11-21", "02:30", shop)).toEqual({
+      at: "2026-11-21T02:30:00+01:00",
+      isForLaterDay: false,
+    });
+    const wish = at("21T02:30").getTime();
+    expect(decide({ ...BERLIN, ...shop }, now.getTime(), wish)).toBe("today");
+  });
 });
 
 /** One row past midnight, and Saturday has a row from 00:00 of its own. */
