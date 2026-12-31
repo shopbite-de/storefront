@@ -82,6 +82,8 @@ export function useKeptReservations() {
     const others = (all.value ?? []).filter((kept) => kept.id !== id);
     if (now) {
       const { state, day, startsAt } = now;
+      // restored by the staff
+      if (!ENDED.includes(state)) told.delete(id);
       others.push({ id, state, day, startsAt });
       others.sort(byVisit);
     }
