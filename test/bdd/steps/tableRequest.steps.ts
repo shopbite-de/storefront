@@ -268,7 +268,12 @@ When("I tap twice on send, and the answer is lost", async ({ page }) => {
     await route.fetch();
     await route.abort();
   });
+  // a later step takes the route away: not while the abort is still to come
+  const lost = page.waitForEvent("requestfailed", (request) =>
+    request.url().endsWith("/api/reservations"),
+  );
   await sendButton(page).dblclick();
+  await lost;
 });
 
 Then(
