@@ -98,6 +98,7 @@ async function setup(seed = demoSeed()) {
     ...wishlistRoutes,
     ...contactRoutes,
     ...requestBody,
+    ...(await import("../../server/utils/keptReservations")),
     useBackend: () => backend,
     useRuntimeConfig: () => ({
       public: {

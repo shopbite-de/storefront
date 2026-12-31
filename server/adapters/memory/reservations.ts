@@ -69,8 +69,13 @@ type Start = Readonly<{ day: string; at: number }>;
 /** The restaurant's side, for the behaviour tests and the contract suite. */
 export type MemoryReservationDesk = Readonly<{
   port: ReservationPort;
-  /** The staff answers, or the time to answer is over. */
-  answer: (code: string, state: "confirmed" | "declined" | "expired") => void;
+  /** The staff answers or cancels, or the time to answer is over. */
+  answer: (
+    code: string,
+    state: "confirmed" | "declined" | "expired" | "cancelled",
+  ) => void;
+  /** The staff moves the visit, by so many minutes. */
+  move: (code: string, minutes: number) => void;
   requests: () => readonly Readonly<{
     code: string;
     request: TableRequest;
@@ -380,6 +385,15 @@ export function createMemoryReservations(
     port,
     answer: (code, state) => {
       byCode(code).state = state;
+    },
+    move: (code, minutes) => {
+      const entry = byCode(code);
+      entry.from += minutes * MINUTE_MS;
+      entry.to += minutes * MINUTE_MS;
+      entry.day = restaurantNow(
+        new Date(entry.from),
+        restaurant.schedule().timeZone,
+      ).date;
     },
     requests: () =>
       [...stored.values()].map(({ code, request, state }) => ({

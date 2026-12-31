@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { addReservationMessages } from "../../i18n/runtime/reservation";
-import type { RequestedReservation } from "../../shared/domain";
+import type {
+  FollowedReservation,
+  RequestedReservation,
+} from "../../shared/domain";
 
 // A reservation behind its secret link (#714): the code is the fragment, so
 // it reaches no server address, no log and no statistics (`trackingUrl()`).
+// Without a code the page opens the one this device keeps, or lets choose
+// (`useKeptReservations`); its link takes the place of the address then.
 assertReservationsOn();
 addReservationMessages();
 
@@ -22,10 +27,20 @@ const { config } = useShopConfig();
 const { visitTime, hasPhone, orCall } = useReservationWords();
 
 const heading = useTemplateRef<HTMLElement>("heading");
-const answered = useState<RequestedReservation | null>("table-answer");
+const answered = useState<(RequestedReservation & FollowedReservation) | null>(
+  "table-answer",
+);
+const { kept, all: allKept } = useKeptReservations();
+/** Several are kept, and the address names none. */
+const isChoosing = ref(false);
+const isForgotten = ref(false);
 function open() {
   const known = answered.value;
   answered.value = null;
+  isForgotten.value = false;
+  isChoosing.value = !code.value && kept.value.length > 1;
+  const only = kept.value[0] ?? allKept.value[0];
+  if (!code.value && only && !isChoosing.value) code.value = `~${only.id}`;
   status.open(known?.code === code.value ? known : null);
   // from the form: the router looked for the code as a place on the page
   if (known) {
@@ -34,6 +49,20 @@ function open() {
   }
 }
 onMounted(open);
+// opened by its id: from here on the address is its link
+watch(status.keptCode, (known) => {
+  if (!known || !code.value.startsWith("~")) return;
+  code.value = known;
+  void router.replace({ hash: `#${known}` });
+});
+/** Off this device: the page lets go of the code too. */
+function letGo() {
+  code.value = "";
+  status.open();
+  isForgotten.value = true;
+  void router.replace({ hash: "" });
+  void focusHeading();
+}
 // another link in the same tab
 watch(
   () => route.hash,
@@ -98,7 +127,13 @@ async function cancel() {
     >
       {{ $t("reservation.status.title") }}
     </h1>
-    <template v-if="isShown">
+    <template v-if="isForgotten">
+      <p>{{ $t("reservation.kept.forgotten") }}</p>
+      <ReservationKept v-if="kept.length" variant="list" />
+      <TableRequestCallButton block />
+    </template>
+    <ReservationKept v-else-if="isChoosing" variant="list" />
+    <template v-else-if="isShown">
       <SbLoadFailed
         v-if="problem === 'failed'"
         :title="$t('reservation.shared.failedTitle')"
@@ -111,35 +146,47 @@ async function cancel() {
       <p v-if="cancelProblem === 'tooLate'" role="alert" class="font-semibold">
         {{ orCall($t("reservation.cancel.tooLate")) }}
       </p>
-      <!-- one place for both, so an answer that comes moves nothing -->
-      <ReservationKeepLink v-if="!isEnded" :code="code" />
-      <div
-        v-else-if="config?.reservations"
-        class="flex flex-col gap-3 rounded-sb-card bg-sb-muted p-5"
-      >
-        <p class="min-h-[2lh] text-[17px] font-semibold">
-          {{ $t("reservation.status.another") }}
-        </p>
-        <SbButton variant="secondary" block :to="{ name: 'reservieren' }">{{
-          $t("reservation.status.newRequest")
-        }}</SbButton>
-      </div>
-      <TableRequestCallButton block />
-      <!-- its room stays: what is below must not move when it goes -->
-      <div class="min-h-12">
-        <SbButton
-          v-if="reservation?.canCancel"
-          variant="ghost"
-          block
-          @click="ask"
-          >{{
-            $t(
-              reservation.state === "confirmed"
-                ? "reservation.cancel.reservation"
-                : "reservation.cancel.request",
-            )
-          }}</SbButton
-        >
+      <!-- about as high in the end as before it, so that the footer stays -->
+      <div class="flex min-h-[26rem] flex-col gap-6">
+        <template v-if="!isEnded">
+          <!-- its room is there before the answer and after the last chance -->
+          <div class="min-h-[47px]">
+            <SbButton
+              v-if="reservation?.canCancel"
+              variant="secondary"
+              block
+              @click="ask"
+              >{{
+                $t(
+                  reservation.state === "confirmed"
+                    ? "reservation.cancel.reservation"
+                    : "reservation.cancel.request",
+                )
+              }}</SbButton
+            >
+          </div>
+          <ReservationKeepLink :code="code" />
+          <TableRequestCallButton block />
+          <ReservationForget
+            v-if="status.keptId.value"
+            :id="status.keptId.value"
+            @forgotten="letGo"
+          />
+        </template>
+        <template v-else>
+          <div
+            v-if="config?.reservations"
+            class="flex flex-col gap-3 rounded-sb-card bg-sb-muted p-5"
+          >
+            <p class="text-[17px] font-semibold">
+              {{ $t("reservation.status.another") }}
+            </p>
+            <SbButton variant="secondary" block :to="{ name: 'reservieren' }">{{
+              $t("reservation.status.newRequest")
+            }}</SbButton>
+          </div>
+          <TableRequestCallButton block />
+        </template>
       </div>
     </template>
     <template v-else>
@@ -158,7 +205,7 @@ async function cancel() {
       <TableRequestCallButton variant="primary" block />
     </template>
     <SbButton
-      v-if="config?.reservations && !isShown"
+      v-if="config?.reservations && !isShown && !isChoosing && !isForgotten"
       variant="ghost"
       block
       :to="{ name: 'reservieren' }"

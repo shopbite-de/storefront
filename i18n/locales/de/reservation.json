@@ -126,7 +126,9 @@
       "copied": "Link kopiert",
       "linkLabel": "Link zu dieser Seite",
       "newRequest": "Neuen Tisch anfragen",
-      "another": "Möchten Sie es zu einer anderen Zeit versuchen?"
+      "another": "Möchten Sie es zu einer anderen Zeit versuchen?",
+      "otherDevice": "Ohne diesen Link können Sie auf einem anderen Gerät nicht selbst stornieren.",
+      "otherDeviceCall": "Auf einem anderen Gerät ohne diesen Link rufen Sie uns bitte an, dann stornieren wir für Sie."
     },
     "cancel": {
       "request": "Anfrage zurückziehen",
@@ -137,6 +139,20 @@
       "keep": "Nein, behalten",
       "tooLate": "Online lässt sich das nicht mehr stornieren.",
       "failed": "Wir wissen nicht, ob die Absage angekommen ist. Bitte versuchen Sie es noch einmal."
+    },
+    "kept": {
+      "label": "Ihre Reservierungen auf diesem Gerät",
+      "table": "Ihr Tisch",
+      "tables": "Ihr Tisch und 1 weiterer Termin | Ihr Tisch und {count} weitere Termine",
+      "request": "Ihre Tischanfrage",
+      "requests": "Ihre Tischanfrage und 1 weiterer Termin | Ihre Tischanfrage und {count} weitere Termine",
+      "open": "Ansehen oder stornieren",
+      "forget": "Auf diesem Gerät nicht mehr anzeigen",
+      "forgetTitle": "Nicht mehr anzeigen?",
+      "forgetText": "Ihre Reservierung bleibt bestehen. Zu dieser Seite kommen Sie danach nur noch mit dem Link.",
+      "forgetConfirm": "Nicht mehr anzeigen",
+      "forgetFailed": "Das hat nicht geklappt. Bitte versuchen Sie es noch einmal.",
+      "forgotten": "Dieses Gerät zeigt Ihren Tisch nicht mehr an. Die Reservierung selbst ist nicht storniert."
     }
   }
 }

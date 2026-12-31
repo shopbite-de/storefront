@@ -118,6 +118,7 @@ export function stubNitro(globals: Record<string, unknown> = {}) {
         data: input.data,
       }),
     getRouterParam: (event: TestEvent, name: string) => event.params?.[name],
+    parseCookies: () => ({}),
     // the specs' events carry their parsed body (`readBody`)
     readRawBody: async () => undefined,
     getQuery: (event: TestEvent) => event.query ?? {},

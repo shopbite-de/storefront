@@ -17,7 +17,8 @@ import { readSmallBody } from "./requestBody";
  * Table requests behind the BFF (#714): `/api/reservations/*`. All are POST
  * with a JSON body, reads too: the code of a reservation is a secret and
  * must stand in no address, and the options depend on the moment. Private,
- * same-origin, no session is read or created. The backend's limits see the
+ * same-origin, no session is read or created: what this device keeps has
+ * cookies of its own (`keptReservations.ts`). The backend's limits see the
  * visitor through the address chain. Off (`reservations_off`) while the
  * feature is in preview and this shop has not switched it on.
  */
@@ -109,6 +110,11 @@ export function reservationCode(body: unknown): string {
     throw new DomainError("not_found", "There is no such reservation.");
   }
   return code;
+}
+
+/** The id of a kept reservation; it becomes the name of a cookie. */
+export function keptReservationId(body: unknown): string {
+  return matching(fieldsOf(body).kept, "kept", /^[\w-]{16}$/);
 }
 
 /** One of the routes: its body checked by `read`, answered by `ask`. */

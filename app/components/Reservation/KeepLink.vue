@@ -4,6 +4,9 @@
  * refuses the clipboard: then it can be copied by hand.
  */
 const props = defineProps<{ code: string }>();
+const { hasPhone } = useReservationWords();
+/** Kept on this device and not answered yet: its code is not known here. */
+const isReady = computed(() => !props.code.startsWith("~"));
 const link = ref("");
 const isCopied = ref(false);
 const field = useTemplateRef<HTMLInputElement>("field");
@@ -38,7 +41,13 @@ async function copy() {
       :aria-label="$t('reservation.status.linkLabel')"
       class="min-h-[50px] w-full rounded-sb-control border-[1.5px] border-sb-control bg-sb-surface px-3.5 text-base text-sb-ink focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-sb-focus"
     />
-    <SbButton v-else variant="secondary" block @click="copy">
+    <SbButton
+      v-else
+      variant="secondary"
+      block
+      :disabled="!isReady"
+      @click="copy"
+    >
       <template v-if="isCopied" #leading><SbIcon name="check" /></template>
       <span aria-live="polite">{{
         $t(
@@ -48,5 +57,14 @@ async function copy() {
         )
       }}</span>
     </SbButton>
+    <p class="text-sm text-sb-ink-muted">
+      {{
+        $t(
+          hasPhone
+            ? "reservation.status.otherDeviceCall"
+            : "reservation.status.otherDevice",
+        )
+      }}
+    </p>
   </div>
 </template>

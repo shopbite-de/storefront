@@ -43,6 +43,10 @@ export function useCustomer() {
   const orders = useState<unknown>("account-orders", () => null);
   // nor who orders (`useCheckoutOrderer`)
   const orderer = useState<Orderer | null | undefined>("checkout-orderer");
+  const kept = useState<unknown>("kept-reservations");
+  const forgetKept = () => {
+    if (kept.value) kept.value = undefined;
+  };
   const switchTo = (next: Customer | null) => {
     if (orderer.value && orderer.value.customer.id !== next?.id) {
       orderer.value = undefined;
@@ -77,8 +81,17 @@ export function useCustomer() {
     return next;
   }
 
-  async function logout(): Promise<void> {
-    await write("/api/account/logout", "POST");
+  /**
+   * `keepsReservations`: the guest only takes an order off this device; a
+   * real logout takes the reservations it keeps along (#714).
+   */
+  async function logout(keepsReservations = false): Promise<void> {
+    await write(
+      "/api/account/logout",
+      "POST",
+      keepsReservations ? { keepsReservations } : undefined,
+    );
+    if (!keepsReservations) forgetKept();
     switchTo(null);
     // also when the customer was never loaded in this tab
     switchAccount();
@@ -151,6 +164,7 @@ export function useCustomer() {
 
   async function deleteAccount(): Promise<void> {
     await write("/api/account", "DELETE");
+    forgetKept();
     switchTo(null);
   }
 

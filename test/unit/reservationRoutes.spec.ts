@@ -5,7 +5,7 @@ import { stubNitro } from "./nitroStubs";
 
 /**
  * Table requests behind the BFF (#714): checked, private, same-origin, no
- * session, the visitor's address for the backend's limits, and neither the
+ * visitor session, the visitor's address for the backend's limits, and neither the
  * code of a link nor a guest's name or number in an answer's error or a log.
  */
 const CODE = "Kq3vT0aQ9_sX-81mPq7TrVbKq3vT0aQ9_sX-81mPq7T";
@@ -53,16 +53,22 @@ beforeEach(async () => {
     ...(await import("../../server/utils/domainHttp")),
     ...(await import("../../server/utils/visitorSession")),
     ...(await import("../../server/utils/reservationRoutes")),
+    ...(await import("../../server/utils/keptReservations")),
     useBackend: () => backend,
     useRuntimeConfig: () => ({
       shopBite: { feature },
+      visitorSession: { password: "route-test-session-password-0123456789" },
       public: {
         storeUrl: "http://localhost:3000",
         shopBite: { feature: { demoBanner } },
       },
     }),
     getCookie: cookies,
-    setCookie: cookies,
+    // the reservation has one of its own (`keptReservations.spec.ts`)
+    setCookie: (_: unknown, name: string) => {
+      if (!name.startsWith("shopbite-table-")) cookies(name);
+    },
+    deleteCookie: cookies,
     getRequestHeader: (
       event: { headers: Record<string, string> },
       name: string,
@@ -197,7 +203,9 @@ describe("table requests behind the BFF (#714)", () => {
   ] as const)(
     "passes the visitor's address chain on with %s",
     async (route, method, body) => {
-      const send = vi.fn().mockResolvedValue({});
+      const send = vi
+        .fn()
+        .mockResolvedValue({ code: CODE, state: "declined", endsAt: "" });
       backend = {
         ...backend,
         reservations: { ...backend.reservations, [method]: send },

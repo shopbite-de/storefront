@@ -95,7 +95,7 @@ export interface Backend {
   offerTables(seats: readonly number[]): Promise<void>;
   /** The restaurant answers the newest request (memory only). */
   answerTableRequest(
-    answer: "confirmed" | "declined" | "expired",
+    answer: "confirmed" | "declined" | "expired" | "cancelled" | "moved",
   ): Promise<void>;
   /** The requests for a table it took (memory only). */
   tableRequests(): Promise<
