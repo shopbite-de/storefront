@@ -8,23 +8,32 @@ const REFRESH_LIMIT_MS = 15_000;
 const FORGET_LIMIT_MS = 15_000;
 const ENDED: readonly string[] = ["declined", "cancelled", "over"];
 
-/** Browser only: counts what the guest did, which beats a running refresh. */
-let changes = 0;
+/** Browser only: when this page asked last. */
+let askedAt = -Infinity;
+/** Browser only: those whose end the guest has seen on this page. */
+const told = new Set<string>();
+let isTelling = false;
 
-/** When this tab asked last, also before a reload. */
+/** How long ago this tab asked, also before a reload. */
 function askedAgo(): number {
+  let last = askedAt;
   try {
-    const ago = Date.now() - Number(sessionStorage.getItem(KEY));
-    return ago >= 0 ? ago : Infinity;
+    last = Number(sessionStorage.getItem(KEY));
   } catch {
-    return Infinity;
+    // no storage: known to this page only
   }
+  const ago = Date.now() - last;
+  return ago >= 0 ? ago : Infinity;
 }
+
+const byVisit = (one: KeptReservation, other: KeptReservation) =>
+  Date.parse(one.startsAt) - Date.parse(other.startsAt);
 
 /**
  * The reservations this device keeps (#714): known with the page, from the
  * server (`server/utils/keptReservations.ts`), asked for once a minute at the
- * most, and only while there is one. The states and events are the table in
+ * most, and only while there is one. One that has ended stays until the guest
+ * has seen it (`useTelling`), and then for this page. The states and events are the table in
  * `test/nuxt/useKeptReservations.test.ts`; change it there first.
  */
 export function useKeptReservations() {
@@ -35,18 +44,24 @@ export function useKeptReservations() {
   /** How they stand now; without an answer they stay as they were known. */
   async function refresh(): Promise<void> {
     if (!all.value?.length || askedAgo() < REFRESH_AFTER_MS) return;
+    askedAt = Date.now();
     try {
-      sessionStorage.setItem(KEY, String(Date.now()));
+      sessionStorage.setItem(KEY, String(askedAt));
     } catch {
-      // no storage: each page asks once
+      // no storage
     }
-    const before = changes;
+    const since = keptMoment();
     try {
       const { reservations } = await postReservation<{
         reservations: KeptReservation[];
       }>("/kept", {}, REFRESH_LIMIT_MS);
-      if (before !== changes || !Array.isArray(reservations)) return;
-      all.value = reservations;
+      if (!Array.isArray(reservations) || areAllForgotten(since)) return;
+      // one the guest changed meanwhile is known better here
+      const isNewer = ({ id }: KeptReservation) => hasKeptChanged(id, since);
+      all.value = [
+        ...reservations.filter((one) => !isNewer(one) && !told.has(one.id)),
+        ...(all.value ?? []).filter((one) => isNewer(one) || told.has(one.id)),
+      ].sort(byVisit);
     } catch (error) {
       console.error(
         "[reservation] kept",
@@ -55,18 +70,22 @@ export function useKeptReservations() {
     }
   }
 
-  /** What another answer said about one; null: it is not kept any more. */
-  function note(id: string, now: Reservation | null): void {
-    changes++;
+  /**
+   * What another answer said about one; null: it is not kept any more.
+   * `since`: when that was asked for (`keptMoment`). False when the guest has
+   * forgotten it meanwhile.
+   */
+  function note(id: string, now: Reservation | null, since?: number): boolean {
+    if (since !== undefined && hasKeptChanged(id, since)) return false;
+    noteKeptChange(id);
     const others = (all.value ?? []).filter((kept) => kept.id !== id);
-    if (now && !ENDED.includes(now.state)) {
+    if (now) {
       const { state, day, startsAt } = now;
       others.push({ id, state, day, startsAt });
-      others.sort(
-        (one, other) => Date.parse(one.startsAt) - Date.parse(other.startsAt),
-      );
+      others.sort(byVisit);
     }
     if (all.value || others.length) all.value = others;
+    return true;
   }
 
   /** Takes it off this device; the reservation itself stays. */
@@ -75,9 +94,35 @@ export function useKeptReservations() {
     note(id, null);
   }
 
-  /** Those that ended were told: the next page no longer shows them. */
-  function dropEnded(): void {
-    all.value = all.value?.filter(({ state }) => !ENDED.includes(state));
+  /**
+   * The guest has seen how these ended: this device forgets them. Without an
+   * answer the next page shows them again. One after the other, because each
+   * answer sets the same cookie.
+   */
+  async function tell(ids: readonly string[]): Promise<void> {
+    if (isTelling) return;
+    isTelling = true;
+    try {
+      for (const id of ids) {
+        if (told.has(id)) continue;
+        await postReservation("/forget", { kept: id }, FORGET_LIMIT_MS);
+        told.add(id);
+        noteKeptChange(id);
+      }
+    } catch (error) {
+      console.error(
+        "[reservation] told",
+        domainErrorCode(error) ?? "no answer",
+      );
+    } finally {
+      isTelling = false;
+    }
+  }
+
+  /** The next page no longer shows what the guest was told. */
+  function dropTold(): void {
+    if (!all.value?.some(({ id }) => told.has(id))) return;
+    all.value = all.value.filter(({ id }) => !told.has(id));
   }
 
   return {
@@ -91,6 +136,7 @@ export function useKeptReservations() {
     refresh,
     note,
     forget,
-    dropEnded,
+    tell,
+    dropTold,
   };
 }

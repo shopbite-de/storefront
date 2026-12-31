@@ -37,7 +37,8 @@ const CANCEL_LIMIT = 20_000;
  *
  * The code goes into the bodies of the requests only. Instead of a code
  * there may be `~<id>` of one this device keeps: `keptCode` then is the
- * code from its first answer.
+ * code from its first answer. An answer that was asked for before the guest
+ * took it off the device, or logged out, does not bring it back.
  */
 export function useReservation(code: Readonly<Ref<string>>) {
   const { note } = useKeptReservations();
@@ -98,11 +99,14 @@ export function useReservation(code: Readonly<Ref<string>>) {
       return answer;
     });
 
-  function take({ code: itsCode, kept, ...answer }: FollowedReservation) {
+  function take(
+    { code: itsCode, kept, ...answer }: FollowedReservation,
+    since = keptMoment(),
+  ) {
     const id = kept ?? keptId.value;
     // without the cookie this device does not keep it, whatever it was told
-    if (id) note(id, kept ? answer : null);
-    keptId.value = kept ?? null;
+    const isKept = !!id && note(id, kept ? answer : null, since) && !!kept;
+    keptId.value = isKept ? kept : null;
     if (itsCode) keptCode.value = itsCode;
     reservation.value = answer;
     problem.value = null;
@@ -130,11 +134,12 @@ export function useReservation(code: Readonly<Ref<string>>) {
     askedAt = performance.now();
     askedAtDevice = Date.now();
     const isNewest = order.ask();
+    const since = keptMoment();
     isLoading.value = true;
     try {
       const answer = await read("/status", READ_LIMIT);
       if (running !== mine) return;
-      if (isNewest()) take(answer);
+      if (isNewest()) take(answer, since);
     } catch (error) {
       if (running !== mine) return;
       if (isNewest(false)) fail(error);
@@ -153,10 +158,11 @@ export function useReservation(code: Readonly<Ref<string>>) {
     running = undefined;
     order.outdate();
     const of = code.value;
+    const since = keptMoment();
     let isDone = true;
     try {
       const answer = await read("/cancel", CANCEL_LIMIT);
-      if (of === code.value) take(answer);
+      if (of === code.value) take(answer, since);
     } catch (error) {
       const reason = domainErrorCode(error);
       console.error("[reservation] cancel", reason ?? "no answer");
@@ -165,7 +171,7 @@ export function useReservation(code: Readonly<Ref<string>>) {
         const { reservation: now } = domainErrorDetails(error);
         if (now) {
           const kept = keptId.value ?? undefined;
-          take({ ...(now as Reservation), ...(kept && { kept }) });
+          take({ ...(now as Reservation), ...(kept && { kept }) }, since);
         }
         cancelProblem.value = "tooLate";
       } else if (reason === "not_found" || reason === "reservations_off") {

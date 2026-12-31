@@ -84,17 +84,11 @@ function skipToContent() {
 
 const route = useRoute();
 
-// Tables this device keeps (#714), known from the server's render: a shop
-// or visitor without one loads and asks nothing for it. The two pages about
-// tables show them themselves.
+// Tables this device keeps (#714), known with the page: a shop or visitor
+// without one loads and asks nothing for it. The bar knows where to show
+// them, and asks how they stand also while it shows nothing.
 const kept = useState<readonly KeptReservation[] | undefined>(
   "kept-reservations",
-);
-const showsKept = computed(
-  () =>
-    !!kept.value?.some(({ state }) => state !== "off") &&
-    route.name !== "reservieren" &&
-    route.name !== "reservierung",
 );
 
 const siteConfig = useSiteConfig();
@@ -152,7 +146,7 @@ useSeoMeta({
     >
     <LazyDemoBanner v-if="shopBite.feature.demoBanner" />
     <Header />
-    <LazyReservationKept v-if="showsKept" variant="bar" />
+    <LazyReservationKept v-if="kept?.length" variant="bar" />
     <main id="inhalt" tabindex="-1" class="min-h-[60vh] focus:outline-none">
       <NuxtLayout>
         <NuxtPage />

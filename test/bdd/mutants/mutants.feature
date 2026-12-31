@@ -1931,11 +1931,10 @@ Feature: Mutants of the behaviour scenarios
     Then the shop shows no table of mine
 
   @fail
-  Scenario: M262 a page without a table said to have its link
+  Scenario: M262 a code said to be out of the address that holds it
     Given guests can ask for tables of 2, 4 and 4 online
-    When I open the link of a table that does not exist
-    And I open the link of a table without its code
-    Then the address is the link of my table
+    And I have asked for a table for 2 tomorrow at "19:00"
+    Then the address holds no code, but I can copy the link
 
   @fail
   Scenario: M263 the link of a table said to be none
@@ -1979,6 +1978,33 @@ Feature: Mutants of the behaviour scenarios
     Given guests can ask for tables of 2, 4 and 4 online
     When I open the start page
     Then the page and what a script can read hold no code
+
+  @fail
+  Scenario: M269 the wishlist said to be reached from the start page
+    Given guests can ask for tables of 2, 4 and 4 online
+    When I open the start page
+    Then I am on the wishlist, and its address holds no code
+
+  @fail
+  Scenario: M270 a table that is shown said to be hidden
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I close the browser and come back to the start page
+    Then the shop shows no table, but keeps it
+
+  @fail
+  Scenario: M271 a table that waits said to have been told
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I close the browser and come back to the start page
+    And I have had a moment to read it
+
+  @fail
+  Scenario: M272 a table said to be gone although nobody took it off
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I close the browser and come back to the start page
+    Then the late answer has brought no table back
 
   @fail
   Scenario: M277 a table said to be at another time
