@@ -1,4 +1,3 @@
-import { keptReservations } from "../utils/keptReservations";
 import { isFeatureOn } from "../utils/previewFeature";
 
 /**
@@ -8,13 +7,9 @@ import { isFeatureOn } from "../utils/previewFeature";
  */
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook("request", (event) => {
-    const hasReservations = isFeatureOn(
+    event.context.shopbiteHasReservations = isFeatureOn(
       "reservations",
       useRuntimeConfig(event),
     );
-    event.context.shopbiteHasReservations = hasReservations;
-    // for `app/plugins/kept-reservations.server.ts`; no backend is asked
-    event.context.shopbiteKeptReservations = () =>
-      hasReservations ? keptReservations(event) : [];
   });
 });

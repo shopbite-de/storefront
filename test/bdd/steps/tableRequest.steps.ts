@@ -60,6 +60,8 @@ const watchShifts = (page: Page) =>
     }).observe({ type: "layout-shift" });
   });
 
+/** The code of the newest request. */
+const codes = new WeakMap<Page, string>();
 async function askForTable(page: Page, people: number, time: string) {
   await page.setViewportSize(SCREENS.phone);
   await page.clock.install();
@@ -68,6 +70,7 @@ async function askForTable(page: Page, people: number, time: string) {
   await enterDetails(page);
   await sendButton(page).click();
   await expect(state(page)).toContainText("Angefragt");
+  codes.set(page, new URL(page.url()).hash.slice(1));
   await waitForHydration(page);
   await watchShifts(page);
 }
@@ -165,7 +168,7 @@ When(
 );
 
 Then("my table is {string}", async ({ page }, title: string) => {
-  await expect(page).toHaveURL(/\/reservierung\/?#[\w-]{20,}$/);
+  await expect(page).toHaveURL(/\/reservierung\/?#(~[\w-]{16}|[\w-]{20,})$/);
   await expect(state(page)).toHaveText(new RegExp(`^\\s*${escape(title)}`));
 });
 
@@ -420,7 +423,7 @@ Then(
   "its code stood in no address, referrer, statistics or message",
   async ({ page }) => {
     await noteStatistics(page);
-    const code = new URL(page.url()).hash.slice(1);
+    const code = codes.get(page)!;
     const seen = told.get(page)!;
     expect(code).toMatch(/^[\w-]{43}$/);
     // the statistics did report the page
@@ -890,6 +893,9 @@ Then("the shop tells me {string}", async ({ page }, word: string) => {
   await expect(keptTables(page)).not.toContainText("Ihr Tisch");
   await expect(keptTables(page).getByRole("link")).toHaveCount(0);
 });
+When("I have had a moment to read it", ({ page }) =>
+  expect.poll(() => tableCookies(page)).toEqual([]),
+);
 Then("the shop shows no table of mine", async ({ page }) => {
   await expect(page.getByRole("heading").first()).toBeVisible();
   await expect(keptTables(page)).toHaveCount(0);
@@ -903,8 +909,15 @@ const tableCookies = async (page: Page) =>
 When("I open my table from there", ({ page }) =>
   keptTables(page).getByRole("link").click(),
 );
-Then("the address is the link of my table", async ({ page }) => {
-  await expect(page).toHaveURL(/\/reservierung\/?#[\w-]{43}$/);
+Then("the address holds no code, but I can copy the link", async ({ page }) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await main(page).getByRole("button", { name: "Link kopieren" }).click();
+  await expect(
+    main(page).getByRole("button", { name: "Link kopiert" }),
+  ).toBeVisible();
+  const link = `${new URL(STATUS, page.url())}#${codes.get(page)}`;
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
+  expect(page.url()).not.toContain(codes.get(page));
 });
 Then("the address is no link of a table", async ({ page }) => {
   await expect(page).toHaveURL(/\/reservierung\/?$/);
@@ -925,7 +938,7 @@ Then("I see {string} without scrolling", async ({ page }, name: string) => {
   expect(border).not.toBe(NONE);
   expect(fill).toBe(
     await main(page)
-      .getByRole("button", { name: "Link kopieren" })
+      .getByRole("button", { name: /^Link kopier(en|t)$/ })
       .evaluate((element) => getComputedStyle(element).backgroundColor),
   );
 });
@@ -953,7 +966,7 @@ Then(
 When("I choose the one at {string}", ({ page }, time: string) =>
   keptTables(page).getByRole("link", { name: time }).click(),
 );
-When("I take the table off this device", async ({ page }) => {
+async function hide(page: Page) {
   await main(page)
     .getByRole("button", { name: "Auf diesem Gerät nicht mehr anzeigen" })
     .click();
@@ -961,7 +974,8 @@ When("I take the table off this device", async ({ page }) => {
     .getByRole("alertdialog")
     .getByRole("button", { name: "Nicht mehr anzeigen" })
     .click();
-});
+}
+When("I take the table off this device", ({ page }) => hide(page));
 
 const others = new WeakMap<Page, Page>();
 When("I open the link on another device", async ({ page }) => {
@@ -1030,4 +1044,112 @@ When("I go to my table with the keyboard", async ({ page }) => {
   }
   await expect(link).toBeFocused();
   await page.keyboard.press("Enter");
+});
+
+/** Within the app, as every link of the shop does. */
+const goOn = (page: Page, path: string, loadsFor = 0) =>
+  page.evaluate(
+    ([to, ms]) => {
+      type Router = {
+        push(to: string): Promise<unknown>;
+        beforeResolve(guard: () => Promise<void>): () => void;
+      };
+      const { $router } = (
+        window as unknown as { useNuxtApp(): { $router: Router } }
+      ).useNuxtApp();
+      // the script of the page takes its time
+      const loaded = $router.beforeResolve(async () => {
+        loaded();
+        await new Promise((resolve) => setTimeout(resolve, ms));
+      });
+      void $router.push(to);
+    },
+    [path, loadsFor] as const,
+  );
+const late = (page: Page, pattern: string, ms: number) =>
+  page.route(pattern, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    await route.continue().catch(() => {});
+  });
+const NEXT = { menu: "/Speisekarte/Pizza/", wishlist: "/merkliste" };
+When(
+  /^I open my table and go on to the (menu|wishlist) before the shop has answered$/,
+  async ({ page }, name: string) => {
+    await late(page, "**/api/reservations/status", 800);
+    for (const data of ["resolve-path", "listing/", "menu/sections/"]) {
+      await late(page, `**/api/${data}**`, 1_500);
+    }
+    await keptTables(page).getByRole("link").click();
+    await page.waitForURL(`**${STATUS}**`);
+    const answered = page.waitForResponse("**/api/reservations/status");
+    // the menu waits for its data, the wishlist only for its script
+    await goOn(
+      page,
+      NEXT[name as keyof typeof NEXT],
+      name === "wishlist" ? 1_500 : 0,
+    );
+    await answered;
+    await page.waitForTimeout(3_000);
+  },
+);
+Then(
+  /^I am on the (menu|wishlist), and its address holds no code$/,
+  async ({ page }, name: string) => {
+    const { pathname, hash } = new URL(page.url());
+    expect(pathname + hash).toBe(NEXT[name as keyof typeof NEXT]);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      name === "menu" ? /Pizza/ : /Merkliste/,
+    );
+  },
+);
+
+When("a minute passes and I go on to the contact page", async ({ page }) => {
+  await page.clock.fastForward(61_000);
+  await goOn(page, "/kontakt");
+  await page.waitForURL("**/kontakt");
+});
+Then("the shop shows no table, but keeps it", async ({ page }) => {
+  await expect(page.getByRole("heading").first()).toBeVisible();
+  await expect(keptTables(page)).toHaveCount(0);
+  expect(await tableCookies(page)).toHaveLength(1);
+});
+
+Then("the late answer has brought no table back", async ({ page }) => {
+  await expect(page.getByRole("heading").first()).toBeVisible();
+  expect(await tableCookies(page)).toHaveLength(1);
+  await expect(keptTables(page)).toHaveCount(0);
+});
+When(
+  "I take the table off this device while another tab still waits for an answer",
+  async ({ page }) => {
+    // what the other tab's answer will set when it arrives at last
+    const context = page.context();
+    const late = (await context.cookies()).filter(({ name }) =>
+      name.includes("shopbite-table-"),
+    );
+    expect(late).toHaveLength(1);
+    await hide(page);
+    await expect(main(page)).toContainText("Dieses Gerät zeigt Ihren Tisch");
+    await context.addCookies(late);
+  },
+);
+
+When("a tab in the background loads the shop", async ({ page }) => {
+  const tab = await page.context().newPage();
+  await tab.addInitScript(() => {
+    Object.defineProperty(document, "visibilityState", { get: () => "hidden" });
+    Object.defineProperty(document, "hidden", { get: () => true });
+  });
+  await gotoHydrated(tab, "/");
+  await tab.waitForTimeout(2_500);
+  await tab.close();
+});
+
+When("I close the browser and come back to the wishlist", ({ page }) =>
+  comeBack(page, "/merkliste"),
+);
+When("I open the wishlist", ({ page }) => gotoHydrated(page, "/merkliste"));
+When("I go on to the page for a table", async ({ page }) => {
+  await goOn(page, FORM);
+  await page.waitForURL(`**${FORM}`);
 });

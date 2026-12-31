@@ -25,5 +25,7 @@ export default defineNuxtConfig({
   // both apply (modules/locale.ts merges them per path)
   routeRules: {
     "/merkliste": { headers: { "x-shop-rule": "wishlist" } },
+    // a page for everybody (test/layer/cached-page.test.mjs)
+    "/impressum": { swr: 60 },
   },
 });

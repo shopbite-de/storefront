@@ -76,6 +76,8 @@ export type MemoryReservationDesk = Readonly<{
   ) => void;
   /** The staff moves the visit, by so many minutes. */
   move: (code: string, minutes: number) => void;
+  /** Reservations off altogether: nobody gets an answer about one. */
+  switchOff: (isOff: boolean) => void;
   requests: () => readonly Readonly<{
     code: string;
     request: TableRequest;
@@ -96,6 +98,7 @@ export function createMemoryReservations(
   const now = restaurant.now ?? Date.now;
   const stored = new Map<string, Stored>();
   const sent = new Map<string, number[]>();
+  let isOff = false;
 
   function offer(): ReservationOffer {
     const offered = restaurant.offer();
@@ -293,6 +296,12 @@ export function createMemoryReservations(
     if (sent.size > MAX_STORED) sent.delete(sent.keys().next().value!);
   }
 
+  function refuseWhenOff() {
+    if (isOff) {
+      throw new DomainError("reservations_off", "Reservations are off.");
+    }
+  }
+
   function byCode(code: string): Stored {
     // also while guests cannot ask: whoever has asked keeps the answer
     const entry = stored.get(code);
@@ -365,8 +374,12 @@ export function createMemoryReservations(
       if (stored.size > MAX_STORED) stored.delete(stored.keys().next().value!);
       return deepFreeze({ ...shown(entry), code: entry.code });
     },
-    getReservation: async (code) => shown(byCode(code)),
+    getReservation: async (code) => {
+      refuseWhenOff();
+      return shown(byCode(code));
+    },
     cancel: async (code) => {
+      refuseWhenOff();
       const entry = byCode(code);
       const reservation = shown(entry);
       if (reservation.state === "cancelled") return reservation;
@@ -385,6 +398,9 @@ export function createMemoryReservations(
     port,
     answer: (code, state) => {
       byCode(code).state = state;
+    },
+    switchOff: (off) => {
+      isOff = off;
     },
     move: (code, minutes) => {
       const entry = byCode(code);

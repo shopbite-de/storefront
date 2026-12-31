@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { defineComponent, h, ref } from "vue";
+import { useCustomer } from "~/composables/useCustomer";
 import { useReservation } from "~/composables/useReservation";
 import { forgetShopTime } from "~/utils/shopClock";
 import type { Reservation, ReservationState } from "../../shared/domain";
@@ -35,7 +36,8 @@ import type { Reservation, ReservationState } from "../../shared/domain";
  * | the id of a kept one       | 404                      | "unknown", kept no more          |
  * | the request's own answer   | cookies are blocked      | not kept                         |
  * | kept                       | answered: still kept     | noted with its state and time    |
- * | kept                       | answered: not kept, final| kept no more                     |
+ * | kept                       | answered: not kept       | kept no more                     |
+ * | kept                       | logout, asked before it  | shown, but not kept again        |
  */
 const NOW = new Date("2027-01-08T12:00:00Z");
 const CODE = "a".repeat(32);
@@ -364,6 +366,19 @@ describe("one this device keeps", () => {
     expect(kept()).toBe(`${ID} confirmed`);
     fetched.mockResolvedValue(reservation("cancelled"));
     await status.cancel();
+    expect(kept()).toBe("");
+    expect(status.keptId.value).toBeNull();
+  });
+
+  it("is not kept again by an answer from before the logout", async () => {
+    let answer!: (value: unknown) => void;
+    fetched.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const { status } = await opened(`~${ID}`);
+    fetched.mockResolvedValue(null);
+    await useCustomer().logout();
+    answer({ ...isKept("confirmed"), code: CODE });
+    await wait(0);
+    expect(status.reservation.value?.state).toBe("confirmed");
     expect(kept()).toBe("");
     expect(status.keptId.value).toBeNull();
   });

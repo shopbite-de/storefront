@@ -3,6 +3,7 @@ import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { flushPromises } from "@vue/test-utils";
 import Kept from "~/components/Reservation/Kept.vue";
 import Forget from "~/components/Reservation/Forget.vue";
+import { useCustomer } from "~/composables/useCustomer";
 import { useKeptReservations } from "~/composables/useKeptReservations";
 import type { KeptReservation, Reservation } from "../../shared/domain";
 
@@ -17,14 +18,19 @@ import type { KeptReservation, Reservation } from "../../shared/domain";
  * | asked, expired | page                               | "Ihre Tischanfrage", never "Ihr Tisch"  |
  * | several        | bar                                | the next one and how many more          |
  * | several        | list                               | each with its own link                  |
- * | switched off   | page                               | not shown                               |
+ * | switched off   | page                               | not shown, but asked as any other       |
  * | kept           | page opened                        | asked once, no more within a minute     |
- * | kept           | back to the page after a minute    | asked again                             |
+ * | kept           | next page, back to the tab         | asked again, once a minute at the most  |
+ * | kept           | tab hidden or prerendered          | nothing asked, nothing told             |
  * | kept           | moved, confirmed                   | the new time and words, same place      |
  * | kept           | declined, cancelled, over          | told in its place without a link        |
+ * | ended          | in view for a second               | told: this device forgets it            |
+ * | ended          | passed by, or hidden               | the next page has it                    |
+ * | ended          | telling got no answer              | the next page has it                    |
  * | told           | next page                          | gone                                    |
  * | kept           | no answer                          | stays as last known                     |
- * | asked for      | the guest changes one meanwhile    | the late answer is dropped              |
+ * | asked for      | the guest changes one meanwhile    | that one stays, the others are answered |
+ * | asked for      | logout, account deleted meanwhile  | the late answer is dropped              |
  * | kept           | taken off the device               | gone                                    |
  * | kept           | that got no answer                 | stays, and the question says so         |
  * | storage blocked| page opened                        | asked, once per page                    |
@@ -60,15 +66,40 @@ async function shown(variant: "bar" | "list", ...kept: KeptReservation[]) {
 }
 const text = () => page!.text().replace(/\s+/g, " ");
 const links = () =>
-  [...(page!.element as HTMLElement).querySelectorAll("a")].map((link) =>
-    link.getAttribute("href"),
-  );
+  page!
+    .findAll("a")
+    .map((link: { attributes(name: string): string | undefined }) =>
+      link.attributes("href"),
+    );
 /** The app of the test environment asks for other things. */
 const asks = () =>
   fetched.mock.calls.filter(([path]) => path === "/api/reservations/kept");
 const look = () => document.dispatchEvent(new Event("visibilitychange"));
 
+let visibility: DocumentVisibilityState = "visible";
+let isInView = true;
+/** The browser of the tests has none. */
+class InView {
+  constructor(private readonly tell: (entries: unknown[]) => void) {}
+  observe() {
+    this.tell([{ isIntersecting: isInView }]);
+  }
+  unobserve() {}
+  disconnect() {}
+}
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const forgets = () =>
+  fetched.mock.calls
+    .filter(([path]) => path === "/api/reservations/forget")
+    .map(([, { body }]) => body.kept);
+
 beforeEach(() => {
+  visibility = "visible";
+  isInView = true;
+  vi.stubGlobal("IntersectionObserver", InView);
+  vi.spyOn(document, "visibilityState", "get").mockImplementation(
+    () => visibility,
+  );
   sessionStorage.clear();
   fetched.mockReset();
   fetched.mockRejectedValue(new TypeError("Failed to fetch"));
@@ -79,6 +110,7 @@ afterEach(() => {
   page?.unmount();
   page = undefined;
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -168,13 +200,73 @@ describe("how they stand now", () => {
     ["cancelled", "Storniert"],
     ["over", "Vorbei"],
   ] as const)("tells %s once and offers it no more", async (now, word) => {
-    answers(one({ state: now }));
-    await shown("bar", one());
+    const id = word.padEnd(16, "x");
+    answers(one({ id, state: now }));
+    await shown("bar", one({ id }));
     expect(text()).toContain(word);
     expect(text()).not.toContain("Ihr Tisch");
     expect(links()).toEqual([]);
-    useKeptReservations().dropEnded();
+    expect(forgets()).toEqual([]);
+    await pause(1_100);
+    expect(forgets()).toEqual([id]);
+    // it stays where it is, the next page has it no more
+    expect(text()).toContain(word);
+    useKeptReservations().dropTold();
     expect(state().value).toEqual([]);
+  });
+
+  it("is told only when the guest could see it", async () => {
+    const ended = one({ id: "seen".padEnd(16, "x"), state: "declined" });
+    answers(ended);
+    visibility = "hidden";
+    await shown("bar", ended);
+    await pause(1_100);
+    expect(asks()).toEqual([]);
+    expect(forgets()).toEqual([]);
+    page!.unmount();
+    // passed by, on the way to another page
+    visibility = "visible";
+    await shown("bar", ended);
+    await pause(200);
+    page!.unmount();
+    // scrolled out of view
+    isInView = false;
+    await shown("bar", ended);
+    await pause(1_100);
+    expect(forgets()).toEqual([]);
+    useKeptReservations().dropTold();
+    expect(state().value).toEqual([ended]);
+  });
+
+  it("is told again when this device could not forget it", async () => {
+    const ended = one({ id: "lost".padEnd(16, "x"), state: "declined" });
+    await shown("list", ended);
+    await pause(1_100);
+    expect(forgets()).toHaveLength(1);
+    useKeptReservations().dropTold();
+    expect(state().value).toEqual([ended]);
+  });
+
+  it("asks again while none is known because reservations are off", async () => {
+    answers(one());
+    await shown("bar", one({ state: "off" }));
+    expect(asks()).toHaveLength(1);
+    expect(text()).toContain("Ihr Tisch");
+  });
+
+  it("asks again on the next page, once a minute at the most", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    answers(one());
+    await shown("bar", one());
+    const router = useRouter();
+    await router.push("/kontakt");
+    await flushPromises();
+    expect(asks()).toHaveLength(1);
+    vi.setSystemTime(Date.now() + 60_000);
+    await router.push("/impressum");
+    await flushPromises();
+    expect(asks()).toHaveLength(2);
+    await router.push("/");
   });
 
   it("stays as last known without an answer", async () => {
@@ -184,12 +276,33 @@ describe("how they stand now", () => {
     expect(links()).toHaveLength(1);
   });
 
-  it("drops an answer older than what the guest did", async () => {
+  it("answers the others when the guest changed one meanwhile", async () => {
     let answer!: (value: unknown) => void;
-    fetched.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-    await shown("list", one(), later);
+    fetched.mockImplementation(async (path: string) =>
+      path === "/api/reservations/kept"
+        ? new Promise((resolve) => (answer = resolve))
+        : null,
+    );
+    await shown("bar", one(), later);
     useKeptReservations().note(one().id, null);
-    answer({ reservations: [one(), later] });
+    answer({ reservations: [one(), { ...later, state: "declined" }] });
+    await flushPromises();
+    expect(state().value).toEqual([{ ...later, state: "declined" }]);
+  });
+
+  it("drops an answer from before a logout", async () => {
+    let answer!: (value: unknown) => void;
+    fetched.mockImplementation((path: string) =>
+      path === "/api/reservations/kept"
+        ? new Promise((resolve) => (answer = resolve))
+        : Promise.resolve(null),
+    );
+    await shown("bar", one());
+    await useCustomer().logout();
+    // a new one, asked for at once
+    const { id, ...visit } = later;
+    useKeptReservations().note(id, visit as unknown as Reservation);
+    answer({ reservations: [one()] });
     await flushPromises();
     expect(state().value).toEqual([later]);
   });

@@ -338,6 +338,9 @@ const TABLE_ANSWERS = [
   "cancelled",
   // an hour later
   "moved",
+  // the shop has no reservations at all for a while
+  "off",
+  "on",
 ] as const;
 export type TableAnswer = (typeof TABLE_ANSWERS)[number];
 

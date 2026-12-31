@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isNavigationFailure, NavigationFailureType } from "vue-router";
 import { addReservationMessages } from "../../i18n/runtime/reservation";
 import type {
   FollowedReservation,
@@ -8,7 +9,8 @@ import type {
 // A reservation behind its secret link (#714): the code is the fragment, so
 // it reaches no server address, no log and no statistics (`trackingUrl()`).
 // Without a code the page opens the one this device keeps, or lets choose
-// (`useKeptReservations`); its link takes the place of the address then.
+// (`useKeptReservations`). Its code then comes with the answer and stays out
+// of the address; "Link kopieren" has it.
 assertReservationsOn();
 addReservationMessages();
 
@@ -20,7 +22,9 @@ useSeoMeta({
 
 const route = useRoute();
 const router = useRouter();
-const code = ref(route.hash.slice(1));
+/** What the address names: a code, `~<id>` of a kept one, or nothing. */
+const link = ref(route.hash.slice(1));
+const code = ref(link.value);
 const status = useReservation(code);
 const { reservation, problem, cancelProblem } = status;
 const { config } = useShopConfig();
@@ -49,18 +53,39 @@ function open() {
   }
 }
 onMounted(open);
-// opened by its id: from here on the address is its link
+// opened by its id: from here on asked for by its code, and its link is known
 watch(status.keptCode, (known) => {
-  if (!known || !code.value.startsWith("~")) return;
-  code.value = known;
-  void router.replace({ hash: `#${known}` });
+  if (known && code.value.startsWith("~")) code.value = known;
 });
+
+// The address changes only while the guest stays here: a replace would cancel
+// the way to another page, or end up on it.
+let isLeaving = false;
+onBeforeRouteLeave(() => {
+  isLeaving = true;
+});
+onScopeDispose(
+  router.afterEach((_to, _from, failure) => {
+    // given up for yet another page
+    if (isNavigationFailure(failure, NavigationFailureType.cancelled)) return;
+    isLeaving = false;
+    // stayed after all
+    if (failure) setAddress();
+  }),
+);
+function setAddress() {
+  const { name, hash } = router.currentRoute.value;
+  const wanted = link.value ? `#${link.value}` : "";
+  if (isLeaving || name !== "reservierung" || hash === wanted) return;
+  void router.replace({ hash: wanted });
+}
+
 /** Off this device: the page lets go of the code too. */
 function letGo() {
-  code.value = "";
+  code.value = link.value = "";
   status.open();
   isForgotten.value = true;
-  void router.replace({ hash: "" });
+  setAddress();
   void focusHeading();
 }
 // another link in the same tab
@@ -68,14 +93,14 @@ watch(
   () => route.hash,
   (hash) => {
     const next = hash.slice(1);
-    if (route.name !== "reservierung" || next === code.value) return;
-    // a jump to a place on this page is no link: the address gets its code
-    // back, so that it can be reloaded and kept
+    if (route.name !== "reservierung" || next === link.value) return;
+    // a jump to a place on this page is no link: the address gets its own
+    // back, so that it can be reloaded
     if (next && code.value && document.getElementById(next)) {
-      void router.replace({ hash: `#${code.value}` });
+      setAddress();
       return;
     }
-    code.value = next;
+    code.value = link.value = next;
     open();
   },
 );
@@ -93,6 +118,11 @@ const notFound = computed(() =>
 const isShown = computed(() => !problem.value || problem.value === "failed");
 const isEnded = computed(() =>
   ["declined", "cancelled", "over"].includes(reservation.value?.state ?? ""),
+);
+
+// "Ihr Tisch" is over: told once
+useTelling(useTemplateRef<HTMLElement>("state"), () =>
+  isEnded.value && status.keptId.value ? [status.keptId.value] : [],
 );
 
 const isAsking = ref(false);
@@ -142,7 +172,9 @@ async function cancel() {
         @retry="status.reload"
         @leave="focusHeading"
       />
-      <ReservationStatus v-else :reservation="reservation" />
+      <div v-else ref="state">
+        <ReservationStatus :reservation="reservation" />
+      </div>
       <p v-if="cancelProblem === 'tooLate'" role="alert" class="font-semibold">
         {{ orCall($t("reservation.cancel.tooLate")) }}
       </p>
