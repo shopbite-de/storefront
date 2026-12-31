@@ -115,6 +115,8 @@ async function setup(
     ...cartRoutes,
     ...checkoutRoutes,
     ...accountRoutes,
+    ...(await import("../../server/utils/requestBody")),
+    ...(await import("../../server/utils/keptReservations")),
     useBackend: () => backend,
     useRuntimeConfig: () => ({
       public: {
@@ -137,6 +139,8 @@ async function setup(
     deleteCookie: (event: TestEvent, name: string) => {
       event.client.cookies.delete(name);
     },
+    parseCookies: (event: TestEvent) =>
+      Object.fromEntries(event.client.cookies),
     getRequestHeader: (event: TestEvent, name: string) => event.headers[name],
     setResponseHeader: (event: TestEvent, name: string, value: string) => {
       event.responseHeaders[name] = value;
@@ -333,6 +337,44 @@ describe("the account behind the BFF", () => {
     });
     expect(staleWrite.error?.data?.code).toBe("stale_session");
   });
+
+  // the device keeps reservations apart from the session (#714)
+  it.each([
+    ["POST", "/api/account/login", {}, 1],
+    ["POST", "/api/account/logout", {}, 0],
+    ["POST", "/api/account/logout", { keepsReservations: true }, 1],
+    ["DELETE", "/api/account", {}, 0],
+  ] as const)(
+    "%s %s with %j leaves %i kept reservation(s)",
+    async (method, path, body, left) => {
+      await setup();
+      const client = await registered();
+      const { keepReservation } =
+        await import("../../server/utils/keptReservations");
+      const startsAt = new Date(Date.now() + 86_400_000).toISOString();
+      keepReservation(
+        eventOf(client, { method: "POST", path }) as never,
+        {
+          code: "c".repeat(43),
+          state: "confirmed",
+          startsAt,
+          endsAt: startsAt,
+        } as never,
+      );
+      const kept = () =>
+        [...client.cookies.keys()].filter((name) => name.includes("-table-"));
+      expect(kept()).toHaveLength(1);
+      const { error } = await send(client, {
+        method,
+        path,
+        body: path.endsWith("login")
+          ? { email: REGISTRATION.email, password: REGISTRATION.password }
+          : body,
+      });
+      expect(error).toBeUndefined();
+      expect(kept()).toHaveLength(left);
+    },
+  );
 
   it("answers a wrong password and an unknown e-mail alike, without the password", async () => {
     await setup();

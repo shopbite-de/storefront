@@ -289,3 +289,135 @@ Feature: Asking for a table
     Given guests can come in groups of 14
     When I open the page for a table on a narrow phone
     Then the button for more people shows its whole word
+
+  Scenario: The table is found again without its link, and cancelled
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And I close the browser and come back to the start page
+    Then the shop shows "Ihr Tisch" for tomorrow at "19:00"
+    When I open my table from there
+    Then my table is "Bestätigt"
+    And the address is the link of my table
+    And I see "Reservierung stornieren" without scrolling
+    When I press "Reservierung stornieren" and think better of it
+    Then my table is "Bestätigt"
+    When I cancel my reservation
+    Then my table is "Storniert"
+    And my first request is cancelled at the restaurant
+    When I open the start page
+    Then the shop shows no table of mine
+
+  Scenario: A request that waits is found again and withdrawn
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When I close the browser and come back to the page for a table
+    Then the shop shows "Ihre Tischanfrage" for tomorrow at "19:00"
+    When I open my table from there
+    Then I see "Anfrage zurückziehen" without scrolling
+    When I withdraw my request
+    Then my table is "Storniert"
+
+  Scenario Outline: What the staff did meanwhile: <answer>
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "<answer>"
+    And I close the browser and come back to the start page
+    Then the shop tells me "<told>"
+    And the page did not jump while it loaded
+    When I open the start page
+    Then the shop shows no table of mine
+
+    Examples:
+      | answer    | told       |
+      | declined  | Abgelehnt  |
+      | cancelled | Storniert  |
+
+  Scenario: The staff moves the table
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And the restaurant answers my request with "moved"
+    And I close the browser and come back to the start page
+    Then the shop shows "Ihr Tisch" for tomorrow at "20:00"
+
+  Scenario: Two tables
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    And I have asked for a table for 4 tomorrow at "12:00"
+    When I close the browser and come back to the start page
+    Then the shop shows "Ihre Tischanfrage und 1 weiterer Termin" for tomorrow at "12:00"
+    When I open my table from there
+    Then I can choose between my tables at "12:00" and "19:00"
+    When I choose the one at "19:00"
+    Then my table is "Angefragt"
+    When I withdraw my request
+    And I open the start page
+    Then the shop shows "Ihre Tischanfrage" for tomorrow at "12:00"
+
+  Scenario: The table is taken off this device
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When I close the browser and come back to the start page
+    And I open my table from there
+    And I take the table off this device
+    Then I am told "Die Reservierung selbst ist nicht storniert."
+    And the address is no link of a table
+    And the restaurant has 1 request for a table
+    When I open the start page
+    Then the shop shows no table of mine
+
+  Scenario: What to do on another device
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    Then I am told "Auf einem anderen Gerät ohne diesen Link rufen Sie uns bitte an, dann stornieren wir für Sie."
+    When I open the link on another device
+    Then the other device shows my table, and keeps none
+
+  Scenario: The restaurant goes back to its book
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And guests can no longer ask for a table online
+    And I close the browser and come back to the page for a table
+    Then I am asked to call instead
+    And the shop shows "Ihr Tisch" for tomorrow at "19:00"
+    When I open my table from there
+    And I cancel my reservation
+    Then my table is "Storniert"
+
+  Scenario: The shop does not answer about my table
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When the shop no longer answers about tables
+    And I close the browser and come back to the start page
+    Then the shop shows "Ihre Tischanfrage" for tomorrow at "19:00"
+    When I open my table from there
+    Then I am told "Der Stand Ihrer Reservierung konnte nicht geladen werden."
+    When the shop answers about tables again, and I try again
+    Then my table is "Angefragt"
+
+  Scenario: A guest without a table
+    Given what the page tells anybody is watched
+    When I open the start page
+    And I open the page for a table on a phone
+    And I open the contact page
+    Then nothing was asked or kept about a table
+
+  Scenario: The secret code of a kept table
+    Given what the page tells anybody is watched
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I close the browser and come back to the start page
+    Then the page and what a script can read hold no code
+    When I open my table from there
+    Then my table is "Angefragt"
+    And its code stood in no address, referrer, statistics or message
+
+  Scenario Outline: A kept table moves nothing on a slow phone: <page>
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And I come back to the <page> on a slow phone
+    Then the page did not jump while it loaded
+
+    Examples:
+      | page             |
+      | start page       |
+      | page for a table |
+      | page of my table |
+
+  Scenario: The way to a kept table with the keyboard
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When I close the browser and come back to the start page
+    And I go to my table with the keyboard
+    Then my table is "Angefragt"

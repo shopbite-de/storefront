@@ -116,6 +116,25 @@ test("a reservation, its cancellation and an unknown link", async ({
     "Angefragt",
   );
   await expectNoSeriousViolations(page, "reservation");
+  // found again without its link
+  const kept = page.getByRole("region", {
+    name: "Ihre Reservierungen auf diesem Gerät",
+  });
+  for (const path of ["/", "/reservieren"]) {
+    await gotoHydrated(page, path);
+    await expect(kept).toContainText("Ihre Tischanfrage");
+    await expectNoSeriousViolations(page, `kept-reservation-${path}`);
+  }
+  await kept.getByRole("link").click();
+  await expect(page.getByRole("main").getByRole("status")).toContainText(
+    "Angefragt",
+  );
+  await page
+    .getByRole("button", { name: "Auf diesem Gerät nicht mehr anzeigen" })
+    .click();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await expectNoSeriousViolations(page, "reservation-forget");
+  await page.getByRole("button", { name: "Abbrechen" }).click();
   await page.getByRole("button", { name: "Anfrage zurückziehen" }).click();
   await expect(page.getByRole("alertdialog")).toBeVisible();
   await expectNoSeriousViolations(page, "reservation-cancel");

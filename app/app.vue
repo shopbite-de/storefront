@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { shopLocale } from "#shopbite-locale";
+import type { KeptReservation } from "../shared/domain";
 import Footer from "~/components/Footer.vue";
 
 // The footer is below the fold on every page; its hydration waits until it
@@ -82,6 +83,20 @@ function skipToContent() {
 }
 
 const route = useRoute();
+
+// Tables this device keeps (#714), known from the server's render: a shop
+// or visitor without one loads and asks nothing for it. The two pages about
+// tables show them themselves.
+const kept = useState<readonly KeptReservation[] | undefined>(
+  "kept-reservations",
+);
+const showsKept = computed(
+  () =>
+    !!kept.value?.some(({ state }) => state !== "off") &&
+    route.name !== "reservieren" &&
+    route.name !== "reservierung",
+);
+
 const siteConfig = useSiteConfig();
 const { site, shopBite } = useRuntimeConfig().public;
 
@@ -137,6 +152,7 @@ useSeoMeta({
     >
     <LazyDemoBanner v-if="shopBite.feature.demoBanner" />
     <Header />
+    <LazyReservationKept v-if="showsKept" variant="bar" />
     <main id="inhalt" tabindex="-1" class="min-h-[60vh] focus:outline-none">
       <NuxtLayout>
         <NuxtPage />

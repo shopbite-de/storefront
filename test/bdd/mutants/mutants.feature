@@ -1853,3 +1853,74 @@ Feature: Mutants of the behaviour scenarios
     When I open the page for a table on a phone
     And I look for a table for 2 tomorrow at "19:00"
     Then I read the heading "Nichts frei"
+
+  @fail
+  Scenario: M232 a table said to be at another time
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I close the browser and come back to the start page
+    Then the shop shows "Ihre Tischanfrage" for tomorrow at "20:00"
+
+  @fail
+  Scenario: M233 a request said to be declined although it waits
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I close the browser and come back to the start page
+    Then the shop tells me "Abgelehnt"
+
+  @fail
+  Scenario: M234 a kept table said to be gone
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I close the browser and come back to the start page
+    Then the shop shows no table of mine
+
+  @fail
+  Scenario: M235 a page without a table said to have its link
+    Given guests can ask for tables of 2, 4 and 4 online
+    When I open the link of a table that does not exist
+    And I open the link of a table without its code
+    Then the address is the link of my table
+
+  @fail
+  Scenario: M236 the link of a table said to be none
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    Then the address is no link of a table
+
+  @fail
+  Scenario: M237 a button said to be there that belongs to a confirmed table
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I close the browser and come back to the start page
+    And I open my table from there
+    Then I see "Reservierung stornieren" without scrolling
+
+  @fail
+  Scenario: M238 two tables said to be there where there is one
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I close the browser and come back to the start page
+    Then I can choose between my tables at "12:00" and "19:00"
+
+  @fail
+  Scenario: M239 the guest's own device said to keep nothing
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I open the link on another device
+    And the restaurant answers my request with "declined"
+    And I open the link on another device
+    Then the other device shows my table, and keeps none
+
+  @fail
+  Scenario: M240 a guest with a table said to have none
+    Given guests can ask for tables of 2, 4 and 4 online
+    And what the page tells anybody is watched
+    And I have asked for a table for 2 tomorrow at "19:00"
+    Then nothing was asked or kept about a table
+
+  @fail
+  Scenario: M241 a page said to hold nothing where nothing is kept
+    Given guests can ask for tables of 2, 4 and 4 online
+    When I open the start page
+    Then the page and what a script can read hold no code

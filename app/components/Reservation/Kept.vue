@@ -1,0 +1,99 @@
+<script setup lang="ts">
+import { addReservationMessages } from "../../../i18n/runtime/reservation";
+import type { KeptReservation } from "../../../shared/domain";
+
+/**
+ * The way back to a table this device keeps (#714), without its link: a bar
+ * below the header of every page (the next visit, "and 1 more"), or the list
+ * of them. One that ended meanwhile is told in the same place, but leads
+ * nowhere. A chunk of its own: only a guest with a table loads it.
+ */
+const props = defineProps<{ variant: "bar" | "list" }>();
+addReservationMessages();
+
+const NuxtLink = resolveComponent("NuxtLink");
+const { t } = useI18n();
+const { timeZone } = useShopConfig();
+const { visitTime } = useReservationWords();
+const { kept, isEnded, refresh, dropEnded } = useKeptReservations();
+
+const open = computed(() => kept.value.filter((one) => !isEnded(one)));
+const rows = computed(() => {
+  if (props.variant === "list") return kept.value;
+  return (open.value.length ? open.value : kept.value).slice(0, 1);
+});
+function title(one: KeptReservation): string {
+  if (isEnded(one)) return t(`reservation.status.${one.state}.title`);
+  const what = one.state === "confirmed" ? "table" : "request";
+  const more = props.variant === "bar" ? open.value.length - 1 : 0;
+  return more > 0
+    ? t(`reservation.kept.${what}s`, more)
+    : t(`reservation.kept.${what}`);
+}
+/** One opens at once; of several in the bar the page lets choose. */
+const target = ({ id }: KeptReservation) => ({
+  name: "reservierung",
+  ...((props.variant === "list" || open.value.length === 1) && {
+    hash: `#~${id}`,
+  }),
+});
+
+const comeBack = () => {
+  if (document.visibilityState === "visible") void refresh();
+};
+onMounted(() => {
+  void refresh();
+  document.addEventListener("visibilitychange", comeBack);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener("visibilitychange", comeBack);
+});
+const route = useRoute();
+watch(() => route.path, dropEnded);
+onBeforeUnmount(dropEnded);
+</script>
+
+<template>
+  <section
+    :aria-label="$t('reservation.kept.label')"
+    :class="
+      variant === 'bar'
+        ? 'border-b border-sb-line bg-sb-primary-tint'
+        : 'flex flex-col gap-3'
+    "
+  >
+    <div
+      v-for="one in rows"
+      :key="one.id"
+      :class="
+        variant === 'bar'
+          ? 'mx-auto w-full max-w-(--sb-container) px-4 sm:px-6 lg:px-8'
+          : 'rounded-sb-card bg-sb-primary-tint px-5'
+      "
+    >
+      <component
+        :is="isEnded(one) ? 'div' : NuxtLink"
+        :to="isEnded(one) ? undefined : target(one)"
+        :class="variant === 'bar' ? 'py-2' : 'py-3.5'"
+        class="flex min-h-14 items-center justify-between gap-3 font-body text-sb-primary-ink focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-sb-focus"
+      >
+        <span
+          aria-live="polite"
+          class="flex min-w-0 flex-col text-[15px] leading-snug"
+        >
+          <span class="font-bold">{{ title(one) }}</span>
+          <span>{{ visitTime(one.startsAt, one.day, timeZone) }}</span>
+          <span
+            v-if="variant === 'list'"
+            :class="[
+              'font-bold underline underline-offset-4',
+              isEnded(one) && 'invisible',
+            ]"
+            >{{ $t("reservation.kept.open") }}</span
+          >
+        </span>
+        <SbIcon v-if="!isEnded(one)" name="chevron-right" class="shrink-0" />
+      </component>
+    </div>
+  </section>
+</template>

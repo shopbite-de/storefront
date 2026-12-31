@@ -331,7 +331,14 @@ export function parseOrderStatus(body: unknown): {
   return { number, status: status as OrderStatus };
 }
 
-const TABLE_ANSWERS = ["confirmed", "declined", "expired"] as const;
+const TABLE_ANSWERS = [
+  "confirmed",
+  "declined",
+  "expired",
+  "cancelled",
+  // an hour later
+  "moved",
+] as const;
 export type TableAnswer = (typeof TABLE_ANSWERS)[number];
 
 /** Checks the body of `PATCH /api/_test/reservations`; throws like above. */

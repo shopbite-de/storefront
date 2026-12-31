@@ -108,3 +108,19 @@ export type Reservation = Readonly<{
 
 /** The answer to a request: the reservation and the secret of its link. */
 export type RequestedReservation = Reservation & Readonly<{ code: string }>;
+
+/**
+ * A reservation this device keeps, as last known, for the way back to its
+ * page. `off`: the restaurant has switched reservations off.
+ */
+export type KeptReservation = Readonly<{
+  /** Names it on this device; it opens nothing elsewhere. */
+  id: string;
+  state: ReservationState | "off";
+  day: CalendarDate;
+  startsAt: string;
+}>;
+
+/** `kept`: the id, when this device keeps it; `code` when asked by the id. */
+export type FollowedReservation = Reservation &
+  Readonly<{ kept?: string; code?: string }>;
