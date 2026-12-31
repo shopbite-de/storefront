@@ -202,6 +202,7 @@ let wasMethodKnown = false;
 /** What the guest chose here before a reload or on the way back (#653). */
 const remembered = shallowRef<RememberedTime | null>(null);
 let rememberedAtFirst: RememberedTime | null = null;
+let dropsAtFirst = 0;
 /** The guest chose an opening or a time on this page. */
 let hasChosen = false;
 /**
@@ -213,7 +214,8 @@ let isTyped = false;
 /**
  * The shop's time is another than this device's (#682), and what is filled in
  * comes from that one: nothing the guest chose, so nothing to ask again for.
- * What was remembered may be possible after all.
+ * What was remembered may be possible after all, unless it was ordered or its
+ * cart is gone meanwhile.
  */
 function startAnew(): void {
   if (hasChosen) {
@@ -231,6 +233,7 @@ function startAnew(): void {
     return clearSelected();
   }
   now.value = shopNow();
+  if (timeDrops() !== dropsAtFirst) rememberedAtFirst = null;
   remembered.value = rememberedAtFirst;
   if (rememberedAtFirst) rememberTime(rememberedAtFirst);
   chosenOpening.value = null;
@@ -240,6 +243,16 @@ function startAnew(): void {
   followOpenings();
 }
 watch(shopTimeMoved, startAnew, { flush: "sync" });
+// another cart: the time was chosen for the one before (#716)
+watch(
+  cartsGone,
+  () => {
+    hasChosen = false;
+    isLaterDayChosen.value = false;
+    startAnew();
+  },
+  { flush: "sync" },
+);
 
 /**
  * No order moves to another day without the guest choosing that (#694): a
@@ -465,6 +478,7 @@ function handleTimeInput(event: Event): void {
 
 // after hydration: the server does not know it
 onMounted(() => {
+  dropsAtFirst = timeDrops();
   remembered.value = rememberedAtFirst = rememberedTime();
   if (remembered.value) followOpenings();
 });

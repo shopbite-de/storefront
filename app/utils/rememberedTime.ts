@@ -1,15 +1,15 @@
+import { REMEMBERED_TIME_KEY } from "./newCart";
+
 /**
  * The opening and time a guest chose in the checkout (#653), kept for this
  * tab only (sessionStorage): after a reload or a look at the menu an order
  * for the evening must not turn into one for now. Only what the guest chose:
  * an opening, with the time that was filled in for it or the one they typed,
  * never the preselection of a guest who chose nothing. The checkout drops it
- * once it is ordered or its opening is over; a typed time that is no longer
- * possible stays (#708). Browser only. The states are in
+ * once it is ordered, its cart is gone (`newCart.ts`) or its opening is over;
+ * a typed time that is no longer possible stays (#708). Browser only. The states are in
  * `test/nuxt/DeliveryTimeSelect.test.ts` (#692).
  */
-const REMEMBERED_TIME_KEY = "shopbite-wished-time";
-
 export type RememberedTime = Readonly<{
   /** `TodayOpening.key`: names the opening together with its day. */
   opening: number;
@@ -51,13 +51,5 @@ export function rememberedTime(): RememberedTime | null {
       : null;
   } catch {
     return null;
-  }
-}
-
-export function forgetTime(): void {
-  try {
-    sessionStorage.removeItem(REMEMBERED_TIME_KEY);
-  } catch {
-    // no storage: nothing was kept
   }
 }

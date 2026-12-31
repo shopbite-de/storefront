@@ -1392,6 +1392,13 @@ Feature: Mutants of the behaviour scenarios
     Then the earliest time is filled in
 
   @fail
+  Scenario: M232 the checkout empty although it still has the dish
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then the checkout is empty, although nobody said what became of my order
+
+  @fail
   Scenario: M177 a time asked for although the restaurant has closed
     Given the restaurant has closed for today
     And my cart holds a "Spaghetti Bolognese"
