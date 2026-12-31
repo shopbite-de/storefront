@@ -249,10 +249,12 @@ for (const [name, hoursLater, words] of [
 }
 
 // orders for another day (#694); the restaurant is shared, so only the page
-// hears that it takes them
+// hears that it takes them. Its clock read 12:xx when the run began and may
+// be past 13:00 by now: ten hours later it is after the last opening (until
+// 22:00) and before midnight either way (#722)
 for (const [name, hoursLater] of [
   ["another day", 0],
-  ["no day chosen", 11],
+  ["no day chosen", 10],
 ] as const) {
   test(`checkout, ${name}`, async ({ page }) => {
     await addDish(page);
