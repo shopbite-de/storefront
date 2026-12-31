@@ -297,8 +297,8 @@ Feature: Asking for a table
     Then the shop shows "Ihr Tisch" for tomorrow at "19:00"
     When I open my table from there
     Then my table is "Bestätigt"
-    And the address is the link of my table
     And I see "Reservierung stornieren" without scrolling
+    And the address holds no code, but I can copy the link
     When I press "Reservierung stornieren" and think better of it
     Then my table is "Bestätigt"
     When I cancel my reservation
@@ -322,7 +322,8 @@ Feature: Asking for a table
     And I close the browser and come back to the start page
     Then the shop tells me "<told>"
     And the page did not jump while it loaded
-    When I open the start page
+    When I have had a moment to read it
+    And I open the start page
     Then the shop shows no table of mine
 
     Examples:
@@ -393,6 +394,7 @@ Feature: Asking for a table
     When I open the start page
     And I open the page for a table on a phone
     And I open the contact page
+    And I open the wishlist
     Then nothing was asked or kept about a table
 
   Scenario: The secret code of a kept table
@@ -421,3 +423,56 @@ Feature: Asking for a table
     When I close the browser and come back to the start page
     And I go to my table with the keyboard
     Then my table is "Angefragt"
+
+  Scenario Outline: On to the <page> before the shop has answered about my table
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When I close the browser and come back to the start page
+    And I open my table and go on to the <page> before the shop has answered
+    Then I am on the <page>, and its address holds no code
+
+    Examples:
+      | page     |
+      | menu     |
+      | wishlist |
+
+  Scenario: The shop has no reservations for a while
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And the restaurant answers my request with "off"
+    And I close the browser and come back to the start page
+    Then the shop shows no table, but keeps it
+    When I open the start page
+    And the restaurant answers my request with "on"
+    And a minute passes and I go on to the contact page
+    Then the shop shows "Ihr Tisch" for tomorrow at "19:00"
+
+  Scenario: An answer to another tab comes after the table was taken off
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And I close the browser and come back to the start page
+    And I open my table from there
+    And I take the table off this device while another tab still waits for an answer
+    And I open the start page
+    Then the late answer has brought no table back
+
+  Scenario: A tab in the background does not tell in my place
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "declined"
+    And a tab in the background loads the shop
+    And I close the browser and come back to the start page
+    Then the shop tells me "Abgelehnt"
+
+  Scenario: The staff cancels while I look around in the shop
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When I close the browser and come back to the start page
+    Then the shop shows "Ihre Tischanfrage" for tomorrow at "19:00"
+    When the restaurant answers my request with "cancelled"
+    And a minute passes and I go on to the contact page
+    Then the shop tells me "Storniert"
+
+  Scenario: Back through a page the server does not render
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When I close the browser and come back to the wishlist
+    Then the shop shows "Ihre Tischanfrage" for tomorrow at "19:00"
+    When I go on to the page for a table
+    Then the shop shows "Ihre Tischanfrage" for tomorrow at "19:00"
