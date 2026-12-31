@@ -172,3 +172,26 @@ Feature: A device with a wrong clock
     And the shop's live answers arrive
     Then today can be chosen now
     And tomorrow is still selected, with its first time
+
+  # the ShopBite plugin's side of it is not released yet
+  @memory-only
+  Scenario: Back to the free times after a short sleep
+    Given the restaurant is open
+    And guests can ask for tables of 2, 4 and 4 online
+    When I open the page for a table on a phone
+    And I look for a table, and only other times are free
+    And I choose the first time
+    And I enter my name and number
+    And my device sleeps for 2 minutes
+    And I go back in the browser
+    Then I can choose from the free times again
+
+  # the ShopBite plugin's side of it is not released yet
+  @memory-only
+  Scenario: The new day after a night without an answer of the shop
+    Given the restaurant is open
+    And guests can ask for tables of 2, 4 and 4 online
+    And no live answer of the shop arrives
+    When I open the form for a table
+    And my device sleeps for 14 hours
+    Then the day selected is the new day

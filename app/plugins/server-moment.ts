@@ -4,5 +4,8 @@
  * guest goes there from another page.
  */
 export default defineNuxtPlugin(() => {
-  useState(SERVER_MOMENT_KEY, () => Date.now());
+  const moment = useState<number | undefined>(SERVER_MOMENT_KEY, () =>
+    import.meta.server ? Date.now() : undefined,
+  );
+  if (import.meta.client) noteServerMoment(moment.value);
 });
