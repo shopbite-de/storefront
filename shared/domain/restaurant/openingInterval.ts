@@ -60,6 +60,11 @@ export function intervalContains(
 export type WeeklyOpeningInterval = Readonly<{
   weekday: Weekday;
   interval: OpeningInterval;
+  /**
+   * The part after midnight of an opening entered as one (Fri 18:00–02:00).
+   * Without it an interval from 00:00 may be an opening of its own.
+   */
+  isAfterMidnight?: true;
 }>;
 
 /**

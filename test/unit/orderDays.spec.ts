@@ -8,6 +8,7 @@ import {
 } from "../../app/utils/orderDays";
 import {
   formatClock,
+  minutesSince,
   restaurantNow,
   shiftDate,
 } from "../../app/utils/restaurantTime";
@@ -18,6 +19,7 @@ import {
 import { timeOfDay, timeZone, type ServiceSchedule } from "../../shared/domain";
 import {
   decide,
+  nightCase,
   randomCase,
   randomFrom,
   type PluginCase,
@@ -187,6 +189,62 @@ describe("orderOpenings (#694)", () => {
   });
 });
 
+/** 00:00 to 01:00 and 00:00 to 03:00 both go on from Friday's evening. */
+describe("a night in two rows (#722)", () => {
+  const rows = [
+    { day: 5, opens: "17:00", closes: "24:00" },
+    { day: 6, opens: "00:00", closes: "01:00" },
+    { day: 6, opens: "00:00", closes: "03:00" },
+    { day: 6, opens: "17:00", closes: "22:00" },
+  ];
+
+  it("offers no time of it after a holiday evening", () => {
+    const shop = { rows, holidays: ["2026-11-20"], preorderDays: 1 };
+    expect(offered(at("21T00:10"), shop)).toEqual(["0: 17:00 to 22:00"]);
+    expect(offered(at("20T20:00"), shop)).toEqual(["1: 17:30 to 22:00"]);
+    expect(decided(at("21T00:10"), "2026-11-21", "02:00", shop)).toEqual({
+      refusal: "holiday",
+    });
+  });
+
+  it("offers it to the end of the longest row on an ordinary night", () => {
+    const shop = { rows, preorderDays: 1 };
+    expect(offered(at("21T00:10"), shop)).toEqual([
+      "-1: 00:40 to 03:00",
+      "0: 17:00 to 22:00",
+    ]);
+    expect(offered(at("20T20:00"), shop)).toEqual([
+      "0: 20:30 to 03:00",
+      "1: 17:30 to 22:00",
+    ]);
+  });
+});
+
+/** One row past midnight, and Saturday has a row from 00:00 of its own. */
+describe("an opening from 00:00 beside a night in one row (#722)", () => {
+  const shop = {
+    rows: [
+      { day: 5, opens: "17:00", closes: "01:30" },
+      { day: 6, opens: "00:00", closes: "02:30" },
+    ],
+    preorderDays: 1,
+  };
+
+  it("is Saturday's: open after a holiday evening", () => {
+    const holidays = ["2026-11-20"];
+    expect(offered(at("21T00:10"), { ...shop, holidays })).toEqual([
+      "0: 00:40 to 02:30",
+    ]);
+  });
+
+  it("is Saturday's: closed when Saturday is a holiday", () => {
+    const holidays = ["2026-11-21"];
+    expect(offered(at("20T20:00"), { ...shop, holidays })).toEqual([
+      "0: 20:30 to 01:30",
+    ]);
+  });
+});
+
 describe("decideWish (#694)", () => {
   it.each([
     [
@@ -331,83 +389,70 @@ describe("against the plugin's own rule", () => {
     ]);
   });
 
-  /**
-   * A night that runs into an opening from 00:00 of the next day, entered as
-   * two: the domain keeps openings by weekday, split at midnight, and cannot
-   * tell which of the two parts from 00:00 belongs to the night.
-   */
-  const isEnteredTwice = ({ rows }: PluginCase) =>
-    rows.some(
-      ({ day, opens, closes }) =>
-        closes <= opens &&
-        closes !== "00:00" &&
-        rows.some(
-          (next) => next.day === (day % 7) + 1 && next.opens === "00:00",
-        ),
-    );
-  const nextCase = (random: () => number) => {
-    let one = randomCase(random);
-    while (isEnteredTwice(one.shop)) one = randomCase(random);
-    return one;
-  };
-
   const ROUNDS = Number(process.env.ORDER_DAYS_ROUNDS ?? 80);
+
+  /** How many times it offered, each one the plugin takes. */
+  function offeredAndTaken(shop: PluginCase, now: number): number {
+    const schedule = scheduleOf(shop);
+    const instant = new Date(now);
+    let times = 0;
+    for (const opening of orderOpenings(
+      instant,
+      schedule,
+      shop.lead,
+      shop.preorderDays,
+    )) {
+      const { earliest, latest } = opening;
+      const all: number[] = [];
+      for (
+        let slot = slotIn(opening, earliest, shop.timeZone);
+        slot !== null;
+        slot = slotIn(opening, slot + 5, shop.timeZone)
+      ) {
+        all.push(slot);
+      }
+      expect(all.length).toBeGreaterThan(0);
+      // the first, the last and some between
+      const step = Math.max(1, Math.floor(all.length / 12));
+      for (const minutes of all.filter(
+        (_, index) => index % step === 0 || index === all.length - 1,
+      )) {
+        times++;
+        const wish = instantIn(opening, minutes, shop.timeZone)!;
+        const why = JSON.stringify({
+          shop,
+          instant,
+          minutes,
+          earliest,
+          latest,
+        });
+        expect(decide(shop, now, wish), why).toMatch(/^(today|later)$/);
+        // what the browser sends is a date and a time: the same moment
+        const wall = restaurantNow(new Date(wish), shop.timeZone);
+        const decision = decideWish(
+          { date: wall.date, time: timeOfDay(wall.minutes) },
+          instant,
+          schedule,
+          shop.lead,
+          shop.preorderDays,
+        );
+        expect("at" in decision, why).toBe(true);
+        const sent = decision as { at: string; isForLaterDay: boolean };
+        const answer = decide(shop, now, Date.parse(sent.at));
+        expect(answer, why).toMatch(/^(today|later)$/);
+        // the day is named for the restaurant whenever the plugin says so
+        if (answer === "later") expect(sent.isForLaterDay, why).toBe(true);
+      }
+    }
+    return times;
+  }
 
   it("offers only times that the plugin takes", { timeout: 600_000 }, () => {
     const random = randomFrom(1);
     let times = 0;
     for (let round = 0; round < ROUNDS; round++) {
-      const { shop, now } = nextCase(random);
-      const schedule = scheduleOf(shop);
-      const instant = new Date(now);
-      for (const opening of orderOpenings(
-        instant,
-        schedule,
-        shop.lead,
-        shop.preorderDays,
-      )) {
-        const { earliest, latest } = opening;
-        const all: number[] = [];
-        for (
-          let slot = slotIn(opening, earliest, shop.timeZone);
-          slot !== null;
-          slot = slotIn(opening, slot + 5, shop.timeZone)
-        ) {
-          all.push(slot);
-        }
-        expect(all.length).toBeGreaterThan(0);
-        // the first, the last and some between
-        const step = Math.max(1, Math.floor(all.length / 12));
-        for (const minutes of all.filter(
-          (_, index) => index % step === 0 || index === all.length - 1,
-        )) {
-          times++;
-          const wish = instantIn(opening, minutes, shop.timeZone)!;
-          const why = JSON.stringify({
-            shop,
-            instant,
-            minutes,
-            earliest,
-            latest,
-          });
-          expect(decide(shop, now, wish), why).toMatch(/^(today|later)$/);
-          // what the browser sends is a date and a time: the same moment
-          const wall = restaurantNow(new Date(wish), shop.timeZone);
-          const decision = decideWish(
-            { date: wall.date, time: timeOfDay(wall.minutes) },
-            instant,
-            schedule,
-            shop.lead,
-            shop.preorderDays,
-          );
-          expect("at" in decision, why).toBe(true);
-          const sent = decision as { at: string; isForLaterDay: boolean };
-          const answer = decide(shop, now, Date.parse(sent.at));
-          expect(answer, why).toMatch(/^(today|later)$/);
-          // the day is named for the restaurant whenever the plugin says so
-          if (answer === "later") expect(sent.isForLaterDay, why).toBe(true);
-        }
-      }
+      const { shop, now } = randomCase(random);
+      times += offeredAndTaken(shop, now);
     }
     expect(times).toBeGreaterThan(ROUNDS * 5);
   });
@@ -421,7 +466,7 @@ describe("against the plugin's own rule", () => {
       let missed = 0;
       const reasons = { asked: 0, same: 0 };
       for (let round = 0; round < ROUNDS * 5; round++) {
-        const { shop, now } = nextCase(random);
+        const { shop, now } = randomCase(random);
         const today = restaurantNow(new Date(now), shop.timeZone).date;
         const date = shiftDate(
           today,
@@ -472,6 +517,77 @@ describe("against the plugin's own rule", () => {
       // or of the coming night, which reads as one of last night
       expect(missed).toBeLessThan(Math.max(4, taken / 25));
       expect(reasons.same / reasons.asked).toBeGreaterThan(0.95);
+    },
+  );
+
+  it(
+    "takes in a night in two rows what the plugin takes there",
+    { timeout: 600_000 },
+    () => {
+      const random = randomFrom(722);
+      const seen = new Map<string, number>();
+      for (let round = 0; round < ROUNDS * 1.5; round++) {
+        const { shop, now, midnight, holiday, change } = nightCase(random);
+        const schedule = scheduleOf(shop);
+        offeredAndTaken(shop, now);
+        const day = restaurantNow(new Date(midnight), shop.timeZone).weekday;
+        const lastClosing = Math.max(
+          ...shop.rows
+            .filter((row) => row.day === day && row.opens === "00:00")
+            .map((row) => timeOfDay(row.closes).minutes),
+        );
+        // after midnight, up to an hour after the last row can end
+        for (let minutes = 5; minutes <= 300; minutes += 5) {
+          const wish = midnight + minutes * 60_000;
+          const wall = restaurantNow(new Date(wish), shop.timeZone);
+          const wished = { date: wall.date, time: timeOfDay(wall.minutes) };
+          const decision = decideWish(
+            wished,
+            new Date(now),
+            schedule,
+            shop.lead,
+            shop.preorderDays,
+          );
+          // the hour that comes twice: either pass
+          const passes = change === null ? [0] : [-60, -30, 0, 30, 60];
+          const isTaken = passes.some((away) => {
+            const at = wish + away * 60_000;
+            const here = restaurantNow(new Date(at), shop.timeZone);
+            return (
+              here.date === wall.date &&
+              here.minutes === wall.minutes &&
+              /^(today|later)$/.test(decide(shop, now, at))
+            );
+          });
+          const why = JSON.stringify({ shop, now: new Date(now), wished });
+          // where the storefront takes less than the plugin
+          const today = restaurantNow(new Date(now), shop.timeZone);
+          const onTheClock = minutesSince(today.date, wall);
+          const isStricter =
+            // the coming night, when the comment, which has no date, would
+            // name last night with that time
+            onTheClock >= today.minutes + 1440 - 35 ||
+            // shown after the closing time, though that comes later: 02:35
+            // before the second 02:30, 03:20 when 02:30 is skipped
+            (change !== null && wall.minutes > lastClosing) ||
+            // the second 02:00, when now plus the lead time is the first 02:35
+            (change === "back" && onTheClock < today.minutes + shop.lead) ||
+            // in the grace, when now plus the lead time is past the skipped hour
+            (change === "forward" && wish < now + shop.lead * 60_000);
+          if ("at" in decision || !isStricter) {
+            expect("at" in decision, why).toBe(isTaken);
+          }
+          const kind = `${holiday}, ${change ?? "no change"}`;
+          seen.set(kind, (seen.get(kind) ?? 0) + Number(isTaken));
+        }
+      }
+      for (const change of ["no change", "forward", "back"]) {
+        // taken on an ordinary night and before a holiday, not after one
+        expect(seen.get(`none, ${change}`), change).toBeGreaterThan(0);
+        expect(seen.get(`on, ${change}`), change).toBeGreaterThan(0);
+        expect(seen.get(`before, ${change}`), change).toBe(0);
+        expect(seen.get(`both, ${change}`), change).toBe(0);
+      }
     },
   );
 });
