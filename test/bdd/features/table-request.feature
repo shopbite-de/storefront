@@ -358,6 +358,7 @@ Feature: Asking for a table
     And I take the table off this device
     Then I am told "Die Reservierung selbst ist nicht storniert."
     And the address is no link of a table
+    And this device keeps nothing of it
     And the restaurant has 1 request for a table
     When I open the start page
     Then the shop shows no table of mine
@@ -476,3 +477,50 @@ Feature: Asking for a table
     Then the shop shows "Ihre Tischanfrage" for tomorrow at "19:00"
     When I go on to the page for a table
     Then the shop shows "Ihre Tischanfrage" for tomorrow at "19:00"
+
+  Scenario: The guest who cancelled loads the page again
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And I close the browser and come back to the start page
+    And I open my table from there
+    And I cancel my reservation
+    Then my table is "Storniert"
+    When I load the page of my request again
+    Then my table is "Storniert"
+    When I open the start page
+    Then the shop shows no table of mine
+
+  Scenario: The end the guest was told stays on its page
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When I close the browser and come back to the start page
+    And the restaurant answers my request with "cancelled"
+    And I open my table from there
+    Then my table is "Storniert"
+    When I have had a moment to read it
+    And I load the page of my request again
+    Then my table is "Storniert"
+
+  Scenario: One that has ended below the fold is told when I get there
+    Given I have four confirmed tables and then a declined one
+    When I open the list of my tables on a phone held sideways
+    And I look at the top of it for a while
+    Then the shop has not told me "Abgelehnt" yet
+    When I scroll to "Abgelehnt"
+    And I have had a moment to read it
+    And I open the list of my tables on a phone held sideways
+    Then "Abgelehnt" is no longer among my tables
+
+  Scenario: A list taller than the screen
+    Given I have four confirmed tables and then a declined one
+    When I open the list of my tables on a very small screen
+    And I scroll to "Abgelehnt"
+    And I have had a moment to read it
+    And I open the list of my tables on a very small screen
+    Then "Abgelehnt" is no longer among my tables
+
+  Scenario: The guest who opened the page without its link cancels
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When I close the browser and come back to the page of my table
+    And I withdraw my request
+    And I load the page of my request again
+    Then my table is "Storniert"

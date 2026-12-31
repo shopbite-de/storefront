@@ -12,7 +12,7 @@ const ENDED: readonly string[] = ["declined", "cancelled", "over"];
 let askedAt = -Infinity;
 /** Browser only: those whose end the guest has seen on this page. */
 const told = new Set<string>();
-let isTelling = false;
+let telling = Promise.resolve();
 
 /** How long ago this tab asked, also before a reload. */
 function askedAgo(): number {
@@ -33,8 +33,9 @@ const byVisit = (one: KeptReservation, other: KeptReservation) =>
  * The reservations this device keeps (#714): known with the page, from the
  * server (`server/utils/keptReservations.ts`), asked for once a minute at the
  * most, and only while there is one. One that has ended stays until the guest
- * has seen it (`useTelling`), and then for this page. The states and events are the table in
- * `test/nuxt/useKeptReservations.test.ts`; change it there first.
+ * has seen it (`useTelling`), and then for this page. The states and events
+ * are the table in `test/nuxt/useKeptReservations.test.ts`; change it there
+ * first.
  */
 export function useKeptReservations() {
   const all = useState<readonly KeptReservation[] | undefined>(
@@ -95,28 +96,27 @@ export function useKeptReservations() {
   }
 
   /**
-   * The guest has seen how these ended: this device forgets them. Without an
-   * answer the next page shows them again. One after the other, because each
-   * answer sets the same cookie.
+   * The guest has seen how these ended. Without an answer the next page shows
+   * them again. One after the other, because each answer sets the same cookie.
    */
-  async function tell(ids: readonly string[]): Promise<void> {
-    if (isTelling) return;
-    isTelling = true;
-    try {
-      for (const id of ids) {
-        if (told.has(id)) continue;
-        await postReservation("/forget", { kept: id }, FORGET_LIMIT_MS);
-        told.add(id);
-        noteKeptChange(id);
+  function tell(ids: readonly string[]): Promise<void> {
+    telling = telling.then(async () => {
+      try {
+        for (const id of ids) {
+          if (told.has(id)) continue;
+          const body = { kept: id, isTold: true };
+          await postReservation("/forget", body, FORGET_LIMIT_MS);
+          told.add(id);
+          noteKeptChange(id);
+        }
+      } catch (error) {
+        console.error(
+          "[reservation] told",
+          domainErrorCode(error) ?? "no answer",
+        );
       }
-    } catch (error) {
-      console.error(
-        "[reservation] told",
-        domainErrorCode(error) ?? "no answer",
-      );
-    } finally {
-      isTelling = false;
-    }
+    });
+    return telling;
   }
 
   /** The next page no longer shows what the guest was told. */
