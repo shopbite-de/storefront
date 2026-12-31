@@ -1,8 +1,10 @@
 import { flushPromises } from "@vue/test-utils";
 import { mockNuxtImport } from "@nuxt/test-utils/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSSRApp, h, reactive, ref, type App } from "vue";
+import { createSSRApp, h, ref, type App } from "vue";
 import { renderToString } from "vue/server-renderer";
+import { SERVER_MOMENT_KEY, useTableClock } from "~/composables/useTableClock";
+import { useTableRequest } from "~/composables/useTableRequest";
 import Wish from "~/components/TableRequest/Wish.vue";
 import { forgetShopTime, noteShopTime, readClocks } from "~/utils/shopClock";
 import { addReservationMessages } from "../../i18n/runtime/reservation";
@@ -10,25 +12,48 @@ import { addReservationMessages } from "../../i18n/runtime/reservation";
 /**
  * The day in the form for a table on a device with a wrong clock (#727). The
  * page is rendered at the server's time and taken over at the device's; the
- * first live answer comes later.
+ * first live answer comes later. "Accepted": the guest chose the day, or a
+ * time of it; the number of people says nothing about the day.
+ *
+ * | event                          | day preselected     | accepted by its time | chosen by hand |
+ * | ------------------------------ | ------------------- | -------------------- | -------------- |
+ * | time told, as reckoned         | stays               | stays                | stays          |
+ * | time told or moved: another    | the first open day  | stays                | stays          |
+ * | hours: an earlier day opens    | stays               | stays                | stays          |
+ * | hours, holiday: the day closes | the next open day   | the next open day    | the same       |
+ * | no answer; tab hidden, shown   | stays: counted on from the server's moment            |||
+ * | midnight, its last time passes | the next open day   | the next open day    | the same       |
+ *
+ * A later step and back changes none of the three; what happens meanwhile
+ * counts as if the form had been there. A new visit starts with a day
+ * preselected from the present moment: the shop's time, before an answer the
+ * server's moment counted on, and the device's clock only when the server
+ * rendered no page. A day that is not in the list any more is closed.
  */
-const { schedule } = vi.hoisted(() => ({
-  schedule: {
-    timeZone: "Europe/Berlin",
-    openingHours: {
-      intervals: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
-        weekday,
-        interval: { opens: { minutes: 660 }, closes: { minutes: 1320 } },
-      })),
-    },
-    holidays: [],
-  },
+const { state } = vi.hoisted(() => ({
+  state: { schedule: null as unknown as { value: unknown } },
 }));
 mockNuxtImport("useShopConfig", () => () => ({
   config: ref({}),
   timeZone: ref("Europe/Berlin"),
 }));
-mockNuxtImport("useServiceSchedule", () => () => ({ schedule: ref(schedule) }));
+mockNuxtImport("useServiceSchedule", () => () => ({
+  schedule: (state.schedule ??= ref(daily(11, 22))),
+}));
+
+const daily = (opens: number, closes: number, ...holidays: string[]) => ({
+  timeZone: "Europe/Berlin",
+  openingHours: {
+    intervals: [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+      weekday,
+      interval: {
+        opens: { minutes: opens * 60 },
+        closes: { minutes: closes * 60 },
+      },
+    })),
+  },
+  holidays: holidays.map((day) => ({ firstDay: day, lastDay: day })),
+});
 
 const HOUR = 3_600_000;
 // 13:00 in Berlin
@@ -47,49 +72,78 @@ let app: App | undefined;
 const warn = vi.spyOn(console, "warn");
 const error = vi.spyOn(console, "error");
 
+/** The page as far as the day goes: the request, the clock, the first step. */
 function form() {
-  const wish = reactive({ people: 2, day: "", time: "" });
+  let request!: ReturnType<typeof useTableRequest>;
+  const isThere = ref(true);
   const made = createSSRApp({
-    render: () =>
-      h(Wish, {
-        ...wish,
-        largestGroup: 4,
-        daysAhead: 14,
-        loading: false,
-        "onUpdate:people": (people: number) => (wish.people = people),
-        "onUpdate:day": (day: string) => (wish.day = day),
-        "onUpdate:time": (time: string) => (wish.time = time),
-      }),
+    setup() {
+      request = useTableRequest(() => {});
+      const { wish } = request;
+      const { now } = useTableClock(request.preselectAgain);
+      return () =>
+        isThere.value
+          ? h(Wish, {
+              ...wish,
+              now: now.value,
+              largestGroup: 4,
+              daysAhead: 14,
+              loading: false,
+              "onUpdate:people": (people: number) => (wish.people = people),
+              "onUpdate:day": (day: string) => (wish.day = day),
+              "onUpdate:time": (time: string) => (wish.time = time),
+              onAcceptDay: request.acceptDay,
+            })
+          : h("p", "a later step");
+    },
   });
   const { _context: shop } = useNuxtApp().vueApp;
   Object.assign(made._context.provides, shop.provides);
   Object.assign(made._context.components, shop.components);
   Object.assign(made.config.globalProperties, shop.config.globalProperties);
-  return { made, wish };
+  return { made, isThere, wish: () => request.wish };
 }
 function mount(page: Element) {
-  const { made, wish } = form();
+  const { made, isThere, wish } = form();
   app = made;
   app.mount(page);
-  const picker = page.querySelector("select")!;
+  const picker = (index: number) => page.querySelectorAll("select")[index]!;
+  const choose = async (index: number, value: string) => {
+    picker(index).value = value;
+    picker(index).dispatchEvent(new Event("change"));
+    await flushPromises();
+  };
   return {
-    wish,
+    get wish() {
+      return wish();
+    },
     /** The days as the guest reads them, the one selected first. */
     days: () => [
-      picker.selectedOptions[0]?.text.trim(),
-      ...[...picker.options].map(({ text }) => text.trim()),
+      picker(0).selectedOptions[0]?.text.trim(),
+      ...[...picker(0).options].map(({ text }) => text.trim()),
     ],
-    choose: async (day: string) => {
-      picker.value = day;
-      picker.dispatchEvent(new Event("change"));
+    choose: (day: string) => choose(0, day),
+    chooseTime: (time: string) => choose(1, time),
+    goOn: async () => {
+      isThere.value = false;
+      await flushPromises();
+    },
+    goBack: async () => {
+      isThere.value = true;
       await flushPromises();
     },
   };
 }
+type Form = ReturnType<typeof mount>;
+/** What `plugins/server-moment.server.ts` puts into every page. */
+const renderedAt = (moment: number) => {
+  useState(SERVER_MOMENT_KEY).value = moment;
+};
 /** The server's page, taken over by a device whose clock is `wrong` off. */
-async function open(wrong: number) {
+async function open(wrong: number, moment = NOON) {
   useNuxtApp().isHydrating = true;
   vi.setSystemTime(NOON);
+  renderedAt(moment);
   const page = document.createElement("div");
   page.innerHTML = await renderToString(form().made);
   vi.setSystemTime(NOON + wrong);
@@ -97,6 +151,20 @@ async function open(wrong: number) {
   await flushPromises();
   useNuxtApp().isHydrating = false;
   return shown;
+}
+async function pass(ms: number) {
+  vi.advanceTimersByTime(ms);
+  await flushPromises();
+}
+const screen = vi.spyOn(document, "visibilityState", "get");
+async function show(tab: "hidden" | "visible") {
+  screen.mockReturnValue(tab);
+  document.dispatchEvent(new Event("visibilitychange"));
+  await flushPromises();
+}
+async function hours(schedule: unknown) {
+  state.schedule.value = schedule;
+  await flushPromises();
 }
 async function answer(at: number) {
   noteShopTime(new Date(at).toUTCString(), readClocks());
@@ -107,9 +175,13 @@ beforeEach(() => {
   addReservationMessages();
   forgetShopTime();
   clearNuxtState();
+  state.schedule = ref(daily(11, 22));
+  screen.mockReturnValue("visible");
   warn.mockReset();
   error.mockReset();
-  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  vi.useFakeTimers({
+    toFake: ["Date", "performance", "setInterval", "clearInterval"],
+  });
 });
 afterEach(() => {
   app?.unmount();
@@ -154,7 +226,7 @@ describe("the day in the form for a table", () => {
   it("starts from the present moment on a later visit", async () => {
     await open(0);
     app!.unmount();
-    vi.setSystemTime(NOON + 24 * HOUR);
+    await pass(24 * HOUR);
     const later = mount(document.createElement("div"));
     await flushPromises();
     expect(later.wish.day).toBe("2026-11-20");
@@ -184,5 +256,99 @@ describe("the day in the form for a table", () => {
     vi.advanceTimersByTime(2 * 60_000);
     await flushPromises();
     expect(page.wish.day).toBe("2026-11-22");
+  });
+
+  it.each(CLOCKS)("is today before any answer: clock %s", async (_, off) => {
+    const page = await open(off);
+    const first = page.days();
+    await show("hidden");
+    await show("visible");
+    expect(page.days()).toEqual(first);
+    await pass(61_000);
+    expect(page.days()).toEqual(first);
+    // and it is over when it is over at the restaurant
+    await pass(9 * HOUR);
+    expect(page.wish.day).toBe("2026-11-20");
+  });
+
+  it.each(CLOCKS)(
+    "is today on a visit from another page before any answer: clock %s",
+    async (_, off) => {
+      vi.setSystemTime(NOON + off);
+      renderedAt(NOON);
+      vi.advanceTimersByTime(5_000);
+      const page = mount(document.createElement("div"));
+      await flushPromises();
+      expect(page.wish.day).toBe("2026-11-19");
+      await answer(NOON + 5_000);
+      expect(page.wish.day).toBe("2026-11-19");
+    },
+  );
+
+  it("is put right after a later step, when nobody chose it", async () => {
+    vi.setSystemTime(NOON + 24 * HOUR);
+    const page = mount(document.createElement("div"));
+    await flushPromises();
+    expect(page.wish.day).toBe("2026-11-20");
+    await page.goOn();
+    await answer(NOON);
+    await page.goBack();
+    expect(page.wish).toMatchObject({ day: "2026-11-19", time: "19:00" });
+  });
+
+  it("is put right on a page that a cache kept since yesterday", async () => {
+    const page = await open(0, NOON - 24 * HOUR);
+    expect(page.wish.day).toBe("2026-11-18");
+    await answer(NOON);
+    expect(page.wish.day).toBe("2026-11-19");
+  });
+
+  describe("when today turns out to be open", () => {
+    // the hours the server had kept say that today is over
+    beforeEach(() => {
+      state.schedule = ref(daily(8, 12));
+    });
+
+    it.each([
+      ["untouched", async () => {}],
+      ["accepted", (page: Form) => page.chooseTime("08:00")],
+      ["chosen", (page: Form) => page.choose("2026-11-20")],
+    ])("tomorrow stays: %s", async (_, touch) => {
+      const page = await open(0);
+      expect(page.wish.day).toBe("2026-11-20");
+      await touch(page);
+      const { time } = page.wish;
+      await answer(NOON);
+      await hours(daily(8, 22));
+      expect(page.wish).toMatchObject({ day: "2026-11-20", time });
+      await page.goOn();
+      await page.goBack();
+      await pass(2 * 60_000);
+      expect(page.wish).toMatchObject({ day: "2026-11-20", time });
+    });
+  });
+
+  it.each([
+    ["untouched", async () => {}],
+    ["accepted", (page: Form) => page.chooseTime("20:00")],
+    ["chosen", (page: Form) => page.choose("2026-11-19")],
+  ])("gives way to the next when it is a holiday: %s", async (_, touch) => {
+    const page = await open(0);
+    await touch(page);
+    await answer(NOON);
+    await hours(daily(11, 22, "2026-11-19"));
+    expect(page.wish.day).toBe("2026-11-20");
+  });
+
+  it("stays when a time was chosen and the time is another one", async () => {
+    vi.setSystemTime(NOON - 24 * HOUR);
+    const page = mount(document.createElement("div"));
+    await flushPromises();
+    await page.choose("2026-11-20");
+    await page.chooseTime("20:00");
+    await page.goOn();
+    await answer(NOON);
+    await page.goBack();
+    expect(page.wish).toMatchObject({ day: "2026-11-20", time: "20:00" });
   });
 });

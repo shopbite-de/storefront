@@ -30,6 +30,7 @@ const request = useTableRequest((reservation) => {
     hash: `#${reservation.code}`,
   });
 });
+const { now } = useTableClock(request.preselectAgain);
 const { step, wish, answer, option, details, problem, isLocked } = request;
 
 /** Known to the shop's configuration, which the browser reads live. */
@@ -175,9 +176,11 @@ onMounted(request.resume);
         v-model:people="wish.people"
         v-model:day="wish.day"
         v-model:time="wish.time"
+        :now="now"
         :largest-group="offer?.largestGroup ?? 6"
         :days-ahead="offer?.daysAhead ?? 14"
         :loading="request.isSearching.value"
+        @accept-day="request.acceptDay"
         @search="request.findTables"
       />
       <p

@@ -1,5 +1,9 @@
 import { expect } from "@playwright/test";
-import { gotoHydrated, watchHydration } from "../support/storefront";
+import {
+  gotoHydrated,
+  restaurantDate,
+  watchHydration,
+} from "../support/storefront";
 import { Given, Then, When } from "./fixtures";
 
 Given("the restaurant is open", async ({ backend }) => {
@@ -49,10 +53,7 @@ Then(
     const year =
       place === "on my device"
         ? await page.evaluate(() => new Date().getFullYear())
-        : new Intl.DateTimeFormat("en", {
-            year: "numeric",
-            timeZone: "Europe/Berlin",
-          }).format();
+        : (await restaurantDate(page)).slice(0, 4);
     await expect(footer).toContainText(`© ${year} `);
   },
 );

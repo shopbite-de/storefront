@@ -51,6 +51,9 @@ let isDeviceWrong = false;
 /** Goes up when an answer moves the shop's time: what is shown follows. */
 export const shopTimeMoved = shallowRef(0);
 
+/** An answer has told the time: `shopNow()` is more than the device's word. */
+export const isShopTimeKnown = shallowRef(false);
+
 const agree = (one: number, other: number, within = AGREES_MS) =>
   Math.abs(one - other) < within;
 
@@ -88,6 +91,7 @@ export function noteShopTime(date: string | null, asked: Clocks): void {
   told = { ...heard, time: isSame ? before : answered };
   const within = isDeviceWrong ? AGREES_AGAIN_MS : AGREES_MS;
   isDeviceWrong = !agree(told.time, heard.device, within);
+  isShopTimeKnown.value = true;
   if (!agree(before, reckon())) shopTimeMoved.value++;
 }
 
@@ -120,4 +124,5 @@ export function tellsShopTime(
 export function forgetShopTime(): void {
   told = undefined;
   isDeviceWrong = false;
+  isShopTimeKnown.value = false;
 }
