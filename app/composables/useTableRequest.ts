@@ -47,7 +47,10 @@ export function useTableRequest(
   onAnswer: (reservation: RequestedReservation) => void,
 ) {
   const step = ref<TableRequestStep>("wish");
+  /** Day and time are empty until the form preselects them. */
   const wish = reactive({ people: 2, day: "", time: "" });
+  /** The guest chose the day, or a time of it (#727). */
+  let isDayAccepted = false;
   /**
    * What the options shown were asked with. The one source of the people a
    * request is shown and sent with; the time and the room are the option's.
@@ -137,6 +140,14 @@ export function useTableRequest(
     option.value = chosen;
     problem.value = null;
     step.value = "details";
+  }
+
+  function acceptDay() {
+    isDayAccepted = true;
+  }
+  /** The time was another one: what nobody chose is preselected anew. */
+  function preselectAgain() {
+    if (!isDayAccepted) Object.assign(wish, { day: "", time: "" });
   }
 
   /** The guest wishes for something else than the options were asked with. */
@@ -345,6 +356,7 @@ export function useTableRequest(
     option.value = kept.option;
     asked.value = kept.wish;
     Object.assign(wish, kept.wish);
+    acceptDay();
     details.name = kept.request.name;
     details.phone = kept.request.phone;
     details.note = kept.request.note ?? "";
@@ -374,6 +386,8 @@ export function useTableRequest(
     isSettling: readonly(isSettling),
     /** Sent and not answered: nothing of it can be changed. */
     isLocked: computed(() => !!attempt.value),
+    acceptDay,
+    preselectAgain,
     findTables,
     choose,
     goTo,

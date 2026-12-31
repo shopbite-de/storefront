@@ -6,11 +6,17 @@ import { shopLocale } from "#shopbite-locale";
  * restaurant's; the opening hours only leave out what nobody would ask for.
  */
 const props = defineProps<{
+  /** The time at the restaurant (`useTableClock`). */
+  now: Date;
   largestGroup: number;
   daysAhead: number;
   loading: boolean;
 }>();
-const emit = defineEmits<{ search: [] }>();
+const emit = defineEmits<{
+  search: [];
+  /** The guest chose the day, or a time of it. */
+  acceptDay: [];
+}>();
 const people = defineModel<number>("people", { required: true });
 const day = defineModel<string>("day", { required: true });
 const time = defineModel<string>("time", { required: true });
@@ -21,23 +27,8 @@ const { language } = shopLocale;
 const { timeZone } = useShopConfig();
 const { schedule } = useServiceSchedule();
 
-// The server's moment while the browser takes its page over, a later visit
-// starts from the present one (#727). No look on mounting: before the first
-// live answer the shop's clock is still the device's.
-const present = () => shopNow().getTime();
-const isServersPage = import.meta.server || useNuxtApp().isHydrating;
-const now = shallowRef(
-  new Date(
-    isServersPage ? useState("table-request-now", present).value : present(),
-  ),
-);
-const look = () => {
-  now.value = shopNow();
-};
-followShopClock(look, 60_000);
-
 const days = computed(() =>
-  wishDays(now.value, timeZone.value, schedule.value, props.daysAhead),
+  wishDays(props.now, timeZone.value, schedule.value, props.daysAhead),
 );
 const dayFormat = new Intl.DateTimeFormat(language, {
   day: "numeric",
@@ -69,12 +60,12 @@ const dayOptions = computed(() =>
 );
 const times = computed(() =>
   day.value
-    ? wishTimes(day.value, now.value, timeZone.value, schedule.value)
+    ? wishTimes(day.value, props.now, timeZone.value, schedule.value)
     : [],
 );
 const nights = computed(() =>
   day.value
-    ? nightTimes(day.value, now.value, timeZone.value, schedule.value)
+    ? nightTimes(day.value, props.now, timeZone.value, schedule.value)
     : [],
 );
 const timeOption = (value: string) => ({
@@ -97,27 +88,23 @@ const nightOptions = computed(() =>
 );
 
 // A day or a time that is over, or that the live hours do not have, gives
-// way to the nearest one. The day nobody chose is always the first: a wrong
-// clock put right must not leave another one selected.
-let preselected = "";
+// way to the nearest one, an empty one to the preselected. One that is still
+// there stays, also when an earlier day turns out to be open.
 watch(
-  days,
-  (offered) => {
-    const open = offered.filter(({ isOpen }) => isOpen);
-    const first = open[0]?.date ?? "";
-    if (day.value === preselected) {
-      day.value = preselected = first;
-    } else if (!open.some(({ date }) => date === day.value)) {
-      day.value = open.find(({ date }) => date >= day.value)?.date ?? first;
-    }
+  [days, day],
+  () => {
+    const open = days.value.filter(({ isOpen }) => isOpen);
+    if (open.some(({ date }) => date === day.value)) return;
+    day.value =
+      (open.find(({ date }) => date >= day.value) ?? open[0])?.date ?? "";
   },
   { immediate: true },
 );
 watch(
-  times,
-  (offered) => {
-    if (offered.includes(time.value)) return;
-    time.value = nearestTime(offered, time.value || undefined);
+  [times, time],
+  () => {
+    if (times.value.includes(time.value)) return;
+    time.value = nearestTime(times.value, time.value || undefined);
   },
   { immediate: true },
 );
@@ -140,12 +127,14 @@ watch(
           v-model="day"
           :label="$t('reservation.form.day')"
           :options="dayOptions"
+          @update:model-value="emit('acceptDay')"
         />
         <TableRequestSelect
           v-model="time"
           :label="$t('reservation.form.time')"
           :options="timeOptions"
           :group="nightOptions"
+          @update:model-value="emit('acceptDay')"
         />
         <!-- its room is there before a time after midnight is chosen -->
         <p

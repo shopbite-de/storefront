@@ -67,6 +67,18 @@ export async function tellLaterTime(page: Page, ms: number) {
   });
 }
 
+/**
+ * The date at the restaurant, `days` from now. The memory backend's is where
+ * it is 12:xx, so around Berlin's midnight it has another date.
+ */
+export async function restaurantDate(page: Page, days = 0): Promise<string> {
+  const config = await page.request.get("/api/shop/config");
+  const { timeZone } = await config.json();
+  return new Intl.DateTimeFormat("en-CA", { timeZone }).format(
+    Date.now() + days * 86_400_000,
+  );
+}
+
 /** The answer to a cart write (the first one sets the session cookie). */
 export function cartWritten(page: Page): Promise<Response> {
   return page.waitForResponse(
