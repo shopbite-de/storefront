@@ -26,7 +26,9 @@ const locality = computed(() =>
     .filter(Boolean)
     .join(" "),
 );
-const year = new Date().getFullYear();
+// the year of the server's page: a device whose clock is wrong, or that is
+// already in the next year, must not say another one while hydrating
+const year = useState("footer-year", () => new Date().getFullYear());
 
 function linkTarget(link: NavigationMenuItem): string | undefined {
   return typeof link.target === "string" ? link.target : undefined;

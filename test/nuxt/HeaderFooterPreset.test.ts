@@ -87,6 +87,19 @@ describe("header and footer with a preset (#455)", () => {
     });
   });
 
+  it("keeps the year of the server's page when the device's is another one", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2031-01-01T06:00") });
+    try {
+      // what the server put into the page's payload
+      useState("footer-year").value = 2030;
+      const wrapper = await mountSuspended(Footer);
+      expect(wrapper.text()).toContain("© 2030 Esempio");
+    } finally {
+      vi.useRealTimers();
+      clearNuxtState("footer-year");
+    }
+  });
+
   it("names the logo link and the icon-only controls", async () => {
     const wrapper = await mountSuspended(Header);
     expect(
