@@ -1862,3 +1862,35 @@ Feature: Mutants of the behaviour scenarios
     And the restaurant is open
     When I open the start page
     Then the footer shows the year on my device
+
+  # --- device-clock.feature, the form for a table
+
+  @fail
+  Scenario: M251 today said to be selected after another choice
+    Given the restaurant is open
+    And guests can ask for tables of 2, 4 and 4 online
+    When I open the form for a table
+    And I choose the day after tomorrow
+    Then today is selected
+
+  @fail
+  Scenario: M252 the days said to stay while the guest chooses
+    Given the restaurant is open
+    And guests can ask for tables of 2, 4 and 4 online
+    When I open the form for a table
+    And I choose the day after tomorrow
+    Then the days never changed
+
+  @fail
+  Scenario: M253 the day after tomorrow said to be selected without a choice
+    Given the restaurant is open
+    And guests can ask for tables of 2, 4 and 4 online
+    When I open the form for a table
+    Then the day after tomorrow is still selected
+
+  @fail
+  Scenario: M254 a new day said to be selected on the same day
+    Given the restaurant is open
+    And guests can ask for tables of 2, 4 and 4 online
+    When I open the form for a table
+    Then the day selected is the new day
