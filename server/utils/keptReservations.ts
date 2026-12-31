@@ -8,6 +8,7 @@ import {
   type Reservation,
 } from "../../shared/domain";
 import { createSealer, type Sealer } from "../session/seal";
+import { isFeatureOn } from "./previewFeature";
 
 /*
  * The reservations a guest asked for on this device (#714): the shop finds
@@ -34,12 +35,23 @@ import { createSealer, type Sealer } from "../session/seal";
  * wins over told, and told over whatever a late answer says. A note is taken
  * back only by a request that brought it: the same table is asked for again,
  * or the staff has restored it.
+ *
+ * A request can bring hundreds of invented cookies: they are parsed once, and
+ * no more than `MAX_LOOKED_AT` or `MAX_ERASED` of a kind are used, whatever is
+ * done with them. So a logout names its moment in one more note,
+ * `shopbite-gone-all`: whatever this device was given before is forgotten, also
+ * what the logout has not looked at, or whose own note had to give way.
  */
 
 /** Two tabs that ask at once may have more; the next request puts it right. */
 const MAX_KEPT = 5;
 /** The browser sends what it likes: no more than this is looked at. */
 const MAX_LOOKED_AT = 2 * MAX_KEPT;
+/**
+ * Of a kind in one answer. A device can have five, five told, and one of ten
+ * forgotten each that a late answer has brought back.
+ */
+const MAX_ERASED = 4 * MAX_KEPT;
 const ID_LENGTH = 16;
 /**
  * As long as a browser keeps a cookie, and longer than a guest can ask ahead
@@ -49,7 +61,8 @@ const FORGOTTEN_FOR_S = 400 * 86_400;
 const ENDED = new Set<string>(["declined", "cancelled", "over"]);
 
 /**
- * `until`: the end of the visit in seconds; `isTold`: it has ended, and the
+ * `until`: the end of the visit in seconds; `since`: when this device was
+ * given it, in milliseconds; `isTold`: it has ended, and the
  * guest knows (its note, not in the seal); `isCurrent`: sealed with the shop's
  * current password, not the one before.
  */
@@ -57,6 +70,7 @@ type Kept = KeptReservation &
   Readonly<{
     code: string;
     until: number;
+    since: number;
     isTold: boolean;
     isCurrent: boolean;
   }>;
@@ -66,6 +80,7 @@ type Sealed = readonly [
   state: KeptReservation["state"],
   day: string,
   startsAt: string,
+  since: number,
 ];
 
 let sealer: Sealer | undefined;
@@ -78,7 +93,8 @@ const seals = (): Sealer =>
 const idOf = (code: string) =>
   createHash("sha256").update(code).digest("base64url").slice(0, ID_LENGTH);
 /** `table`: the reservation itself; the others are the guest's notes. */
-const cookieName = (kind: "table" | "told" | "gone", id = "") =>
+type Kind = "table" | "told" | "gone";
+const cookieName = (kind: Kind, id = "") =>
   sessionCookieName().replace("shopbite-session", `shopbite-${kind}-${id}`);
 const cookieOptions = () => ({
   httpOnly: true,
@@ -94,39 +110,74 @@ const shown = ({ id, state, day, startsAt }: Kept): KeptReservation => ({
   startsAt,
 });
 
-function unsealed(id: string, value: string): Omit<Kept, "isTold"> | null {
-  const kept = seals().unseal(value) as Sealed | null;
-  if (!Array.isArray(kept)) return null;
-  const [code, until, state, day, startsAt] = kept as Sealed;
-  if (idOf(code) !== id || until * 1_000 <= Date.now()) return null;
-  const isCurrent = seals().isCurrent(value);
-  return { id, code, until, state, day, startsAt, isCurrent };
+/** The reservations' and the notes' cookies one request has brought. */
+type Brought = Readonly<{
+  get: (kind: Kind, id: string) => string | undefined;
+  /** Ids without a note that they are forgotten. */
+  open: readonly string[];
+  /** Forgotten, and brought back by a late answer. */
+  hidden: readonly string[];
+  /** Notes of forgotten ones. */
+  gone: readonly string[];
+}>;
+/** Id of `gone`: everything the device was given before is forgotten. */
+const ALL = "all";
+const ID = new RegExp(`^[\\w-]{${ID_LENGTH}}$`);
+
+/** By the event itself: a page Nitro caches shares its `context`. */
+const brought = new WeakMap<H3Event, Brought>();
+function cookiesOf(event: H3Event): Brought {
+  const known = brought.get(event);
+  if (known) return known;
+  const cookies = parseCookies(event);
+  const [table, note] = [cookieName("table"), cookieName("gone")];
+  const get = (kind: Kind, id: string) => cookies[cookieName(kind, id)];
+  const [open, hidden, gone]: string[][] = [[], [], []];
+  const idIn = (name: string, prefix: string) => {
+    const id = name.startsWith(prefix) ? name.slice(prefix.length) : "";
+    return ID.test(id) ? id : undefined;
+  };
+  for (const name in cookies) {
+    const forgotten = idIn(name, note);
+    if (forgotten && gone!.length < MAX_ERASED) gone!.push(forgotten);
+    const id = idIn(name, table);
+    if (!id) continue;
+    if (cookies[note + id] !== undefined) {
+      if (hidden!.length < MAX_ERASED) hidden!.push(id);
+    } else if (open!.length < MAX_LOOKED_AT) open!.push(id);
+  }
+  const all = { get, open: open!, hidden: hidden!, gone: gone! };
+  brought.set(event, all);
+  return all;
 }
 
-/** Id and value of each of the cookies of this kind. */
-const cookiesOf = (event: H3Event, kind: "table" | "gone") => {
-  const prefix = cookieName(kind);
-  return Object.entries(parseCookies(event))
-    .filter(([name]) => name.startsWith(prefix))
-    .map(([name, value]) => [name.slice(prefix.length), value] as const);
-};
-const hasNote = (event: H3Event, kind: "told" | "gone", id: string) =>
-  parseCookies(event)[cookieName(kind, id)] !== undefined;
+/** One that this device keeps, also when its end was told. */
+function keptOne(event: H3Event, id: unknown): Kept | undefined {
+  if (typeof id !== "string" || !ID.test(id)) return;
+  const { get } = cookiesOf(event);
+  const value = get("table", id);
+  if (value === undefined || get("gone", id) !== undefined) return;
+  const kept = seals().unseal(value) as Sealed | null;
+  if (!Array.isArray(kept)) return;
+  const [code, until, state, day, startsAt, since] = kept as Sealed;
+  if (idOf(code) !== id || until * 1_000 <= Date.now()) return;
+  if (!(since > Number(get("gone", ALL) ?? 0))) return;
+  const isTold = get("told", id) !== undefined;
+  const isCurrent = seals().isCurrent(value);
+  return { id, code, until, state, day, startsAt, since, isTold, isCurrent };
+}
 
-function erase(event: H3Event, kind: "table" | "told" | "gone", id: string) {
+/** Only what the request has brought: nothing else is there to erase. */
+function erase(event: H3Event, kind: Kind, id: string) {
+  if (cookiesOf(event).get(kind, id) === undefined) return;
   const { path, secure } = cookieOptions();
   deleteCookie(event, cookieName(kind, id), { path, secure });
 }
 
 /** What this device keeps, the next visit first; also those told. */
 const readKept = (event: H3Event): Kept[] =>
-  cookiesOf(event, "table")
-    .filter(([id]) => !hasNote(event, "gone", id))
-    .slice(0, MAX_LOOKED_AT)
-    .flatMap(([id, value]) => {
-      const kept = unsealed(id, value);
-      return kept ? { ...kept, isTold: hasNote(event, "told", id) } : [];
-    })
+  cookiesOf(event)
+    .open.flatMap((id) => keptOne(event, id) ?? [])
     .sort((one, other) => one.until - other.until);
 /** What the bar and the lists have. */
 const readShown = (event: H3Event) =>
@@ -135,8 +186,8 @@ const readShown = (event: H3Event) =>
     .slice(0, MAX_KEPT);
 
 function write(event: H3Event, kept: Omit<Kept, "isCurrent" | "isTold">): void {
-  const { id, code, until, state, day, startsAt } = kept;
-  const value: Sealed = [code, until, state, day, startsAt];
+  const { id, code, until, state, day, startsAt, since } = kept;
+  const value: Sealed = [code, until, state, day, startsAt, since];
   setCookie(event, cookieName("table", id), seals().seal(value), {
     ...cookieOptions(),
     maxAge: secondsTo(until),
@@ -149,22 +200,30 @@ function drop(event: H3Event, id: string): void {
   erase(event, "told", id);
 }
 
-/** For good. The oldest notes give way: no answer is on its way so long. */
+/**
+ * For good. Of more than ten notes the oldest give way, each with what a late
+ * answer has brought back of its reservation.
+ */
 function forget(event: H3Event, ids: readonly string[]): void {
-  const older = cookiesOf(event, "gone")
-    .filter(([id]) => !ids.includes(id))
-    .sort(([, one], [, other]) => Number(other) - Number(one));
-  for (const [id] of older.slice(Math.max(0, MAX_LOOKED_AT - ids.length))) {
+  const { get, gone } = cookiesOf(event);
+  const at = (id: string) => Number(get("gone", id));
+  const older = gone
+    .filter((id) => !ids.includes(id))
+    .sort((one, other) => at(other) - at(one));
+  for (const id of older.slice(Math.max(0, MAX_LOOKED_AT - ids.length))) {
+    drop(event, id);
     erase(event, "gone", id);
   }
   for (const id of ids) {
     drop(event, id);
-    setCookie(event, cookieName("gone", id), String(Date.now()), {
-      ...cookieOptions(),
-      maxAge: FORGOTTEN_FOR_S,
-    });
+    noteGone(event, id);
   }
 }
+const noteGone = (event: H3Event, id: string) =>
+  setCookie(event, cookieName("gone", id), String(Date.now()), {
+    ...cookieOptions(),
+    maxAge: FORGOTTEN_FOR_S,
+  });
 
 /** The guest knows how it ended. */
 const noteTold = (event: H3Event, { id, until }: Kept) =>
@@ -175,23 +234,29 @@ const noteTold = (event: H3Event, { id, until }: Kept) =>
 
 /** A page has shown the guest how it ended. */
 export function toldReservation(event: H3Event, id: string): void {
-  const kept = readKept(event).find((one) => one.id === id);
+  const kept = keptOne(event, id);
   if (kept && ENDED.has(kept.state)) noteTold(event, kept);
 }
 
 /** The guest takes it off this device. */
 export function forgetReservation(event: H3Event, id: string): void {
-  if (readKept(event).some((one) => one.id === id)) forget(event, [id]);
-  else drop(event, id);
+  if (cookiesOf(event).get("table", id) !== undefined) forget(event, [id]);
 }
 
-/** The guest leaves this device (logout, account deleted). */
+/**
+ * The guest leaves this device (logout, account deleted). With reservations
+ * off nothing is looked at: the cookies stay until their visits end.
+ */
 export function forgetReservations(event: H3Event): void {
-  for (const [id] of cookiesOf(event, "table")) drop(event, id);
-  forget(
-    event,
-    readKept(event).map(({ id }) => id),
-  );
+  if (!isFeatureOn("reservations", useRuntimeConfig(event))) return;
+  const { open, hidden, gone } = cookiesOf(event);
+  const kept = readKept(event).map(({ id }) => id);
+  forget(event, kept);
+  // expired ones, and what late answers have brought back
+  for (const id of [...open, ...hidden].slice(0, MAX_ERASED)) {
+    if (!kept.includes(id)) drop(event, id);
+  }
+  if (open.length || hidden.length || gone.length) noteGone(event, ALL);
 }
 
 const isPast = ({ endsAt }: Reservation) => Date.parse(endsAt) <= Date.now();
@@ -247,9 +312,8 @@ export function keepReservation(
   { code, ...reservation }: RequestedReservation,
 ): FollowedReservation {
   const id = idOf(code);
-  const all = readKept(event);
-  const others = all.filter((kept) => kept.id !== id);
-  const before = all.find((kept) => kept.id === id);
+  const others = readKept(event).filter((kept) => kept.id !== id);
+  const before = keptOne(event, id);
   if (isPast(reservation) || ENDED.has(reservation.state)) {
     // the page that asked shows how it ended
     if (before) update(event, before, reservation, true);
@@ -266,18 +330,20 @@ export function keepReservation(
     drop(event, least);
   }
   // forgotten before, and sent again; or restored by the staff
-  for (const kind of ["gone", "told"] as const) {
-    if (hasNote(event, kind, id)) erase(event, kind, id);
-  }
+  erase(event, "gone", id);
+  erase(event, "told", id);
   const { state, day, startsAt, endsAt } = reservation;
   const until = Math.ceil(Date.parse(endsAt) / 1_000);
-  write(event, { id, code, state, day, startsAt, until });
+  // after the logout this request knows of, whatever another server's clock says
+  const left = Number(cookiesOf(event).get("gone", ALL) ?? 0);
+  const since = before?.since ?? Math.max(Date.now(), left + 1);
+  write(event, { id, code, state, day, startsAt, until, since });
   return { ...reservation, code, kept: id };
 }
 
 /** The code of a kept reservation; `not_found` when it is not kept. */
 export function keptCode(event: H3Event, id: unknown): string {
-  const kept = readKept(event).find((one) => one.id === id);
+  const kept = keptOne(event, id);
   if (!kept) {
     throw new DomainError(
       "not_found",
@@ -298,7 +364,7 @@ export async function followReservation(
   ask: () => Promise<Reservation>,
   isGuests = false,
 ): Promise<FollowedReservation> {
-  const kept = readKept(event).find((one) => one.code === code);
+  const kept = keptOne(event, idOf(code));
   if (!kept) return ask();
   try {
     const reservation = await ask();

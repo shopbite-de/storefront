@@ -93,6 +93,9 @@ const ROUTES: Record<string, string> = {
 let backend: Backend;
 let mails: MemoryMail[];
 
+/** The feature is on in this shop. */
+let hasReservations = true;
+
 async function setup(
   wrap: (backend: Backend) => Backend = (given) => given,
   seed = demoSeed(),
@@ -119,6 +122,7 @@ async function setup(
     ...(await import("../../server/utils/keptReservations")),
     useBackend: () => backend,
     useRuntimeConfig: () => ({
+      shopBite: { feature: { reservations: hasReservations } },
       public: {
         storeUrl: "http://localhost:3000",
         shopBite: { cacheTtl: CACHE_TTL, menuCategoryId: "" },
@@ -373,6 +377,38 @@ describe("the account behind the BFF", () => {
       });
       expect(error).toBeUndefined();
       expect(kept()).toHaveLength(left);
+    },
+  );
+
+  it.each([
+    ["POST", "/api/account/logout"],
+    ["DELETE", "/api/account"],
+  ] as const)(
+    "%s %s with hundreds of invented reservations costs little, and nothing with the feature off",
+    async (method, path) => {
+      for (const isOn of [true, false]) {
+        hasReservations = isOn;
+        try {
+          await setup();
+          const client = await registered();
+          for (let count = 0; count < 600; count++) {
+            const id = String(count).padStart(16, "x");
+            client.cookies.set(`shopbite-table-${id}`, "");
+          }
+          const before = client.cookies.size;
+          const { error, event } = await send(client, { method, path });
+          expect(error).toBeUndefined();
+          // the note that says "all" is the one more
+          expect(before - client.cookies.size).toBe(isOn ? 10 - 1 : 0);
+          expect(
+            event.setCookies.filter(({ name }) =>
+              /-(table|told|gone)-/.test(name),
+            ).length,
+          ).toBe(isOn ? 1 : 0);
+        } finally {
+          hasReservations = true;
+        }
+      }
     },
   );
 
