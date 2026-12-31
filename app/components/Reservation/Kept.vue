@@ -7,6 +7,10 @@ import type { KeptReservation } from "../../../shared/domain";
  * below the header of every page (the next visit, "and 1 more"), or the list
  * of them. One that ended meanwhile is told in the same place, but leads
  * nowhere. A chunk of its own: only a guest with a table loads it.
+ *
+ * The bar is mounted on every page while this device keeps one, also where it
+ * shows nothing (the pages about tables have the list; none is known while
+ * the restaurant takes no tables): it asks how they stand.
  */
 const props = defineProps<{ variant: "bar" | "list" }>();
 addReservationMessages();
@@ -15,10 +19,14 @@ const NuxtLink = resolveComponent("NuxtLink");
 const { t } = useI18n();
 const { timeZone } = useShopConfig();
 const { visitTime } = useReservationWords();
-const { kept, isEnded, refresh, dropEnded } = useKeptReservations();
+const { kept, isEnded, refresh, dropTold } = useKeptReservations();
 
 const open = computed(() => kept.value.filter((one) => !isEnded(one)));
+const route = useRoute();
 const rows = computed(() => {
+  const isAboutTables =
+    route.name === "reservieren" || route.name === "reservierung";
+  if (props.variant === "bar" && isAboutTables) return [];
   if (props.variant === "list") return kept.value;
   return (open.value.length ? open.value : kept.value).slice(0, 1);
 });
@@ -38,23 +46,35 @@ const target = ({ id }: KeptReservation) => ({
   }),
 });
 
-const comeBack = () => {
-  if (document.visibilityState === "visible") void refresh();
-};
-onMounted(() => {
-  void refresh();
-  document.addEventListener("visibilitychange", comeBack);
-});
-onBeforeUnmount(() => {
-  document.removeEventListener("visibilitychange", comeBack);
-});
-const route = useRoute();
-watch(() => route.path, dropEnded);
-onBeforeUnmount(dropEnded);
+useTelling(useTemplateRef<HTMLElement>("place"), () =>
+  rows.value.filter(isEnded).map(({ id }) => id),
+);
+
+if (props.variant === "bar") {
+  const ask = () => {
+    if (document.visibilityState === "visible") void refresh();
+  };
+  onMounted(() => {
+    ask();
+    document.addEventListener("visibilitychange", ask);
+  });
+  onBeforeUnmount(() => {
+    document.removeEventListener("visibilitychange", ask);
+  });
+  watch(
+    () => route.path,
+    () => {
+      dropTold();
+      ask();
+    },
+  );
+}
 </script>
 
 <template>
   <section
+    v-if="rows.length"
+    ref="place"
     :aria-label="$t('reservation.kept.label')"
     :class="
       variant === 'bar'

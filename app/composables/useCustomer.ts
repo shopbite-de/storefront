@@ -45,6 +45,8 @@ export function useCustomer() {
   const orderer = useState<Orderer | null | undefined>("checkout-orderer");
   const kept = useState<unknown>("kept-reservations");
   const forgetKept = () => {
+    // also what is still on its way
+    noteAllForgotten();
     if (kept.value) kept.value = undefined;
   };
   const switchTo = (next: Customer | null) => {

@@ -5,6 +5,6 @@
  */
 export default defineEventHandler((event) =>
   answerReservations(event, reservationCode, (port, code, sender) =>
-    followReservation(event, code, () => port.cancel(code, sender)),
+    followReservation(event, code, () => port.cancel(code, sender), true),
   ),
 );

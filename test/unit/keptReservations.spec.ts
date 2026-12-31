@@ -20,15 +20,18 @@ import { stubNitro } from "./nitroStubs";
  * | nothing kept      | cookies blocked                    | nothing is ever shown                    |
  * | kept              | asked: confirmed, expired          | kept with the new state                  |
  * | kept              | asked: moved by the staff          | kept with the new time, until its end    |
- * | kept              | asked: declined, cancelled, over   | told once, forgotten                     |
+ * | kept              | asked: declined, cancelled, over   | kept with its end, so that a page tells  |
+ * | ended             | a page has shown it                | forgotten                                |
+ * | ended             | nobody has seen it                 | stays, until its visit would have ended  |
  * | kept              | asked: deleted, or a new secret    | forgotten                                |
  * | kept              | asked: no answer, limit reached    | stays as last known                      |
  * | kept              | asked: switched off                | kept, not shown; back when on again      |
  * | kept              | back to `book`                     | as before, can be cancelled              |
  * | kept              | opened by its id                   | its state and its code                   |
  * | kept              | the guest cancels                  | forgotten                                |
- * | kept              | the cancel's answer is lost        | stays; the next answer forgets it        |
- * | kept              | cancelled in another tab           | the next answer forgets it               |
+ * | kept              | the cancel's answer is lost        | stays; the next answer has its end       |
+ * | forgotten         | a late answer sets its cookie again| not looked at, until its visit ends      |
+ * | forgotten         | the same request is sent again     | kept again                               |
  * | kept              | cancel too late                    | kept as it stands, or forgotten when over|
  * | kept              | taken off this device              | forgotten, the reservation stays         |
  * | kept              | its visit ends                     | forgotten, by the browser and the server |
@@ -38,7 +41,9 @@ import { stubNitro } from "./nitroStubs";
  * | kept              | the shop's password rotated        | stays, sealed anew when asked            |
  * | kept              | cookie changed or copied to an id  | as if there were none                    |
  * | one kept          | two tabs ask for a table at once   | both kept                                |
- * | five kept         | another request                    | the newest and four are kept             |
+ * | five kept         | another request                    | the newest and four are kept; an ended   |
+ * |                   |                                    | one gives way first                      |
+ * | kept              | page rendered for the shop's cache | nothing of it, whoever filled the cache  |
  * | more than allowed | any page                           | ten looked at, five shown and asked for  |
  */
 const HOUR = 3_600_000;
@@ -188,6 +193,17 @@ async function page() {
     await import("../../server/utils/keptReservations");
   return keptReservations(eventOf() as never);
 }
+/** The kept ones' own cookies. */
+const tables = () => [...device.keys()].filter((name) => /-table-/.test(name));
+/** The answer is on its way until the returned function is called. */
+async function onItsWay(route: Route, body: unknown = {}) {
+  const handler = (
+    await import(`../../server/api/reservations/${route}.post.ts`)
+  ).default as (event: unknown) => Promise<unknown>;
+  const event = eventOf(body);
+  await handler(event);
+  return () => event.answers.forEach((arrive) => arrive());
+}
 const states = async () => (await page()).map(({ state }) => state);
 const refresh = async () => (await post("kept")).reservations;
 const [read, cancels] = [
@@ -213,7 +229,7 @@ describe("a device without a reservation", () => {
 
   it("keeps none that was refused", async () => {
     await codeOf(post("index", request("2027-01-08", "03:00")));
-    expect(device.size).toBe(0);
+    expect(tables()).toEqual([]);
   });
 
   it("keeps one whose answer was lost once it is sent again", async () => {
@@ -315,11 +331,16 @@ describe("asked for how it stands", () => {
   });
 
   it.each(["declined", "cancelled"] as const)(
-    "tells %s once and forgets it",
+    "keeps %s until a page has shown it",
     async (state) => {
-      await asked(state);
+      const { id } = await asked(state);
       expect(await refresh()).toEqual([expect.objectContaining({ state })]);
-      expect(device.size).toBe(0);
+      // asked by a tab nobody looks at: the next page still has it
+      expect(await states()).toEqual([state]);
+      expect(await refresh()).toEqual([expect.objectContaining({ state })]);
+      await post("forget", { kept: id });
+      expect(await page()).toEqual([]);
+      expect(tables()).toEqual([]);
       expect(await refresh()).toEqual([]);
     },
   );
@@ -349,7 +370,7 @@ describe("asked for how it stands", () => {
     const { DomainError } = await import("../../shared/domain");
     read().mockRejectedValue(new DomainError("not_found", "gone"));
     expect(await refresh()).toEqual([]);
-    expect(device.size).toBe(0);
+    expect(tables()).toEqual([]);
   });
 
   it.each(["backend_unavailable", "rate_limited"] as const)(
@@ -399,7 +420,7 @@ describe("cancelling and forgetting", () => {
     expect(await post("cancel", { code })).toMatchObject({
       state: "cancelled",
     });
-    expect(device.size).toBe(0);
+    expect(tables()).toEqual([]);
   });
 
   it("learns of a cancel whose answer was lost, or of another tab", async () => {
@@ -409,7 +430,7 @@ describe("cancelling and forgetting", () => {
     expect(await refresh()).toEqual([
       expect.objectContaining({ state: "cancelled" }),
     ]);
-    expect(await page()).toEqual([]);
+    expect(await states()).toEqual(["cancelled"]);
   });
 
   it("keeps one that has begun and can no longer be cancelled", async () => {
@@ -469,7 +490,107 @@ describe("cancelling and forgetting", () => {
   });
 });
 
+describe("an answer that was on its way when the guest forgot", () => {
+  async function leave(how: "forget" | "logout" | "cancel", id: string) {
+    if (how === "forget") return void (await post("forget", { kept: id }));
+    if (how === "cancel") {
+      const { code } = await post("status", { kept: id });
+      return void (await post("cancel", { code }));
+    }
+    const { forgetReservations } =
+      await import("../../server/utils/keptReservations");
+    const event = eventOf();
+    forgetReservations(event as never);
+    event.answers.forEach((arrive) => arrive());
+  }
+
+  it.each(["forget", "logout", "cancel"] as const)(
+    "brings nothing back after %s",
+    async (how) => {
+      const { code, id } = await asked();
+      desk.answer(code, "confirmed");
+      const arrives = await onItsWay("kept");
+      await leave(how, id);
+      expect(tables()).toEqual([]);
+      arrives();
+      // the browser took the cookie; nobody looks at it
+      expect(tables()).toHaveLength(1);
+      expect(await page()).toEqual([]);
+      const asks = read();
+      expect(await refresh()).toEqual([]);
+      expect(asks).not.toHaveBeenCalled();
+      expect(await codeOf(post("status", { kept: id }))).toBe("not_found");
+      expect(await post("status", { code })).not.toHaveProperty("kept");
+      expect(await page()).toEqual([]);
+    },
+  );
+
+  it("notes it without the code, until the visit ends", async () => {
+    const { code, id } = await asked();
+    await post("forget", { kept: id });
+    const [[name, { value, maxAge }]] = [...device] as unknown as [
+      [string, { value: string; maxAge: number }],
+    ];
+    expect(name).toBe("__Host-shopbite-tables-gone");
+    expect(maxAge).toBe(9 * 3_600);
+    expect(value).not.toContain(id);
+    const { createSealer } = await import("../../server/session/seal");
+    const open = createSealer({
+      passwords: [PASSWORD],
+      name: "shopbite-tables-gone",
+    });
+    expect(JSON.stringify(open.unseal(value))).not.toContain(code);
+    // one cookie cannot stand in for the other
+    device.set(`__Host-shopbite-table-${id}`, { value, maxAge: 9 });
+    expect(await page()).toEqual([]);
+  });
+
+  it("notes ten at the most, and none for what was not kept", async () => {
+    await post("forget", { kept: "z".repeat(16) });
+    expect(device.size).toBe(0);
+    for (let day = 10; day < 25; day++) {
+      const { id } = await asked("confirmed", `2027-01-${day}`);
+      await post("forget", { kept: id });
+    }
+    const { createSealer } = await import("../../server/session/seal");
+    const { value } = device.get("__Host-shopbite-tables-gone")!;
+    const open = createSealer({
+      passwords: [PASSWORD],
+      name: "shopbite-tables-gone",
+    });
+    expect(open.unseal(value)).toHaveLength(10);
+  });
+
+  it("leaves the others, and one that is asked for again", async () => {
+    const sent = request("2027-01-09");
+    const { kept } = await post("index", sent);
+    await asked("confirmed", "2027-01-10");
+    await post("forget", { kept });
+    expect((await page()).map(({ day }) => day)).toEqual(["2027-01-10"]);
+    await post("index", sent);
+    expect((await page()).map(({ day }) => day)).toEqual([
+      "2027-01-09",
+      "2027-01-10",
+    ]);
+  });
+});
+
 describe("several, and too many", () => {
+  it("lets one that has ended give way first", async () => {
+    for (const day of ["10", "11", "12", "13", "14"]) {
+      await asked(day === "10" ? "declined" : "confirmed", `2027-01-${day}`);
+    }
+    await refresh();
+    await asked("confirmed", "2027-01-20");
+    expect((await page()).map(({ day }) => day.slice(-2))).toEqual([
+      "11",
+      "12",
+      "13",
+      "14",
+      "20",
+    ]);
+  });
+
   it("keeps both of two tabs that ask at once", async () => {
     // both requests left before either answer came
     const jars = await Promise.all([
@@ -505,7 +626,7 @@ describe("several, and too many", () => {
       "14",
       "15",
     ]);
-    expect(device.size).toBe(5);
+    expect(tables()).toHaveLength(5);
   });
 
   it("does no more work for a browser that brings many", async () => {
