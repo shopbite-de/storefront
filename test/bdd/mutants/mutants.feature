@@ -1857,7 +1857,7 @@ Feature: Mutants of the behaviour scenarios
   # --- device-clock.feature, the year in the footer
 
   @fail
-  Scenario: M232 the device's year said to be in the footer
+  Scenario: M233 the device's year said to be in the footer
     Given the clock of my device is 400 days fast
     And the restaurant is open
     When I open the start page
