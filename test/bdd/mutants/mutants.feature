@@ -741,6 +741,17 @@ Feature: Mutants of the behaviour scenarios
     And the page scrolls on by 40 px
     Then the last dish of my order has the focus in full view
 
+  @fail
+  Scenario: M301 a heading behind the header said to be in full view
+    Given the restaurant is open
+    And my cart holds a "Tiramisu"
+    And my screen is a phone's
+    When "Tiramisu" sells out
+    And I go to the checkout
+    And I read the last message right below the header with Enter
+    And the page scrolls on by 40 px
+    Then the heading of the checkout has the focus in full view
+
   # --- the suggestions of the checkout while ordering stops
 
   @fail

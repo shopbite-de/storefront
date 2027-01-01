@@ -31,8 +31,8 @@ watch(isEmpty, (empty) => {
 useRowFocus(messages, focusHeading);
 function read(id: string, index: number) {
   const row = messages.value?.children[index];
-  ((row && focusAfterReading(row)) ?? heading.value)?.focus();
-  forget(id);
+  const next = (row && focusAfterReading(row)) ?? heading.value;
+  passFocusOn(next, () => forget(id));
 }
 
 // A full navigation right after adding a dish can load this page while the
