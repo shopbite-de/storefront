@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { Then, When } from "./fixtures";
 import {
   type ButtonPlace,
@@ -73,6 +73,46 @@ When(
       page.getByRole("heading", { level: 1, name: "Kasse" }),
     ).toBeVisible();
     await waitForHydration(page);
+  },
+);
+
+const openingHours = (page: Page) =>
+  page
+    .getByRole("contentinfo")
+    .getByRole("region", { name: "Öffnungszeiten" })
+    .getByRole("term")
+    .first();
+const top = async (element: Locator) => (await element.boundingBox())!.y;
+/** Where the footer's opening hours stood on the screen. */
+const hoursAt = new WeakMap<Page, number>();
+
+When("I look at the end of the page", async ({ page }) => {
+  const footer = page.getByRole("contentinfo");
+  await footer.scrollIntoViewIfNeeded();
+  await expect(footer.getByRole("status")).toBeVisible();
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+  );
+  await page.waitForTimeout(600);
+  await measureShift(page);
+  hoursAt.set(page, await top(openingHours(page)));
+});
+
+Then("the footer says that online ordering is paused", async ({ page }) => {
+  await expect(page.getByRole("contentinfo").getByRole("status")).toHaveText(
+    /^\s*Geöffnet bis \d\d:\d\d Uhr,\s+Online-Bestellung gerade pausiert\s*$/,
+    // the checkout asks every 10 s
+    { timeout: 15_000 },
+  );
+});
+
+Then(
+  "the opening hours in the footer are where they were",
+  async ({ page }) => {
+    expect(
+      Math.abs((await top(openingHours(page))) - hoursAt.get(page)!),
+      "px moved",
+    ).toBeLessThan(1);
   },
 );
 

@@ -752,6 +752,26 @@ Feature: Mutants of the behaviour scenarios
     And the page scrolls on by 40 px
     Then the heading of the checkout has the focus in full view
 
+  # --- the footer while ordering stops
+
+  @fail
+  Scenario: M302 a pause in the footer while taking orders
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I look at the end of the page
+    Then the footer says that online ordering is paused
+
+  @fail
+  Scenario: M303 opening hours that moved said to be where they were
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my screen is 320 px wide
+    When I go to the checkout
+    And I look at the end of the page
+    And the page scrolls on by -40 px
+    Then the opening hours in the footer are where they were
+
   # --- the suggestions of the checkout while ordering stops
 
   @fail

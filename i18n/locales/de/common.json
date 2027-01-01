@@ -35,9 +35,10 @@
         "opens": "Öffnet {when}"
       },
       "footer": {
-        "open": "Geöffnet bis {time} Uhr",
-        "paused": "Geöffnet bis {time} Uhr, Online-Bestellung gerade pausiert",
-        "opens": "Geschlossen, wir öffnen wieder {when}"
+        "open": "Geöffnet\nbis {time} Uhr",
+        "paused": "Geöffnet bis {time} Uhr,\nOnline-Bestellung gerade pausiert",
+        "opens": "Geschlossen, wir öffnen wieder\n{when}",
+        "closed": "Geschlossen,\nauch in den nächsten Wochen"
       },
       "hero": {
         "open": "Jetzt geöffnet bis {time}",

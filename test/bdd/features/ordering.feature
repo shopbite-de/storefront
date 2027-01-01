@@ -53,6 +53,23 @@ Feature: Ordering
     But the restaurant pauses ordering
     Then the header says that online ordering is paused
 
+  Scenario Outline: The footer stays where it is when ordering is paused, <width> px wide
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my screen is <width> px wide
+    When I go to the checkout
+    And I look at the end of the page
+    But the restaurant pauses ordering
+    Then the footer says that online ordering is paused
+    And the page has hardly moved
+    And the opening hours in the footer are where they were
+
+    Examples:
+      | width |
+      | 320   |
+      | 360   |
+      | 390   |
+
   Scenario: An order placed after the restaurant paused ordering is refused
     Given the restaurant is open
     And my cart holds a "Spaghetti Bolognese"

@@ -29,7 +29,12 @@ export function useStoreStatusLabel(place: "header" | "hero" | "footer") {
       ? t(`common.storeStatus.${place}.opens`, {
           when: status.value.nextOpening,
         })
-      : t("common.storeStatus.closed");
+      : t(
+          // no opening in the next 60 days; the footer has two lines (#741)
+          place === "footer"
+            ? "common.storeStatus.footer.closed"
+            : "common.storeStatus.closed",
+        );
   });
 
   return { state, label };
