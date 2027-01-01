@@ -153,6 +153,12 @@ When(
   },
 );
 
+When("I read the first message of my cart with the mouse", async ({ page }) =>
+  readButtons(await openCart(page))
+    .first()
+    .click(),
+);
+
 When("I press Enter twice", async ({ page }) => {
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
@@ -171,6 +177,18 @@ Then("the name of {string} has the focus", async ({ page }, name: string) => {
     (await openCart(page)).getByRole("heading", { name, exact: true }),
   ).toBeFocused();
 });
+
+Then(
+  "the name of {string} has the focus without a ring",
+  async ({ page }, name: string) => {
+    const heading = (await openCart(page)).getByRole("heading", {
+      name,
+      exact: true,
+    });
+    await expect(heading).toBeFocused();
+    await expect(heading).toHaveCSS("outline-style", "none");
+  },
+);
 
 Then("my cart says nothing about a change", async ({ page }) => {
   await page.waitForLoadState("networkidle");

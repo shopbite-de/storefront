@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { Given, Then, When } from "./fixtures";
 import { gotoHydrated, hold, orderCard } from "../support/storefront";
 
-/** Where the page was scrolled to when a pointer pressed. */
+/** Where the page was scrolled to before a press. */
 const scrolledTo = new WeakMap<Page, number>();
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
 
@@ -14,12 +14,13 @@ const removal = (scope: Locator, name: string) =>
 /** Its name: read out, and no key pressed there changes the cart (#733). */
 async function expectNameFocused(page: Page, index: number) {
   const group = await quantities(page).nth(index).getAttribute("aria-label");
-  await expect(
-    orderCard(page).getByRole("heading", {
-      name: group!.replace(/^Menge /, ""),
-      exact: true,
-    }),
-  ).toBeFocused();
+  const name = orderCard(page).getByRole("heading", {
+    name: group!.replace(/^Menge /, ""),
+    exact: true,
+  });
+  await expect(name).toBeFocused();
+  // the guest sees where the focus is
+  await expect(name).toHaveCSS("outline", /^3px solid /);
 }
 
 async function pressEnter(page: Page, button: Locator) {
@@ -76,9 +77,16 @@ Then("the dish after it in my order has the focus", async ({ page }) => {
 });
 
 When("I press Enter and the space bar", async ({ page }) => {
+  scrolledTo.set(page, await scrollY(page));
   await page.keyboard.press("Enter");
   await page.keyboard.press("Space");
   await page.waitForLoadState("networkidle");
+});
+
+Then("the page has not scrolled", async ({ page }) => {
+  // time for a smooth scroll
+  await page.waitForTimeout(300);
+  expect(await scrollY(page)).toBe(scrolledTo.get(page));
 });
 
 Then(

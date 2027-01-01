@@ -709,6 +709,25 @@ Feature: Mutants of the behaviour scenarios
     When I go to the checkout
     Then the Tab key leads to the buttons of the dish after it
 
+  @fail
+  Scenario: M286 a page that scrolled said to have stayed
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Pizza Margherita"
+    When I go to the checkout
+    And I press Enter and the space bar
+    Then the page has not scrolled
+
+  @fail
+  Scenario: M287 a ring after the keyboard said to be missing
+    Given the restaurant is open
+    And my cart holds a "Tiramisu"
+    And my cart also holds a "Insalata verde"
+    When "Tiramisu" sells out
+    And I load the page again
+    And I read the first message of my cart with the keyboard
+    Then the name of "Insalata verde" has the focus without a ring
+
   # --- the suggestions of the checkout while ordering stops
 
   @fail
