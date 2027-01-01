@@ -6,7 +6,7 @@ import type { CartMessage } from "../../../shared/domain";
  * nothing below moves. `Cart/Changes.vue` reads it out.
  */
 defineProps<{ change: CartMessage }>();
-const emit = defineEmits<{ read: [] }>();
+const emit = defineEmits<{ read: [press: MouseEvent] }>();
 const textOf = useCartChangeText();
 const textId = useId();
 </script>
@@ -24,7 +24,7 @@ const textId = useId();
         class="scroll-my-[5px]"
         variant="secondary"
         :aria-describedby="textId"
-        @click="emit('read')"
+        @click="emit('read', $event)"
         >{{ $t("order.cartChanges.read") }}</SbButton
       >
     </div>

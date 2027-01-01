@@ -116,6 +116,33 @@ Feature: The keyboard focus stays where the guest is
     Then the page has not scrolled
     And the last dish of my order has the focus in full view
 
+  Scenario: Nothing scrolls when I have read a message with the mouse
+    Given my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Tiramisu"
+    And my cart also holds a "Tiramisu"
+    And my screen is a phone's
+    When only 1 "Tiramisu" is left
+    And I go to the checkout
+    And I read the last message right below the header with the mouse
+    Then the page has not scrolled
+
+  # the order card is higher than the screen and goes along with the page
+  Scenario: The next message of a long order is not below the screen
+    Given my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Tiramisu"
+    And my cart also holds a "Insalata verde"
+    And my cart also holds a "Spaghetti Napoli"
+    And my cart also holds a "Scampi Cocktail"
+    And my cart also holds a "Mozzarella Caprese"
+    And my cart also holds a "Insalata di Pollo"
+    And my cart also holds a "Beilagensalat"
+    And my screen is a laptop's
+    When "Spaghetti Bolognese" sells out
+    And "Beilagensalat" sells out
+    And I go to the checkout
+    And I read the first message in the middle of the screen with Enter
+    Then the message about "Beilagensalat" in my order has the focus in full view
+
   Scenario: Removing the last dish next to the menu with the keyboard
     Given my cart holds a "Spaghetti Bolognese"
     When I open the menu

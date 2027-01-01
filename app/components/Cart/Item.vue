@@ -55,12 +55,12 @@ const news = computed(() =>
 const newsId = useId();
 const root = useTemplateRef<HTMLElement>("root");
 
-function read() {
+function read(press: MouseEvent) {
   const { line } = props;
   if (!line) return;
   // the button goes, and the focus with it
   const next = root.value && focusAfterReading(root.value);
-  passFocusOn(next, () => forget(line.id));
+  passFocusOn(next, () => forget(line.id), press);
 }
 
 const handleRemoveItem = () => {

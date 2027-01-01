@@ -110,15 +110,15 @@ When("I remove it with Enter", async ({ page }) => {
 });
 
 When(
-  /^I read the last message (right below the header|a little below the header|in the middle of the screen) with Enter$/,
-  async ({ page }, place: string) => {
+  /^I read the (first|last) message (right below the header|a little below the header|in the middle of the screen) with (Enter|the mouse)$/,
+  async ({ page }, which: string, place: string, press: string) => {
     const read = page
       .getByRole("main")
       .getByRole("button", { name: "Verstanden", exact: true });
     const count = await read.count();
     expect(count).toBeGreaterThan(0);
     await page.waitForLoadState("networkidle");
-    const button = read.last();
+    const button = which === "first" ? read.first() : read.last();
     if (place === "in the middle of the screen") {
       await button.evaluate((element) =>
         element.scrollIntoView({ block: "center", behavior: "instant" }),
@@ -132,11 +132,16 @@ When(
         );
       }
     }
-    await button.evaluate((element: HTMLElement) =>
-      element.focus({ preventScroll: true }),
-    );
     scrolledTo.set(page, await scrollY(page));
-    await page.keyboard.press("Enter");
+    if (press === "Enter") {
+      await button.evaluate((element: HTMLElement) =>
+        element.focus({ preventScroll: true }),
+      );
+      await page.keyboard.press("Enter");
+    } else {
+      const { x, y, width, height } = (await button.boundingBox())!;
+      await page.mouse.click(x + width / 2, y + height / 2);
+    }
     await expect(read).toHaveCount(count - 1);
   },
 );
@@ -152,6 +157,18 @@ Then(
   "the last dish of my order has the focus in full view",
   async ({ page }) => {
     await expectNameFocused(page, (await quantities(page).count()) - 1);
+    await expectRoomAroundFocus(page);
+  },
+);
+
+Then(
+  "the message about {string} in my order has the focus in full view",
+  async ({ page }, name: string) => {
+    await expect(
+      orderCard(page)
+        .getByRole("button", { name: "Verstanden", exact: true })
+        .and(page.locator(":focus")),
+    ).toHaveAccessibleDescription(`„${name}“ ist leider nicht mehr verfügbar.`);
     await expectRoomAroundFocus(page);
   },
 );

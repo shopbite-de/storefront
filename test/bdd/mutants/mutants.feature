@@ -752,6 +752,20 @@ Feature: Mutants of the behaviour scenarios
     And the page scrolls on by 40 px
     Then the heading of the checkout has the focus in full view
 
+  @fail
+  Scenario: M304 a message behind the header said to be in full view
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Tiramisu"
+    And my cart also holds a "Insalata verde"
+    And my screen is a phone's
+    When "Spaghetti Bolognese" sells out
+    And "Insalata verde" sells out
+    And I go to the checkout
+    And I read the first message right below the header with Enter
+    And the page scrolls on by 400 px
+    Then the message about "Insalata verde" in my order has the focus in full view
+
   # --- the footer while ordering stops
 
   @fail

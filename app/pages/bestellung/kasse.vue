@@ -29,10 +29,10 @@ watch(isEmpty, (empty) => {
 
 // a held key reads one message, not all
 useRowFocus(messages, focusHeading);
-function read(id: string, index: number) {
+function read(id: string, index: number, press: MouseEvent) {
   const row = messages.value?.children[index];
   const next = (row && focusAfterReading(row)) ?? heading.value;
-  passFocusOn(next, () => forget(id));
+  passFocusOn(next, () => forget(id), press);
 }
 
 // A full navigation right after adding a dish can load this page while the
@@ -81,7 +81,7 @@ onMounted(() => {
           v-for="(change, index) in changes"
           :key="`${change.subjectId}`"
           :change="change"
-          @read="read(change.subjectId!, index)"
+          @read="read(change.subjectId!, index, $event)"
         />
       </div>
       <CartLoadFailed v-if="hasFailed" @leave="focusHeading" />
