@@ -69,7 +69,7 @@ export async function tellLaterTime(page: Page, ms: number) {
 
 /**
  * The date at the restaurant, `days` from now. The memory backend's is where
- * it is 12:xx, so around Berlin's midnight it has another date.
+ * it is about 12:41, so around Berlin's midnight it has another date.
  */
 export async function restaurantDate(page: Page, days = 0): Promise<string> {
   const config = await page.request.get("/api/shop/config");

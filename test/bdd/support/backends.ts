@@ -5,7 +5,7 @@
  *
  * - memory: the storefront's in-memory adapter, controlled through the
  *   test seam of a SHOPBITE_TEST_SEAMS=1 build (`test/bdd/seam/`); the
- *   restaurant's clock reads 12:40 when a scenario begins.
+ *   restaurant's clock reads 12:41 when a scenario begins.
  * - shopware: a Shopware with the ShopBite plugin seeded like the public
  *   quickstart (github.com/shopbite-de/shopbite), controlled through its
  *   Admin API, mails in Mailpit; the restaurant's clock is Berlin's.
@@ -56,7 +56,7 @@ export type RestaurantContact = Readonly<{
   telephone: string;
 }>;
 
-/** The memory restaurant's clock begins at 12:40 (test/bdd/seam/scenario.ts). */
+/** The memory restaurant's clock begins at 12:41 (test/bdd/seam/scenario.ts). */
 const MEMORY_HOURS = {
   open: { from: "10:00", to: "22:00" },
   "closed-for-today": { from: "06:00", to: "11:00" },

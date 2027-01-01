@@ -268,7 +268,7 @@ for (const [name, hoursLater, words] of [
 }
 
 // orders for another day (#694); the restaurant is shared, so only the page
-// hears that it takes them. Its clock read 12:xx when the run began and may
+// hears that it takes them. Its clock read 12:41 when the run began and may
 // be past 13:00 by now: ten hours later it is after the last opening (until
 // 22:00) and before midnight either way (#722)
 for (const [name, hoursLater] of [

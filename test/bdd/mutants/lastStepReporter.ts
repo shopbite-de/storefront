@@ -73,6 +73,8 @@ export default class LastStepReporter implements Reporter {
   }
 
   async onEnd(): Promise<{ status?: FullResult["status"] } | undefined> {
+    // only names them
+    if (process.argv.includes("--list")) return undefined;
     if (!this.given || this.checked !== this.given) {
       this.wrong.push(
         `${this.checked} of ${this.given} mutants ran; all must, and at least one`,

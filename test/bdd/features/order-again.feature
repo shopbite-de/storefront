@@ -22,7 +22,7 @@ Feature: Order again
       | 1 | Pizza Margherita +Extra Salami +Extra Oliven | Groß 40 cm |
       | 3 | Insalata verde -Zwiebeln                     |            |
 
-  # The memory restaurant's clock reads 12:xx: 13:55 is always possible.
+  # The memory restaurant's clock begins at 12:41: 13:55 is always possible.
   @memory-only
   Scenario: The time I chose stays when I order the same dish again
     Given the restaurant serves lunch now and dinner later
