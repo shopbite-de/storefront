@@ -228,20 +228,25 @@ describe("CartQuickView", () => {
       /** The first button of the line at this place. */
       const button = (index: number) =>
         wrapper.findAll(".cart-item")[index]!.get("button").element;
-      return { wrapper, show, button };
+      /** Its name: a key pressed there removes nothing (#733). */
+      const name = (index: number) =>
+        wrapper.findAll(".cart-item")[index]!.get("h3").element;
+      return { wrapper, show, button, name };
     }
 
     it("moves to the next line, else to the one before, at last to the cart", async () => {
-      const { wrapper, show, button } = await mountLines();
+      const { wrapper, show, button, name } = await mountLines();
       button(1).focus();
       press(button(1), "keyboard");
       await show([first!, third]);
-      expect(document.activeElement).toBe(button(1));
+      expect(document.activeElement).toBe(name(1));
 
+      button(1).focus();
       press(button(1), "keyboard");
       await show([first!]);
-      expect(document.activeElement).toBe(button(0));
+      expect(document.activeElement).toBe(name(0));
 
+      button(0).focus();
       press(button(0), "keyboard");
       await show([]);
       expect(wrapper.text()).toContain("Der Warenkorb ist noch leer.");
@@ -272,12 +277,14 @@ describe("CartQuickView", () => {
     });
 
     it("lets a key still held down do nothing on the next line", async () => {
-      const { wrapper, show, button } = await mountLines();
+      const { wrapper, show, button, name } = await mountLines();
       button(1).focus();
       expect(enterDown(button(1))).toBe(true);
       press(button(1), "keyboard");
       await show([first!, third]);
-      expect(document.activeElement).toBe(button(1));
+      expect(document.activeElement).toBe(name(1));
+      expect(enterDown(name(1), true)).toBe(false);
+      button(1).focus();
       expect(enterDown(button(1), true)).toBe(false);
       // pressed anew it works
       expect(enterDown(button(1))).toBe(true);

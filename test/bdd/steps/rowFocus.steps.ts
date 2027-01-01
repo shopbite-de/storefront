@@ -11,6 +11,17 @@ const quantities = (page: Page) =>
 const removal = (scope: Locator, name: string) =>
   scope.getByRole("button", { name: `${name} entfernen` });
 
+/** Its name: read out, and no key pressed there changes the cart (#733). */
+async function expectNameFocused(page: Page, index: number) {
+  const group = await quantities(page).nth(index).getAttribute("aria-label");
+  await expect(
+    orderCard(page).getByRole("heading", {
+      name: group!.replace(/^Menge /, ""),
+      exact: true,
+    }),
+  ).toBeFocused();
+}
+
 async function pressEnter(page: Page, button: Locator) {
   await button.focus();
   await page.keyboard.press("Enter");
@@ -61,14 +72,28 @@ When(
 
 Then("the dish after it in my order has the focus", async ({ page }) => {
   // the second of three went away: the third is the second now
-  await expect(
-    quantities(page).nth(1).getByRole("button").first(),
-  ).toBeFocused();
+  await expectNameFocused(page, 1);
 });
+
+When("I press Enter and the space bar", async ({ page }) => {
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  await page.waitForLoadState("networkidle");
+});
+
+Then(
+  "the Tab key leads to the buttons of the dish after it",
+  async ({ page }) => {
+    await page.keyboard.press("Tab");
+    await expect(
+      quantities(page).nth(1).getByRole("button").first(),
+    ).toBeFocused();
+  },
+);
 
 Then("the only dish in my order has the focus", async ({ page }) => {
   await expect(quantities(page)).toHaveCount(1);
-  await expect(quantities(page).getByRole("button").first()).toBeFocused();
+  await expectNameFocused(page, 0);
 });
 
 const menuCart = (page: Page) =>
