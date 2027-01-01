@@ -70,6 +70,29 @@ describe("Shopware ShopPort adapter (anti-corruption)", () => {
     expect("preorderDays" in config).toBe(days !== undefined);
   });
 
+  // missing: a plugin that does not know table requests, or "book" and "off"
+  it.each([
+    [undefined, undefined],
+    [null, undefined],
+    [true, undefined],
+    [{}, undefined],
+    [{ largestGroup: 0, daysAhead: 60 }, undefined],
+    [{ largestGroup: 6 }, undefined],
+    [
+      { largestGroup: 6, daysAhead: 60 },
+      { largestGroup: 6, daysAhead: 60 },
+    ],
+  ])("reads the offer of tables %j as %j (#714)", async (stored, offer) => {
+    const config = await shopOf({
+      storeApi: answering({
+        "/shopbite/config": { isCheckoutEnabled: true, reservations: stored },
+        "/context": {},
+      }),
+    }).getConfig();
+    expect(config.reservations).toEqual(offer);
+    expect("reservations" in config).toBe(offer !== undefined);
+  });
+
   it("reports an unreachable Shopware as backend_unavailable with the cause", async () => {
     const cause = Object.assign(new Error("[GET] fetch failed"), {
       name: "FetchError",

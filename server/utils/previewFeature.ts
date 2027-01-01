@@ -8,7 +8,7 @@
  * the app with the data, so a page with the feature off is the same as
  * before the feature.
  */
-export type PreviewFeature = "reservations";
+export type PreviewFeature = never;
 
 type PreviewConfig = Readonly<{
   shopBite?: { feature?: Partial<Record<PreviewFeature, boolean>> };

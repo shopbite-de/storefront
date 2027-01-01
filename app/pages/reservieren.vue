@@ -5,7 +5,6 @@ import type { TableRequestStep } from "~/composables/useTableRequest";
 
 // A guest asks for a table (#714): people, day and time, a free time, name
 // and number. The answer is on the page /reservierung.
-assertReservationsOn();
 addReservationMessages();
 
 const { t } = useI18n();

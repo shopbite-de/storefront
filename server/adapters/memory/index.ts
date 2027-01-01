@@ -174,7 +174,6 @@ export function memoryFromRuntimeConfig(config: BackendRuntimeConfig): Backend {
         ...demo.shop,
         config: {
           ...demo.shop.config,
-          // shown where the feature is switched on (previewFeature.ts)
           reservations: { largestGroup: 6, daysAhead: 60 },
           timeZone: timeZone(config.shopBite.timeZone),
         },

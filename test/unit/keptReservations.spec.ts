@@ -77,7 +77,6 @@ type Route = "index" | "status" | "cancel" | "kept" | "forget";
 let backend: Backend;
 let desk: MemoryReservationDesk;
 let device: Jar;
-let hasFeature: boolean;
 let passwords: { password: string; previousPasswords: string };
 /** Set-Cookie headers in the order of the answers. */
 let written: { name: string; options: Record<string, unknown> }[];
@@ -95,7 +94,6 @@ async function load() {
     ...(await import("../../server/utils/keptReservations")),
     useBackend: () => backend,
     useRuntimeConfig: () => ({
-      shopBite: { feature: { reservations: hasFeature } },
       visitorSession: passwords,
       public: { storeUrl: "https://shop.example" },
     }),
@@ -135,7 +133,6 @@ beforeEach(async () => {
   device = new Map();
   written = [];
   work = { parsed: 0, set: 0 };
-  hasFeature = true;
   passwords = { password: PASSWORD, previousPasswords: "" };
   vi.resetModules();
   const { createMemoryBackend, demoSeed } =
@@ -270,12 +267,6 @@ describe("a device without a reservation", () => {
     await post("index", sent);
     expect(await states()).toEqual(["requested"]);
     expect(desk.requests()).toHaveLength(1);
-  });
-
-  it("has nothing of it while the feature is off", async () => {
-    hasFeature = false;
-    expect(await codeOf(post("kept"))).toBe("404");
-    expect(await codeOf(post("forget", { kept: "a".repeat(16) }))).toBe("404");
   });
 });
 
@@ -1009,26 +1000,9 @@ describe("a browser that brings hundreds", () => {
         expect(work.set).toBeLessThanOrEqual(isShaped ? 21 : 1);
       },
     );
-
-    it("does none at all with the feature off", async () => {
-      device = forged(kind, isShaped);
-      hasFeature = false;
-      work = { parsed: 0, set: 0 };
-      await logout();
-      for (const what of [
-        "kept",
-        "status",
-        "forget",
-        "told",
-        "request",
-      ] as const) {
-        await codeOf((async (): Promise<unknown> => DOES[what]())());
-      }
-      expect(work).toEqual({ parsed: 0, set: 0 });
-    });
   });
 
-  it("asks no page for them with the feature off", async () => {
+  it("reads them once for a page, and sets none", async () => {
     const hooks = new Map<string, (...of: never[]) => void>();
     vi.stubGlobal("defineNitroPlugin", (setup: (app: unknown) => void) =>
       setup({
@@ -1041,23 +1015,19 @@ describe("a browser that brings hundreds", () => {
     vi.stubGlobal("getRouteRules", () => ({ ssr: false }));
     await import("../../server/plugins/kept-reservations");
     device = forged("table", true);
-    for (const [isOn, parsed] of [
-      [false, 0],
-      [true, 1],
-    ] as const) {
-      const event = eventOf() as ReturnType<typeof eventOf> & {
-        context: Record<string, unknown>;
-      };
-      event.context.shopbiteHasReservations = isOn;
-      work = { parsed: 0, set: 0 };
-      hooks.get("request")!(event as never);
-      const read = event.context.shopbiteKeptReservations as (
-        of: unknown,
-      ) => unknown;
-      expect(read(event)).toEqual([]);
-      hooks.get("render:html")!({ head: [] } as never, { event } as never);
-      expect(work).toEqual({ parsed, set: 0 });
-    }
+    const event = eventOf() as ReturnType<typeof eventOf> & {
+      context: Record<string, unknown>;
+    };
+    work = { parsed: 0, set: 0 };
+    hooks.get("request")!(event as never);
+    // a request that is no page's costs nothing
+    expect(work.parsed).toBe(0);
+    const read = event.context.shopbiteKeptReservations as (
+      of: unknown,
+    ) => unknown;
+    expect(read(event)).toEqual([]);
+    hooks.get("render:html")!({ head: [] } as never, { event } as never);
+    expect(work).toEqual({ parsed: 1, set: 0 });
   });
 
   /** Each asked for on a device of its own, then all on one. */
