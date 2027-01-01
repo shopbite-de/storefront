@@ -35,9 +35,10 @@
         "opens": "Opens {when}"
       },
       "footer": {
-        "open": "Open until {time}",
-        "paused": "Open until {time}, online orders paused right now",
-        "opens": "Closed, we open again {when}"
+        "open": "Open\nuntil {time}",
+        "paused": "Open until {time},\nonline orders paused right now",
+        "opens": "Closed, we open again\n{when}",
+        "closed": "Closed,\nin the coming weeks too"
       },
       "hero": {
         "open": "Open now until {time}",

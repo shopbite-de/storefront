@@ -190,3 +190,45 @@ test("the messages come with the bundle: no request, no message compiler", async
     ),
   ).toEqual([]);
 });
+
+/** The restaurant as the footer can tell it, at its 12:xx (test/bdd/seam). */
+const daysUntil = (weekday: number) => {
+  const days = (weekday - new Date().getDay() + 7) % 7;
+  return days < 2 ? days + 7 : days;
+};
+const firstDays = (count: number) => Array.from({ length: count }, (_, i) => i);
+const STATES = {
+  open: {},
+  paused: { acceptsOrders: false },
+  "opens today": { openingHours: { from: "17:30", to: "22:00" } },
+  "opens tomorrow": { openingHours: { from: "06:00", to: "11:00" } },
+  // Thursday: the longest name in German, among the longest in English
+  "opens another day": {
+    openingHours: { from: "17:30", to: "22:00" },
+    daysOff: firstDays(daysUntil(4)),
+  },
+  "no opening known": { daysOff: firstDays(61) },
+};
+
+test("the footer's store status is as high in every state (#741)", async ({
+  page,
+}) => {
+  const heights: Record<string, number> = {};
+  for (const [state, data] of Object.entries(STATES)) {
+    const set = await page.request.post("/api/_test/scenario", { data });
+    expect(set.ok()).toBe(true);
+    await gotoHydrated(page, "/");
+    const status = page.getByRole("contentinfo").getByRole("status");
+    await page.getByRole("contentinfo").scrollIntoViewIfNeeded();
+    await expect(status).toBeVisible();
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 664 });
+      const { height } = (await status.boundingBox())!;
+      heights[`${state}, ${width} px`] = height;
+    }
+  }
+  const [first] = Object.values(heights);
+  expect(heights).toEqual(
+    Object.fromEntries(Object.keys(heights).map((key) => [key, first])),
+  );
+});

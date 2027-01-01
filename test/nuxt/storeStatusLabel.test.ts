@@ -48,7 +48,7 @@ describe("store status while online ordering is paused (#642)", () => {
   it.each([
     ["header", "Online-Bestellpause, geöffnet bis 22:00"],
     ["home page", "Online-Bestellung gerade pausiert, geöffnet bis 22:00"],
-    ["footer", "Geöffnet bis 22:00 Uhr, Online-Bestellung gerade pausiert"],
+    ["footer", "Geöffnet bis 22:00 Uhr,\nOnline-Bestellung gerade pausiert"],
   ] as const)(
     "the %s says so next to the closing time, not in green",
     async (place, text) => {
@@ -61,7 +61,7 @@ describe("store status while online ordering is paused (#642)", () => {
   it.each([
     ["header", "Geöffnet bis 22:00"],
     ["home page", "Jetzt geöffnet bis 22:00"],
-    ["footer", "Geöffnet bis 22:00 Uhr"],
+    ["footer", "Geöffnet\nbis 22:00 Uhr"],
   ] as const)(
     "the %s only says open without a pause, or while nobody knows",
     async (place, text) => {
@@ -78,7 +78,7 @@ describe("store status while online ordering is paused (#642)", () => {
   it.each([
     ["header", "Öffnet 17:30 Uhr"],
     ["home page", "Geschlossen, öffnet 17:30 Uhr"],
-    ["footer", "Geschlossen, wir öffnen wieder 17:30 Uhr"],
+    ["footer", "Geschlossen, wir öffnen wieder\n17:30 Uhr"],
   ] as const)(
     "the %s says closed outside the opening hours, paused or not",
     async (place, text) => {
