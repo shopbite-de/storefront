@@ -120,6 +120,14 @@ function toReservation(answer: SwReservation | null | undefined): Reservation {
 
 const PLUGIN = "SHOPBITE__RESERVATION";
 
+/**
+ * A 404 that is not the plugin's: one older than these routes, or Shopware
+ * during a deploy.
+ */
+const hasNoRoute = (error: unknown) =>
+  statusOf(error) === 404 &&
+  !errorCodes(error).some((code) => code.startsWith("SHOPBITE__"));
+
 /** The plugin's refusal as a domain error; the codes are its README's. */
 function refusal(error: unknown): DomainError {
   if (error instanceof DomainError) return error;
@@ -163,12 +171,20 @@ function refusal(error: unknown): DomainError {
       fields: typeof meta.field === "string" ? [meta.field] : [],
     });
   }
-  // also a plugin without these routes (404 without its code), and a busy
-  // reservation book: nothing was stored, the same request may come again
-  return refused(
-    "backend_unavailable",
-    "Shopware did not answer about reservations.",
-  );
+  // also a busy reservation book: nothing was stored, the same request may
+  // come again
+  const silent = "Shopware did not answer about reservations.";
+  return hasNoRoute(error)
+    ? // no news: as text it is one line in the log (`toHttpError`)
+      new DomainError(
+        "backend_unavailable",
+        silent,
+        {},
+        {
+          cause: causeOf(error).message,
+        },
+      )
+    : refused("backend_unavailable", silent);
 }
 
 export function createShopwareReservations(
@@ -190,6 +206,14 @@ export function createShopwareReservations(
         ),
       );
     } catch (error) {
+      // Only for a question, which changes nothing: a request may have
+      // arrived all the same, and a kept table must not be forgotten.
+      if (path === "/options" && hasNoRoute(error)) {
+        throw new DomainError(
+          "reservations_off",
+          "Shopware has no such route.",
+        );
+      }
       throw refusal(error);
     }
   }

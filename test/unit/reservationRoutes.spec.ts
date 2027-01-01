@@ -274,16 +274,6 @@ describe("table requests while Shopware fails", () => {
           }),
         ),
     ],
-    [
-      "has no such route",
-      () =>
-        Promise.reject(
-          Object.assign(new Error(`body ${CODE}`), {
-            statusCode: 404,
-            data: { errors: [{ code: "0" }] },
-          }),
-        ),
-    ],
     ["answers a page of a proxy", async () => ({ data: "<html>" })],
   ])("answers 503 in time and logs no secret when it %s", async (_, raw) => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -299,6 +289,54 @@ describe("table requests while Shopware fails", () => {
     for (const secret of [CODE, "Erika", "45 67-89"]) {
       expect(logged).not.toContain(secret);
     }
+  });
+
+  /** A plugin older than table requests, or Shopware during a deploy. */
+  const noRoute = (data: unknown) => () =>
+    Promise.reject(
+      Object.assign(new Error(`body ${CODE} ${JSON.stringify(REQUEST)}`), {
+        name: "FetchError",
+        statusCode: 404,
+        data,
+      }),
+    );
+
+  it.each([
+    ["Shopware's", { errors: [{ code: "0", status: "404" }] }],
+    ["a proxy's", "<html>"],
+  ])("is off for the options of %s 404, without a log", async (_, data) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await shopware(noRoute(data));
+    const error = await refused("options", WISH);
+    expect(error.statusCode).toBe(409);
+    expect(error.data).toEqual({ code: "reservations_off" });
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  // it may have arrived, and a kept table must not be forgotten
+  it.each(ALL.filter(([route]) => route !== "options"))(
+    "does not take a 404 for an answer to %s, and logs it in one line",
+    async (route, body) => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      await shopware(noRoute({ errors: [{ code: "0" }] }));
+      const error = await refused(route, body);
+      expect(error.statusCode).toBe(503);
+      expect(error.data).toEqual({ code: "backend_unavailable" });
+      expect(log.mock.calls).toEqual([
+        [
+          "[bff] backend_unavailable: Shopware did not answer about reservations. Shopware 404 0 (FetchError)",
+        ],
+      ]);
+    },
+  );
+
+  it.each(ALL)("keeps the plugin's own 404 for %s", async (route, body) => {
+    await shopware(
+      noRoute({ errors: [{ code: "SHOPBITE__RESERVATION_NOT_FOUND" }] }),
+    );
+    const error = await refused(route, body);
+    expect(error.statusCode).toBe(404);
+    expect(error.data).toEqual({ code: "not_found" });
   });
 });
 
