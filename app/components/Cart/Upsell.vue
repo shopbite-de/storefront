@@ -27,7 +27,7 @@ const dishes = computed(() =>
 // may be a minute old. The states are the table in CartUpsell.test.ts.
 const isLive = ref(false);
 onMounted(async () => {
-  // mostly a request of its own: the checkout's has been answered by then
+  // shares the checkout's request while it is on its way, else asks itself
   await refresh({ dedupe: "defer" });
   isLive.value = true;
 });
