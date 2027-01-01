@@ -77,6 +77,45 @@ Feature: The keyboard focus stays where the guest is
     Then the page has not scrolled
     And the last dish of my order has the focus in full view
 
+  # the message stands below the name of its dish
+  Scenario: The dish whose message I have read is not behind the header
+    Given my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Tiramisu"
+    And my cart also holds a "Tiramisu"
+    And my screen is a phone's
+    When only 1 "Tiramisu" is left
+    And I go to the checkout
+    And I read the last message right below the header with Enter
+    Then the last dish of my order has the focus in full view
+
+  Scenario: The dish before the one that is gone is not behind the header
+    Given my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Tiramisu"
+    And my screen is a phone's
+    When "Tiramisu" sells out
+    And I go to the checkout
+    And I read the last message a little below the header with Enter
+    Then the last dish of my order has the focus in full view
+
+  Scenario: The heading of the emptied checkout is not behind the header
+    Given my cart holds a "Tiramisu"
+    And my screen is a phone's
+    When "Tiramisu" sells out
+    And I go to the checkout
+    And I read the last message right below the header with Enter
+    Then the heading of the checkout has the focus in full view
+
+  Scenario: A dish in full view stays where it is when I have read its message
+    Given my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Tiramisu"
+    And my cart also holds a "Tiramisu"
+    And my screen is a phone's
+    When only 1 "Tiramisu" is left
+    And I go to the checkout
+    And I read the last message in the middle of the screen with Enter
+    Then the page has not scrolled
+    And the last dish of my order has the focus in full view
+
   Scenario: Removing the last dish next to the menu with the keyboard
     Given my cart holds a "Spaghetti Bolognese"
     When I open the menu

@@ -23,6 +23,18 @@ async function expectNameFocused(page: Page, index: number) {
   await expect(name).toHaveCSS("outline", /^3px solid /);
 }
 
+async function expectRoomAroundFocus(page: Page) {
+  // time for a smooth scroll
+  await page.waitForTimeout(500);
+  const room = await page.evaluate(() => {
+    const name = document.activeElement!.getBoundingClientRect();
+    const header = document.querySelector("header")!.getBoundingClientRect();
+    return Math.min(name.top - header.bottom, innerHeight - name.bottom);
+  });
+  // its ring is 3 px, 2 px away from it
+  expect(room, "room around the focus").toBeGreaterThanOrEqual(5);
+}
+
 async function pressEnter(page: Page, button: Locator) {
   await button.focus();
   await page.keyboard.press("Enter");
@@ -97,6 +109,38 @@ When("I remove it with Enter", async ({ page }) => {
   await expect(quantities(page)).toHaveCount(count - 1);
 });
 
+When(
+  /^I read the last message (right below the header|a little below the header|in the middle of the screen) with Enter$/,
+  async ({ page }, place: string) => {
+    const read = page
+      .getByRole("main")
+      .getByRole("button", { name: "Verstanden", exact: true });
+    const count = await read.count();
+    expect(count).toBeGreaterThan(0);
+    await page.waitForLoadState("networkidle");
+    const button = read.last();
+    if (place === "in the middle of the screen") {
+      await button.evaluate((element) =>
+        element.scrollIntoView({ block: "center", behavior: "instant" }),
+      );
+    } else {
+      await scrollTo(button, "top");
+      // then the name of the dish above it is behind the header
+      if (place === "a little below the header") {
+        await page.evaluate(() =>
+          window.scrollBy({ top: -42, behavior: "instant" }),
+        );
+      }
+    }
+    await button.evaluate((element: HTMLElement) =>
+      element.focus({ preventScroll: true }),
+    );
+    scrolledTo.set(page, await scrollY(page));
+    await page.keyboard.press("Enter");
+    await expect(read).toHaveCount(count - 1);
+  },
+);
+
 When("the page scrolls on by {int} px", async ({ page }, top: number) => {
   await page.evaluate(
     (top) => window.scrollBy({ top, behavior: "instant" }),
@@ -108,15 +152,17 @@ Then(
   "the last dish of my order has the focus in full view",
   async ({ page }) => {
     await expectNameFocused(page, (await quantities(page).count()) - 1);
-    // time for a smooth scroll
-    await page.waitForTimeout(500);
-    const room = await page.evaluate(() => {
-      const name = document.activeElement!.getBoundingClientRect();
-      const header = document.querySelector("header")!.getBoundingClientRect();
-      return Math.min(name.top - header.bottom, innerHeight - name.bottom);
-    });
-    // its ring is 3 px, 2 px away from it
-    expect(room, "room around the name").toBeGreaterThanOrEqual(5);
+    await expectRoomAroundFocus(page);
+  },
+);
+
+Then(
+  "the heading of the checkout has the focus in full view",
+  async ({ page }) => {
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Kasse" }),
+    ).toBeFocused();
+    await expectRoomAroundFocus(page);
   },
 );
 

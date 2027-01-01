@@ -56,10 +56,11 @@ const newsId = useId();
 const root = useTemplateRef<HTMLElement>("root");
 
 function read() {
-  if (!props.line) return;
+  const { line } = props;
+  if (!line) return;
   // the button goes, and the focus with it
-  if (root.value) focusAfterReading(root.value)?.focus();
-  forget(props.line.id);
+  const next = root.value && focusAfterReading(root.value);
+  passFocusOn(next, () => forget(line.id));
 }
 
 const handleRemoveItem = () => {
@@ -116,7 +117,7 @@ const handleRemoveItem = () => {
         <SbButton
           v-if="news.length"
           data-reads-change
-          class="-my-0.5"
+          class="-my-0.5 scroll-my-[5px]"
           variant="secondary"
           :aria-describedby="newsId"
           @click="read"

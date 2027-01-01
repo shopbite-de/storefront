@@ -21,6 +21,7 @@ const textId = useId();
       </p>
       <SbButton
         data-reads-change
+        class="scroll-my-[5px]"
         variant="secondary"
         :aria-describedby="textId"
         @click="emit('read')"

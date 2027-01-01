@@ -61,8 +61,8 @@ watch(rows, (next, before) => {
 
 function read(id: string, index: number) {
   const row = list.value?.children[index];
-  ((row && focusAfterReading(row)) ?? root.value)?.focus();
-  forget(id);
+  const next = (row && focusAfterReading(row)) ?? root.value;
+  passFocusOn(next, () => forget(id));
 }
 </script>
 
