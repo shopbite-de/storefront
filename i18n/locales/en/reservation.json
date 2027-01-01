@@ -21,6 +21,7 @@
     },
     "form": {
       "title": "Book a table",
+      "nowOnline": "You can now request a table online.",
       "people": "People",
       "morePeople": "More",
       "largerGroup": "For more than {people} people, please call us.",

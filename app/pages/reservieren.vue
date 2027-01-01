@@ -13,7 +13,7 @@ useSeoMeta({
   robots: "noindex, nofollow",
 });
 
-const { config, timeZone } = useShopConfig();
+const { config, timeZone, checkAcceptsOrders } = useShopConfig();
 const { refresh: loadHours } = useOpeningHours();
 const { refresh: loadHolidays } = useHolidays();
 onServerPrefetch(() => Promise.all([loadHours(), loadHolidays()]));
@@ -63,18 +63,30 @@ const NONE = {
 const isOff = computed(() => none.value === "off" && !isLocked.value);
 /** The page began without a configuration: room for what may come with it. */
 const isLate = ref(false);
-/** As long as the server leaves a backend alone that has failed. */
-const ASK_AGAIN_MS = 30_000;
-let asking: ReturnType<typeof setInterval> | undefined;
+/** A little longer than the server leaves a backend alone that has failed. */
+const ASK_AGAIN_MS = 31_000;
+let asking: ReturnType<typeof setTimeout> | undefined;
+/** One question a round; the hours and holidays have failed too. */
+function askAgain() {
+  asking = setTimeout(async () => {
+    // it has come with the first live values
+    if (known.value) return;
+    if (document.visibilityState === "visible") await checkAcceptsOrders([]);
+    if (!asking) return;
+    if (known.value) void refreshShopData();
+    else askAgain();
+  }, ASK_AGAIN_MS);
+}
 onMounted(() => {
   isLate.value = !known.value;
-  if (!isLate.value) return;
-  asking = setInterval(() => {
-    if (known.value) clearInterval(asking);
-    else if (document.visibilityState === "visible") void refreshShopData();
-  }, ASK_AGAIN_MS);
+  if (isLate.value) askAgain();
 });
-onBeforeUnmount(() => clearInterval(asking));
+onBeforeUnmount(() => {
+  clearTimeout(asking);
+  asking = undefined;
+});
+/** The form has taken the place of the call: for a screen reader. */
+const hasArrived = ref(false);
 const shown = computed<TableRequestStep | "none">(() => {
   if (isOff.value) return "none";
   if (step.value === "options" && none.value) return "none";
@@ -140,6 +152,7 @@ watch([shown, isOff], async ([next], [before, wasOff]) => {
     if (hadFocus && !page.value?.contains(document.activeElement)) {
       heading.value?.focus({ preventScroll: true });
     }
+    hasArrived.value = true;
     return;
   }
   heading.value?.focus({ preventScroll: true });
@@ -170,6 +183,9 @@ onMounted(request.resume);
         {{ $t("reservation.shared.onlyConfirmed") }}
       </p>
     </header>
+    <p role="status" class="sr-only">
+      {{ hasArrived ? $t("reservation.form.nowOnline") : "" }}
+    </p>
     <LazyReservationKept v-if="showsKept" variant="list" />
     <h2
       v-if="TITLES[shown]"

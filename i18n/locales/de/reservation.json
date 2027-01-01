@@ -21,6 +21,7 @@
     },
     "form": {
       "title": "Tisch reservieren",
+      "nowOnline": "Sie können jetzt online einen Tisch anfragen.",
       "people": "Personen",
       "morePeople": "Mehr",
       "largerGroup": "Für mehr als {people} Personen rufen Sie uns bitte an.",

@@ -10,20 +10,26 @@ import Page from "~/pages/reservieren.vue";
  *
  * | configuration               | the page                                      |
  * | --------------------------- | --------------------------------------------- |
- * | never there                 | asks to call, and reads again every 30 s      |
+ * | never there                 | asks to call, and reads it again, see below   |
  * | never there, request open   | the request, locked                           |
- * | comes, with an offer        | the form, by itself: no scroll, focus stays   |
+ * | comes, with an offer        | the form, by itself: no scroll, focus stays,  |
+ * |                             | and a screen reader is told once               |
  * | comes, without an offer     | asks to call                                  |
  * | with an offer, then a failed read | the form stays, with what was chosen    |
  * | then without an offer       | asks to call                                  |
  */
 type Config = { reservations?: { largestGroup: number; daysAhead: number } };
 const { shop } = vi.hoisted(() => ({
-  shop: { config: null as unknown as { value: unknown }, refresh: vi.fn() },
+  shop: {
+    config: null as unknown as { value: unknown },
+    ask: vi.fn(),
+    refresh: vi.fn(),
+  },
 }));
 mockNuxtImport("useShopConfig", () => () => ({
   config: (shop.config ??= ref()),
   timeZone: ref("Europe/Berlin"),
+  checkAcceptsOrders: shop.ask,
 }));
 mockNuxtImport("refreshShopData", () => shop.refresh);
 mockNuxtImport("useServiceSchedule", () => () => ({ schedule: ref(null) }));
@@ -56,6 +62,7 @@ beforeEach(() => {
   sessionStorage.clear();
   Element.prototype.scrollIntoView = scroll;
   scroll.mockClear();
+  shop.ask.mockReset();
   shop.refresh.mockReset();
 });
 afterEach(() => {
@@ -71,24 +78,86 @@ describe("the form for a table without the shop's configuration", () => {
     expect(pickers()).toHaveLength(0);
   });
 
-  it.each([
-    ["missing", undefined, 2],
-    ["known", OFFER, 0],
-  ])("reads it again only while it is %s", async (_, config, times) => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    try {
-      await open(config);
-      vi.advanceTimersByTime(60_000);
-      expect(shop.refresh).toHaveBeenCalledTimes(times);
-      await know(OFFER);
-      vi.advanceTimersByTime(120_000);
-      page.unmount();
-      vi.advanceTimersByTime(120_000);
-      expect(shop.refresh).toHaveBeenCalledTimes(times);
-    } finally {
+  describe("reads it again", () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    beforeEach(() => {
+      visibility.mockReturnValue("visible");
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    });
+    afterEach(() => {
       vi.useRealTimers();
-    }
+      visibility.mockReset();
+    });
+    const pass = (seconds: number) =>
+      vi.advanceTimersByTimeAsync(seconds * 1_000);
+
+    it("with one question a round, and the rest once it has come", async () => {
+      await open();
+      await pass(65);
+      expect(shop.ask.mock.calls).toEqual([[[]], [[]]]);
+      expect(shop.refresh).not.toHaveBeenCalled();
+      shop.ask.mockImplementation(async () => {
+        shop.config.value = OFFER;
+      });
+      await pass(200);
+      expect(shop.ask).toHaveBeenCalledTimes(3);
+      expect(shop.refresh).toHaveBeenCalledTimes(1);
+      expect(asksToCall()).toBe(false);
+    });
+
+    it("not while the page is hidden", async () => {
+      await open();
+      visibility.mockReturnValue("hidden");
+      await pass(100);
+      expect(shop.ask).not.toHaveBeenCalled();
+      visibility.mockReturnValue("visible");
+      await pass(32);
+      expect(shop.ask).toHaveBeenCalledTimes(1);
+    });
+
+    it("not once it has come by itself", async () => {
+      await open();
+      await know(OFFER);
+      await pass(100);
+      expect(shop.ask).not.toHaveBeenCalled();
+      expect(shop.refresh).not.toHaveBeenCalled();
+    });
+
+    it("not when it was there, and not after the guest has left", async () => {
+      await open(OFFER);
+      await pass(100);
+      page.unmount();
+      await open();
+      page.unmount();
+      await pass(100);
+      expect(shop.ask).not.toHaveBeenCalled();
+      expect(shop.refresh).not.toHaveBeenCalled();
+    });
   });
+
+  it.each(["the call button", "nothing"])(
+    "tells a screen reader once that the form has come, focus on %s",
+    async (focus) => {
+      await open();
+      const status = page.find('[role="status"]');
+      expect(status.text()).toBe("");
+      const said: string[] = [];
+      const seen = new MutationObserver(() => said.push(status.text()));
+      seen.observe(status.element, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+      if (focus !== "nothing") {
+        page.find<HTMLElement>('a[href^="tel:"]').element.focus();
+      }
+      await know(OFFER);
+      await know();
+      await know(OFFER);
+      expect(said).toEqual(["Sie können jetzt online einen Tisch anfragen."]);
+      seen.disconnect();
+    },
+  );
 
   it("is there by itself once it offers tables", async () => {
     await open();
