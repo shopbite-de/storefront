@@ -2139,7 +2139,7 @@ describe("DeliveryTimeSelect while the hours load (#653)", () => {
   });
 
   it("keeps the room of the opening chosen before", async () => {
-    useState("delivery-time-room").value = ROOM;
+    useState("delivery-time-room").value = { "": ROOM };
     const text = async () =>
       (await mountSelect()).get("[data-testid=delivery-time-room]").text();
     expect(await text()).toContain("Hinweis am Mittag");
@@ -2151,7 +2151,7 @@ describe("DeliveryTimeSelect while the hours load (#653)", () => {
   });
 
   it("keeps the room of the form free, unseen and out of reach", async () => {
-    useState("delivery-time-room").value = ROOM;
+    useState("delivery-time-room").value = { "": ROOM };
     const wrapper = await mountSelect();
 
     expect(wrapper.get("[aria-busy=true]").text()).toContain("Öffnungszeiten");
@@ -2196,7 +2196,7 @@ describe("DeliveryTimeSelect while the hours load (#653)", () => {
       ["today with two", TODAY + 1, 2],
       ["no day", null, 0],
     ])("keeps the room of what comes: %s", async (_, preselected, count) => {
-      useState("delivery-time-room").value = roomOfDays(preselected);
+      useState("delivery-time-room").value = { "": roomOfDays(preselected) };
       expect(await cardsIn()).toBe(count);
     });
 
@@ -2206,9 +2206,33 @@ describe("DeliveryTimeSelect while the hours load (#653)", () => {
       ["that is gone", 9, 0],
     ])("keeps that of the day chosen before: %s", async (_, ahead, count) => {
       remember(key(TODAY + ahead, 1050));
-      useState("delivery-time-room").value = roomOfDays(TODAY + 1);
+      useState("delivery-time-room").value = { "": roomOfDays(TODAY + 1) };
       expect(await cardsIn()).toBe(count);
     });
+  });
+
+  it("keeps the room that goes with the shipping method (#745)", async () => {
+    const withOne = { ...ROOM, openings: ROOM.openings.slice(1) };
+    useState("delivery-time-room").value = {
+      "": withOne,
+      "15/15": ROOM,
+      "90/90": null,
+    };
+    const roomWith = async (minutes: number, isKnown = true) => {
+      lead.leadTime = minutes;
+      lead.isMethodKnown = isKnown;
+      const wrapper = await mountSelect();
+      lead.isMethodKnown = true;
+      const room = wrapper.find("[data-testid=delivery-time-room]");
+      return room.exists() && room.findAll('[role="radio"]').length;
+    };
+    expect(await roomWith(15)).toBe(2);
+    // one the server did not know, and none known yet
+    expect(await roomWith(20)).toBe(0);
+    expect(await roomWith(15, false)).toBe(0);
+    // nothing is left with it
+    expect(await roomWith(90)).toBe(false);
+    lead.leadTime = 30;
   });
 
   it("is the line of before without it", async () => {

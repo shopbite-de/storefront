@@ -210,6 +210,9 @@ let hasChosen = false;
  */
 let isTyped = false;
 
+/** How often the choice started anew: what was left before does not count. */
+const startsAnew = ref(0);
+
 /**
  * The shop's time is another than this device's (#682), and what is filled in
  * comes from that one: nothing the guest chose, so nothing to ask again for.
@@ -217,6 +220,7 @@ let isTyped = false;
  * cart is gone meanwhile.
  */
 function startAnew(): void {
+  startsAnew.value++;
   if (hasChosen) {
     const key = chosenOpening.value;
     if (!isPreorder.value || key === null || isLaterDayChosen.value) return;
@@ -437,23 +441,28 @@ const isOpeningChoice = computed(() => openingOptions.value.length > 1);
  * As many cards as the day has had here. An opening may end while the guest is
  * about to press something further down: its card keeps the room until another
  * day is chosen, so the order button does not move under the finger (#745).
+ * What was there by a guessed lead time or a wrong clock does not count.
  */
-const openingsRoom = computed<{ day: number | null; count: number }>(
+const openingsRoom = computed<{ of: string | null; count: number }>(
   (before) => {
     const [first] = openingsToChoose.value;
-    const day = first ? openingDay(first.key) : null;
-    const had = before?.day === day ? before.count : 0;
-    return { day, count: Math.max(had, openingsToChoose.value.length) };
+    const of =
+      first && isMethodKnown.value
+        ? `${openingDay(first.key)}/${startsAnew.value}`
+        : null;
+    const had = of !== null && before?.of === of ? before.count : 0;
+    return { of, count: Math.max(had, openingsToChoose.value.length) };
   },
 );
-
-const openingsPlace = useTemplateRef<HTMLElement>("openingsPlace");
-const onlyOpening = useTemplateRef<HTMLElement>("onlyOpening");
-// a card that goes does not take the focus with it
-watch(isOpeningChoice, async (is) => {
-  if (is || !openingsPlace.value?.contains(document.activeElement)) return;
-  await nextTick();
-  onlyOpening.value?.focus({ preventScroll: true });
+/** The line in the place of the cards, once one of them is left. */
+const onlyLeft = computed(() => {
+  const [only] = openingOptions.value;
+  return only && !isOpeningChoice.value && openingsRoom.value.count > 1
+    ? t("order.deliveryTime.opening.onlyLeft", {
+        opening: only.label,
+        times: only.description,
+      })
+    : null;
 });
 const openingChoice = computed({
   // none while a new time is asked for
@@ -476,6 +485,45 @@ watch(
   ],
   followOpenings,
   { immediate: true },
+);
+
+const openingsPlace = useTemplateRef<HTMLElement>("openingsPlace");
+const onlyOpening = useTemplateRef<HTMLElement>("onlyOpening");
+/** The line has the focus, so a screen reader reads it anyway. */
+const isLineFocused = ref(false);
+/** What of it was announced instead. */
+let toldLeft = "";
+// A card that goes does not take the focus with it. After `followOpenings`:
+// what is asked for then is an alert, which needs no second message.
+watch(
+  () => openingOptions.value.map(({ value }) => value).join(),
+  async () => {
+    const focused = document.activeElement;
+    const place = openingsPlace.value;
+    const hadFocus = place !== null && place.contains(focused);
+    isLineFocused.value = hadFocus && onlyLeft.value !== null;
+    // not what a choice of the guest has just said
+    if (announced.value === toldLeft) announced.value = "";
+    toldLeft = "";
+    if (onlyLeft.value && !hadFocus && !isAskingAgain.value) {
+      announced.value = toldLeft = onlyLeft.value;
+    }
+    if (!hadFocus) return;
+    const cards = [...place.querySelectorAll<HTMLElement>('[role="radio"]')];
+    const after = cards.slice(cards.indexOf(focused as HTMLElement) + 1);
+    await nextTick();
+    if (focused?.isConnected) return;
+    const isLeft = (card: HTMLElement) =>
+      card.isConnected && !card.closest("[inert]");
+    const next =
+      onlyOpening.value ??
+      cards.find(
+        (card) => isLeft(card) && card.getAttribute("aria-checked") === "true",
+      ) ??
+      after.find(isLeft) ??
+      cards.find(isLeft);
+    next?.focus({ preventScroll: true });
+  },
 );
 
 function handleTimeInput(event: Event): void {
@@ -630,7 +678,7 @@ const expectedCount = computed(() => {
         }}</OrderSteadyText
       >
       <p
-        v-if="isAskingAgain && openings.length"
+        v-if="isAskingAgain && openings.length && !onlyLeft"
         role="alert"
         class="flex gap-3 rounded-sb-control border-[1.5px] border-sb-danger p-4 text-sm"
       >
@@ -653,8 +701,8 @@ const expectedCount = computed(() => {
           :options="days"
           :is-today-over="needsDay"
         />
-        <p role="status" class="sr-only">{{ announced }}</p>
       </template>
+      <p role="status" class="sr-only">{{ announced }}</p>
       <div
         v-if="openingsRoom.count > 1"
         ref="openingsPlace"
@@ -668,18 +716,29 @@ const expectedCount = computed(() => {
           :legend="$t('order.deliveryTime.opening.legend')"
           :options="openingOptions"
         />
+        <!-- the alert stands here too: above, it would push the rest down -->
         <p
-          v-else-if="openingOptions[0]"
+          v-else-if="onlyLeft"
           ref="onlyOpening"
           tabindex="-1"
-          class="col-start-1 row-start-1 flex items-center justify-center self-stretch rounded-sb-control border-[1.5px] border-dashed border-sb-line p-4 text-center text-sm text-sb-ink-muted focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-sb-focus"
+          :role="isAskingAgain && !isLineFocused ? 'alert' : undefined"
+          class="col-start-1 row-start-1 flex items-center gap-3 self-stretch rounded-sb-control border-[1.5px] p-4 text-sm focus:outline-none"
+          :class="
+            isAskingAgain
+              ? 'border-sb-danger'
+              : 'justify-center border-dashed border-sb-line text-center text-sb-ink-muted'
+          "
         >
-          {{
-            $t("order.deliveryTime.opening.onlyLeft", {
-              opening: openingOptions[0].label,
-              times: openingOptions[0].description,
-            })
-          }}
+          <span
+            v-if="isAskingAgain"
+            class="font-bold text-sb-danger"
+            aria-hidden="true"
+            >!</span
+          >
+          <span
+            ><template v-if="isAskingAgain">{{ chooseAgain }}{{ " " }}</template
+            >{{ onlyLeft }}</span
+          >
         </p>
         <CheckoutOpeningsRoom
           v-if="openingOptions.length < openingsRoom.count"

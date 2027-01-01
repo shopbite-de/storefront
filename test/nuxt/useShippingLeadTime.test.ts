@@ -64,6 +64,24 @@ describe("useShippingLeadTime", () => {
     expect(leadTime.value).toBeNull();
   });
 
+  it("goes by the cart's method until the selection has answered (#745)", () => {
+    configData.value = [
+      { id: DELIVERY, fulfillment: "delivery", leadTime: { minutes: 45 } },
+      { id: PICKUP, fulfillment: "pickup", leadTime: { minutes: 20 } },
+    ];
+    selected.current!.value = null;
+    const cart = useState<unknown>("cart");
+    const { fulfillment, leadTime, isMethodKnown } = useShippingLeadTime();
+    expect(isMethodKnown.value).toBe(false);
+    cart.value = { shippingMethodId: PICKUP };
+    expect(isMethodKnown.value).toBe(true);
+    expect(fulfillment.value).toBe("pickup");
+    expect(leadTime.value).toBe(20);
+    selected.current!.value = { id: DELIVERY };
+    expect(leadTime.value).toBe(45);
+    cart.value = null;
+  });
+
   it("knows a method without a lead time, but not before they are loaded", () => {
     const { leadTime, isMethodKnown } = useShippingLeadTime();
     expect(isMethodKnown.value).toBe(false);

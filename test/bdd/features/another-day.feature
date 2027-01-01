@@ -291,3 +291,44 @@ Feature: An order for another day
       | 390   | 3    |
       | 1280  | 3    |
       | 390   | 0    |
+
+  # the preselected one: the page asks for a time in the place of the cards
+  @memory-only
+  Scenario Outline: It gets too late for lunch before I chose a time, and nothing moves (<width> px, <days> days ahead)
+    Given the restaurant takes orders up to <days> days ahead
+    And the restaurant serves lunch now and dinner later
+    And my screen is <width> px wide
+    When I go to the checkout
+    And I enter my details as a guest
+    And I see where my details are asked for
+    And I leave the checkout open until it is too late for lunch
+    Then I am asked for a new time
+    And I read that only "Heute Abend" is still possible
+    And my details are asked for at the same place
+
+    Examples:
+      | width | days |
+      | 320   | 3    |
+      | 390   | 3    |
+      | 1280  | 3    |
+      | 412   | 0    |
+
+  # the room is that of the chosen method, not of a usual lead time
+  @memory-only
+  Scenario Outline: The openings left for a pickup arrive on a <screen>, <days> days ahead
+    Given the restaurant takes orders up to <days> days ahead
+    And lunch ends too soon for a delivery, not for a pickup
+    When I go to the checkout
+    Then the checkout offers no other opening
+    When I choose "Abholung"
+    Then the checkout offers "Heute Mittag" and "Heute Abend"
+    When I open the checkout on a <screen> with a slow connection
+    Then the checkout offers "Heute Mittag" and "Heute Abend"
+    And the page did not jump while it loaded
+    And the choice pushed nothing down
+
+    Examples:
+      | screen  | days |
+      | phone   | 3    |
+      | desktop | 3    |
+      | phone   | 0    |
