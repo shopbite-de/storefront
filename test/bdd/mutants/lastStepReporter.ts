@@ -3,13 +3,17 @@
  * mutant pass however it fails, so this checks that each one ran every
  * step before its last one and failed exactly there. A mutant that fails
  * earlier (a broken prefix, a timeout in a Given) or not at all makes the
- * run fail.
+ * run fail. So does a run that ended before every mutant it was given had
+ * its turn, and one that was given none: CI splits the mutants into parts
+ * (`--shard`), and this sees only those of its own part.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type {
+  FullConfig,
   FullResult,
   Reporter,
+  Suite,
   TestCase,
   TestResult,
   TestStep,
@@ -33,12 +37,21 @@ export function stepsOf(feature: string): Map<string, string[]> {
 export default class LastStepReporter implements Reporter {
   private readonly scenarios = stepsOf(readFileSync(FEATURE, "utf8"));
   private readonly wrong: string[] = [];
+  private given = 0;
   private checked = 0;
 
+  /** `suite` holds the mutants of this part only. */
+  onBegin(_config: FullConfig, suite: Suite) {
+    this.given = suite.allTests().length;
+  }
+
   onTestEnd(test: TestCase, result: TestResult) {
-    const expected = this.scenarios.get(test.title);
-    if (!expected) return;
     this.checked++;
+    const expected = this.scenarios.get(test.title);
+    if (!expected) {
+      this.wrong.push(`${test.title}: not in mutants.feature`);
+      return;
+    }
     const ran = result.steps.filter(
       (step: TestStep) => step.category === "test.step",
     );
@@ -60,9 +73,14 @@ export default class LastStepReporter implements Reporter {
   }
 
   async onEnd(): Promise<{ status?: FullResult["status"] } | undefined> {
+    if (!this.given || this.checked !== this.given) {
+      this.wrong.push(
+        `${this.checked} of ${this.given} mutants ran; all must, and at least one`,
+      );
+    }
     if (this.wrong.length) {
       console.error(
-        `\nMutants that did not fail at their last step:\n- ${this.wrong.join("\n- ")}\n`,
+        `\nNot every mutant failed at its last step:\n- ${this.wrong.join("\n- ")}\n`,
       );
       return { status: "failed" as const };
     }

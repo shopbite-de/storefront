@@ -57,9 +57,14 @@ Then("today is selected", async ({ page }) => {
 });
 
 Then("the days never changed", async ({ page }) => {
-  const seen = await page.evaluate(
-    () => (window as unknown as { seenDays: string[] }).seenDays,
-  );
+  const seen = await page.evaluate(async () => {
+    // they are looked at once per frame: a change right before this is seen
+    // after the next one
+    for (let frame = 0; frame < 2; frame++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    return (window as unknown as { seenDays: string[] }).seenDays;
+  });
   expect(seen).toHaveLength(1);
 });
 
