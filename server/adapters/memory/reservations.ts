@@ -1,7 +1,8 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import {
   deepFreeze,
   DomainError,
+  type AccountReservation,
   type Id,
   type Reservation,
   type ReservationOffer,
@@ -20,7 +21,11 @@ import {
   shiftDate,
   weekdayOfDate,
 } from "../../../app/utils/restaurantTime";
-import type { ReservationPort, ReservationSender } from "../../ports";
+import type {
+  BackendSession,
+  ReservationPort,
+  ReservationSender,
+} from "../../ports";
 
 /** A table guests can ask for online. */
 export type MemoryTable = Readonly<{
@@ -34,6 +39,8 @@ export type MemoryReservations = Readonly<{
   offer: () => ReservationOffer | undefined;
   schedule: () => ServiceSchedule;
   tables: () => readonly MemoryTable[];
+  /** The account a session's token is logged in to. */
+  customerOf?: (token: string) => Id | undefined;
   now?: () => number;
 }>;
 
@@ -54,6 +61,9 @@ const REQUESTS_WINDOW_MS = 600_000;
 const MAX_STORED = 1_000;
 
 type Stored = {
+  id: Id;
+  /** Who was logged in when asking. */
+  customer: Id | undefined;
   code: string;
   request: TableRequest;
   state: ReservationState;
@@ -78,6 +88,8 @@ export type MemoryReservationDesk = Readonly<{
   move: (code: string, minutes: number) => void;
   /** Reservations off altogether: nobody gets an answer about one. */
   switchOff: (isOff: boolean) => void;
+  /** As a backend that keeps no reservations in accounts (an older plugin). */
+  forgetAccounts: (isForgetful: boolean) => void;
   requests: () => readonly Readonly<{
     code: string;
     request: TableRequest;
@@ -99,6 +111,7 @@ export function createMemoryReservations(
   const stored = new Map<string, Stored>();
   const sent = new Map<string, number[]>();
   let isOff = false;
+  let isForgetful = false;
 
   function offer(): ReservationOffer {
     const offered = restaurant.offer();
@@ -311,6 +324,56 @@ export function createMemoryReservations(
     return entry;
   }
 
+  const customerOf = async (session: BackendSession | undefined) => {
+    const token = await session?.read();
+    return token === undefined ? undefined : restaurant.customerOf?.(token);
+  };
+
+  /** The entries of the session's customer. */
+  async function ofCustomer(session: BackendSession): Promise<Stored[]> {
+    const customer = await customerOf(session);
+    if (!customer) {
+      throw new DomainError("unauthenticated", "Nobody is logged in.");
+    }
+    refuseWhenOff();
+    return [...stored.values()].filter((entry) => entry.customer === customer);
+  }
+
+  async function oneOfCustomer(
+    session: BackendSession,
+    id: Id,
+  ): Promise<Stored> {
+    if (isForgetful) {
+      throw new DomainError("backend_unavailable", "There is no such route.");
+    }
+    const entry = (await ofCustomer(session)).find((one) => one.id === id);
+    if (!entry) {
+      throw new DomainError("not_found", "There is no such reservation.");
+    }
+    return entry;
+  }
+
+  function listed(entry: Stored): AccountReservation {
+    const reservation = shown(entry);
+    const { canCancel, state } = reservation;
+    const isUpcoming = canCancel || state === "confirmed";
+    return deepFreeze({ ...reservation, id: entry.id, isUpcoming });
+  }
+
+  function cancelled(entry: Stored): Reservation {
+    const reservation = shown(entry);
+    if (reservation.state === "cancelled") return reservation;
+    if (!reservation.canCancel) {
+      throw new DomainError(
+        "reservation_not_cancellable",
+        "It is too late to cancel.",
+        { reservation },
+      );
+    }
+    entry.state = "cancelled";
+    return shown(entry);
+  }
+
   const port: ReservationPort = {
     findTables: async ({ people, day, time }) => {
       const { timeZone, openingHours } = restaurant.schedule();
@@ -329,7 +392,8 @@ export function createMemoryReservations(
         !isServed(ofDay) && isServed(ofDay + 1440) ? ofDay + 1440 : ofDay;
       return options(people, day, at(wish));
     },
-    request: async (request, sender) => {
+    request: async (request, sender, session) => {
+      const customer = isForgetful ? undefined : await customerOf(session);
       for (const entry of stored.values()) {
         if (entry.request.attemptId === request.attemptId) {
           return deepFreeze({ ...shown(entry), code: entry.code });
@@ -358,6 +422,8 @@ export function createMemoryReservations(
       }
       limit(sender);
       const entry: Stored = {
+        id: randomUUID().replaceAll("-", ""),
+        customer,
         code: randomBytes(32).toString("base64url"),
         request: structuredClone(request),
         state: "requested",
@@ -380,18 +446,37 @@ export function createMemoryReservations(
     },
     cancel: async (code) => {
       refuseWhenOff();
-      const entry = byCode(code);
-      const reservation = shown(entry);
-      if (reservation.state === "cancelled") return reservation;
-      if (!reservation.canCancel) {
-        throw new DomainError(
-          "reservation_not_cancellable",
-          "It is too late to cancel.",
-          { reservation },
-        );
+      return cancelled(byCode(code));
+    },
+    listReservations: async (session, page, limit) => {
+      if (isForgetful) {
+        throw new DomainError("reservations_off", "There are no accounts.");
       }
-      entry.state = "cancelled";
-      return shown(entry);
+      const all = (await ofCustomer(session)).map(listed);
+      const at = ({ startsAt }: AccountReservation) => Date.parse(startsAt);
+      const upcoming = all
+        .filter(({ isUpcoming }) => isUpcoming)
+        .sort((one, other) => at(one) - at(other));
+      const others = all
+        .filter(({ isUpcoming }) => !isUpcoming)
+        .sort((one, other) => at(other) - at(one));
+      return deepFreeze({
+        reservations: [...upcoming, ...others].slice(
+          limit * (page - 1),
+          limit * page,
+        ),
+        total: all.length,
+        upcoming: upcoming.length,
+        page,
+        limit,
+      });
+    },
+    getAccountReservation: async (session, id) =>
+      listed(await oneOfCustomer(session, id)),
+    cancelAccountReservation: async (session, id) => {
+      const entry = await oneOfCustomer(session, id);
+      cancelled(entry);
+      return listed(entry);
     },
   };
   return {
@@ -401,6 +486,9 @@ export function createMemoryReservations(
     },
     switchOff: (off) => {
       isOff = off;
+    },
+    forgetAccounts: (forgetful) => {
+      isForgetful = forgetful;
     },
     move: (code, minutes) => {
       const entry = byCode(code);

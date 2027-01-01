@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createShopwareBackend,
   type StoreApi,
+  type VisitorStoreApi,
 } from "../../../server/adapters/shopware";
+
+import { testSession } from "../../contract/cart.contract";
 
 const SENDER = { forwardedFor: "203.0.113.7, 10.0.0.5" };
 const CODE = "a-code-of-forty-three-characters-0123456789";
@@ -44,6 +47,128 @@ function setup() {
   });
   return { reservations, post };
 }
+
+const REQUEST = {
+  attemptId: "attempt-attempt-attempt",
+  people: 2,
+  startsAt: RESERVATION.startsAt,
+  roomId: null,
+  name: "Erika Muster",
+  phone: "030 1234567",
+  note: null,
+};
+const failed = (statusCode: number, code: string) =>
+  Object.assign(new Error(code), {
+    statusCode,
+    data: { errors: [{ code }] },
+  });
+
+/** A visitor with this token; `answer` is Shopware for each request. */
+function withVisitor(answer: VisitorStoreApi["send"], token?: string) {
+  const send = vi.fn(answer);
+  const { reservations } = createShopwareBackend({
+    storeApi: {
+      get: () => Promise.reject(new Error("no GET")),
+      post: () => Promise.reject(new Error("no POST")),
+    },
+    visitorApi: { send: send as unknown as VisitorStoreApi["send"] },
+    storeUrl: "https://shop.example.com",
+    timeZone: "Europe/Berlin",
+    log: () => {},
+  });
+  const session = testSession(token);
+  const sent = () =>
+    send.mock.calls.map(([{ path, contextToken }]) => [path, contextToken]);
+  return { reservations, session, sent, send };
+}
+
+describe("a customer's reservations at Shopware (#746)", () => {
+  const answering =
+    (data: unknown, contextToken: string | null = "theirs") =>
+    async <T>() => ({ data: data as T, contextToken });
+
+  it("sends the request once, with the login, and names the guest's address", async () => {
+    const { reservations, session, sent, send } = withVisitor(
+      answering(RESERVATION),
+      "theirs",
+    );
+    await reservations.request(REQUEST, SENDER, session);
+    expect(sent()).toEqual([["/shopbite/reservation", "theirs"]]);
+    expect(send.mock.calls[0]![0]).toMatchObject(SENDER);
+    expect(send.mock.calls[0]![0].body).not.toHaveProperty("customer");
+  });
+
+  // Shopware forgets a login and answers another token: the next request of
+  // the visitor ends it, this one must leave the cookie alone
+  it("takes no new token from the answer to a request", async () => {
+    const { reservations, session, sent } = withVisitor(
+      answering(RESERVATION, "another"),
+      "forgotten",
+    );
+    await reservations.request(REQUEST, SENDER, session);
+    expect(session.state()).toBe("forgotten");
+    expect(sent()).toHaveLength(1);
+  });
+
+  it.each([401, 403])(
+    "sends it without the login when that is refused with %i",
+    async (status) => {
+      const { reservations, session, sent } = withVisitor(
+        async <T>({ contextToken }: { contextToken?: string }) => {
+          if (contextToken) throw failed(status, "CUSTOMER");
+          return { data: RESERVATION as T, contextToken: "new" };
+        },
+        "ended",
+      );
+      const made = await reservations.request(REQUEST, SENDER, session);
+      expect(made.code).toBe(CODE);
+      expect(sent().map(([, token]) => token)).toEqual(["ended", undefined]);
+      expect(session.state()).toBe("ended");
+    },
+  );
+
+  it("does not send it again after any other failure", async () => {
+    const { reservations, session, sent } = withVisitor(async () => {
+      throw failed(503, "SHOPBITE__RESERVATION_BUSY");
+    }, "theirs");
+    await expect(
+      reservations.request(REQUEST, SENDER, session),
+    ).rejects.toMatchObject({ code: "backend_unavailable" });
+    expect(sent()).toHaveLength(1);
+  });
+
+  it("sends no token for a guest without one", async () => {
+    const { reservations, session, sent } = withVisitor(answering(RESERVATION));
+    await reservations.request(REQUEST, SENDER, session);
+    expect(sent()).toEqual([["/shopbite/reservation", undefined]]);
+  });
+
+  it("asks nothing for an id that is none", async () => {
+    const { reservations, session, send } = withVisitor(
+      answering(RESERVATION),
+      "theirs",
+    );
+    for (const id of ["", "../../account/customer", "A".repeat(32)]) {
+      await expect(
+        reservations.cancelAccountReservation(session, id),
+      ).rejects.toMatchObject({ code: "not_found" });
+    }
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, {}, { reservations: [{ state: "requested" }] }])(
+    "takes %o for no answer",
+    async (answer) => {
+      const { reservations, session } = withVisitor(
+        answering(answer),
+        "theirs",
+      );
+      await expect(
+        reservations.listReservations(session, 1, 20),
+      ).rejects.toMatchObject({ code: "backend_unavailable" });
+    },
+  );
+});
 
 describe("reservations at Shopware (#714)", () => {
   it("names the guest's address in each of the four calls", async () => {

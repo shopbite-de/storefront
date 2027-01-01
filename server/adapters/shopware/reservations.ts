@@ -4,16 +4,18 @@ import {
   NO_TABLE_REASONS,
   RESERVATION_STATES,
   WISH_ANSWERS,
+  type AccountReservation,
   type Reservation,
   type ReservationState,
   type TableOption,
   type TableOptions,
 } from "../../../shared/domain";
-import type { ReservationPort } from "../../ports";
+import type { BackendSession, ReservationPort } from "../../ports";
 import { deadline, REQUEST_TIMEOUT_MS } from "./cart";
 import type { ContactTransport } from "./contact";
-import { causeOf } from "./ordering";
+import { causeOf, type ShopwareVisitorTools } from "./ordering";
 import { errorCodes, statusOf } from "./request";
+import type { VisitorStoreApi } from "./storeApi";
 
 /*
  * Reservations over the ShopBite plugin's guest routes (`POST
@@ -21,6 +23,10 @@ import { errorCodes, statusOf } from "./request";
  * The requests go to the server's endpoint with the visitor's address
  * chain, like contact messages, so the plugin's limits see the visitor.
  * Codes and guest data never reach an error or a log (`causeOf`).
+ *
+ * A customer's (`/shopbite/account/reservations*`, its README "In the
+ * account of a customer", #746) go with the visitor's context token, like the
+ * orders.
  */
 
 type SwOptions = {
@@ -48,6 +54,19 @@ type SwReservation = {
   holdUntil?: string | null;
   canCancel?: boolean;
   code?: string;
+};
+
+type SwAccountReservation = SwReservation & {
+  id?: string;
+  isUpcoming?: boolean;
+};
+
+type SwAccountPage = {
+  total?: number;
+  upcoming?: number;
+  page?: number;
+  limit?: number;
+  reservations?: SwAccountReservation[];
 };
 
 type Meta = {
@@ -118,7 +137,22 @@ function toReservation(answer: SwReservation | null | undefined): Reservation {
   });
 }
 
+function toAccountReservation(
+  answer: SwAccountReservation | null | undefined,
+): AccountReservation {
+  const reservation = toReservation(answer);
+  if (typeof answer?.id !== "string" || !answer.id) unreadable();
+  return deepFreeze({
+    ...reservation,
+    id: answer!.id!,
+    isUpcoming: answer!.isUpcoming === true,
+  });
+}
+
 const PLUGIN = "SHOPBITE__RESERVATION";
+/** The plugin's ids; of another shape there is none. */
+const ID = /^[0-9a-f]{32}$/;
+const NOT_FOUND = "There is no such reservation.";
 
 /**
  * A 404 that is not the plugin's: one older than these routes, or Shopware
@@ -156,7 +190,7 @@ function refusal(error: unknown): DomainError {
     });
   }
   if (codes.includes(`${PLUGIN}_NOT_FOUND`)) {
-    return refused("not_found", "There is no such reservation.");
+    return refused("not_found", NOT_FOUND);
   }
   if (status === 429) {
     const seconds = Math.ceil(Number(meta.retryAfter));
@@ -189,19 +223,97 @@ function refusal(error: unknown): DomainError {
 
 export function createShopwareReservations(
   send: ContactTransport,
-  options: { requestTimeoutMs?: number } = {},
+  options: {
+    requestTimeoutMs?: number;
+    /** Both are missing without a visitor transport: no accounts then. */
+    visitorApi?: VisitorStoreApi;
+    visitor?: ShopwareVisitorTools;
+  } = {},
 ): ReservationPort {
   const timeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
+  const { visitorApi, visitor } = options;
+
+  /**
+   * The request with the customer's context token, as it is and only here:
+   * the token Shopware answers is not taken. A login it has forgotten ends
+   * with the visitor's next request (`sendForVisitor`); a table must neither
+   * wait for that nor be asked for twice. Refused because of the token, the
+   * request goes out without it.
+   */
+  const withToken =
+    (contextToken: string): ContactTransport =>
+    async <T>(
+      path: string,
+      body: Record<string, unknown>,
+      forwardedFor?: string,
+    ) => {
+      try {
+        const { data } = await visitorApi!.send<T>({
+          method: "POST",
+          path,
+          body,
+          contextToken,
+          ...(forwardedFor ? { forwardedFor } : {}),
+        });
+        return data;
+      } catch (error) {
+        if (![401, 403].includes(statusOf(error) ?? 0)) throw error;
+        return send<T>(path, body, forwardedFor);
+      }
+    };
+
+  /** A route of the customer's account, `/shopbite/account/reservations…`. */
+  async function askAccount<Answer, T>(
+    session: BackendSession,
+    path: string,
+    body: Record<string, unknown>,
+    read: (answer: Answer) => T,
+  ): Promise<T> {
+    if (!visitor) {
+      throw new DomainError("reservations_off", "There are no accounts here.");
+    }
+    try {
+      return read(
+        await visitor.send<Answer>(
+          session,
+          "POST",
+          `/shopbite/account/reservations${path}`,
+          body,
+        ),
+      );
+    } catch (error) {
+      if (!path && hasNoRoute(error)) {
+        throw new DomainError(
+          "reservations_off",
+          "Shopware keeps no reservations in accounts.",
+        );
+      }
+      if ([401, 403].includes(statusOf(error) ?? 0)) {
+        throw new DomainError(
+          "unauthenticated",
+          "The reservations need a logged-in customer.",
+        );
+      }
+      throw refusal(error);
+    }
+  }
+  /** The path of one; of another shape it is none, as an unknown one. */
+  function pathOf(id: string): string {
+    if (!ID.test(id)) throw new DomainError("not_found", NOT_FOUND);
+    return `/${id}`;
+  }
+
   async function ask<Answer, T>(
     path: string,
     body: Record<string, unknown>,
     forwardedFor: string | undefined,
     read: (answer: Answer) => T,
+    sendIt: ContactTransport = send,
   ): Promise<T> {
     try {
       return read(
         await deadline(
-          send<Answer>(`/shopbite/reservation${path}`, body, forwardedFor),
+          sendIt<Answer>(`/shopbite/reservation${path}`, body, forwardedFor),
           timeoutMs,
         ),
       );
@@ -225,8 +337,9 @@ export function createShopwareReservations(
         sender.forwardedFor,
         (answer: SwOptions) => toOptions(answer),
       ),
-    request: ({ roomId, note, ...request }, sender) =>
-      ask(
+    request: async ({ roomId, note, ...request }, sender, session) => {
+      const token = visitorApi && (await session?.read());
+      return ask(
         "",
         { ...request, ...(roomId && { roomId }), ...(note && { note }) },
         sender.forwardedFor,
@@ -235,10 +348,27 @@ export function createShopwareReservations(
           if (!answer.code) unreadable();
           return deepFreeze({ ...reservation, code: answer.code });
         },
-      ),
+        token ? withToken(token) : send,
+      );
+    },
     getReservation: (code, sender) =>
       ask("/status", { code }, sender.forwardedFor, toReservation),
     cancel: (code, sender) =>
       ask("/cancel", { code }, sender.forwardedFor, toReservation),
+    listReservations: (session, page, limit) =>
+      askAccount(session, "", { page, limit }, (answer: SwAccountPage) => {
+        if (!Array.isArray(answer?.reservations)) unreadable();
+        return deepFreeze({
+          reservations: answer.reservations!.map(toAccountReservation),
+          total: answer.total ?? 0,
+          upcoming: answer.upcoming ?? 0,
+          page: answer.page ?? page,
+          limit: answer.limit ?? limit,
+        });
+      }),
+    getAccountReservation: async (session, id) =>
+      askAccount(session, pathOf(id), {}, toAccountReservation),
+    cancelAccountReservation: async (session, id) =>
+      askAccount(session, `${pathOf(id)}/cancel`, {}, toAccountReservation),
   };
 }

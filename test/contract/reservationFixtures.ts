@@ -6,6 +6,7 @@ import {
 import {
   createShopwareBackend,
   type StoreApi,
+  type VisitorStoreApi,
 } from "../../server/adapters/shopware";
 import {
   holiday,
@@ -16,6 +17,7 @@ import {
   type TableRequest,
   type Weekday,
 } from "../../shared/domain";
+import { testSession } from "./cart.contract";
 import {
   NOW,
   type ReservationFixture,
@@ -65,6 +67,45 @@ function restaurant(scenario: ReservationScenario) {
   return {
     backend,
     shop,
+    closeBook: () => desk.switchOff(true),
+    forgetAccounts: () => desk.forgetAccounts(true),
+    visitor: (who?: string) =>
+      testSession(who && `token-of-${who.replaceAll(" ", "-")}`),
+    customer: async (name: string) => {
+      const session = testSession();
+      const email = `${name}@example.com`;
+      const login = () =>
+        backend.customer.login(session, email, "a-long-password");
+      await login().catch(() =>
+        backend.customer.register(
+          session,
+          {
+            email,
+            password: "a-long-password",
+            salutation: null,
+            firstName: name,
+            lastName: "Muster",
+            business: false,
+            billingAddress: {
+              salutation: null,
+              firstName: name,
+              lastName: "Muster",
+              company: null,
+              department: null,
+              street: "Musterstraße 1",
+              additionalLine: null,
+              postalCode: "12345",
+              city: "Musterstadt",
+              country: null,
+              phone: null,
+            },
+            deliveryAddress: null,
+          },
+          "https://shop.example.com",
+        ),
+      );
+      return session;
+    },
     answer: desk.answer,
     wait: (minutes: number) => {
       now += minutes * 60_000;
@@ -93,7 +134,11 @@ const pluginOptions = ({ wished, reason, options, ...rest }: TableOptions) => ({
   options,
 });
 
-const pluginReservation = ({ tables, answerBy, ...rest }: Reservation) => ({
+const pluginReservation = <T extends Reservation>({
+  tables,
+  answerBy,
+  ...rest
+}: T) => ({
   ...rest,
   tables: tables.map(({ name, room }) => ({ name, roomName: room })),
   holdUntil: answerBy,
@@ -114,7 +159,8 @@ export const pluginRefusal = (
 
 /**
  * The plugin's Store API routes with their JSON (its README, "Table requests
- * by guests"), decided by the memory desk.
+ * by guests" and "In the account of a customer"), decided by the memory desk.
+ * Its context tokens are the memory backend's.
  */
 export const shopwareReservations: ReservationFixture = {
   adapter: "shopware",
@@ -140,6 +186,9 @@ export const shopwareReservations: ReservationFixture = {
       }
       if (code === "not_found") {
         return pluginRefusal(404, "SHOPBITE__RESERVATION_NOT_FOUND");
+      }
+      if (code === "unauthenticated") {
+        return pluginRefusal(403, "FRAMEWORK__ROUTING_CUSTOMER_NOT_LOGGED_IN");
       }
       return pluginRefusal(409, "SHOPBITE__RESERVATION_STEP_NOT_POSSIBLE", {
         reservation: pluginReservation(details.reservation as Reservation),
@@ -192,12 +241,91 @@ export const shopwareReservations: ReservationFixture = {
         throw new Error(`unexpected POST ${path}`);
       },
     };
+    let isOlder = false;
+    const ACCOUNT = "/shopbite/account/reservations";
+    async function account(
+      path: string,
+      body: Record<string, unknown>,
+      token: string | undefined,
+    ) {
+      const { reservations } = plugin;
+      const session = testSession(token);
+      if (isOlder) throw pluginRefusal(404, "0");
+      try {
+        if (!path) {
+          const page = await reservations.listReservations(
+            session,
+            body.page as number,
+            body.limit as number,
+          );
+          return {
+            ...page,
+            reservations: page.reservations.map(pluginReservation),
+          };
+        }
+        const [, id, step] = path.split("/");
+        return pluginReservation(
+          step
+            ? await reservations.cancelAccountReservation(session, id!)
+            : await reservations.getAccountReservation(session, id!),
+        );
+      } catch (error) {
+        throw refused(error);
+      }
+    }
+    const visitorApi: VisitorStoreApi = {
+      send: async <T>({
+        method,
+        path,
+        body = {},
+        contextToken,
+        forwardedFor,
+      }: Parameters<VisitorStoreApi["send"]>[0]) => {
+        const answer = (data: unknown, token = contextToken ?? "new") => ({
+          data: data as T,
+          contextToken: token,
+        });
+        if (path.startsWith(ACCOUNT)) {
+          return answer(
+            await account(path.slice(ACCOUNT.length), body, contextToken),
+          );
+        }
+        if (method === "DELETE" && path === "/account/customer") {
+          await plugin.customer.deleteAccount(testSession(contextToken));
+          return answer({}, "after-deletion");
+        }
+        if (path === "/shopbite/reservation" && contextToken) {
+          const { code, ...reservation } = await plugin.reservations
+            .request(
+              { roomId: null, note: null, ...body } as TableRequest,
+              { forwardedFor },
+              testSession(contextToken),
+            )
+            .catch((error) => {
+              throw refused(error);
+            });
+          return answer({ code, ...pluginReservation(reservation) });
+        }
+        return answer(
+          await storeApi.post<T>(path, body, {
+            headers: forwardedFor ? { "x-forwarded-for": forwardedFor } : {},
+          }),
+        );
+      },
+    };
     const backend = createShopwareBackend({
       storeApi,
+      visitorApi,
       storeUrl: "https://shop.example.com",
       timeZone: "Europe/Berlin",
       log: () => {},
     });
-    return { ...restOf, backend };
+    return {
+      ...restOf,
+      forgetAccounts: () => {
+        isOlder = true;
+      },
+      backend,
+    };
   },
 };

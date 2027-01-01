@@ -140,6 +140,8 @@ export function createShopwareBackend(
       : notImplemented("wishlist", name),
     reservations: createShopwareReservations(guestTransport, {
       requestTimeoutMs: options.requestTimeoutMs,
+      visitorApi: options.visitorApi,
+      visitor: ordering?.visitor,
     }),
     contact: createShopwareContact(guestTransport, {
       requestTimeoutMs: options.requestTimeoutMs,
