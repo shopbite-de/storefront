@@ -30,7 +30,7 @@ function longWeekday(weekday: number): string {
  *
  * `openings` are all openings of today that are left (#653), and the window
  * is the one `chosen` names (`TodayOpening.key`), else the first. `given` replaces the schedule the
- * page has loaded (`useDeliveryTimeRoom`).
+ * page has loaded, `methodId` the selected method (`useDeliveryTimeRoom`).
  *
  * While the restaurant takes orders for later days (`preorderDays`, #694)
  * the openings of those days follow today's. The same `HH:MM` is possible on
@@ -41,8 +41,9 @@ export function useDeliveryTime(
   now: Ref<Date>,
   chosen?: Readonly<Ref<number | null>>,
   given?: Readonly<Ref<ServiceSchedule | null>>,
+  methodId?: string,
 ) {
-  const { leadTime, kitchenTime, fulfillment } = useShippingLeadTime();
+  const { leadTime, kitchenTime, fulfillment } = useShippingLeadTime(methodId);
   const schedule = given ?? useServiceSchedule().schedule;
   const { t } = useI18n();
   const wording = (key: string) =>

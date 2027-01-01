@@ -33,6 +33,13 @@ Given("the restaurant is closed until dinner", async ({ backend }) => {
   await backend.change({ hours: "before-dinner" });
 });
 
+Given(
+  "lunch ends too soon for a delivery, not for a pickup",
+  async ({ backend }) => {
+    await backend.change({ hours: "lunch-ends-soon" });
+  },
+);
+
 Given("the restaurant opens only for dinner today", async ({ backend }) => {
   await backend.change({ hours: "dinner-only" });
 });
@@ -66,7 +73,10 @@ Then("the checkout offers no other opening", async ({ page }) => {
 
 /** One of two openings has ended on the open page: said where both stood. */
 const onlyOpening = (page: Page) =>
-  when(page).getByText(/^\s*Jetzt nur noch möglich: /);
+  when(page)
+    .getByText("Jetzt nur noch möglich: ")
+    // a screen reader may hear it from there as well
+    .and(page.locator(":not([role=status])"));
 
 Then(
   "I read that only {string} is still possible",
@@ -78,7 +88,9 @@ Then(
 );
 
 Then("the focus is on that line", async ({ page }) => {
-  await expect(onlyOpening(page)).toBeFocused();
+  await expect(when(page).locator(":focus")).toContainText(
+    "Jetzt nur noch möglich: ",
+  );
 });
 
 Then("my order is for {string}", async ({ page }, opening: string) => {

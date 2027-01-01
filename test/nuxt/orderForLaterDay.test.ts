@@ -2,7 +2,12 @@ import { flushPromises } from "@vue/test-utils";
 import { mockNuxtImport, mountSuspended } from "@nuxt/test-utils/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reactive, ref, type Ref } from "vue";
-import { forgetShopTime, noteShopTime, readClocks } from "~/utils/shopClock";
+import {
+  forgetShopTime,
+  noteShopTime,
+  readClocks,
+  shopTimeMoved,
+} from "~/utils/shopClock";
 import DeliveryTimeSelect from "~/components/Checkout/DeliveryTimeSelect.vue";
 import Summary from "~/components/Checkout/Summary.vue";
 import { eur } from "../support/dishes";
@@ -109,6 +114,16 @@ import { eur } from "../support/dishes";
  * | the other one is over as well   | none       | nothing              |
  * | ordering is paused              | stays      | stays                |
  * | the page is reloaded            | as above, by what is left then      |
+ * | the shop's clock is put right   | as above, by what is left then      |
+ * | the shipping method is not known yet (neither the selection nor the     |
+ * | cart says it), and then                                                 |
+ * | meanwhile, or if it never comes | by 30 minutes, nothing is counted   |
+ * | it arrives, and is slower       | none       | nothing              |
+ * | it arrives, and is faster       | its cards  |                      |
+ *
+ * A screen reader hears of the line once: as the alert when a time is asked
+ * for, by the focus when a card had it, else as a status. With three openings
+ * the focus of a card that goes is the chosen card's, else the next one's.
  *
  * Two tabs do not share the choice (sessionStorage); the cart they share is
  * ordered once (`orderPlacement.spec.ts`).
@@ -1361,6 +1376,100 @@ describe("the checkout with orders for later days (#694)", () => {
       expect(orderedFor()).toEqual([{ date: "2026-11-19", time: "19:15" }]);
     });
 
+    it.each([0, 3])(
+      "counts nothing before the method is known, %d days ahead",
+      async (preorderDays) => {
+        shop().preorderDays = preorderDays;
+        state.lead!.isMethodKnown!.value = false;
+        state.lead!.leadTime!.value = state.lead!.kitchenTime!.value = null;
+        // lunch until 13:15
+        await openedAt(
+          "19T12:41",
+          open([1, 2, 3, 4, 5, 6, 7], [600, 795], DINNER),
+        );
+        expect(period().cards).toHaveLength(2);
+        state.lead!.isMethodKnown!.value = true;
+        await switchTo(45);
+        expect(period()).toEqual(NONE_OF_IT);
+        expect(page.text()).not.toContain(ONE_LEFT);
+        expect(field().element.value).toBe("17:30");
+        expect(isAsked()).toBe(false);
+      },
+    );
+
+    it("has both when the late method is the faster one", async () => {
+      state.lead!.isMethodKnown!.value = false;
+      state.lead!.leadTime!.value = state.lead!.kitchenTime!.value = null;
+      // lunch until 13:05
+      await openedAt(
+        "19T12:41",
+        open([1, 2, 3, 4, 5, 6, 7], [600, 785], DINNER),
+      );
+      expect(period()).toEqual(NONE_OF_IT);
+      state.lead!.isMethodKnown!.value = true;
+      await switchTo(15);
+      expect(period().cards).toHaveLength(2);
+      expect(field().element.value).toBe("13:00");
+    });
+
+    it("works without a method that never comes, and keeps no place", async () => {
+      state.lead!.isMethodKnown!.value = false;
+      state.lead!.leadTime!.value = state.lead!.kitchenTime!.value = null;
+      await openedAt("19T13:50");
+      await cards()[1]!.trigger("click");
+      await pass("19T14:05");
+      expect(period()).toEqual(NONE_OF_IT);
+      expect(shown()).toEqual(["Heute", "17:30", ORDERS]);
+    });
+
+    it("counts nothing of a clock that was wrong", async () => {
+      await openedAt("19T13:50");
+      setTime("19T15:00");
+      shopTimeMoved.value++;
+      await flushPromises();
+      expect(period()).toEqual(NONE_OF_IT);
+      expect(page.text()).not.toContain(ONE_LEFT);
+    });
+
+    it("says it to a screen reader once, as a status", async () => {
+      await openedAt("19T13:50");
+      await cards()[1]!.trigger("click");
+      await pass("19T14:05");
+      expect(spoken()).toBe(`${ONE_LEFT}Heute Abend, 17:30 bis 23:00 Uhr`);
+      expect(alerts()).toEqual([]);
+    });
+
+    it("asks for a time in that place, and says it once, as an alert", async () => {
+      await openedAt("19T13:50");
+      await pass("19T14:05");
+      expect(alerts()).toEqual([
+        expect.stringMatching(/nicht mehr möglich\..+Jetzt nur noch möglich/),
+      ]);
+      expect(spoken()).toBe("");
+      await type("18:30");
+      expect(alerts()).toEqual([]);
+      expect(period().room).toBe(3);
+    });
+
+    it("hands the focus to the card chosen, else the next, with three openings", async () => {
+      const THRICE = open([1, 2, 3, 4, 5, 6, 7], [480, 600], LUNCH, DINNER);
+      const focusCard = (index: number) =>
+        (cards()[index]!.element as HTMLElement).focus();
+      await openedAt("19T09:00", THRICE);
+      await cards()[2]!.trigger("click");
+      focusCard(0);
+      await pass("19T09:45");
+      expect(period().cards).toHaveLength(2);
+      expect(document.activeElement).toBe(cards()[1]!.element);
+      page.unmount();
+      sessionStorage.clear();
+      // none is chosen once the chosen one has ended
+      await openedAt("19T09:00", THRICE);
+      focusCard(0);
+      await pass("19T09:45");
+      expect(document.activeElement).toBe(cards()[0]!.element);
+    });
+
     it("gives the room back with the next choice of a day, or a reload", async () => {
       await openedAt("19T13:50");
       await cards()[1]!.trigger("click");
@@ -1423,6 +1532,8 @@ describe("the checkout with orders for later days (#694)", () => {
       (cards()[1]!.element as HTMLElement).focus();
       await pass("19T14:05");
       expect(document.activeElement?.textContent).toContain(ONE_LEFT);
+      // read by the focus alone
+      expect(spoken()).not.toContain(ONE_LEFT);
     });
 
     it("leaves the focus where it is otherwise", async () => {
