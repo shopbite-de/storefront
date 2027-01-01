@@ -701,6 +701,14 @@ Feature: Mutants of the behaviour scenarios
     When I delete the address "Waldstr. 1" with the keyboard
     Then the button "Neue Adresse" still has the focus
 
+  @fail
+  Scenario: M280 the Tab key in an order nobody touched
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Pizza Margherita"
+    When I go to the checkout
+    Then the Tab key leads to the buttons of the dish after it
+
   # --- the store status while ordering is paused
 
   @fail

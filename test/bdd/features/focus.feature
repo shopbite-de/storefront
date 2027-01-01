@@ -44,6 +44,17 @@ Feature: The keyboard focus stays where the guest is
     When I remove the last dish of the list from my order with the keyboard
     Then the heading of the checkout has the focus
 
+  Scenario: Enter and the space bar after a removal keep the next dish
+    Given my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Pizza Margherita"
+    And my cart also holds a "Tiramisu"
+    When I go to the checkout
+    And I remove "Pizza Margherita" from my order with the keyboard
+    And I press Enter and the space bar
+    Then my order holds 2 dishes, one of each
+    And the dish after it in my order has the focus
+    And the Tab key leads to the buttons of the dish after it
+
   Scenario: Removing the last dish next to the menu with the keyboard
     Given my cart holds a "Spaghetti Bolognese"
     When I open the menu

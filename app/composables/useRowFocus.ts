@@ -6,7 +6,9 @@ import { useEventListener } from "@vueuse/core";
  * top of the page. After a press with the keyboard the focus moves to the
  * row that follows, else to the one before, else `emptied` takes it. A press
  * with a pointer (its click counts, `detail`) moves nothing. A key still held
- * down does nothing on a button it was not pressed on.
+ * down does nothing on a button it was not pressed on. A row of the cart takes
+ * the focus on its dish's name: its first button may remove it, and a second
+ * press would (#733). Any other row takes it on its first button.
  */
 export function useRowFocus(
   list: Readonly<Ref<HTMLElement | null>>,
@@ -27,10 +29,10 @@ export function useRowFocus(
     const after = rows().slice(from);
     const before = rows().slice(0, from).reverse();
     for (const candidate of [...after, ...before]) {
-      const button = candidate.querySelector<HTMLElement>(
-        "button:not(:disabled)",
-      );
-      if (button) return button.focus();
+      const target =
+        candidate.querySelector<HTMLElement>("[data-dish-name]") ??
+        candidate.querySelector<HTMLElement>("button:not(:disabled)");
+      if (target) return target.focus();
     }
     emptied();
   }
