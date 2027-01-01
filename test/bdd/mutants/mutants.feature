@@ -2209,3 +2209,101 @@ Feature: Mutants of the behaviour scenarios
     And I have asked for a table for 2 tomorrow at "19:00"
     When I close the browser and come back to the page of my table
     Then I am told "Zu diesem Link gibt es keine Reservierung"
+
+  # --- account-reservations.feature
+
+  @fail
+  Scenario: M305 the form said to know no name
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I am a logged-in customer
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "19:00"
+    Then the form has the name "" and the number "0123456789"
+
+  @fail
+  Scenario: M306 the account said to have the name typed for a table
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I am a logged-in customer
+    And I have asked for a table for 2 tomorrow at "19:00"
+    Then my account has the name "Ada Beispiel" and the number "0123456789"
+
+  @fail
+  Scenario: M307 a table to come said to be among the past ones
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I am a logged-in customer
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I log in on another device
+    Then my account there has "Angefragt" for tomorrow at "19:00" among "Vergangen oder abgesagt"
+
+  @fail
+  Scenario: M308 an open request said to be confirmed on the other device
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I am a logged-in customer
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I log in on another device
+    Then my account there has "Angefragt" for tomorrow at "19:00" among "Kommende"
+    When I open that table there
+    Then the other device says "Bestätigt"
+
+  @fail
+  Scenario: M309 the heading said to have the focus without a cancel
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I am a logged-in customer
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I log in on another device
+    Then my account there has "Angefragt" for tomorrow at "19:00" among "Kommende"
+    When I open that table there
+    Then the other device says "Angefragt", and its heading has the focus
+
+  @fail
+  Scenario: M310 a start page with the bar said to be the list
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I am a logged-in customer
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I close the browser and come back to the start page
+    Then the page names my table once
+
+  @fail
+  Scenario: M311 a table of one's own said to be unknown
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I am a logged-in customer
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I open the address of my table in the account on another device of mine
+    Then they read the same as for a table that does not exist
+
+  @fail
+  Scenario: M312 a table of one's own said not to be cancelled
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I am a logged-in customer
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I open the address of my table in the account on another device of mine
+    Then they cannot cancel it either
+
+  @fail
+  Scenario: M313 a customer said to be asked to log in
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I am a logged-in customer
+    When I open my tables in the account
+    Then I am asked to log in
+
+  @fail
+  Scenario: M314 a customer's page said to ask nothing about tables
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I am a logged-in customer
+    And what the page tells anybody is watched
+    When I open my tables in the account
+    Then nothing was asked about tables in an account
+
+  @fail
+  Scenario: M315 a way to the tables said to be missing
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I am a logged-in customer
+    When I open my account, and then my orders
+    Then the account has no way to my tables
+
+  @fail
+  Scenario: M316 a way to the tables said to be there without any
+    Given the restaurant is open
+    And I am a logged-in customer
+    When I open my account, and then my orders
+    Then the account has a way to my tables

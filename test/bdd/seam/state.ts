@@ -82,6 +82,7 @@ export function answerTableRequest(answer: TableAnswer) {
   const newest = desk?.requests().at(-1);
   if (!newest) throw new TypeError("There is no request for a table.");
   if (answer === "off" || answer === "on") desk!.switchOff(answer === "off");
+  else if (answer === "older") desk!.forgetAccounts(true);
   else if (answer === "moved") desk!.move(newest.code, 60);
   else desk!.answer(newest.code, answer);
 }

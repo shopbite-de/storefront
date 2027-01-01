@@ -64,6 +64,7 @@
       "phoneHint": "Nur für Rückfragen zu Ihrer Anfrage",
       "note": "Wunsch",
       "noteHint": "Zum Beispiel ein Kinderstuhl",
+      "fromAccount": "Ihr Konto bleibt, wie es ist, auch wenn Sie hier etwas ändern.",
       "send": "Tisch anfragen",
       "sendAgain": "Noch einmal senden",
       "startOver": "Neu anfangen",
@@ -154,6 +155,21 @@
       "forgetConfirm": "Nicht mehr anzeigen",
       "forgetFailed": "Das hat nicht geklappt. Bitte versuchen Sie es noch einmal.",
       "forgotten": "Dieses Gerät zeigt Ihren Tisch nicht mehr an. Die Reservierung selbst ist nicht storniert."
+    },
+    "account": {
+      "title": "Meine Reservierungen",
+      "loading": "Reservierungen werden geladen …",
+      "failedText": "Ihre Reservierungen konnten nicht geladen werden.",
+      "upcoming": "Kommende",
+      "past": "Vergangen oder abgesagt",
+      "empty": "In Ihrem Konto steht noch kein Tisch.",
+      "which": "Hier stehen die Tische, die Sie angemeldet angefragt haben.",
+      "pages": "Seiten",
+      "page": "Seite {page} von {pages}",
+      "previous": "Zurück",
+      "next": "Weiter",
+      "all": "Alle Reservierungen",
+      "unknown": "In Ihrem Konto gibt es diese Reservierung nicht (mehr)."
     }
   }
 }

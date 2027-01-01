@@ -59,6 +59,8 @@ export function useTableRequest(
   const answer = ref<TableOptions | null>(null);
   const option = ref<TableOption | null>(null);
   const details = reactive({ name: "", phone: "", note: "" });
+  /** What of it came from the customer's account (#746). */
+  let fromAccount: { name?: string; phone?: string } = {};
   const refusedFields = ref<readonly TableDetailsField[]>([]);
   const problem = ref<TableRequestProblem | null>(null);
   const isSearching = ref(false);
@@ -78,6 +80,31 @@ export function useTableRequest(
     isGone = true;
     search++;
   });
+
+  /**
+   * Name and number of who is logged in, also when that comes late. Only
+   * into what the guest has not touched: text they typed or emptied stays,
+   * and what came from an account goes with its login.
+   */
+  const { customer, hasReservations } = useCustomer();
+  watch(
+    [customer, hasReservations, () => !!attempt.value],
+    () => {
+      if (attempt.value) return;
+      const known = hasReservations.value ? customer.value : null;
+      const next = {
+        name: known ? `${known.firstName} ${known.lastName}`.trim() : "",
+        // one the form would refuse is no help
+        phone: isTablePhone(known?.phone ?? "") ? known!.phone!.trim() : "",
+      };
+      for (const field of ["name", "phone"] as const) {
+        if (details[field] !== (fromAccount[field] ?? "")) continue;
+        details[field] = next[field];
+        fromAccount[field] = next[field] || undefined;
+      }
+    },
+    { immediate: true },
+  );
 
   /** Why there is nothing to choose: the guest is asked to call. */
   const none = computed<NoTableReason | "off" | null>(() =>
@@ -335,6 +362,7 @@ export function useTableRequest(
     if (!attempt.value || attemptLeftMs(attempt.value)) return;
     giveUp();
     Object.assign(details, { name: "", phone: "", note: "" });
+    fromAccount = {};
     if (kept === "lapsed") problem.value = { kind: "lapsed" };
   }
   /** Goes on when the guest walks through the shop. */

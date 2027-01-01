@@ -44,6 +44,20 @@ import type { TableOption, TableOptions } from "../../shared/domain";
  * | reloaded   | sent longer ago                 | unanswered, the guest decides          |
  * | reloaded   | 30 min old                      | lapsed: name and number gone, told     |
  * | reloaded   | its visit has begun             | as if there were none                  |
+ *
+ * Name and number of a customer who is logged in (#746), each by itself:
+ *
+ * | the field          | event                      | then                          |
+ * | ------------------ | -------------------------- | ----------------------------- |
+ * | empty              | logged in, also later      | the account's                 |
+ * | empty              | no or a refused number     | stays empty                   |
+ * | empty              | guest, or feature off      | stays empty                   |
+ * | typed              | logged in                  | stays                         |
+ * | from the account   | changed or emptied         | stays so, also at a new login |
+ * | from the account   | logged out                 | empty                         |
+ * | from the account   | another customer           | that one's                    |
+ * | of an open request | logged in or out           | stays                         |
+ * | lapsed             |                            | the account's again           |
  */
 const { fetched } = vi.hoisted(() => ({ fetched: vi.fn() }));
 mockNuxtImport("$fetch", () => fetched);
@@ -526,5 +540,94 @@ describe("after a reload", () => {
     request.resume();
     expect(request.step.value).toBe("wish");
     expect(fetched).not.toHaveBeenCalled();
+  });
+});
+
+describe("name and number of the customer (#746)", () => {
+  const ada = {
+    id: "ada",
+    guest: false,
+    firstName: "Ada",
+    lastName: "Muster",
+    phone: "0123 456789",
+  };
+  const ben = { ...ada, id: "ben", firstName: "Ben", phone: "0987 654321" };
+  const login = async (customer: unknown, isOn = true) => {
+    useState("account-has-reservations").value = isOn || undefined;
+    useState("customer").value = customer;
+    await nextTick();
+  };
+  const typed = ({ details }: { details: { name: string; phone: string } }) => [
+    details.name,
+    details.phone,
+  ];
+  afterEach(() => login(null));
+
+  it("are there from the start, or when the account arrives", async () => {
+    await login(ada);
+    expect(typed(setup().request)).toEqual(["Ada Muster", "0123 456789"]);
+    await login(null);
+    const { request } = setup();
+    expect(typed(request)).toEqual(["", ""]);
+    await login(ada);
+    expect(typed(request)).toEqual(["Ada Muster", "0123 456789"]);
+  });
+
+  it.each([null, "", "12", "call me", "0".repeat(41)])(
+    "leave the number empty for %j",
+    async (phone) => {
+      await login({ ...ada, phone });
+      expect(typed(setup().request)).toEqual(["Ada Muster", ""]);
+    },
+  );
+
+  it("are not there for a guest's order or with the feature off", async () => {
+    await login({ ...ada, guest: true });
+    expect(typed(setup().request)).toEqual(["", ""]);
+    await login(ada, false);
+    expect(typed(setup().request)).toEqual(["", ""]);
+  });
+
+  it("never replace what was typed", async () => {
+    const { request } = setup();
+    request.details.name = "Oma";
+    await login(ada);
+    expect(typed(request)).toEqual(["Oma", "0123 456789"]);
+    await login(null);
+    expect(typed(request)).toEqual(["Oma", ""]);
+  });
+
+  it("stay changed or emptied, whoever logs in", async () => {
+    await login(ada);
+    const { request } = setup();
+    Object.assign(request.details, { name: "", phone: "0111 222333" });
+    await login(null);
+    await login(ben);
+    expect(typed(request)).toEqual(["", "0111 222333"]);
+  });
+
+  it("go with the login, and are another customer's then", async () => {
+    await login(ada);
+    const { request } = setup();
+    await login(ben);
+    expect(typed(request)).toEqual(["Ben Muster", "0987 654321"]);
+    await login(null);
+    expect(typed(request)).toEqual(["", ""]);
+  });
+
+  it("stay with an open request, and come back after it has lapsed", async () => {
+    vi.useFakeTimers();
+    await login(ada);
+    const { request } = await atDetails();
+    request.details.name = "Oma";
+    fetched.mockRejectedValueOnce(lost());
+    await request.send();
+    expect(request.isLocked.value).toBe(true);
+    await login(ben);
+    expect(typed(request)).toEqual(["Oma", "030 1234567"]);
+    await vi.advanceTimersByTimeAsync(31 * 60_000);
+    expect(request.isLocked.value).toBe(false);
+    expect(typed(request)).toEqual(["Ben Muster", "0987 654321"]);
+    vi.useRealTimers();
   });
 });

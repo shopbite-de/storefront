@@ -13,15 +13,15 @@ const PHONE = "030 1234567";
 const FORM = "/reservieren";
 const STATUS = "/reservierung";
 
-const main = (page: Page) => page.getByRole("main");
-const state = (page: Page) => main(page).getByRole("status");
+export const main = (page: Page) => page.getByRole("main");
+export const state = (page: Page) => main(page).getByRole("status");
 const sendButton = (page: Page) =>
   main(page).getByRole("button", {
     name: /^(Tisch anfragen|Noch einmal senden)$/,
   });
-const nameField = (page: Page) =>
+export const nameField = (page: Page) =>
   main(page).getByLabel("Name", { exact: true });
-const phoneField = (page: Page) =>
+export const phoneField = (page: Page) =>
   main(page).getByLabel("Telefon", { exact: true });
 
 /** The restaurant's tomorrow, from the day the form offers second. */
@@ -49,7 +49,7 @@ async function enterDetails(page: Page) {
 }
 
 /** Counts what moves on the page from here on. */
-const watchShifts = (page: Page) =>
+export const watchShifts = (page: Page) =>
   page.evaluate(() => {
     const seen = { shift: 0 };
     Object.assign(window, { seen });
@@ -358,7 +358,7 @@ Then("I am asked to call instead", async ({ page }) => {
   await expect(callLink(page)).toBeVisible();
 });
 
-async function withdraw(page: Page) {
+export async function withdraw(page: Page) {
   await main(page)
     .getByRole("button", {
       name: /^(Anfrage zurückziehen|Reservierung stornieren)$/,
@@ -423,7 +423,7 @@ Then("I read {string} and can call", async ({ page }, title: string) => {
 });
 
 /** Everything that leaves the page or is written down by it. */
-const told = new WeakMap<Page, string[]>();
+export const told = new WeakMap<Page, string[]>();
 const links = new WeakMap<Page, string>();
 Given("what the page tells anybody is watched", async ({ page }) => {
   const seen: string[] = [];
@@ -471,7 +471,7 @@ Then(
 );
 
 /** Every answer of the shop takes a second; how far things moved. */
-async function onSlowPhone(page: Page) {
+export async function onSlowPhone(page: Page) {
   await page.setViewportSize(SCREENS.phone);
   await page.route("**/api/**", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1_000));
@@ -907,7 +907,7 @@ When(
 const keptTables = (page: Page) =>
   page.getByRole("region", { name: "Ihre Reservierungen auf diesem Gerät" });
 /** "Samstag, 2. Januar", the restaurant's tomorrow. */
-async function tomorrowWords(page: Page) {
+export async function tomorrowWords(page: Page) {
   return new Intl.DateTimeFormat("de-DE", {
     weekday: "long",
     day: "numeric",

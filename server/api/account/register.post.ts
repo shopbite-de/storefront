@@ -9,8 +9,9 @@ import { cartRevisions } from "../../utils/cartRevision";
 export default defineEventHandler((event) =>
   answerVisitor(event, "write", async (backend, session) => {
     const account = registrationBody(await readBody(event));
-    return cartRevisions.keep(session, () =>
+    const answer = await cartRevisions.keep(session, () =>
       backend.customer.register(session, account, storefrontUrl(event)),
     );
+    return { ...answer, customer: withReservations(event, answer.customer) };
   }),
 );

@@ -9,6 +9,7 @@
     "nav": {
       "overview": "Overview",
       "orders": "Orders",
+      "reservations": "Reservations",
       "profile": "Profile",
       "addresses": "Addresses",
       "logout": "Log out"
@@ -22,6 +23,9 @@
       "ordersHeading": "Orders",
       "ordersText": "All orders with their status and receipt.",
       "viewOrders": "View orders",
+      "reservationsHeading": "My reservations",
+      "reservationsText": "Your tables, on every device.",
+      "viewReservations": "View reservations",
       "manageAddresses": "Manage addresses"
     },
     "orders": {

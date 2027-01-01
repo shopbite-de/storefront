@@ -154,6 +154,8 @@ export default defineConfig<ConfigOptions>({
     env: {
       // off by default, but its form is tested too
       NUXT_PUBLIC_SHOP_BITE_FEATURE_CONTACT_FORM: "true",
+      // in preview: reservations in the customer's account (#746)
+      NUXT_SHOP_BITE_FEATURE_ACCOUNT_RESERVATIONS: "true",
       // a demo has the features in preview on: these tests are of any shop
       NUXT_PUBLIC_SHOP_BITE_FEATURE_DEMO_BANNER: "false",
       // what is reported to Matomo waits in the page's queue (`_paq`); the

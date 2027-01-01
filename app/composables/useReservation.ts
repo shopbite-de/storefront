@@ -23,6 +23,24 @@ const CALM_PAUSE_MS = 60_000;
 const READ_LIMIT = 15_000;
 const CANCEL_LIMIT = 20_000;
 
+/** How a reservation is asked for: the one thing its pages differ in. */
+export type ReservationAccess = Readonly<{
+  /** What an address can name; for anything else nothing is asked. */
+  shape: RegExp;
+  read: (what: "status" | "cancel", of: string) => Promise<FollowedReservation>;
+}>;
+
+/** By the code of its link, or `~<id>` of one this device keeps. */
+const BY_LINK: ReservationAccess = {
+  shape: /^(~[\w-]{16}|[\w-]{20,100})$/,
+  read: (what, of) =>
+    postReservation<FollowedReservation>(
+      `/${what}`,
+      of.startsWith("~") ? { kept: of.slice(1) } : { code: of },
+      what === "cancel" ? CANCEL_LIMIT : READ_LIMIT,
+    ),
+};
+
 /**
  * A reservation by the code of its link (#714), read again while the
  * restaurant may still answer. The states and events are the table in
@@ -39,8 +57,14 @@ const CANCEL_LIMIT = 20_000;
  * there may be `~<id>` of one this device keeps: `keptCode` then is the
  * code from its first answer. An answer that was asked for before the guest
  * took it off the device, or logged out, does not bring it back.
+ *
+ * In the customer's account (#746) `code` is its id there, and `access` asks
+ * with the login instead (`useAccountReservation`). All the rest is the same.
  */
-export function useReservation(code: Readonly<Ref<string>>) {
+export function useReservation(
+  code: Readonly<Ref<string>>,
+  access: ReservationAccess = BY_LINK,
+) {
   const { note } = useKeptReservations();
   const reservation = shallowRef<Reservation | null>(null);
   /** The code of the one asked for by its id. */
@@ -86,14 +110,8 @@ export function useReservation(code: Readonly<Ref<string>>) {
     timer = setTimeout(() => void load(), Math.max(0, wait));
   }
 
-  const read = (path: "/status" | "/cancel", limit: number) =>
-    postReservation<FollowedReservation>(
-      path,
-      code.value.startsWith("~")
-        ? { kept: code.value.slice(1) }
-        : { code: code.value },
-      limit,
-    ).then((answer) => {
+  const read = (what: "status" | "cancel") =>
+    access.read(what, code.value).then((answer) => {
       // a hotspot's login page answers 200 too
       if (!KNOWN[answer?.state]) throw new Error("no answer");
       return answer;
@@ -137,7 +155,7 @@ export function useReservation(code: Readonly<Ref<string>>) {
     const since = keptMoment();
     isLoading.value = true;
     try {
-      const answer = await read("/status", READ_LIMIT);
+      const answer = await read("status");
       if (running !== mine) return;
       if (isNewest()) take(answer, since);
     } catch (error) {
@@ -161,7 +179,7 @@ export function useReservation(code: Readonly<Ref<string>>) {
     const since = keptMoment();
     let isDone = true;
     try {
-      const answer = await read("/cancel", CANCEL_LIMIT);
+      const answer = await read("cancel");
       if (of === code.value) take(answer, since);
     } catch (error) {
       const reason = domainErrorCode(error);
@@ -218,9 +236,7 @@ export function useReservation(code: Readonly<Ref<string>>) {
       take(navigator.cookieEnabled ? known : { ...known, kept: undefined });
     }
     openedAt = performance.now();
-    problem.value = /^(~[\w-]{16}|[\w-]{20,100})$/.test(code.value)
-      ? null
-      : "incomplete";
+    problem.value = access.shape.test(code.value) ? null : "incomplete";
     isLoading.value = false;
     if (problem.value) return;
     if (known) {

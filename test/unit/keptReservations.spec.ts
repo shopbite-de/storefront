@@ -92,6 +92,7 @@ async function load() {
     ...(await import("../../server/utils/visitorSession")),
     ...(await import("../../server/utils/reservationRoutes")),
     ...(await import("../../server/utils/keptReservations")),
+    ...(await import("../../server/utils/accountReservations")),
     useBackend: () => backend,
     useRuntimeConfig: () => ({
       visitorSession: passwords,

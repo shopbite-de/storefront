@@ -1,8 +1,8 @@
 /**
  * PATCH /api/_test/reservations: the restaurant answers the newest request
  * for a table (`{ answer }`: confirmed, declined, expired, cancelled or
- * moved by an hour), or has no reservations at all for a while (off, on), as
- * its staff does in Shopware. Test seam only (`modules/test-seams.ts`).
+ * moved by an hour), has no reservations at all for a while (off, on), or an
+ * older plugin without tables in accounts (older), as its staff does in Shopware. Test seam only (`modules/test-seams.ts`).
  */
 import { createError, defineEventHandler, readBody } from "h3";
 import { useRuntimeConfig } from "nitropack/runtime";

@@ -355,6 +355,8 @@ const TABLE_ANSWERS = [
   // the shop has no reservations at all for a while
   "off",
   "on",
+  // its plugin knows nothing of tables in accounts (#746)
+  "older",
 ] as const;
 export type TableAnswer = (typeof TABLE_ANSWERS)[number];
 

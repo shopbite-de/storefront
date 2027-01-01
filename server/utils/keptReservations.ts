@@ -402,6 +402,40 @@ export function refreshKeptReservations(
   ).then((answers) => answers.flat());
 }
 
+/**
+ * The customer has cancelled `cancelled` in the account (#746), which knows
+ * no code: whether this device keeps it, its own codes tell. Each that is open
+ * is asked for; the one that is cancelled now, for the same visit, the guest
+ * knows about. Answers its id. One without an answer stays, and the bar tells
+ * its end once. A device without a kept one asks nothing.
+ */
+export async function endKeptReservations(
+  event: H3Event,
+  cancelled: Reservation,
+  ask: (code: string) => Promise<Reservation>,
+): Promise<string[]> {
+  const isSame = ({ state, startsAt, endsAt, people }: Reservation) =>
+    state === "cancelled" &&
+    people === cancelled.people &&
+    Date.parse(startsAt) === Date.parse(cancelled.startsAt) &&
+    Date.parse(endsAt) === Date.parse(cancelled.endsAt);
+  const open = readShown(event).filter(({ state }) => !ENDED.has(state));
+  const ended = await Promise.all(
+    open.map(async (kept) => {
+      try {
+        const now = await ask(kept.code);
+        const isIt = isSame(now);
+        update(event, kept, now, isIt);
+        return isIt ? [kept.id] : [];
+      } catch (error) {
+        learn(event, kept, error);
+        return [];
+      }
+    }),
+  );
+  return ended.flat();
+}
+
 /** For the page being rendered, from the cookies alone. */
 export const keptReservations = (event: H3Event): KeptReservation[] =>
   readShown(event).map(shown);
