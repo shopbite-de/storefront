@@ -531,6 +531,41 @@ describe("DeliveryTimeSelect with orders for later today (#653)", () => {
     expect(input(wrapper).element.value).toBe("17:45");
   });
 
+  /** The line in the place of the cards, and whether their room is kept. */
+  const inPlace = (wrapper: Select) => ({
+    line: wrapper
+      .findAll("p")
+      .find((one) => one.text().startsWith("Jetzt nur noch möglich"))
+      ?.text(),
+    hasRoom: wrapper.find('[inert][role="radiogroup"]').exists(),
+  });
+  const EVENING_LEFT =
+    "Jetzt nur noch möglich: Heute Abend, 17:30 bis 23:00 Uhr";
+
+  it("keeps the place of the cards when lunch ends, so nothing moves (#745)", async () => {
+    const wrapper = await at("13:50");
+    expect(inPlace(wrapper)).toEqual({ line: undefined, hasRoom: false });
+    await radios(wrapper)[1]!.trigger("click");
+    await until("14:05");
+    expect(inPlace(wrapper)).toEqual({ line: EVENING_LEFT, hasRoom: true });
+    // a page opened then has nothing of it
+    expect(inPlace(await at("14:05"))).toEqual({
+      line: undefined,
+      hasRoom: false,
+    });
+  });
+
+  it("gives up that place when the next day begins", async () => {
+    const wrapper = await at("13:50");
+    await until("14:05");
+    vi.setSystemTime(new Date("2026-11-20T12:00:20+01:00"));
+    vi.advanceTimersByTime(60_000);
+    await nextTick();
+    await nextTick();
+    expect(offered(wrapper)).toEqual([LUNCH, DINNER]);
+    expect(inPlace(wrapper)).toEqual({ line: undefined, hasRoom: false });
+  });
+
   it("follows the earliest time while the guest chooses nothing", async () => {
     const wrapper = await at("12:00");
     await until("12:12");
@@ -2129,6 +2164,51 @@ describe("DeliveryTimeSelect while the hours load (#653)", () => {
     expect(room.attributes()).toMatchObject({ "aria-hidden": "true" });
     expect(room.attributes()).toHaveProperty("inert");
     expect(wrapper.emitted("update:modelValue")).toBeUndefined();
+  });
+
+  describe("with orders for other days (#745)", () => {
+    const TODAY = 1000;
+    const key = (day: number, opens: number) => day * 1440 + opens;
+    const roomOfDays = (preselected: number | null) => ({
+      ...ROOM,
+      openings: ROOM.openings.slice(1),
+      days: {
+        hint: "Hinweis zum Tag",
+        longest: "am Samstag, 21. November",
+        // one left today, two tomorrow, one on the day after
+        openingDays: [TODAY, TODAY + 1, TODAY + 1, TODAY + 2],
+        preselected,
+      },
+    });
+    const cardsIn = async () =>
+      (await mountSelect()).findAll(
+        '[data-testid=delivery-time-room] [role="radio"]',
+      ).length;
+    const remember = (opening: number) =>
+      sessionStorage.setItem(
+        "shopbite-wished-time",
+        JSON.stringify({ opening, time: "19:15", isLaterDay: true }),
+      );
+    afterEach(() => sessionStorage.clear());
+
+    it.each([
+      ["today with one opening", TODAY, 0],
+      ["today with two", TODAY + 1, 2],
+      ["no day", null, 0],
+    ])("keeps the room of what comes: %s", async (_, preselected, count) => {
+      useState("delivery-time-room").value = roomOfDays(preselected);
+      expect(await cardsIn()).toBe(count);
+    });
+
+    it.each([
+      ["with two openings", 1, 2],
+      ["with one", 2, 0],
+      ["that is gone", 9, 0],
+    ])("keeps that of the day chosen before: %s", async (_, ahead, count) => {
+      remember(key(TODAY + ahead, 1050));
+      useState("delivery-time-room").value = roomOfDays(TODAY + 1);
+      expect(await cardsIn()).toBe(count);
+    });
   });
 
   it("is the line of before without it", async () => {

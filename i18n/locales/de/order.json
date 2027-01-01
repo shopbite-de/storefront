@@ -64,7 +64,8 @@
         "until": "bis {to} Uhr",
         "range": "{from} bis {to} Uhr",
         "possible": "Möglich von {from} bis {to} Uhr",
-        "night": "Heute Nacht"
+        "night": "Heute Nacht",
+        "onlyLeft": "Jetzt nur noch möglich: {opening}, {times}"
       },
       "chooseAgain": "Die gewählte Zeit ist nicht mehr möglich. Bitte wählen Sie eine neue.",
       "chosen": {
@@ -96,8 +97,7 @@
         "gone": "Der gewählte Tag ({day}) ist nicht mehr möglich, und zurzeit auch kein anderer.",
         "askForToday": "Bestellungen für einen anderen Tag sind nicht mehr möglich. Bitte wählen Sie eine Zeit für heute.",
         "noOther": "Bestellungen für einen anderen Tag sind nicht mehr möglich.",
-        "isForToday": "Sie bestellen für heute.",
-        "timesHere": "Die Zeiten erscheinen hier, sobald Sie einen Tag gewählt haben."
+        "isForToday": "Sie bestellen für heute."
       }
     },
     "cartBar": {

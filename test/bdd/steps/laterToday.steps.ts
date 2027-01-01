@@ -64,6 +64,23 @@ Then("the checkout offers no other opening", async ({ page }) => {
   await expect(openings(page)).toHaveCount(0);
 });
 
+/** One of two openings has ended on the open page: said where both stood. */
+const onlyOpening = (page: Page) =>
+  when(page).getByText(/^\s*Jetzt nur noch möglich: /);
+
+Then(
+  "I read that only {string} is still possible",
+  async ({ page }, opening: string) => {
+    // the checkout looks at the clock every 10 s
+    await expect(onlyOpening(page)).toContainText(opening, { timeout: 15_000 });
+    await expect(openings(page)).toHaveCount(0);
+  },
+);
+
+Then("the focus is on that line", async ({ page }) => {
+  await expect(onlyOpening(page)).toBeFocused();
+});
+
 Then("my order is for {string}", async ({ page }, opening: string) => {
   await expect(
     openings(page).getByRole("radio", { name: opening }),
@@ -388,6 +405,14 @@ When("I leave the checkout open until dinner has begun", async ({ page }) => {
     timeout: 15_000,
   });
 });
+
+// 12:41 plus 1:30: a delivery takes 30 minutes, and lunch ends at 14:30
+When(
+  "I leave the checkout open until it is too late for lunch",
+  async ({ page }) => {
+    await letTimePass(page, 1.5 * HOUR_MS);
+  },
+);
 
 When("I leave the checkout open until lunch is over", async ({ page }) => {
   await endLunch(page);

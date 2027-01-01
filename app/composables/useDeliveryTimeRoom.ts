@@ -14,7 +14,14 @@ export type DeliveryTimeRoom = Readonly<{
     hint: string;
   }>[];
   /** The choice of a day (#694), while the restaurant takes such orders. */
-  days?: Readonly<{ hint: string; mostOpenings: number; longest: string }>;
+  days?: Readonly<{
+    hint: string;
+    longest: string;
+    /** The day of each opening left (`openingDay`), one entry per opening. */
+    openingDays: readonly number[];
+    /** The day the form begins with; null while one has to be chosen. */
+    preselected: number | null;
+  }>;
   /** Today has several openings: the time stands above the order button. */
   opensAgain: boolean;
 }>;
@@ -48,7 +55,7 @@ export function prepareDeliveryTimeRoom(): void {
     nextHelperText,
     isPreorder,
     needsDay,
-    mostOpenings,
+    nextOpening,
     longestDescription,
   } = useDeliveryTime(ref(new Date()), undefined, schedule);
 
@@ -80,8 +87,11 @@ export function prepareDeliveryTimeRoom(): void {
           hint: needsDay.value
             ? `${t("order.deliveryTime.day.nothingToday")} ${t("order.deliveryTime.day.chooseAnother")}`
             : t("order.deliveryTime.day.hint"),
-          mostOpenings: mostOpenings.value,
           longest: longestDescription.value,
+          openingDays: openings.value.map(({ key }) => openingDay(key)),
+          preselected: nextOpening.value
+            ? openingDay(nextOpening.value.key)
+            : null,
         },
       }),
       opensAgain: opensAgain.value || isPreorder.value,

@@ -1700,6 +1700,31 @@ Feature: Mutants of the behaviour scenarios
     And a notice pushes the page down
     Then neither the choice of the day nor the time field moved
 
+  @fail
+  Scenario: M289 nothing between day and time although there are two openings
+    Given the restaurant takes orders up to 3 days ahead
+    And the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then nothing stands between the day and the time
+
+  @fail
+  Scenario: M290 one opening said to be left while there are two
+    Given the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I choose "Heute Abend" with the keyboard
+    Then I read that only "Heute Abend" is still possible
+
+  @fail
+  Scenario: M291 the focus said to be on a line nobody was sent to
+    Given the restaurant serves lunch now and dinner later
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    And I leave the checkout open until lunch is over
+    Then I read that only "Heute Abend" is still possible
+    And the focus is on that line
+
   # --- another-day.feature: the order's page on a later day (#700)
 
   @fail

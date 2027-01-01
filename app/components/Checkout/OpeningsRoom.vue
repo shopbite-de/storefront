@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * The unseen room of the cards for `count` openings (#694). It lies in the
- * first cell of a grid, under the cards themselves.
+ * The unseen room of the cards for `count` openings (#694): while the hours
+ * load, and after one of them has ended (#745). It lies in the first cell of a
+ * grid, under what stands there.
  */
 const props = defineProps<{ count: number }>();
 const { t } = useI18n();

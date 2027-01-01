@@ -114,38 +114,60 @@ When(
 When(
   "I choose the day in {int} day(s) with the keyboard",
   async ({ page }, days: number) => {
-    const { words } = await dayIn(page, days);
-    const select = daySelect(page);
-    await expect(select).toBeEnabled();
-    const top = await when(page).evaluate((section) => {
-      const next = section.nextElementSibling ?? section.parentElement!;
-      return next.getBoundingClientRect().top + window.scrollY;
-    });
-    await page.evaluate((before) => {
-      (window as unknown as { dayTop: number }).dayTop = before;
-      const time = document.querySelector("#delivery-time");
-      if (time) {
-        (window as unknown as { timeTop: number }).timeTop =
-          time.getBoundingClientRect().top + window.scrollY;
-      }
-    }, top);
-    await select.focus();
-    const chosen = () =>
-      select.evaluate(
-        (element) =>
-          (element as HTMLSelectElement).selectedOptions[0]?.textContent ?? "",
-      );
-    const count = await select.getByRole("option").count();
-    for (let step = 0; step < count; step++) {
-      if ((await chosen()).includes(words)) break;
-      const before = await select.inputValue();
-      await page.keyboard.press("ArrowDown");
-      await expect(select).not.toHaveValue(before);
-    }
-    expect(await chosen()).toContain(words);
-    await expect(select).toBeFocused();
+    await chooseDay(page, (await dayIn(page, days)).words);
   },
 );
+
+When("I choose today with the keyboard", async ({ page }) => {
+  await chooseDay(page, "Heute");
+});
+
+async function chooseDay(page: Page, words: string) {
+  const select = daySelect(page);
+  await expect(select).toBeEnabled();
+  const top = await when(page).evaluate((section) => {
+    const next = section.nextElementSibling ?? section.parentElement!;
+    return next.getBoundingClientRect().top + window.scrollY;
+  });
+  await page.evaluate((before) => {
+    (window as unknown as { dayTop: number }).dayTop = before;
+    const time = document.querySelector("#delivery-time");
+    if (time) {
+      (window as unknown as { timeTop: number }).timeTop =
+        time.getBoundingClientRect().top + window.scrollY;
+    }
+  }, top);
+  await select.focus();
+  const chosen = () =>
+    select.evaluate(
+      (element) =>
+        (element as HTMLSelectElement).selectedOptions[0]?.textContent ?? "",
+    );
+  const count = await select.getByRole("option").count();
+  const key = words === "Heute" ? "ArrowUp" : "ArrowDown";
+  for (let step = 0; step < count; step++) {
+    if ((await chosen()).includes(words)) break;
+    const before = await select.inputValue();
+    await page.keyboard.press(key);
+    await expect(select).not.toHaveValue(before);
+  }
+  expect(await chosen()).toContain(words);
+  await expect(select).toBeFocused();
+}
+
+Then("nothing stands between the day and the time", async ({ page }) => {
+  await expect(when(page).getByRole("textbox")).toBeVisible();
+  const gap = await page.evaluate(() => {
+    const day = document.querySelector("#delivery-day-hint")!;
+    const time = document.querySelector('label[for="delivery-time"]')!;
+    return (
+      time.getBoundingClientRect().top - day.getBoundingClientRect().bottom
+    );
+  });
+  // the usual distance of two fields
+  expect(gap, "pixels between them").toBeGreaterThan(0);
+  expect(gap, "pixels between them").toBeLessThanOrEqual(24);
+});
 
 Then("I am asked for a day, and none is chosen", async ({ page }) => {
   await expect(when(page)).toContainText("Bitte wählen Sie einen anderen Tag.");
