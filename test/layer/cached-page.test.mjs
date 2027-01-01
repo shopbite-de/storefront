@@ -50,7 +50,6 @@ before(async () => {
       ...process.env,
       PORT: port,
       NUXT_SHOP_BITE_BACKEND: "memory",
-      NUXT_SHOP_BITE_FEATURE_RESERVATIONS: "true",
       // without it no page is cached
       NUXT_SECURITY_HEADERS_HTML_CACHE_CONTROL: " ",
       NUXT_VISITOR_SESSION_PASSWORD: password,

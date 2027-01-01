@@ -142,12 +142,14 @@ Feature: Asking for a table
 
   Scenario: A shop that takes no requests online
     Given guests can no longer ask for a table online
+    And what the page tells anybody is watched
     When I open the start page
     Then nothing offers a table online
     When I open the contact page
     Then nothing offers a table online
     When I open the page for a table on a phone
     Then I am asked to call instead
+    And nothing was asked or kept about a table
 
   Scenario: The restaurant takes no more requests, but keeps mine
     Given I have asked for a table for 2 tomorrow at "19:00"

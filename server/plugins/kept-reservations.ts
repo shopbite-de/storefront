@@ -1,4 +1,3 @@
-import type { H3Event } from "h3";
 import { keptReservations } from "../utils/keptReservations";
 
 /**
@@ -12,19 +11,16 @@ import { keptReservations } from "../utils/keptReservations";
  * A page that renders in the browser (`ssr: false`) gets them in a `<meta>`
  * (`app/plugins/kept-reservations.client.ts`), and nothing without one.
  */
-const keptBy = (event: H3Event) =>
-  event.context.shopbiteHasReservations ? keptReservations(event) : [];
-
 const attribute = (text: string) =>
   text.replace(/[&"<>]/g, (sign) => `&#${sign.charCodeAt(0)};`);
 
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook("request", (event) => {
-    event.context.shopbiteKeptReservations = keptBy;
+    event.context.shopbiteKeptReservations = keptReservations;
   });
   nitroApp.hooks.hook("render:html", (html, { event }) => {
     if (getRouteRules(event).ssr !== false) return;
-    const kept = keptBy(event);
+    const kept = keptReservations(event);
     if (!kept.length) return;
     const content = attribute(JSON.stringify(kept));
     html.head.push(`<meta name="shopbite-kept" content="${content}">`);

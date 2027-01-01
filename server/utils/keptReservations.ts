@@ -8,7 +8,6 @@ import {
   type Reservation,
 } from "../../shared/domain";
 import { createSealer, type Sealer } from "../session/seal";
-import { isFeatureOn } from "./previewFeature";
 
 /*
  * The reservations a guest asked for on this device (#714): the shop finds
@@ -243,12 +242,8 @@ export function forgetReservation(event: H3Event, id: string): void {
   if (cookiesOf(event).get("table", id) !== undefined) forget(event, [id]);
 }
 
-/**
- * The guest leaves this device (logout, account deleted). With reservations
- * off nothing is looked at: the cookies stay until their visits end.
- */
+/** The guest leaves this device (logout, account deleted). */
 export function forgetReservations(event: H3Event): void {
-  if (!isFeatureOn("reservations", useRuntimeConfig(event))) return;
   const { open, hidden, gone } = cookiesOf(event);
   const kept = readKept(event).map(({ id }) => id);
   forget(event, kept);

@@ -11,7 +11,6 @@ import type {
 // Without a code the page opens the one this device keeps, or lets choose
 // (`useKeptReservations`). Its code then comes with the answer and stays out
 // of the address; "Link kopieren" has it.
-assertReservationsOn();
 addReservationMessages();
 
 const { t } = useI18n();

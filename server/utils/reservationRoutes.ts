@@ -10,7 +10,6 @@ import type { ReservationPort, ReservationSender } from "../ports";
 import { textOf } from "./checkoutRoutes";
 import { contactSender } from "./contactRoutes";
 import { answerDomain } from "./domainHttp";
-import { isFeatureOn } from "./previewFeature";
 import { readSmallBody } from "./requestBody";
 
 /*
@@ -19,8 +18,8 @@ import { readSmallBody } from "./requestBody";
  * must stand in no address, and the options depend on the moment. Private,
  * same-origin, no session is read or created: what this device keeps has
  * cookies of its own (`keptReservations.ts`). The backend's limits see the
- * visitor through the address chain. Off (`reservations_off`) while the
- * feature is in preview and this shop has not switched it on.
+ * visitor through the address chain. Whether guests can ask is the backend's
+ * decision alone: 409 `reservations_off` while they cannot.
  */
 
 /** A name, a number and a short note: nothing here is longer. */
@@ -127,11 +126,6 @@ export function answerReservations<Body, Answer>(
     sender: ReservationSender,
   ) => Promise<Answer>,
 ): Promise<Answer> {
-  // off in this shop: as if the route did not exist, like its pages. The
-  // backend's own "off" is the 409 `reservations_off`
-  if (!isFeatureOn("reservations", useRuntimeConfig(event))) {
-    throw createError({ statusCode: 404, statusMessage: "Not Found" });
-  }
   assertSameOriginWrite(event);
   answerPrivately(event);
   const { reservations } = useBackend(event);

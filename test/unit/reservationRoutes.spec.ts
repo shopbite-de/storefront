@@ -23,15 +23,14 @@ const NOW = Date.parse("2027-01-08T14:00:00+01:00");
 type Route = "options" | "index" | "status" | "cancel";
 let backend: Backend;
 let desk: MemoryReservationDesk;
-let feature: { reservations?: boolean };
-let demoBanner: boolean;
+/** What a shop may still have set for the preview of the feature. */
+let leftover: { reservations?: boolean };
 let headers: Record<string, string>;
 const cookies = vi.fn();
 
 beforeEach(async () => {
   vi.resetModules();
-  feature = { reservations: true };
-  demoBanner = false;
+  leftover = {};
   headers = {};
   cookies.mockClear();
   const memory = await import("../../server/adapters/memory");
@@ -56,12 +55,9 @@ beforeEach(async () => {
     ...(await import("../../server/utils/keptReservations")),
     useBackend: () => backend,
     useRuntimeConfig: () => ({
-      shopBite: { feature },
+      shopBite: { feature: leftover },
       visitorSession: { password: "route-test-session-password-0123456789" },
-      public: {
-        storeUrl: "http://localhost:3000",
-        shopBite: { feature: { demoBanner } },
-      },
+      public: { storeUrl: "http://localhost:3000" },
     }),
     getCookie: cookies,
     // the reservation has one of its own (`keptReservations.spec.ts`)
@@ -117,6 +113,7 @@ const refused = (...args: Parameters<typeof post>): Promise<Refused> =>
     },
     (error: Refused) => error,
   );
+const LEFTOVERS = [{}, { reservations: false }, { reservations: true }];
 const ALL: [Route, unknown][] = [
   ["options", WISH],
   ["index", REQUEST],
@@ -154,19 +151,15 @@ describe("table requests behind the BFF (#714)", () => {
   });
 
   it.each(ALL)(
-    "has %s off in a shop that has not switched it on",
+    "asks the backend with %s in every shop, whatever is left of the preview",
     async (route, body) => {
-      feature = {};
-      const off = await refused(route, body);
-      expect(off.statusCode).toBe(404);
-      // not "no such reservation": there is no such route
-      expect(off.data).toBeUndefined();
-      demoBanner = true;
-      const answer = await post(route, body).catch((error: Refused) => error);
-      // an answer of the backend, be it that it knows no such code
-      expect(
-        answer instanceof Error ? (answer as Refused).data?.code : "answered",
-      ).toMatch(/^(answered|not_found)$/);
+      for (leftover of LEFTOVERS) {
+        const answer = await post(route, body).catch((error: Refused) => error);
+        // an answer of the backend, be it that it knows no such code
+        expect(
+          answer instanceof Error ? (answer as Refused).data?.code : "answered",
+        ).toMatch(/^(answered|not_found)$/);
+      }
     },
   );
 
@@ -310,24 +303,30 @@ describe("table requests while Shopware fails", () => {
 });
 
 describe("the offer in the shop's configuration", () => {
-  it.each([
-    [{}, false, false],
-    [{ reservations: false }, false, false],
-    [{ reservations: true }, false, true],
-    [{}, true, true],
-  ])("setting %o, demo %s: %s", async (setting, demo, isShown) => {
-    feature = setting;
-    demoBanner = demo;
-    vi.stubGlobal("useRuntimeConfig", () => ({
-      shopBite: { feature },
-      public: {
-        shopBite: { cacheTtl: { config: 60 }, feature: { demoBanner } },
-      },
-    }));
-    const { shopConfigData } = await import("../../server/utils/shopData");
-    for (const read of [shopConfigData.cached, shopConfigData.fresh]) {
-      const config = await read();
-      expect("reservations" in config).toBe(isShown);
-    }
-  });
+  const OFFER = { largestGroup: 6, daysAhead: 60 };
+
+  it.each(
+    LEFTOVERS.flatMap((left) => [
+      [left, OFFER] as const,
+      [left, undefined] as const,
+    ]),
+  )(
+    "is the backend's alone, with %o left of the preview: %o",
+    async (left, reservations) => {
+      vi.stubGlobal("useRuntimeConfig", () => ({
+        shopBite: { feature: left },
+        public: { shopBite: { cacheTtl: { config: 60 } } },
+      }));
+      const { shop } = backend;
+      const config = { ...(await shop.getConfig()), reservations };
+      backend = {
+        ...backend,
+        shop: { ...shop, getConfig: async () => config },
+      };
+      const { shopConfigData } = await import("../../server/utils/shopData");
+      for (const read of [shopConfigData.cached, shopConfigData.fresh]) {
+        expect((await read()).reservations).toEqual(reservations);
+      }
+    },
+  );
 });
