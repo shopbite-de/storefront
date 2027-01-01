@@ -81,7 +81,6 @@ const {
   days,
   shownDay,
   openingsOfDay,
-  mostOpenings,
   describeTime,
   daysAhead,
   dayOf,
@@ -422,12 +421,40 @@ const dayChoice = computed({
   },
 });
 
+/** What is left of the chosen day. */
+const openingsToChoose = computed(() =>
+  isPreorder.value ? openingsOfDay.value : openings.value,
+);
 const openingOptions = computed(() =>
-  (isPreorder.value ? openingsOfDay.value : openings.value).map((opening) => ({
+  openingsToChoose.value.map((opening) => ({
     value: String(opening.key),
     ...describeOpening(opening),
   })),
 );
+/** One opening is no choice: it is set, and the field names its limits. */
+const isOpeningChoice = computed(() => openingOptions.value.length > 1);
+/**
+ * As many cards as the day has had here. An opening may end while the guest is
+ * about to press something further down: its card keeps the room until another
+ * day is chosen, so the order button does not move under the finger (#745).
+ */
+const openingsRoom = computed<{ day: number | null; count: number }>(
+  (before) => {
+    const [first] = openingsToChoose.value;
+    const day = first ? openingDay(first.key) : null;
+    const had = before?.day === day ? before.count : 0;
+    return { day, count: Math.max(had, openingsToChoose.value.length) };
+  },
+);
+
+const openingsPlace = useTemplateRef<HTMLElement>("openingsPlace");
+const onlyOpening = useTemplateRef<HTMLElement>("onlyOpening");
+// a card that goes does not take the focus with it
+watch(isOpeningChoice, async (is) => {
+  if (is || !openingsPlace.value?.contains(document.activeElement)) return;
+  await nextTick();
+  onlyOpening.value?.focus({ preventScroll: true });
+});
 const openingChoice = computed({
   // none while a new time is asked for
   get: () =>
@@ -458,7 +485,7 @@ function handleTimeInput(event: Event): void {
   if (openings.value.length && value) {
     // a new time that was asked for says its opening as well
     if (isAskingAgain.value) {
-      const left = isPreorder.value ? openingsOfDay.value : openings.value;
+      const left = openingsToChoose.value;
       const opening =
         left.find(({ key }) => openingOf(value, key)?.key === key) ?? left[0];
       // the day is gone: that comes first
@@ -545,6 +572,14 @@ const expectedOpening = computed(() => {
   const key = String(remembered.value?.opening);
   return all.find(({ value }) => value === key) ?? all[0];
 });
+/** And how many that day has: of the remembered choice, else the first. */
+const expectedCount = computed(() => {
+  const days = room.value?.days;
+  if (!days) return 0;
+  const kept = remembered.value;
+  const day = kept ? openingDay(kept.opening) : days.preselected;
+  return days.openingDays.filter((one) => one === day).length;
+});
 
 // Presets: the base components and plain text instead of badges (#443).
 </script>
@@ -618,36 +653,39 @@ const expectedOpening = computed(() => {
           :options="days"
           :is-today-over="needsDay"
         />
-        <!-- the room of the day with the most openings: none moves the page -->
-        <div
-          v-if="mostOpenings > 1"
-          class="grid grid-cols-[minmax(0,1fr)] items-start"
-        >
-          <SbChoiceGroup
-            v-if="openingOptions.length"
-            v-model="openingChoice"
-            class="col-start-1 row-start-1"
-            variant="cards"
-            :legend="$t('order.deliveryTime.opening.legend')"
-            :options="openingOptions"
-          />
-          <p
-            v-else
-            class="col-start-1 row-start-1 flex items-center justify-center self-stretch rounded-sb-control border-[1.5px] border-dashed border-sb-line p-4 text-center text-sm text-sb-ink-muted"
-          >
-            {{ $t("order.deliveryTime.day.timesHere") }}
-          </p>
-          <CheckoutOpeningsRoom :count="mostOpenings" />
-        </div>
         <p role="status" class="sr-only">{{ announced }}</p>
       </template>
-      <SbChoiceGroup
-        v-else-if="openingOptions.length > 1"
-        v-model="openingChoice"
-        variant="cards"
-        :legend="$t('order.deliveryTime.opening.legend')"
-        :options="openingOptions"
-      />
+      <div
+        v-if="openingsRoom.count > 1"
+        ref="openingsPlace"
+        class="grid grid-cols-[minmax(0,1fr)] items-start"
+      >
+        <SbChoiceGroup
+          v-if="isOpeningChoice"
+          v-model="openingChoice"
+          class="col-start-1 row-start-1"
+          variant="cards"
+          :legend="$t('order.deliveryTime.opening.legend')"
+          :options="openingOptions"
+        />
+        <p
+          v-else-if="openingOptions[0]"
+          ref="onlyOpening"
+          tabindex="-1"
+          class="col-start-1 row-start-1 flex items-center justify-center self-stretch rounded-sb-control border-[1.5px] border-dashed border-sb-line p-4 text-center text-sm text-sb-ink-muted focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-sb-focus"
+        >
+          {{
+            $t("order.deliveryTime.opening.onlyLeft", {
+              opening: openingOptions[0].label,
+              times: openingOptions[0].description,
+            })
+          }}
+        </p>
+        <CheckoutOpeningsRoom
+          v-if="openingOptions.length < openingsRoom.count"
+          :count="openingsRoom.count"
+        />
+      </div>
       <SbField
         id="delivery-time"
         :label="wording('wishedTime')"
@@ -731,8 +769,8 @@ const expectedOpening = computed(() => {
           >
             <span class="block min-h-[50px]" />
           </SbField>
-          <div v-if="room.days.mostOpenings > 1" class="grid">
-            <CheckoutOpeningsRoom :count="room.days.mostOpenings" />
+          <div v-if="expectedCount > 1" class="grid">
+            <CheckoutOpeningsRoom :count="expectedCount" />
           </div>
         </template>
         <SbChoiceGroup

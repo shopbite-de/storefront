@@ -90,6 +90,26 @@ import { eur } from "../support/dishes";
  * | the last other days go         | the lost day, as the time field      |
  * | no days ahead any more         | "only today", as the time field      |
  *
+ * H: "Zeitraum", the choice between the openings of the chosen day (#745).
+ * The time field always names the limits of the opening that is set.
+ *
+ * | the chosen day, by what is left | "Zeitraum" | in its place         |
+ * | ------------------------------- | ---------- | -------------------- |
+ * | one opening, whatever other     | none       | nothing              |
+ * | days have                       |            |                      |
+ * | two or more                     | its cards  |                      |
+ * | no day chosen                   | none       | nothing              |
+ * | and then, on the open page                                          |
+ * | another day, there and back     | as above, with that day's first     |
+ * |                                 | opening and its earliest time       |
+ * | one of two is no longer         | none       | a line about the one |
+ * | possible (over, the method, the |            | left, as high as the |
+ * | hours): nothing moves           |            | cards were           |
+ * | it is possible again            | its cards  |                      |
+ * | the other one is over as well   | none       | nothing              |
+ * | ordering is paused              | stays      | stays                |
+ * | the page is reloaded            | as above, by what is left then      |
+ *
  * Two tabs do not share the choice (sessionStorage); the cart they share is
  * ordered once (`orderPlacement.spec.ts`).
  */
@@ -188,6 +208,8 @@ const setTime = (time: string) =>
 
 const mountPage = () =>
   mountSuspended(Summary, {
+    // for the focus
+    attachTo: document.body,
     global: {
       stubs: {
         UserDetail: true,
@@ -1202,6 +1224,219 @@ describe("the checkout with orders for later days (#694)", () => {
     await pickDay(SATURDAY);
     const own = page.getComponent(DeliveryTimeSelect).attributes();
     expect(Object.keys(own)).toEqual(["class"]);
+  });
+
+  describe("H: the choice between the openings of the day (#745)", () => {
+    /** What the guest sees of it, and whether unseen cards keep a room. */
+    const period = () => ({
+      cards: cards().map((card) => card.text()),
+      isNamed: page
+        .findAll("span")
+        .some((one) => isSeen(one) && one.text() === "Zeitraum"),
+      room: page.findAll('[inert] [role="radio"], [inert][role="radiogroup"]')
+        .length,
+    });
+    const NONE_OF_IT = { cards: [], isNamed: false, room: 0 };
+    const both = (...texts: string[]) => ({
+      cards: texts,
+      isNamed: true,
+      room: 0,
+    });
+    const TODAY = [
+      "Heute Mittagbis 14:30 Uhr",
+      "Heute Abend17:30 bis 23:00 Uhr",
+    ];
+    const SATURDAYS = ["Mittag12:00 bis 14:30 Uhr", "Abend18:00 bis 23:00 Uhr"];
+    const hint = () => page.get("#delivery-time-hint").text();
+    const aboveButton = () =>
+      page.get("#kasse-gewaehlte-zeit span:not(.invisible)").text();
+    const spoken = () => page.get('[role="status"].sr-only').text();
+    const ONE_LEFT = "Jetzt nur noch möglich: ";
+
+    it("is none with one opening today and two on another day, there and back", async () => {
+      await openedAt("19T15:00");
+      expect(period()).toEqual(NONE_OF_IT);
+      expect(shown()).toEqual(["Heute", "17:30", ORDERS]);
+      expect(hint()).toBe("Möglich von 17:30 bis 23:00 Uhr");
+
+      await pickDay(SATURDAY);
+      expect(period()).toEqual(both(...SATURDAYS));
+      expect(shown()).toEqual([SATURDAY, "12:00", ORDERS]);
+      expect(spoken()).toBe("am Samstag, 21. November, 12:00 Uhr");
+
+      await pickDay("Heute");
+      expect(period()).toEqual(NONE_OF_IT);
+      expect(page.text()).not.toContain(ONE_LEFT);
+      expect(shown()).toEqual(["Heute", "17:30", ORDERS]);
+      expect(spoken()).toBe("heute Abend, 17:30 Uhr");
+      await press();
+      expect(orderedFor()).toEqual([{ date: "2026-11-19", time: "17:30" }]);
+    });
+
+    it("is there with two openings today", async () => {
+      await openedAt("19T12:00");
+      expect(period()).toEqual(both(...TODAY));
+      expect(hint()).toBe("Möglich von 12:30 bis 14:30 Uhr");
+    });
+
+    it("is none with one opening on every day", async () => {
+      await openedAt("19T12:00", open([1, 2, 3, 4, 5, 6, 7], [1020, 1320]));
+      expect(period()).toEqual(NONE_OF_IT);
+      await pickDay(SATURDAY);
+      expect(period()).toEqual(NONE_OF_IT);
+      expect(shown()).toEqual([SATURDAY, "17:30", ORDERS]);
+      expect(hint()).toBe("Möglich von 17:30 bis 22:00 Uhr");
+      await press();
+      expect(orderedFor()).toEqual([{ date: "2026-11-21", time: "17:30" }]);
+    });
+
+    it("is none, nor a place for it, while no day is chosen", async () => {
+      await openedAt("19T22:45");
+      expect(shown()).toEqual([NONE, "", A_DAY]);
+      expect(period()).toEqual(NONE_OF_IT);
+      expect(page.text()).not.toContain("sobald Sie einen Tag gewählt haben");
+      expect(hint()).toBe("Bitte zuerst einen Tag wählen.");
+      await pickDay(SATURDAY);
+      expect(period()).toEqual(both(...SATURDAYS));
+    });
+
+    it.each([
+      ["picked", "18:00"],
+      ["typed", "19:15"],
+    ])(
+      "starts with the first opening after a day with one, the evening %s before",
+      async (_, time) => {
+        await openedAt("19T12:00");
+        await pickDay(SATURDAY);
+        await cards()[1]!.trigger("click");
+        if (time !== "18:00") await type(time);
+        expect(shown()).toEqual([SATURDAY, time, ORDERS]);
+        await pickDay(SUNDAY);
+        expect(period()).toEqual(NONE_OF_IT);
+        expect(shown()).toEqual([SUNDAY, "12:30", ORDERS]);
+        await pickDay(SATURDAY);
+        expect(shown()).toEqual([SATURDAY, "12:00", ORDERS]);
+        expect(cards().map((card) => card.attributes("aria-checked"))).toEqual([
+          "true",
+          "false",
+        ]);
+      },
+    );
+
+    it("keeps the hidden opening over a reload, and a typed time in it", async () => {
+      await openedAt("19T12:00");
+      await pickDay(SUNDAY);
+      await type("18:45");
+      await reload();
+      expect(period()).toEqual(NONE_OF_IT);
+      expect(shown()).toEqual([SUNDAY, "18:45", ORDERS]);
+      expect(aboveButton()).toBe(
+        "Lieferung am Sonntag, 22. November, 18:45 Uhr",
+      );
+      await press();
+      expect(orderedFor()).toEqual([{ date: "2026-11-22", time: "18:45" }]);
+    });
+
+    it("follows last night's opening, while that is the only one", async () => {
+      await openedAt("20T00:20", NIGHTS);
+      expect(period()).toEqual(NONE_OF_IT);
+      expect(shown()).toEqual(["Heute Nacht", "00:50", ORDERS]);
+      expect(hint()).toBe("Möglich von 00:50 bis 01:00 Uhr");
+    });
+
+    it("gives way to a line as high when one of two ends by itself", async () => {
+      await openedAt("19T13:50");
+      await cards()[1]!.trigger("click");
+      await pass("19T14:05");
+      expect(period()).toEqual({ cards: [], isNamed: false, room: 3 });
+      expect(page.text()).toContain(
+        `${ONE_LEFT}Heute Abend, 17:30 bis 23:00 Uhr`,
+      );
+      expect(isAsked()).toBe(false);
+      expect(shown()).toEqual(["Heute", "17:30", ORDERS]);
+      // it stays while the guest fills in the rest
+      await type("19:15");
+      expect(period().room).toBe(3);
+      await press();
+      expect(orderedFor()).toEqual([{ date: "2026-11-19", time: "19:15" }]);
+    });
+
+    it("gives the room back with the next choice of a day, or a reload", async () => {
+      await openedAt("19T13:50");
+      await cards()[1]!.trigger("click");
+      await pass("19T14:05");
+      await pickDay(SUNDAY);
+      await pickDay("Heute");
+      expect(period()).toEqual(NONE_OF_IT);
+      expect(page.text()).not.toContain(ONE_LEFT);
+      await reload();
+      expect(period()).toEqual(NONE_OF_IT);
+      expect(shown()).toEqual(["Heute", "17:30", ORDERS]);
+    });
+
+    it("asks for a time when the one chosen ends, and takes one of the other", async () => {
+      await openedAt("19T13:50");
+      await pass("19T14:05");
+      expect(isAsked()).toBe(true);
+      expect(shown()).toEqual(["Heute", "", A_TIME]);
+      expect(period().cards).toEqual([]);
+      expect(hint()).toBe("Möglich von 17:30 bis 23:00 Uhr");
+      await type("18:30");
+      expect(shown()).toEqual(["Heute", "18:30", ORDERS]);
+      await press();
+      expect(orderedFor()).toEqual([{ date: "2026-11-19", time: "18:30" }]);
+    });
+
+    it("says so with a slow method too, and has both again with the fast one", async () => {
+      await openedAt("19T14:00");
+      await switchTo(15);
+      await cards()[1]!.trigger("click");
+      await switchTo(45);
+      expect(period()).toEqual({ cards: [], isNamed: false, room: 3 });
+      expect(page.text()).toContain(ONE_LEFT);
+      await switchTo(15);
+      expect(period()).toEqual(both(...TODAY));
+      expect(page.text()).not.toContain(ONE_LEFT);
+    });
+
+    it("keeps neither line nor room once the last one is over", async () => {
+      await openedAt("19T13:50");
+      await pass("19T14:05");
+      await pass("19T22:45");
+      expect(shown()).toEqual([NONE, "", A_DAY]);
+      expect(period()).toEqual(NONE_OF_IT);
+      expect(page.text()).not.toContain(ONE_LEFT);
+    });
+
+    it("stays as it is while ordering is paused", async () => {
+      await openedAt("19T12:00");
+      shop().acceptsOrders = false;
+      await flushPromises();
+      expect(period()).toEqual(both(...TODAY));
+      await pickDay(SUNDAY);
+      expect(period()).toEqual(NONE_OF_IT);
+    });
+
+    it("hands the focus to the line when the focused card goes", async () => {
+      await openedAt("19T13:50");
+      await cards()[1]!.trigger("click");
+      (cards()[1]!.element as HTMLElement).focus();
+      await pass("19T14:05");
+      expect(document.activeElement?.textContent).toContain(ONE_LEFT);
+    });
+
+    it("leaves the focus where it is otherwise", async () => {
+      await openedAt("19T13:50");
+      await cards()[1]!.trigger("click");
+      field().element.focus();
+      await pass("19T14:05");
+      expect(document.activeElement).toBe(field().element);
+      select().element.focus();
+      await pickDay(SATURDAY);
+      expect(document.activeElement).toBe(select().element);
+      await pickDay(SUNDAY);
+      expect(document.activeElement).toBe(select().element);
+    });
   });
 
   describe("F: without days ahead", () => {

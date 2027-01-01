@@ -219,17 +219,6 @@ export function useDeliveryTime(
       return [{ value: String(day), label }];
     }),
   );
-  /** The most openings one of the days has: the choice keeps their room. */
-  const mostOpenings = computed(() =>
-    Math.max(
-      0,
-      ...days.value.map(
-        ({ value }) =>
-          openings.value.filter(({ key }) => String(openingDay(key)) === value)
-            .length,
-      ),
-    ),
-  );
   /** The longest `describeTime()` may become: its line keeps that room. */
   const longestDescription = computed(() =>
     openings.value
@@ -535,7 +524,6 @@ export function useDeliveryTime(
     days,
     shownDay,
     openingsOfDay,
-    mostOpenings,
     longestDescription,
     opensAgain,
     isForAfterOpening,

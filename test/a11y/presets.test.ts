@@ -260,6 +260,11 @@ for (const [name, hoursLater, words] of [
       const openings = when.getByRole("radiogroup", { name: "Zeitraum" });
       await expect(openings.getByRole("radio")).toHaveCount(2);
       await letTimePass(page, 2.5 * HOUR_MS);
+      // in the place of the cards (#745)
+      await expect(when).toContainText("Jetzt nur noch möglich: Heute Abend", {
+        timeout: 15_000,
+      });
+      await expect(openings).toHaveCount(0);
     }
     await expect(when).toContainText(words, { timeout: 15_000 });
     await expect(when.getByRole("textbox")).toBeEnabled();

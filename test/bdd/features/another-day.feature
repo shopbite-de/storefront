@@ -206,13 +206,88 @@ Feature: An order for another day
       | phone   |
       | desktop |
 
-  @memory-only
-  Scenario: Choosing the first day moves nothing either
+  Scenario: Choosing the first day moves nothing where the restaurant opens once a day
     Given the restaurant takes orders up to 3 days ahead
     And the restaurant has a day off today
-    And the restaurant serves lunch now and dinner later
     When I open the checkout on a phone with a slow connection
     Then I am asked for a day, and none is chosen
     When I choose the day in 2 days with the keyboard
-    Then the checkout offers "Mittag" and "Abend"
+    Then the checkout offers no other opening
     And neither the choice of the day nor the time field moved
+
+  # one opening is no choice, and an empty place for the cards of another day
+  # looked like a fault (#745)
+  @memory-only
+  Scenario: The openings of a day appear once it is chosen
+    Given the restaurant takes orders up to 3 days ahead
+    And the restaurant has a day off today
+    And the restaurant serves lunch now and dinner later
+    When I go to the checkout
+    Then I am asked for a day, and none is chosen
+    And nothing stands between the day and the time
+    When I choose the day in 2 days with the keyboard
+    Then the checkout offers "Mittag" and "Abend"
+
+  @memory-only
+  Scenario Outline: One opening is left today and another day has two, on a <screen>
+    Given the restaurant takes orders up to 3 days ahead
+    And the restaurant is closed until dinner
+    When I open the checkout on a <screen> with a slow connection
+    Then the checkout offers no other opening
+    And nothing stands between the day and the time
+    And the page did not jump while it loaded
+    And the choice pushed nothing down
+    When I choose the day in 2 days with the keyboard
+    Then the checkout offers "Vormittag" and "Abend"
+    When I choose today with the keyboard
+    Then the checkout offers no other opening
+    And nothing stands between the day and the time
+    When I enter my details as a guest
+    And I place the order
+    Then my order is confirmed
+    And the restaurant has my order for "17:30"
+
+    Examples:
+      | screen  |
+      | phone   |
+      | desktop |
+
+  @memory-only
+  Scenario Outline: A day with two openings chosen before arrives on a <screen>
+    Given the restaurant takes orders up to 3 days ahead
+    And the restaurant is closed until dinner
+    When I go to the checkout
+    And I choose the day in 2 days with the keyboard
+    And I open the checkout on a <screen> with a slow connection
+    Then the checkout offers "Vormittag" and "Abend"
+    And the page did not jump while it loaded
+    And the choice pushed nothing down
+
+    Examples:
+      | screen  |
+      | phone   |
+      | desktop |
+
+  @memory-only
+  Scenario Outline: It gets too late for lunch with the evening chosen and nothing moves (<width> px, <days> days ahead)
+    Given the restaurant takes orders up to <days> days ahead
+    And the restaurant serves lunch now and dinner later
+    And my screen is <width> px wide
+    When I go to the checkout
+    And I enter my details as a guest
+    And I choose "Heute Abend" with the keyboard
+    And I see where my details are asked for
+    And I leave the checkout open until it is too late for lunch
+    Then I read that only "Heute Abend" is still possible
+    And the focus is on that line
+    And my details are asked for at the same place
+    When I place the order
+    Then my order is confirmed
+    And the restaurant has my order for "17:30"
+
+    Examples:
+      | width | days |
+      | 320   | 3    |
+      | 390   | 3    |
+      | 1280  | 3    |
+      | 390   | 0    |
