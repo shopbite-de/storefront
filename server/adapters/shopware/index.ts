@@ -142,6 +142,7 @@ export function createShopwareBackend(
       requestTimeoutMs: options.requestTimeoutMs,
       visitorApi: options.visitorApi,
       visitor: ordering?.visitor,
+      log,
     }),
     contact: createShopwareContact(guestTransport, {
       requestTimeoutMs: options.requestTimeoutMs,

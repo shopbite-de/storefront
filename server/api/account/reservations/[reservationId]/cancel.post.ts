@@ -15,8 +15,11 @@ export default defineEventHandler(async (event) => {
   );
   const { reservations } = useBackend(event);
   const sender = contactSender(event);
-  const told = await endKeptReservations(event, reservation, (code) =>
-    reservations.getReservation(code, sender),
+  const told = await endKeptReservations(
+    event,
+    reservation,
+    (code) => reservations.getReservation(code, sender),
+    reservations.accountIdOf,
   );
   return { ...reservation, told };
 });

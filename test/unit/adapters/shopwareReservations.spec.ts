@@ -64,7 +64,11 @@ const failed = (statusCode: number, code: string) =>
   });
 
 /** A visitor with this token; `answer` is Shopware for each request. */
-function withVisitor(answer: VisitorStoreApi["send"], token?: string) {
+function withVisitor(
+  answer: VisitorStoreApi["send"],
+  token?: string,
+  log: (message: string, details: unknown) => void = () => {},
+) {
   const send = vi.fn(answer);
   const { reservations } = createShopwareBackend({
     storeApi: {
@@ -74,7 +78,7 @@ function withVisitor(answer: VisitorStoreApi["send"], token?: string) {
     visitorApi: { send: send as unknown as VisitorStoreApi["send"] },
     storeUrl: "https://shop.example.com",
     timeZone: "Europe/Berlin",
-    log: () => {},
+    log,
   });
   const session = testSession(token);
   const sent = () =>
@@ -154,6 +158,50 @@ describe("a customer's reservations at Shopware (#746)", () => {
       ).rejects.toMatchObject({ code: "not_found" });
     }
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it("leaves out one in a state it does not know, and says so once", async () => {
+    const one = (state: string, digit: string) => ({
+      ...RESERVATION,
+      state,
+      id: digit.repeat(32),
+    });
+    const log = vi.fn();
+    const answer = {
+      total: 23,
+      upcoming: 2,
+      page: 1,
+      limit: 20,
+      reservations: [
+        one("requested", "a"),
+        one("noShow", "b"),
+        one("noShow", "c"),
+        one("cancelled", "d"),
+      ],
+    };
+    const { reservations, session } = withVisitor(
+      answering(answer),
+      "theirs",
+      log,
+    );
+    await reservations.listReservations(session, 1, 20);
+    const page = await reservations.listReservations(session, 1, 20);
+    expect(page.reservations.map(({ state }) => state)).toEqual([
+      "requested",
+      "cancelled",
+    ]);
+    expect(page).toMatchObject({ total: 23, upcoming: 2 });
+    expect(log.mock.calls).toEqual([[expect.any(String), { state: "noShow" }]]);
+  });
+
+  it("reads the id in the plugin's codes", () => {
+    const { reservations } = withVisitor(answering({}));
+    const id = "0123456789abcdef0123456789abcdef";
+    const code = Buffer.from(id + "f".repeat(32), "hex").toString("base64url");
+    expect(reservations.accountIdOf(code)).toBe(id);
+    for (const other of ["", "short"]) {
+      expect(reservations.accountIdOf(other)).toBeNull();
+    }
   });
 
   it.each([undefined, {}, { reservations: [{ state: "requested" }] }])(
