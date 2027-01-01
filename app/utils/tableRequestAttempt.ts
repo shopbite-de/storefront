@@ -7,14 +7,27 @@
  * (`plugins/table-attempt.client.ts`), or once the visit would have begun. What
  * stays then is the start of the visit alone, to tell the guest that it may
  * have arrived.
+ *
+ * It is somebody's (`owner`), and nobody else sees or sends it: a logout takes
+ * it along (`tablesLeft.ts`), and so does the login of another customer.
  */
-import type { TableOption, TableRequest, TableWish } from "../../shared/domain";
+import type {
+  Id,
+  TableOption,
+  TableRequest,
+  TableWish,
+} from "../../shared/domain";
 import { shopNow } from "./shopClock";
-import { ageLeftMs } from "./tableAttemptAge";
+import { ageLeftMs, dropWhenLeft } from "./tableAttemptAge";
 import { TABLE_ATTEMPT_KEY as KEY } from "./tableAttemptKey";
+import { tablesLeft } from "./tablesLeft";
 
 export type TableAttempt = Readonly<{
   request: TableRequest;
+  /** The customer it was first sent for; null: nobody was logged in. */
+  owner: Id | null;
+  /** `tablesLeft()` when it was first sent. */
+  left: string;
   option: TableOption;
   /** What the option was the answer to. */
   wish: TableWish;
@@ -22,7 +35,7 @@ export type TableAttempt = Readonly<{
   startedAt: number;
   sentAt: number;
 }>;
-type Lapsed = Readonly<{ lapsed: string }>;
+type Lapsed = Readonly<{ lapsed: string; left: string }>;
 
 /**
  * Random enough to be a secret: whoever has it gets the reservation's code.
@@ -54,13 +67,21 @@ function keep(value: TableAttempt | Lapsed): void {
     // no storage: a reload starts anew
   }
 }
-export const keepTableAttempt = (attempt: TableAttempt): void => keep(attempt);
+export function keepTableAttempt(attempt: TableAttempt): void {
+  dropWhenLeft();
+  keep(attempt);
+}
 
 /**
  * The attempt without an answer; "lapsed": there was one, and its visit is
  * still ahead. Also takes name and number out of the tab when it is time.
+ *
+ * `viewer`: who is logged in now. One of nobody's lapses with a login, which
+ * may be the same guest's; of another customer's nothing is told.
  */
-export function keptTableAttempt(): TableAttempt | "lapsed" | null {
+export function keptTableAttempt(
+  viewer: Id | null = null,
+): TableAttempt | "lapsed" | null {
   let kept: Partial<TableAttempt & Lapsed> | null;
   try {
     kept = JSON.parse(sessionStorage.getItem(KEY) ?? "null");
@@ -68,15 +89,23 @@ export function keptTableAttempt(): TableAttempt | "lapsed" | null {
     kept = null;
   }
   const startsAt = kept?.lapsed ?? kept?.option?.startsAt;
-  if (typeof startsAt !== "string" || !isAhead(startsAt)) {
+  const left = tablesLeft();
+  const isOthers = !!viewer && (kept?.owner ?? viewer) !== viewer;
+  if (
+    typeof startsAt !== "string" ||
+    !isAhead(startsAt) ||
+    (kept?.left ?? "") !== left ||
+    isOthers
+  ) {
     dropTableAttempt();
     return null;
   }
-  if (typeof kept?.request?.attemptId === "string" && kept.wish) {
+  const isTheirs = !viewer || kept?.owner === viewer;
+  if (isTheirs && typeof kept?.request?.attemptId === "string" && kept.wish) {
     const attempt = kept as TableAttempt;
     if (attemptLeftMs(attempt) > 0) return attempt;
   }
-  keep({ lapsed: startsAt });
+  keep({ lapsed: startsAt, left });
   return "lapsed";
 }
 

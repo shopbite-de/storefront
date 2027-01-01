@@ -102,3 +102,87 @@ Feature: Tables in the customer's account
     When I open my tables in the account on a slow phone
     Then the page names my table once
     And nothing moved on the page
+
+  Scenario: A request without an answer goes with the logout
+    Given I am a logged-in customer
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "19:00"
+    And I tap twice on send, and the answer is lost
+    Then I am told that the request may have arrived, and it cannot be changed
+    When I log out
+    And "Ben Beispiel" logs in, in another tab
+    And the shop answers again and I open the page for a table
+    And I look for a table for 2 tomorrow at "20:00"
+    Then the form has the name "Ben Beispiel" and the number "0987654321"
+    And the account in this browser has 0 tables
+
+  Scenario: A request without an answer is not the next customer's
+    Given I am a logged-in customer
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "19:00"
+    And I tap twice on send, and the answer is lost
+    And "Ben Beispiel" logs in, in another tab
+    And five minutes pass, the shop answers again and I open the page for a table
+    Then I choose people, day and time again
+    When I look for a table for 2 tomorrow at "20:00"
+    Then the form has the name "Ben Beispiel" and the number "0987654321"
+    And the account in this browser has 0 tables
+
+  Scenario: Another customer logs in, in another tab
+    Given I am a logged-in customer
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "19:00"
+    Then the form has the name "Erika Muster" and the number "0123456789"
+    When "Ben Beispiel" logs in, in another tab
+    And I send the request
+    Then I am told "Die Anmeldung in diesem Browser hat sich geändert."
+    And the form has the name "Ben Beispiel" and the number "0987654321"
+    And the account in this browser has 0 tables
+    When I send the request
+    Then my table is "Angefragt"
+    And the account in this browser has 1 table
+
+  Scenario: A login between the typing and the press
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "19:00"
+    And I enter my name and number
+    And "Ben Beispiel" logs in, in another tab
+    And I send the request
+    Then I am told "Die Anmeldung in diesem Browser hat sich geändert."
+    And my name and number are still there
+    When I send the request
+    Then my table is "Angefragt"
+    And the account in this browser has 1 table
+
+  Scenario: The form is emptied when I log out in another tab
+    Given I am a logged-in customer
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "19:00"
+    Then the form has the name "Erika Muster" and the number "0123456789"
+    When I log out on the account page of another tab
+    Then I am told "Die Anmeldung in diesem Browser hat sich geändert."
+    And the form has the name "" and the number ""
+
+  Scenario: The same customer logs in again
+    Given I am a logged-in customer
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "19:00"
+    And I enter my name and number
+    And my login ends, and I log in again in another tab
+    And I send the request
+    Then my table is "Angefragt"
+    And the account in this browser has 1 table
+
+  Scenario Outline: The restaurant has no reservations any more when I cancel: <where>
+    Given I am a logged-in customer
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I open my table <where>
+    And the restaurant answers my request with "off"
+    And I withdraw my request
+    Then I am told "Online nehmen wir zurzeit keine Tischanfragen an."
+    And the heading of the page has the focus
+
+    Examples:
+      | where          |
+      | in the account |
+      | on its page    |

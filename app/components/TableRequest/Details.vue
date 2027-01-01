@@ -29,7 +29,7 @@ const { visitTime, tableName, orCall } = useReservationWords();
 const { hasReservations } = useCustomer();
 
 // the backend's rules
-const MAX = { name: 100, note: 200 };
+const MAX = { name: TABLE_NAME_MAX, note: 200 };
 
 const errors = ref<Partial<Record<TableDetailsField, string>>>({});
 const form = useTemplateRef<{ $el: HTMLElement }>("form");
@@ -100,6 +100,9 @@ const text = computed(() => {
   }
   if (problem.kind === "unsettled") {
     return orCall(t("reservation.details.unsettled"), "callFirst");
+  }
+  if (problem.kind === "otherLogin") {
+    return t("reservation.details.otherLogin");
   }
   return problem.kind === "refused"
     ? t("reservation.details.refused")

@@ -25,6 +25,7 @@ async function openPage() {
 describe("name and number of a request without an answer (#714)", () => {
   beforeEach(() => {
     sessionStorage.clear();
+    localStorage.clear();
     // the idle callback of `onNuxtReady` stays the real one
     vi.useFakeTimers({ toFake: ["Date"] });
   });
@@ -53,6 +54,27 @@ describe("name and number of a request without an answer (#714)", () => {
     vi.setSystemTime(Date.now() + 60_000);
     (planned[0] as () => void)();
     expect(kept()).not.toContain("1234567");
+  });
+
+  it("go when somebody has left the device meanwhile", async () => {
+    keepTableAttempt(attempt(1_000));
+    localStorage.setItem("shopbite-tables-left", "1");
+    await openPage();
+    await vi.waitFor(() => expect(kept()).toBeNull());
+  });
+
+  it("go at once when somebody leaves in another tab", async () => {
+    const left = (key: string) =>
+      window.dispatchEvent(new StorageEvent("storage", { key }));
+    const now = { left: localStorage.getItem("shopbite-tables-left") ?? "" };
+    keepTableAttempt({ ...attempt(1_000), ...now });
+    await openPage();
+    left("another-key");
+    left("shopbite-tables-left");
+    expect(kept()).toContain("1234567");
+    localStorage.setItem("shopbite-tables-left", "2");
+    left("shopbite-tables-left");
+    expect(kept()).toBeNull();
   });
 
   it("are not looked for where nothing is kept", async () => {

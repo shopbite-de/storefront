@@ -18,9 +18,20 @@ import { stubNitro } from "./nitroStubs";
  * | off    | any                       | no session is read, no link        | 404, not asked      |
  * | on     | none, no session          | no link, no session, no cookie     | 401                 |
  * | on     | guest, or login has ended | no link, the session stays         | 401                 |
- * | on     | customer                  | linked, the session stays          | theirs              |
- * | on     | another customer          | linked to that one                 | 404 as for none     |
+ * | on     | customer                  | the next table, the session stays  | theirs              |
+ * | on     | another customer          | the next table                     | 404 as for none     |
  * | on     | logged out, old cookie    | no link                            | 401                 |
+ *
+ * The page says whom it shows (`customer`), which can only prevent a link:
+ *
+ * | the page shows      | the session's customer | then                                 |
+ * | ------------------- | ---------------------- | ------------------------------------ |
+ * | the same            | there                  | linked                               |
+ * | another, or nobody  | there                  | `customer_changed`, nothing is sent  |
+ * | does not say        | there                  | sent without a link                  |
+ * | anybody             | none, guest, ended     | sent without a link                  |
+ * | what is no id       | any                    | `invalid_value`                      |
+ * | anybody             | the backend is silent  | `backend_unavailable`, nothing sent  |
  *
  * The mark `hasReservations` is in the answers with a customer (account,
  * login, registration), only for an account and only with the switch on.
@@ -30,8 +41,10 @@ import { stubNitro } from "./nitroStubs";
  * | nothing                   | yes                      | nobody is asked            |
  * | that table                | yes                      | told: no bar, page opens   |
  * | another one               | yes                      | stays as it stands         |
- * | that table, no answer     | yes                      | stays; the bar tells later |
- * | one declined meanwhile    | yes                      | its end is still told      |
+ * | that table, no answer     | yes, the code tells its id | told all the same        |
+ * | that table, no answer     | yes, it does not         | stays; the bar tells later |
+ * | two alike, both cancelled | yes, it does not         | one told, one still to tell|
+ * | one declined meanwhile    | yes, it does not         | its end is still told      |
  * | that table                | refused, no answer       | stays                      |
  * | that table                | on another device        | its bar tells it once      |
  */
@@ -188,13 +201,26 @@ async function customer(name: string): Promise<Device> {
   expect(device.has(SESSION)).toBe(true);
   return device;
 }
-const request = (device: Device, time = "19:00") =>
+/** Who is logged in, as the page knows it from the account. */
+async function shownTo(device: Device): Promise<string | null> {
+  const copy = new Map(device);
+  const { customer } = await ask<{
+    customer: { id: string; guest: boolean } | null;
+  }>(copy, "account");
+  return customer && !customer.guest ? customer.id : null;
+}
+const request = async (
+  device: Device,
+  time = "19:00",
+  shown?: { customer?: unknown },
+) =>
   ask<{ code: string; kept: string }>(device, "request", {
     attemptId: `attempt-attempt-attempt-${++attempts}`,
     people: 2,
     startsAt: `2027-01-08T${time}:00+01:00`,
     name: "Ada",
     phone: "030 1234567",
+    ...(shown ?? { customer: await shownTo(device) }),
   });
 const list = async (device: Device) =>
   (await ask<AccountReservationPage>(device, "list")).reservations;
@@ -224,24 +250,50 @@ describe("whose a request for a table is", () => {
     expect(await list(await customer("ben"))).toEqual([]);
   });
 
-  it("takes nobody's word for the customer", async () => {
-    await customer("ada");
+  it("sends nothing when the page shows another customer, or nobody", async () => {
+    const ada = await customer("ada");
     const ben = await customer("ben");
-    const { customer: ada } = await ask<{ customer: { id: string } }>(
-      await customer("ada"),
-      "account",
+    const sent = vi.spyOn(backend.reservations, "request");
+    for (const shown of [await shownTo(ada), null]) {
+      const before = new Map(ben);
+      const { error } = await request(ben, "19:00", { customer: shown });
+      expect(error?.statusCode).toBe(409);
+      // and not a word about who it is
+      expect(error?.data).toEqual({ code: "customer_changed" });
+      expect(ben).toEqual(before);
+    }
+    expect(sent).not.toHaveBeenCalled();
+    expect(await list(ada)).toEqual([]);
+    expect(await list(ben)).toEqual([]);
+    expect(vi.mocked(console.error)).not.toHaveBeenCalled();
+  });
+
+  it("gives no link to a page that does not say", async () => {
+    const ada = await customer("ada");
+    expect((await request(ada, "19:00", {})).code).toBeTruthy();
+    expect(await list(ada)).toEqual([]);
+  });
+
+  it.each(["", "a b", 1, {}, "x".repeat(65)])(
+    "refuses %j for a customer",
+    async (shown) => {
+      const ada = await customer("ada");
+      const { error } = await request(ada, "19:00", { customer: shown });
+      expect(error?.statusCode).toBe(400);
+      expect(await list(ada)).toEqual([]);
+    },
+  );
+
+  it("sends nothing while nobody can tell who is logged in", async () => {
+    const ada = await customer("ada");
+    const shown = { customer: await shownTo(ada) };
+    const { DomainError } = await import("../../shared/domain");
+    vi.spyOn(backend.customer, "getCustomer").mockRejectedValue(
+      new DomainError("backend_unavailable", "lost"),
     );
-    await ask(ben, "request", {
-      attemptId: "attempt-attempt-attempt-x",
-      people: 2,
-      startsAt: "2027-01-08T19:00:00+01:00",
-      name: "Ada",
-      phone: "0123456789",
-      customer: ada.id,
-      customerId: ada.id,
-    });
-    expect(await list(await customer("ada"))).toEqual([]);
-    expect(await list(ben)).toHaveLength(1);
+    const sent = vi.spyOn(backend.reservations, "request");
+    expect((await request(ada, "19:00", shown)).error?.statusCode).toBe(503);
+    expect(sent).not.toHaveBeenCalled();
   });
 
   it("gives a guest without a session none", async () => {
@@ -255,6 +307,7 @@ describe("whose a request for a table is", () => {
     async (who) => {
       const device: Device =
         who === "guest" ? new Map() : await customer("ada");
+      const adasId = await shownTo(device);
       if (who === "guest") {
         const { password: _, ...guest } = details("gast");
         await ask(device, "guest", guest);
@@ -268,7 +321,9 @@ describe("whose a request for a table is", () => {
         for (const [name, value] of copy) device.set(name, value);
       }
       const before = device.get(SESSION);
-      const made = await request(device);
+      // the page may still show whose login it was
+      const shown = { customer: who === "guest" ? null : adasId };
+      const made = await request(device, "19:00", shown);
       expect(made.error).toBeUndefined();
       expect(made.code).toBeTruthy();
       expect(device.get(SESSION)).toBe(before);
@@ -424,7 +479,32 @@ describe("what this device keeps, after a cancel in the account", () => {
     expect(await bar(phone)).toEqual(["cancelled 19:00"]);
   });
 
+  const codesTellNothing = () =>
+    vi.spyOn(backend.reservations, "accountIdOf").mockReturnValue(null);
+
+  it("needs no answer when its code tells which one it is", async () => {
+    const ada = await customer("ada");
+    const other = await request(ada, "17:00");
+    await request(ada);
+    desk.answer(other.code, "declined");
+    const asked = vi.spyOn(backend.reservations, "getReservation");
+    expect((await cancelFirst(ada)).told).toHaveLength(1);
+    expect(asked).not.toHaveBeenCalled();
+    expect(await bar(ada)).toEqual(["requested 17:00"]);
+  });
+
+  it("is one at the most, also of two that are alike", async () => {
+    codesTellNothing();
+    const ada = await customer("ada");
+    const other = await request(ada);
+    await request(ada);
+    desk.answer(other.code, "cancelled");
+    expect((await cancelFirst(ada)).told).toHaveLength(1);
+    expect(await bar(ada)).toEqual(["cancelled 19:00"]);
+  });
+
   it("stays when nobody answers about it", async () => {
+    codesTellNothing();
     const ada = await customer("ada");
     await request(ada);
     vi.spyOn(backend.reservations, "getReservation").mockRejectedValue(
@@ -438,6 +518,7 @@ describe("what this device keeps, after a cancel in the account", () => {
   });
 
   it("still tells the end of another table", async () => {
+    codesTellNothing();
     const ada = await customer("ada");
     await request(ada, "17:00");
     const { code } = await request(ada, "19:00");

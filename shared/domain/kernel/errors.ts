@@ -87,6 +87,11 @@ export const DOMAIN_ERROR_CODES = [
    * reservation stands.
    */
   "reservation_not_cancellable",
+  /**
+   * Somebody else is logged in than the page shows, so nothing was sent:
+   * the page is to show who it is now.
+   */
+  "customer_changed",
 ] as const;
 
 export type DomainErrorCode = (typeof DOMAIN_ERROR_CODES)[number];
