@@ -728,6 +728,19 @@ Feature: Mutants of the behaviour scenarios
     And I read the first message of my cart with the keyboard
     Then the name of "Insalata verde" has the focus without a ring
 
+  @fail
+  Scenario: M288 a dish behind the header said to be in full view
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Pizza Margherita"
+    And my cart also holds a "Tiramisu"
+    And my screen is a phone's
+    When I go to the checkout
+    And I go to the last dish of my order, the one before right below the header
+    And I remove it with Enter
+    And the page scrolls on by 40 px
+    Then the last dish of my order has the focus in full view
+
   # --- the suggestions of the checkout while ordering stops
 
   @fail

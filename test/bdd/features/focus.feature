@@ -56,6 +56,27 @@ Feature: The keyboard focus stays where the guest is
     And the dish after it in my order has the focus
     And the Tab key leads to the buttons of the dish after it
 
+  Scenario: The dish with the focus is not behind the header
+    Given my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Pizza Margherita"
+    And my cart also holds a "Tiramisu"
+    And my screen is a phone's
+    When I go to the checkout
+    And I go to the last dish of my order, the one before behind the header
+    And I remove it with Enter
+    Then the last dish of my order has the focus in full view
+
+  Scenario: A dish in full view takes the focus where it is
+    Given my cart holds a "Spaghetti Bolognese"
+    And my cart also holds a "Pizza Margherita"
+    And my cart also holds a "Tiramisu"
+    And my screen is a phone's
+    When I go to the checkout
+    And I go to the last dish of my order, the one before right below the header
+    And I remove it with Enter
+    Then the page has not scrolled
+    And the last dish of my order has the focus in full view
+
   Scenario: Removing the last dish next to the menu with the keyboard
     Given my cart holds a "Spaghetti Bolognese"
     When I open the menu

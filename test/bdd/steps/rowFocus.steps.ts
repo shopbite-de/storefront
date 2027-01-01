@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { Given, Then, When } from "./fixtures";
-import { gotoHydrated, hold, orderCard } from "../support/storefront";
+import { gotoHydrated, hold, orderCard, scrollTo } from "../support/storefront";
 
 /** Where the page was scrolled to before a press. */
 const scrolledTo = new WeakMap<Page, number>();
@@ -75,6 +75,50 @@ Then("the dish after it in my order has the focus", async ({ page }) => {
   // the second of three went away: the third is the second now
   await expectNameFocused(page, 1);
 });
+
+When(
+  /^I go to the last dish of my order, the one before (behind|right below) the header$/,
+  async ({ page }, place: "behind" | "right below") => {
+    const names = orderCard(page).locator("[data-dish-name]");
+    await expect(names).toHaveCount(3);
+    await page.waitForLoadState("networkidle");
+    await scrollTo(names.nth(1), place === "behind" ? "header" : "top");
+    await quantities(page)
+      .last()
+      .getByRole("button", { name: / entfernen$/ })
+      .evaluate((button: HTMLElement) => button.focus({ preventScroll: true }));
+  },
+);
+
+When("I remove it with Enter", async ({ page }) => {
+  const count = await quantities(page).count();
+  scrolledTo.set(page, await scrollY(page));
+  await page.keyboard.press("Enter");
+  await expect(quantities(page)).toHaveCount(count - 1);
+});
+
+When("the page scrolls on by {int} px", async ({ page }, top: number) => {
+  await page.evaluate(
+    (top) => window.scrollBy({ top, behavior: "instant" }),
+    top,
+  );
+});
+
+Then(
+  "the last dish of my order has the focus in full view",
+  async ({ page }) => {
+    await expectNameFocused(page, (await quantities(page).count()) - 1);
+    // time for a smooth scroll
+    await page.waitForTimeout(500);
+    const room = await page.evaluate(() => {
+      const name = document.activeElement!.getBoundingClientRect();
+      const header = document.querySelector("header")!.getBoundingClientRect();
+      return Math.min(name.top - header.bottom, innerHeight - name.bottom);
+    });
+    // its ring is 3 px, 2 px away from it
+    expect(room, "room around the name").toBeGreaterThanOrEqual(5);
+  },
+);
 
 When("I press Enter and the space bar", async ({ page }) => {
   scrolledTo.set(page, await scrollY(page));
