@@ -132,6 +132,15 @@ Feature: The shop changes my cart
       | Insalata verde      |
     And the name of "Insalata verde" has the focus
 
+  Scenario: I read a message of my cart with the mouse
+    Given the restaurant is open
+    And my cart holds a "Tiramisu"
+    And my cart also holds a "Insalata verde"
+    When "Tiramisu" sells out
+    And I load the page again
+    And I read the first message of my cart with the mouse
+    Then the name of "Insalata verde" has the focus without a ring
+
   Scenario Outline: The stock drops before the order is placed
     Given the restaurant is open
     And my cart holds a "Spaghetti Bolognese"

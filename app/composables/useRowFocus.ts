@@ -42,6 +42,10 @@ export function useRowFocus(
     "keydown",
     (event: KeyboardEvent) => {
       if (event.key !== "Enter" && event.key !== " ") return;
+      // the space bar would scroll the row with the focus out of sight
+      if ((event.target as Element).matches("[data-dish-name]")) {
+        event.preventDefault();
+      }
       if (!event.repeat) pressedOn = event.target;
       else if (event.target !== pressedOn) event.preventDefault();
     },

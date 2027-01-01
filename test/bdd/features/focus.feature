@@ -52,6 +52,7 @@ Feature: The keyboard focus stays where the guest is
     And I remove "Pizza Margherita" from my order with the keyboard
     And I press Enter and the space bar
     Then my order holds 2 dishes, one of each
+    And the page has not scrolled
     And the dish after it in my order has the focus
     And the Tab key leads to the buttons of the dish after it
 
