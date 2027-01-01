@@ -362,9 +362,7 @@ describe("the checkout with orders for later days (#694)", () => {
     it("while ordering is paused", async () => {
       shop().acceptsOrders = false;
       await openedAt("19T22:45");
-      expect(button()).toBe(
-        "Es werden aktuell keine weiteren Bestellungen mehr aufgenommen",
-      );
+      expect(button()).toBe("Gerade keine Bestellungen");
     });
 
     it("with a method that takes a whole day", async () => {

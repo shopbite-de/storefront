@@ -223,7 +223,7 @@
         "saveDetailsFirst": "Please save your details first",
         "loadingHours": "Loading opening hours …",
         "closed": "Sorry, we are closed at the moment",
-        "notAccepting": "We are not taking any more orders at the moment",
+        "notAccepting": "Not taking orders right now",
         "shippingBlocked": "{method} is not available here",
         "noPaymentMethod": "No payment method is available at the moment",
         "placeOrder": "Order with obligation to pay",

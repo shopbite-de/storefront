@@ -3,7 +3,10 @@ import {
   cartWritten,
   dishCard,
   gotoHydrated,
+  hold,
   letTimePass,
+  measureShift,
+  scrollTo,
   waitForHydration,
 } from "../bdd/support/storefront";
 import { expectLabelInside } from "../support/labelFits";
@@ -273,9 +276,8 @@ test("the shop's other pages are English at English paths", async ({
   expect(llms).not.toMatch(/Öffnungszeiten|Bestellen|Kontakt/);
 });
 
-test("the order button's text stays inside the button on phones", async ({
-  page,
-}) => {
+/** A guest whose details are saved, with one dish in the basket. */
+async function readyToOrder(page: Page) {
   await gotoHydrated(page, "/Menu/");
   await dishCard(page, "Spaghetti Bolognese").getByRole("link").click();
   const sheet = page.getByRole("dialog", { name: /Spaghetti Bolognese$/ });
@@ -300,18 +302,67 @@ test("the order button's text stays inside the button on phones", async ({
     },
   });
   expect(guest.ok()).toBe(true);
+}
+
+const pause = async (page: Page) => {
   const paused = await page.request.patch("/api/_test/scenario", {
     data: { acceptsOrders: false },
   });
   expect(paused.ok()).toBe(true);
+};
+const PAUSED_BUTTON = "Not taking orders right now";
+
+test("the order button's text stays inside the button on phones", async ({
+  page,
+}) => {
+  await readyToOrder(page);
+  await pause(page);
   await gotoHydrated(page, "/order/checkout");
-  // the longest text of the button
-  const button = page.getByRole("button", {
-    name: "We are not taking any more orders at the moment",
-  });
+  const button = page.getByRole("button", { name: PAUSED_BUTTON });
   await expect(button).toBeVisible();
   await expectLabelInside(page, button);
 });
+
+for (const width of [320, 375]) {
+  test(`nothing moves when ordering is paused at ${width} px (#734)`, async ({
+    page,
+  }) => {
+    await readyToOrder(page);
+    await page.setViewportSize({ width, height: 553 });
+    await gotoHydrated(page, "/order/checkout");
+    const suggestions = page.getByRole("region", { name: "Goes well with it" });
+    await expect(suggestions).toBeVisible();
+    const height = async () => (await suggestions.boundingBox())!.height;
+    const before = await height();
+    const button = page.getByRole("button", {
+      name: "Order with obligation to pay",
+      exact: true,
+    });
+    await expect(button).toBeEnabled();
+    const asked = await hold(page, "**/api/shop/config?fresh=1", "GET");
+    await pause(page);
+    await button.scrollIntoViewIfNeeded();
+    await scrollTo(button, "header");
+    await page.waitForTimeout(600);
+    await measureShift(page);
+    // the header lies over its upper part
+    await button.click({ position: { x: 100, y: 45 } });
+    asked.release();
+
+    await expect(suggestions.getByText("Orders paused")).toBeVisible();
+    await page.waitForTimeout(500);
+    const shift = await page.evaluate(() => window.shiftSincePress);
+    expect.soft(shift, "layout shift").toBeLessThanOrEqual(0.08);
+    expect.soft(await height(), "the suggestions").toBe(before);
+    // the whole sentence is the answer to the press
+    await expect(page.getByRole("alert")).toContainText(
+      "We are not taking any more orders at the moment.",
+    );
+    await expect(
+      page.getByRole("button", { name: PAUSED_BUTTON }),
+    ).toBeVisible();
+  });
+}
 
 test("a guest reads that a dish sold out", async ({ page, request }) => {
   await gotoHydrated(page, "/Menu/");

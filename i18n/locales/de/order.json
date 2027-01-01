@@ -223,7 +223,7 @@
         "saveDetailsFirst": "Bitte zuerst Ihre Angaben speichern",
         "loadingHours": "Lade Öffnungszeiten …",
         "closed": "Wir haben aktuell leider geschlossen",
-        "notAccepting": "Es werden aktuell keine weiteren Bestellungen mehr aufgenommen",
+        "notAccepting": "Gerade keine Bestellungen",
         "shippingBlocked": "{method} ist hier nicht möglich",
         "noPaymentMethod": "Aktuell ist keine Zahlart verfügbar",
         "placeOrder": "Zahlungspflichtig bestellen",
