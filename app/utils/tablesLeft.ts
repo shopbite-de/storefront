@@ -5,6 +5,7 @@
  * whatever was kept under an older one is dropped. In the entry chunk, so it
  * is small.
  */
+import type { Id } from "../../shared/domain";
 import { TABLE_ATTEMPT_KEY } from "./tableAttemptKey";
 
 export const TABLES_LEFT_KEY = "shopbite-tables-left";
@@ -37,10 +38,20 @@ export function leaveTables(): void {
   }
 }
 
-export function hasTableAttempt(): boolean {
+/**
+ * `customer` has logged in, with a request of somebody else in this tab: of
+ * nobody's, which may be the same guest's, the start of the visit stays to
+ * tell that it may have arrived (`tableRequestAttempt.ts`).
+ */
+export function keepTableAttemptOf(customer: Id): void {
   try {
-    return !!sessionStorage.getItem(TABLE_ATTEMPT_KEY);
+    const { owner, option, left, request } = JSON.parse(
+      sessionStorage.getItem(TABLE_ATTEMPT_KEY) ?? "{}",
+    );
+    if (!request || owner === customer) return;
+    const lapsed = owner ? {} : { lapsed: option.startsAt, left };
+    sessionStorage.setItem(TABLE_ATTEMPT_KEY, JSON.stringify(lapsed));
   } catch {
-    return false;
+    // broken or no storage: the form deals with it
   }
 }

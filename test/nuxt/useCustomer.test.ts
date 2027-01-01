@@ -113,9 +113,7 @@ describe("useCustomer", () => {
       mocks.login.mockResolvedValue(gina);
       ask(owner);
       await useCustomer().login("gina@example.de", "geheim-123");
-      await vi.dynamicImportSettled();
-      if (stays) expect(kept()).toContain(stays);
-      else expect(kept()).toBeNull();
+      expect(kept()).toContain(stays ?? "{}");
       if (stays !== "Gina") expect(kept() ?? "").not.toContain("Gina");
     });
   });
