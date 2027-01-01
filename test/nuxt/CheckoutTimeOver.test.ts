@@ -691,10 +691,7 @@ describe("the press on a checkout from the background (#653)", () => {
       try {
         const page = await checkoutAt("12:00");
         await type(page, "23:00");
-        says(
-          page,
-          "Es werden aktuell keine weiteren Bestellungen mehr aufgenommen",
-        );
+        says(page, "Gerade keine Bestellungen");
         expect(label(page)).not.toContain(ASKED);
       } finally {
         state.acceptsOrders = true;

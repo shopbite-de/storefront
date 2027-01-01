@@ -74,15 +74,16 @@ Feature: Ordering
     Then the checkout suggests "Insalata verde"
     But the restaurant pauses ordering as I place the order at the <place> of the screen
     Then I am told the restaurant takes no orders right now
-    And the page did not jump since the press
+    And the page has hardly moved
     And the checkout says that "Insalata verde" cannot be added for now
     And no order is placed
 
     Examples:
-      | screen  | place  |
-      | phone   | top    |
-      | phone   | bottom |
-      | desktop | top    |
+      | screen      | place  |
+      | phone       | top    |
+      | phone       | bottom |
+      | small-phone | header |
+      | desktop     | top    |
 
   @memory-only
   Scenario Outline: Ordering is paused for a while as the guest reads, on a <screen>
@@ -92,11 +93,11 @@ Feature: Ordering
     When I go to the checkout
     Then the checkout suggests "Insalata verde"
     When the restaurant pauses ordering while I read the suggestions
-    Then the page did not jump meanwhile
+    Then the page has hardly moved
     And the checkout says that "Insalata verde" cannot be added for now
     When the restaurant takes orders again
     Then the checkout suggests "Insalata verde"
-    And the page did not jump meanwhile
+    And the page has hardly moved
     When I add the suggestion "Insalata verde"
     Then "Insalata verde" is in my order
 

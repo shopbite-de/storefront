@@ -371,18 +371,19 @@ When(
 
 /** At the button: above the screen the browser would scroll along. */
 When("a notice pushes the order button down", async ({ page }) => {
-  await orderButton(page).evaluate((button) => {
+  // its text while ordering is paused, too
+  const button = page.getByRole("button", {
+    name: /^(Zahlungspflichtig bestellen|Gerade keine Bestellungen)$/,
+  });
+  await button.evaluate((button) => {
     const notice = document.createElement("div");
     notice.style.height = "300px";
     button.before(notice);
   });
 });
 
-Then(
-  /^the page did not jump (?:since the press|meanwhile)$/,
-  async ({ page }) => {
-    await page.waitForTimeout(500);
-    const shift = await page.evaluate(() => window.shiftSincePress);
-    expect(shift, "layout shift").toBeLessThanOrEqual(0.1);
-  },
-);
+Then("the page did not jump since the press", async ({ page }) => {
+  await page.waitForTimeout(500);
+  const shift = await page.evaluate(() => window.shiftSincePress);
+  expect(shift, "layout shift").toBeLessThanOrEqual(0.1);
+});

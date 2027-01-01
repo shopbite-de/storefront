@@ -34,7 +34,8 @@ When(
     await scrollTo(button, place);
     await page.waitForTimeout(600);
     await measureShift(page);
-    await button.click();
+    // its lower part: the header may lie over the upper one
+    await button.click({ position: { x: 100, y: 45 } });
     await expect.poll(asked.sent).toBeGreaterThan(0);
     asked.release();
   },
@@ -74,6 +75,13 @@ When(
     await waitForHydration(page);
   },
 );
+
+/** Below the limit of 0.1, with room for a shop's own texts and fonts. */
+Then("the page has hardly moved", async ({ page }) => {
+  await page.waitForTimeout(500);
+  const shift = await page.evaluate(() => window.shiftSincePress);
+  expect(shift, "layout shift").toBeLessThanOrEqual(0.08);
+});
 
 When("the restaurant takes orders again", async ({ backend }) => {
   await backend.change({ acceptsOrders: true });

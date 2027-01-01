@@ -27,7 +27,7 @@ const dishes = computed(() =>
 // may be a minute old. The states are the table in CartUpsell.test.ts.
 const isLive = ref(false);
 onMounted(async () => {
-  // shares the checkout's own request when that is still on its way
+  // mostly a request of its own: the checkout's has been answered by then
   await refresh({ dedupe: "defer" });
   isLive.value = true;
 });
@@ -61,18 +61,21 @@ function add(dish: Dish) {
     aria-labelledby="cart-upsell-title"
     class="flex flex-col gap-1 rounded-sb-card bg-sb-muted p-4 font-body text-sb-ink"
   >
-    <!-- in the line of the title: it pushes nothing down -->
-    <div class="flex flex-wrap items-baseline justify-between gap-x-3">
-      <h3
-        id="cart-upsell-title"
-        class="text-xs font-bold tracking-[0.14em] text-sb-accent uppercase"
-      >
-        {{ $t("order.upsell.title") }}
-      </h3>
-      <p v-if="!acceptsOrders" :id="pausedId" class="text-xs font-semibold">
-        {{ $t("order.upsell.paused") }}
-      </p>
-    </div>
+    <!-- paused: in the place of the title, since both do not fit into one line
+         on a small phone in every language, and a second one moves the page -->
+    <h3
+      id="cart-upsell-title"
+      :class="
+        acceptsOrders
+          ? 'text-xs font-bold tracking-[0.14em] text-sb-accent uppercase'
+          : 'sr-only'
+      "
+    >
+      {{ $t("order.upsell.title") }}
+    </h3>
+    <p v-if="!acceptsOrders" :id="pausedId" class="text-xs font-semibold">
+      {{ $t("order.upsell.paused") }}
+    </p>
     <ul class="flex flex-col">
       <li
         v-for="dish in dishes"

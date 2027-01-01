@@ -739,6 +739,18 @@ Feature: Mutants of the behaviour scenarios
     When I go to the checkout
     Then "Insalata verde" is in my order
 
+  @fail
+  Scenario: M285 a page that moved said to have stayed
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my screen is a phone's
+    When I go to the checkout
+    And I enter my details as a guest
+    But the restaurant pauses ordering as I place the order at the top of the screen
+    Then I am told the restaurant takes no orders right now
+    When a notice pushes the order button down
+    Then the page has hardly moved
+
   # --- the store status while ordering is paused
 
   @fail

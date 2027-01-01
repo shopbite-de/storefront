@@ -142,6 +142,7 @@ export const SCREENS = {
   // lower than the order card
   laptop: { width: 1280, height: 720 },
   phone: { width: 390, height: 664 },
+  "small-phone": { width: 375, height: 553 },
   "narrow-phone": { width: 320, height: 568 },
   "wide-phone": { width: 412, height: 915 },
 };
@@ -289,20 +290,23 @@ declare global {
   }
 }
 
-export type ButtonPlace = "top" | "bottom";
+export type ButtonPlace = "top" | "bottom" | "header";
 
 /**
  * What a shift counts depends on how much of the page below is on the
- * screen: the most with the button right below the header.
+ * screen: the most with the button right below the header, or partly under
+ * it ("header").
  */
 export const scrollTo = (button: Locator, place: ButtonPlace) =>
   button.evaluate((element, place) => {
     const { top, bottom } = element.getBoundingClientRect();
     const header = document.querySelector("header")!.getBoundingClientRect();
-    window.scrollBy({
-      top: place === "top" ? top - header.bottom - 8 : bottom - innerHeight + 8,
-      behavior: "instant",
-    });
+    const by = {
+      top: top - header.bottom - 8,
+      header: top - header.bottom + 20,
+      bottom: bottom - innerHeight + 8,
+    };
+    window.scrollBy({ top: by[place], behavior: "instant" });
   }, place);
 
 /** Adds up what moves on the page from here on. */
