@@ -32,7 +32,7 @@ export function useRowFocus(
       const target =
         candidate.querySelector<HTMLElement>("[data-dish-name]") ??
         candidate.querySelector<HTMLElement>("button:not(:disabled)");
-      if (target) return target.focus();
+      if (target) return focusInSight(target);
     }
     emptied();
   }

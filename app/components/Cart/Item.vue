@@ -77,7 +77,7 @@ const handleRemoveItem = () => {
       <h3
         data-dish-name
         tabindex="-1"
-        class="rounded-sb-control text-base font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sb-focus"
+        class="scroll-my-[5px] rounded-sb-control text-base font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sb-focus"
       >
         <span v-if="!withQuantityInput" class="tabular-nums"
           >{{ quantity }}×
