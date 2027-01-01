@@ -3,6 +3,7 @@ name: Behaviour test mutants (memory)
 # test/bdd/mutants/lastStepReporter.ts checks it), which shows that each
 # assertion of the behaviour tests can fail for its own reason. Nightly and
 # on demand; run it by hand (`pnpm test:bdd:mutants`) when steps change.
+# The mutants run in parts, like the behaviour tests in ci.yaml.
 on:
   schedule:
     - cron: '0 3 * * *'
@@ -11,14 +12,23 @@ on:
 permissions:
   contents: read
 
+# of the workflow, not of the job: the parts would cancel each other
+concurrency:
+  group: bdd-mutants-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   mutants:
-    name: Behaviour test mutants (memory)
-    timeout-minutes: 30
+    name: Behaviour test mutants (memory), part ${{ matrix.part }}
+    # all mutants of a server share its one backend, so each part has a build
+    # and a server of its own and one worker. A mutant takes 7 to 8 s; for
+    # more parts change only the list (1, 2, 3, ...)
+    timeout-minutes: 20
     runs-on: ubuntu-latest
-    concurrency:
-      group: bdd-mutants-${{ github.event_name }}-${{ github.ref }}
-      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5]
     env:
       NUXT_PUBLIC_STORE_URL: 'http://localhost:3005'
       PORT: '3005'
@@ -50,11 +60,30 @@ jobs:
       - name: Mutants
         env:
           CI: 'true'
-        run: pnpm test:bdd:mutants
+        run: pnpm test:bdd:mutants --shard=${{ matrix.part }}/${{ strategy.job-total }}
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: bdd-mutants-results
+          name: bdd-mutants-results-${{ matrix.part }}
           path: test-results/
           retention-days: 14
+
+  mutants-result:
+    name: Behaviour test mutants (memory)
+    # one result for all parts. It always runs, so that a part that was
+    # cancelled or skipped makes it fail
+    needs: [mutants]
+    if: ${{ always() }}
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every part passed
+        env:
+          RESULT: ${{ needs.mutants.result }}
+        run: |
+          echo "All parts together: $RESULT"
+          if [ "$RESULT" != success ]; then
+            echo "::error::A part of the mutants failed, was cancelled or did not run ($RESULT)"
+            exit 1
+          fi
