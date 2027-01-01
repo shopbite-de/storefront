@@ -110,6 +110,28 @@ export type Reservation = Readonly<{
 export type RequestedReservation = Reservation & Readonly<{ code: string }>;
 
 /**
+ * A reservation in the account of the customer who was logged in when asking
+ * (#746). Without the code of its link.
+ */
+export type AccountReservation = Reservation &
+  Readonly<{
+    /** Opens nothing without the login of its customer. */
+    id: Id;
+    /** It can still be cancelled, or the visit goes on. */
+    isUpcoming: boolean;
+  }>;
+
+/** What is to come first, the next visit at the top; then the latest. */
+export type AccountReservationPage = Readonly<{
+  reservations: readonly AccountReservation[];
+  /** Both count all pages. */
+  total: number;
+  upcoming: number;
+  page: number;
+  limit: number;
+}>;
+
+/**
  * A reservation this device keeps, as last known, for the way back to its
  * page. `off`: the restaurant has switched reservations off.
  */

@@ -7,7 +7,7 @@ import {
   type TableOptions,
   type TableRequest,
 } from "../../shared/domain";
-import type { Backend } from "../../server/ports";
+import type { Backend, BackendSession } from "../../server/ports";
 
 /** A restaurant open 12:00 to 22:00 every day, in domain terms. */
 export type ReservationScenario = Readonly<{
@@ -31,6 +31,14 @@ export type ReservationFixture = Readonly<{
     wait: (minutes: number) => void;
     /** The restaurant switches the online requests off. */
     switchOff: () => void;
+    /** It has no reservations at all any more. */
+    closeBook: () => void;
+    /** The backend keeps no reservations in accounts. */
+    forgetAccounts: () => void;
+    /** A new device of this customer, logged in. */
+    customer: (name: string) => Promise<BackendSession>;
+    /** A session without an account. */
+    visitor: (who?: "a guest" | "an ended login") => BackendSession;
     received: () => readonly TableRequest[];
   };
 }>;

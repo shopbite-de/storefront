@@ -139,6 +139,7 @@ export function createMemoryBackend(
       holidays: seed.shop.holidays,
     }),
     tables: () => seed.tables ?? [],
+    customerOf: (token) => customer.accounts.customerOf(token),
     now: options.now,
   });
   options.desk?.(desk);
