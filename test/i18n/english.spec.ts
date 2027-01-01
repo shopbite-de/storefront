@@ -392,7 +392,7 @@ test("a guest reads that a dish sold out", async ({ page, request }) => {
 });
 
 test("a guest chooses between lunch and dinner", async ({ page, request }) => {
-  // it is 12:xx (test/bdd/seam)
+  // it is about 12:41 (test/bdd/seam)
   const hours = await request.patch("/api/_test/scenario", {
     data: {
       openingHours: [

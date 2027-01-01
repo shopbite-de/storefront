@@ -3,7 +3,7 @@
  * seam, never in a production build: see `modules/test-seams.ts`).
  *
  * Time is made deterministic without a fake clock: the restaurant's time
- * zone is chosen so that its local time reads 12:40 as the scenario begins
+ * zone is chosen so that its local time reads 12:41 as the scenario begins
  * (an offset such as `+02:17`), and the opening hours are set around that.
  * Server (ordering window, order placement) and browser (wished time, status
  * pill) both compute in the restaurant's time zone, so they agree, and a
@@ -91,24 +91,29 @@ export type RestaurantScenario = Readonly<{
   tables?: readonly number[];
 }>;
 
-/** Open 10:00–22:00, around the restaurant's 12:40. */
+/** Open 10:00–22:00, around the restaurant's 12:41. */
 export const OPEN_HOURS: ScenarioHours = { from: "10:00", to: "22:00" };
 
 const WEEK: Weekday[] = [1, 2, 3, 4, 5, 6, 7];
 const HH_MM = /^([01]\d|2[0-4]):[0-5]\d$/;
 
 /**
- * When every scenario begins, in minutes of the restaurant's day: 12:40. Far
+ * When every scenario begins, in minutes of the restaurant's day: 12:41. Far
  * enough from 13:00, when one restaurant opens (`opens-soon`), that it is
  * still closed after the steps before that (#740). And after 12:15: by the
  * wished time alone the kitchen would start then with a pickup for that
  * opening, so an earlier scenario does not see that it waits (#707).
+ *
+ * Not at 12:40: wished times are 5 minutes apart, and with 15 or 30 minutes
+ * of lead time the earliest one would be 12:55 or 13:10 to the minute, so
+ * too early as soon as the minute turns. From 12:41 on it stays the same
+ * (13:00 and 13:15) until the end of 12:45, longer than a scenario takes.
  */
-const BEGINS_AT = 12 * 60 + 40;
+const BEGINS_AT = 12 * 60 + 41;
 
-/** The zone, as an offset from UTC, in which `now` reads 12:40. */
+/** The zone, as an offset from UTC, in which `now` reads 12:41. */
 export function middayTimeZone(now: Date): TimeZone {
-  // -11:19 … +12:40
+  // -11:18 … +12:41
   const offset = BEGINS_AT - (now.getUTCHours() * 60 + now.getUTCMinutes());
   const two = (part: number) => String(Math.floor(part)).padStart(2, "0");
   const size = Math.abs(offset);

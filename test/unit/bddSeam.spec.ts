@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { demoSeed } from "../../server/adapters/memory";
+import { earliestWishedTime, leadTime } from "../../shared/domain";
 import { wantsTestSeams } from "../../modules/test-seams";
 import {
   middayTimeZone,
@@ -24,12 +25,32 @@ const localTime = (zone: string, at: Date) =>
   }).format(at);
 
 describe("behaviour test seam: the scenario's restaurant", () => {
-  it("begins at 12:40 in its time zone at every minute of the day (#740)", () => {
+  it("begins at 12:41 in its time zone at every minute of the day (#740)", () => {
     for (let minute = 0; minute < 24 * 60; minute++) {
       const at = new Date(Date.UTC(2026, 10, 24, 0, minute, 59));
-      expect(localTime(middayTimeZone(at), at), at.toISOString()).toBe("12:40");
+      expect(localTime(middayTimeZone(at), at), at.toISOString()).toBe("12:41");
     }
   });
+
+  it.each([15, 30])(
+    "keeps its earliest time with %i minutes of lead time for 4 minutes (#740)",
+    (minutes) => {
+      const begin = new Date("2026-11-24T10:30:59Z");
+      const shop = scenarioShop(demoSeed().shop, {}, middayTimeZone(begin));
+      const earliest = (at: Date) =>
+        earliestWishedTime(at, leadTime(minutes), {
+          timeZone: shop.config.timeZone,
+          openingHours: shop.openingHours,
+          holidays: shop.holidays,
+        });
+      for (let passed = 1; passed <= 4; passed++) {
+        expect(
+          earliest(new Date(begin.getTime() + passed * 60_000)),
+          `after ${passed} minutes`,
+        ).toEqual(earliest(begin));
+      }
+    },
+  );
 
   it("is open 10:00–22:00 and takes orders unless the scenario says otherwise", () => {
     const shop = scenarioShop(demoSeed().shop, {}, "Etc/GMT-2");

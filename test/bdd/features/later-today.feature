@@ -1,5 +1,5 @@
-# The memory restaurant's clock reads 12:xx. The quickstart's is Berlin's: at
-# night no second opening of the day is left.
+# The memory restaurant's clock begins at 12:41. The quickstart's is Berlin's:
+# at night no second opening of the day is left.
 @memory-only
 Feature: An order for a later opening today
   A restaurant with lunch and dinner takes orders for the evening at noon

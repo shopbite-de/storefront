@@ -167,7 +167,7 @@ Then("the page says that it is prepared in time", async ({ page }) => {
   await expect(page.getByText("bereiten sie jetzt vor")).toHaveCount(0);
 });
 
-// 12:xx plus 6:20: after 18:15, the kitchen's start for 19:15 (30 minutes of
+// 12:41 plus 6:20: after 18:15, the kitchen's start for 19:15 (30 minutes of
 // delivery, 30 for the kitchen)
 When("it is time to cook my order", async ({ page }) => {
   await page.evaluate(() => {
@@ -189,7 +189,7 @@ Then("the page does not say that the kitchen has started", async ({ page }) => {
   ).toHaveCount(0);
 });
 
-// 12:xx plus an hour: after 13:00
+// 12:41 plus an hour: after 13:00
 When("the restaurant opens", async ({ page }) => {
   await page.evaluate(() => {
     const { seen } = window as unknown as { seen: { told: number } };
@@ -312,7 +312,7 @@ Then("I am told that I order now for after the opening", async ({ page }) => {
   );
 });
 
-// 12:xx plus an hour: after 13:00, and an hour before lunch ends
+// 12:41 plus an hour: after 13:00, and before lunch ends at 14:30
 When(
   "I leave the checkout open until the restaurant has opened",
   async ({ page }) => {
@@ -356,7 +356,7 @@ Then(
   },
 );
 
-/** Only for the page: 12:xx plus 2:30 is after 14:00. */
+/** Only for the page: 12:41 plus 2:30 is after 14:30. */
 async function endLunch(page: Page) {
   await letTimePass(page, 2.5 * HOUR_MS);
 }
@@ -377,7 +377,7 @@ Then("my details are asked for at the same place", async ({ page, world }) => {
   expect(Math.abs(moved), "pixels moved by").toBeLessThanOrEqual(1);
 });
 
-// 12:xx plus 6:00: after 17:30
+// 12:41 plus 6:00: after 17:30
 When("I leave the checkout open until dinner has begun", async ({ page }) => {
   await waitForHydration(page);
   await letTimePass(page, 6 * HOUR_MS);
