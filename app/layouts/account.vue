@@ -33,7 +33,6 @@ const { isLoggedIn, hasReservations, logout } = useCustomer();
 // late: then it changes with the next page, not below the guest's finger.
 const { isShown, load: loadReservations } = useAccountReservations();
 const showsReservations = ref(isShown.value);
-const isAboutTables = () => isCurrent(LINKS[2]!.current);
 watch(
   () => route.path,
   () => {
@@ -51,8 +50,8 @@ onMounted(() => {
     navigateTo({ name: "anmelden" });
     return;
   }
-  // its own pages ask themselves
-  if (!hasReservations.value || isAboutTables()) return;
+  // the list asks itself, and for the page it shows
+  if (!hasReservations.value || isCurrent(["konto-reservierungen"])) return;
   loadReservations().catch((error) =>
     console.error(
       "[account] reservations",

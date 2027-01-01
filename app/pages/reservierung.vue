@@ -139,7 +139,11 @@ const focusHeading = () => nextTick(() => heading.value?.focus());
       <TableRequestCallButton block />
     </template>
     <ReservationKept v-else-if="isChoosing" variant="list" />
-    <ReservationView v-else-if="isShown" :status="status" @moved="focusHeading">
+    <ReservationView
+      v-else-if="isShown"
+      :status="status"
+      :move-focus="focusHeading"
+    >
       <template #keep><ReservationKeepLink :code="code" /></template>
       <template #forget>
         <ReservationForget

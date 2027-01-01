@@ -45,7 +45,7 @@ onMounted(() => {
     <ReservationView
       v-if="!problem || problem === 'failed'"
       :status="status"
-      @moved="focusHeading"
+      :move-focus="focusHeading"
     />
     <template v-else>
       <div
