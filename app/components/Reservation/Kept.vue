@@ -9,8 +9,9 @@ import type { KeptReservation } from "../../../shared/domain";
  * nowhere. A chunk of its own: only a guest with a table loads it.
  *
  * The bar is mounted on every page while this device keeps one, also where it
- * shows nothing (the pages about tables have the list; none is known while
- * the restaurant takes no tables): it asks how they stand.
+ * shows nothing (the pages about tables have a list, those in the account
+ * have theirs, where the same table would look like a second one; none is
+ * known while the restaurant takes no tables): it asks how they stand.
  */
 const props = defineProps<{ variant: "bar" | "list" }>();
 addReservationMessages();
@@ -23,9 +24,14 @@ const { kept, isEnded, refresh, dropTold } = useKeptReservations();
 
 const open = computed(() => kept.value.filter((one) => !isEnded(one)));
 const route = useRoute();
+const ABOUT_TABLES = [
+  "reservieren",
+  "reservierung",
+  "konto-reservierungen",
+  "konto-reservierung-id",
+];
 const rows = computed(() => {
-  const isAboutTables =
-    route.name === "reservieren" || route.name === "reservierung";
+  const isAboutTables = ABOUT_TABLES.includes(String(route.name));
   if (props.variant === "bar" && isAboutTables) return [];
   if (props.variant === "list") return kept.value;
   return (open.value.length ? open.value : kept.value).slice(0, 1);

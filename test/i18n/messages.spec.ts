@@ -42,6 +42,11 @@ const WORDS = {
       "/zahlung-und-versand",
       "/gibt-es-nicht",
     ],
+    accountPages: [
+      "/konto",
+      "/konto/reservierungen",
+      "/konto/reservierung/unbekannt",
+    ],
     add: /^In den Warenkorb/,
     cart: (count: number) =>
       count === 1 ? "Warenkorb, 1 Artikel" : `Warenkorb, ${count} Artikel`,
@@ -71,6 +76,11 @@ const WORDS = {
       "/terms",
       "/delivery-and-payment",
       "/does-not-exist",
+    ],
+    accountPages: [
+      "/account",
+      "/account/reservations",
+      "/account/reservations/unknown",
     ],
     add: /^Add to basket/,
     cart: (count: number) =>
@@ -128,6 +138,34 @@ test("no page shows a message key or an unfilled placeholder", async ({
     expect(raw(htmlText(html)), `server HTML of ${path}`).toEqual([]);
     await gotoHydrated(page, path);
     expect(raw(await pageText(page)), `${path} after hydration`).toEqual([]);
+  }
+});
+
+test("no account page about tables shows one either", async ({ page }) => {
+  await gotoHydrated(page, "/");
+  const words = await localeOf(page);
+  const headers = { origin: new URL(page.url()).origin };
+  const registered = await page.request.post("/api/account/register", {
+    headers,
+    data: {
+      email: `i18n-${Date.now()}@example.com`,
+      password: "a-long-password-1",
+      firstName: "Erika",
+      lastName: "Muster",
+      billingAddress: {
+        street: "Musterstraße 1",
+        postalCode: "12345",
+        city: "Musterstadt",
+        phone: "0123456789",
+      },
+    },
+  });
+  expect(registered.ok(), await registered.text()).toBe(true);
+  for (const path of words.accountPages) {
+    await gotoHydrated(page, path);
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await page.waitForLoadState("networkidle");
+    expect(raw(await pageText(page)), path).toEqual([]);
   }
 });
 

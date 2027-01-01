@@ -25,9 +25,9 @@ const router = useRouter();
 const link = ref(route.hash.slice(1));
 const code = ref(link.value);
 const status = useReservation(code);
-const { reservation, problem, cancelProblem } = status;
+const { problem } = status;
 const { config } = useShopConfig();
-const { visitTime, hasPhone, orCall } = useReservationWords();
+const { hasPhone, orCall } = useReservationWords();
 
 const heading = useTemplateRef<HTMLElement>("heading");
 const answered = useState<(RequestedReservation & FollowedReservation) | null>(
@@ -119,29 +119,7 @@ const notFound = computed(() =>
     : orCall(t("reservation.status.unknown.text"), "withQuestions"),
 );
 const isShown = computed(() => !problem.value || problem.value === "failed");
-const isEnded = computed(() =>
-  ["declined", "cancelled", "over"].includes(reservation.value?.state ?? ""),
-);
-
-const isAsking = ref(false);
 const focusHeading = () => nextTick(() => heading.value?.focus());
-const what = computed(() => {
-  const { startsAt, timeZone, day, people } = reservation.value ?? {};
-  if (!startsAt || !timeZone || !day || !people) return "";
-  return t("reservation.cancel.text", {
-    when: visitTime(startsAt, day, timeZone),
-    people: t("reservation.shared.people", people),
-  });
-});
-function ask() {
-  cancelProblem.value = null;
-  isAsking.value = true;
-}
-async function cancel() {
-  if (!(await status.cancel())) return;
-  isAsking.value = false;
-  void focusHeading();
-}
 </script>
 
 <template>
@@ -161,66 +139,16 @@ async function cancel() {
       <TableRequestCallButton block />
     </template>
     <ReservationKept v-else-if="isChoosing" variant="list" />
-    <template v-else-if="isShown">
-      <SbLoadFailed
-        v-if="problem === 'failed'"
-        :title="$t('reservation.shared.failedTitle')"
-        :text="$t('reservation.status.failedText')"
-        :loading="status.isLoading.value"
-        @retry="status.reload"
-        @leave="focusHeading"
-      />
-      <ReservationStatus
-        v-else
-        :reservation="reservation"
-        :kept="status.keptId.value"
-      />
-      <p v-if="cancelProblem === 'tooLate'" role="alert" class="font-semibold">
-        {{ orCall($t("reservation.cancel.tooLate")) }}
-      </p>
-      <!-- about as high in the end as before it, so that the footer stays -->
-      <div class="flex min-h-[26rem] flex-col gap-6">
-        <template v-if="!isEnded">
-          <!-- its room is there before the answer and after the last chance -->
-          <div class="min-h-[47px]">
-            <SbButton
-              v-if="reservation?.canCancel"
-              variant="secondary"
-              block
-              @click="ask"
-              >{{
-                $t(
-                  reservation.state === "confirmed"
-                    ? "reservation.cancel.reservation"
-                    : "reservation.cancel.request",
-                )
-              }}</SbButton
-            >
-          </div>
-          <ReservationKeepLink :code="code" />
-          <TableRequestCallButton block />
-          <ReservationForget
-            v-if="status.keptId.value"
-            :id="status.keptId.value"
-            @forgotten="letGo"
-          />
-        </template>
-        <template v-else>
-          <div
-            v-if="config?.reservations"
-            class="flex flex-col gap-3 rounded-sb-card bg-sb-muted p-5"
-          >
-            <p class="text-[17px] font-semibold">
-              {{ $t("reservation.status.another") }}
-            </p>
-            <SbButton variant="secondary" block :to="{ name: 'reservieren' }">{{
-              $t("reservation.status.newRequest")
-            }}</SbButton>
-          </div>
-          <TableRequestCallButton block />
-        </template>
-      </div>
-    </template>
+    <ReservationView v-else-if="isShown" :status="status" @moved="focusHeading">
+      <template #keep><ReservationKeepLink :code="code" /></template>
+      <template #forget>
+        <ReservationForget
+          v-if="status.keptId.value"
+          :id="status.keptId.value"
+          @forgotten="letGo"
+        />
+      </template>
+    </ReservationView>
     <template v-else>
       <!-- in a card like the one before it: wider text would be the LCP, and
            only the browser knows that the link has no code -->
@@ -243,22 +171,5 @@ async function cancel() {
       :to="{ name: 'reservieren' }"
       >{{ $t("reservation.status.newRequest") }}</SbButton
     >
-    <SbConfirmDialog
-      v-model:open="isAsking"
-      :title="$t('reservation.cancel.title')"
-      :description="what"
-      :confirm-label="$t('reservation.cancel.confirm')"
-      :cancel-label="$t('reservation.cancel.keep')"
-      :loading="status.isCancelling.value"
-      @confirm="cancel"
-    >
-      <p
-        v-if="cancelProblem === 'failed'"
-        role="alert"
-        class="rounded-sb-control border-[1.5px] border-sb-danger p-4 text-sm"
-      >
-        {{ $t("reservation.cancel.failed") }}
-      </p>
-    </SbConfirmDialog>
   </div>
 </template>

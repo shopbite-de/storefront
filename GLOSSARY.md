@@ -284,6 +284,10 @@ _Avoid_: token, tracking link
 A reservation the guest's device remembers until the visit is over, so that its page is found without the link. Taking it off the device leaves the reservation itself as it is.
 _Avoid_: saved, stored, remembered booking
 
+**Account reservation** ("Meine Reservierungen"):
+A reservation that was asked for by a logged-in customer and so belongs to the account, which shows and cancels it on every device without its link.
+_Avoid_: booking history, linked reservation
+
 **Table option** ("Freie Zeit"):
 A time near the wished one at which a table is free; it holds nothing.
 _Avoid_: slot

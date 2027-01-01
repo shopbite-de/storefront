@@ -16,8 +16,9 @@ import { readSmallBody } from "./requestBody";
  * Table requests behind the BFF (#714): `/api/reservations/*`. All are POST
  * with a JSON body, reads too: the code of a reservation is a secret and
  * must stand in no address, and the options depend on the moment. Private,
- * same-origin, no session is read or created: what this device keeps has
- * cookies of its own (`keptReservations.ts`). The backend's limits see the
+ * same-origin, no session is created or changed: what this device keeps has
+ * cookies of its own (`keptReservations.ts`), and only the request reads
+ * whose login it is (`accountReservations.ts`). The backend's limits see the
  * visitor through the address chain. Whether guests can ask is the backend's
  * decision alone: 409 `reservations_off` while they cannot.
  */

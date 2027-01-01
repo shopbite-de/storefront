@@ -53,6 +53,7 @@ beforeEach(async () => {
     ...(await import("../../server/utils/visitorSession")),
     ...(await import("../../server/utils/reservationRoutes")),
     ...(await import("../../server/utils/keptReservations")),
+    ...(await import("../../server/utils/accountReservations")),
     useBackend: () => backend,
     useRuntimeConfig: () => ({
       shopBite: { feature: leftover },
@@ -204,7 +205,8 @@ describe("table requests behind the BFF (#714)", () => {
         reservations: { ...backend.reservations, [method]: send },
       };
       await post(route, body, { "x-forwarded-for": "203.0.113.7" });
-      expect(send).toHaveBeenCalledWith(expect.anything(), {
+      expect(send).toHaveBeenCalledOnce();
+      expect(send.mock.calls[0]![1]).toEqual({
         forwardedFor: "203.0.113.7, 10.0.0.5",
       });
     },

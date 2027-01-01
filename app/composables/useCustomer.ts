@@ -1,4 +1,9 @@
-import type { Customer, GuestDetails, Orderer } from "../../shared/domain";
+import type {
+  AccountReservationPage,
+  Customer,
+  GuestDetails,
+  Orderer,
+} from "../../shared/domain";
 
 export type RegistrationAnswer = {
   customer: Customer;
@@ -44,6 +49,14 @@ export function useCustomer() {
   // nor who orders (`useCheckoutOrderer`)
   const orderer = useState<Orderer | null | undefined>("checkout-orderer");
   const kept = useState<unknown>("kept-reservations");
+  const reservations = useState<AccountReservationPage | "off" | undefined>(
+    "account-reservations",
+  );
+  // the server marks a customer's answers while the shop has them (#746);
+  // other answers say nothing about it
+  const withReservations = useState<true | undefined>(
+    "account-has-reservations",
+  );
   const forgetKept = () => {
     // also what is still on its way
     noteAllForgotten();
@@ -57,6 +70,10 @@ export function useCustomer() {
       switchAccount();
       addresses.value = null;
       orders.value = null;
+      reservations.value = undefined;
+    }
+    if ((next as { hasReservations?: true } | null)?.hasReservations) {
+      withReservations.value = true;
     }
     customer.value = next;
   };
@@ -99,6 +116,7 @@ export function useCustomer() {
     switchAccount();
     addresses.value = null;
     orders.value = null;
+    reservations.value = undefined;
   }
 
   async function register(
@@ -176,6 +194,11 @@ export function useCustomer() {
     loaded: computed(() => customer.value !== undefined),
     isLoggedIn: computed(() => !!customer.value && !customer.value.guest),
     isGuest: computed(() => customer.value?.guest === true),
+    /** Logged in, and the shop shows table reservations in accounts. */
+    hasReservations: computed(
+      () =>
+        !!customer.value && !customer.value.guest && !!withReservations.value,
+    ),
     refresh,
     login,
     logout,

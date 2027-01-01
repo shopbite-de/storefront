@@ -363,6 +363,43 @@ test("account pages", async ({ page }) => {
   await expectNoSeriousViolations(page, "account-order");
 });
 
+test("tables in the account", async ({ page }) => {
+  await becomeCustomer(page);
+  await gotoHydrated(page, "/konto/reservierungen");
+  await expect(page.getByText("noch kein Tisch")).toBeVisible();
+  await expectNoSeriousViolations(page, "account-tables-empty");
+  await askForTable(page, "2", "19:00");
+  const other = page
+    .getByRole("main")
+    .getByRole("listitem")
+    .getByRole("button");
+  const name = page.getByLabel("Name", { exact: true });
+  await expect(other.first().or(name)).toBeVisible();
+  if (await other.count()) await other.first().click();
+  await expect(name).toHaveValue("Erika Muster");
+  await expectNoSeriousViolations(page, "table-details-from-account");
+  await page.getByRole("button", { name: "Tisch anfragen" }).click();
+  await expect(page.getByRole("main").getByRole("status")).toContainText(
+    "Angefragt",
+  );
+  await gotoHydrated(page, "/konto");
+  await expectNoSeriousViolations(page, "account-overview-tables");
+  await gotoHydrated(page, "/konto/reservierungen");
+  const row = page.getByRole("main").getByRole("link", { name: /2 Personen/ });
+  await expectNoSeriousViolations(page, "account-tables");
+  await row.click();
+  await expect(page.getByRole("main").getByRole("status")).toContainText(
+    "Angefragt",
+  );
+  await expectNoSeriousViolations(page, "account-table");
+  await page.getByRole("button", { name: "Anfrage zurückziehen" }).click();
+  await page.getByRole("button", { name: "Ja, absagen" }).click();
+  await expect(page.getByRole("main").getByRole("status")).toContainText(
+    "Storniert",
+  );
+  await expectNoSeriousViolations(page, "account-table-cancelled");
+});
+
 test("account profile and delete dialog", async ({ page }) => {
   await becomeCustomer(page);
   await gotoHydrated(page, "/konto/profil");

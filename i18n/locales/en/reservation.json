@@ -64,6 +64,7 @@
       "phoneHint": "Only for questions about your request",
       "note": "Request",
       "noteHint": "For example a high chair",
+      "fromAccount": "Your account stays as it is, even if you change something here.",
       "send": "Request this table",
       "sendAgain": "Send again",
       "startOver": "Start over",
@@ -154,6 +155,21 @@
       "forgetConfirm": "No longer show",
       "forgetFailed": "That did not work. Please try again.",
       "forgotten": "This device no longer shows your table. The reservation itself is not cancelled."
+    },
+    "account": {
+      "title": "My reservations",
+      "loading": "Loading reservations …",
+      "failedText": "Your reservations could not be loaded.",
+      "upcoming": "Upcoming",
+      "past": "Past or cancelled",
+      "empty": "There is no table in your account yet.",
+      "which": "These are the tables you requested while logged in.",
+      "pages": "Pages",
+      "page": "Page {page} of {pages}",
+      "previous": "Back",
+      "next": "Next",
+      "all": "All reservations",
+      "unknown": "This reservation is not in your account (any more)."
     }
   }
 }

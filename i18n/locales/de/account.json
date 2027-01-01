@@ -9,6 +9,7 @@
     "nav": {
       "overview": "Übersicht",
       "orders": "Bestellungen",
+      "reservations": "Reservierungen",
       "profile": "Profil",
       "addresses": "Adressen",
       "logout": "Abmelden"
@@ -22,6 +23,9 @@
       "ordersHeading": "Bestellungen",
       "ordersText": "Alle Bestellungen mit Status und Beleg.",
       "viewOrders": "Bestellungen ansehen",
+      "reservationsHeading": "Meine Reservierungen",
+      "reservationsText": "Ihre Tische, auf jedem Gerät.",
+      "viewReservations": "Reservierungen ansehen",
       "manageAddresses": "Adressen verwalten"
     },
     "orders": {

@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { test as base, createBdd } from "playwright-bdd";
 import { backendName, createBackend, type Backend } from "../support/backends";
 
@@ -31,7 +32,12 @@ let counter = 0;
 const unique = () =>
   `${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
-export const test = base.extend<{ backend: Backend; world: World }>({
+export const test = base.extend<{
+  backend: Backend;
+  world: World;
+  /** A browser of its own, next to `page`; closed with the scenario. */
+  otherPage: Page;
+}>({
   // every scenario starts with the open demo restaurant (auto fixture)
   backend: [
     async ({ request }, use, testInfo) => {
@@ -67,6 +73,11 @@ export const test = base.extend<{ backend: Backend; world: World }>({
     },
     { auto: true },
   ],
+  otherPage: async ({ browser, baseURL }, use) => {
+    const context = await browser.newContext({ baseURL });
+    await use(await context.newPage());
+    await context.close();
+  },
   // Playwright reads the fixtures a fixture needs from its first parameter
   // eslint-disable-next-line no-empty-pattern
   world: async ({}, use) => {

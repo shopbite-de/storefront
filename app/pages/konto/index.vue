@@ -21,6 +21,10 @@ onMounted(() => {
     console.error("[account] addresses", domainErrorCode(error) ?? "no answer"),
   );
 });
+// known from the start in most shops, and then there for this visit; what
+// comes late takes the last place: either way it moves nothing
+const { isShown: showsReservations } = useAccountReservations();
+const isEarly = showsReservations.value;
 const sameAddress = computed(
   () =>
     userDefaultShippingAddress.value?.id ===
@@ -66,6 +70,7 @@ const sameAddress = computed(
           $t("account.overview.viewOrders")
         }}</SbButton>
       </section>
+      <ReservationAccountCard v-if="isEarly" />
       <AddressCard
         v-if="userDefaultShippingAddress"
         :address="userDefaultShippingAddress"
@@ -87,6 +92,7 @@ const sameAddress = computed(
         :address="userDefaultBillingAddress"
         :title="$t('account.shared.billingAddress')"
       />
+      <ReservationAccountCard v-if="showsReservations && !isEarly" />
     </div>
   </div>
 </template>

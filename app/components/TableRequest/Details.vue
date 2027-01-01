@@ -25,10 +25,11 @@ const details = defineModel<Record<TableDetailsField, string>>({
 });
 const { t } = useI18n();
 const { visitTime, tableName, orCall } = useReservationWords();
+/** Name and number come from the account (#746), which stays as it is. */
+const { hasReservations } = useCustomer();
 
 // the backend's rules
-const MAX = { name: 100, note: 200, phone: 40 };
-const PHONE = /^\+?[0-9 ()/.-]+$/;
+const MAX = { name: 100, note: 200 };
 
 const errors = ref<Partial<Record<TableDetailsField, string>>>({});
 const form = useTemplateRef<{ $el: HTMLElement }>("form");
@@ -41,11 +42,7 @@ function check() {
   else if (name.trim().length > MAX.name) {
     next.name = t("reservation.details.nameInvalid", { max: MAX.name });
   }
-  if (
-    !PHONE.test(phone.trim()) ||
-    phone.trim().length > MAX.phone ||
-    phone.replace(/\D/g, "").length < 7
-  ) {
+  if (!isTablePhone(phone)) {
     next.phone = t("reservation.details.phoneInvalid");
   }
   if (note.trim().length > MAX.note) {
@@ -145,6 +142,9 @@ const when = computed(() =>
     </p>
     <fieldset :disabled="locked" class="flex flex-col gap-4">
       <legend class="sr-only">{{ $t("reservation.details.title") }}</legend>
+      <p v-if="hasReservations" class="text-sm text-sb-ink-muted">
+        {{ $t("reservation.details.fromAccount") }}
+      </p>
       <SbField
         v-slot="{ id, describedBy, invalid }"
         :label="$t('reservation.details.name')"

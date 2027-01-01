@@ -3,12 +3,17 @@ const route = useRoute();
 
 // Account navigation (#445).
 // By route name: the paths are the shop's locale's (ADR 0002).
-const links = [
+const LINKS = [
   { label: "account.nav.overview", to: { name: "konto" }, current: ["konto"] },
   {
     label: "account.nav.orders",
     to: { name: "konto-bestellungen" },
     current: ["konto-bestellungen", "konto-bestellung-id"],
+  },
+  {
+    label: "account.nav.reservations",
+    to: { name: "konto-reservierungen" },
+    current: ["konto-reservierungen", "konto-reservierung-id"],
   },
   {
     label: "account.nav.profile",
@@ -22,12 +27,38 @@ const links = [
   },
 ];
 const isCurrent = (current: string[]) => current.includes(String(route.name));
-const { isLoggedIn, logout } = useCustomer();
+const { isLoggedIn, hasReservations, logout } = useCustomer();
+
+// Table reservations (#746). Whether the link is there can become known
+// late: then it changes with the next page, not below the guest's finger.
+const { isShown, load: loadReservations } = useAccountReservations();
+const showsReservations = ref(isShown.value);
+const isAboutTables = () => isCurrent(LINKS[2]!.current);
+watch(
+  () => route.path,
+  () => {
+    showsReservations.value = isShown.value;
+  },
+);
+const links = computed(() =>
+  LINKS.filter(
+    ({ to }) => to.name !== "konto-reservierungen" || showsReservations.value,
+  ),
+);
 
 onMounted(() => {
   if (!isLoggedIn.value) {
     navigateTo({ name: "anmelden" });
+    return;
   }
+  // its own pages ask themselves
+  if (!hasReservations.value || isAboutTables()) return;
+  loadReservations().catch((error) =>
+    console.error(
+      "[account] reservations",
+      domainErrorCode(error) ?? "no answer",
+    ),
+  );
 });
 
 watch(isLoggedIn, (newValue) => {
