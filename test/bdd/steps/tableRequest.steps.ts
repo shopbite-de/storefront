@@ -294,10 +294,38 @@ When("I load the page of my request again", async ({ page }) => {
   await page.reload();
 });
 
+/**
+ * Moves in the browser's history and waits until the page has followed: it
+ * does so a frame later (Nuxt lets the browser paint first). Until then it
+ * still shows the step before, and would drop a search begun in between. No
+ * guest is as fast as that (#735).
+ */
+async function travel(page: Page, move: () => Promise<unknown>) {
+  const following = await page.evaluateHandle(() => {
+    const { $router } = (
+      window as unknown as {
+        useNuxtApp: () => {
+          $router: { afterEach: (done: () => void) => () => void };
+        };
+      }
+    ).useNuxtApp();
+    const followed = new Promise<void>((resolve) => {
+      const stop = $router.afterEach(() => {
+        stop();
+        resolve();
+      });
+    });
+    return { followed };
+  });
+  await move();
+  await following.evaluate(({ followed }) => followed);
+}
+
 When("I go back in the browser", async ({ page }) => {
-  // the step gets its entry in the history a moment after it is shown
+  // for the same reason a step has its entry in the history only once it is
+  // painted: before that, "back" would leave the form (#735)
   await page.waitForFunction(() => history.state?.tableStep === "details");
-  await page.goBack();
+  await travel(page, () => page.goBack());
 });
 
 Then("I choose people, day and time again", async ({ page }) => {
@@ -495,7 +523,9 @@ When("I look for a table", ({ page }) => search(page));
 When("I choose {int} people", ({ page }, people: number) =>
   choosePeople(page, people),
 );
-When("I go forward in the browser", ({ page }) => page.goForward());
+When("I go forward in the browser", ({ page }) =>
+  travel(page, () => page.goForward()),
+);
 
 When(
   "I go to the people with the Tab key and choose 4 with the arrow keys",
