@@ -135,7 +135,8 @@
     },
     "upsell": {
       "title": "Dazu passt",
-      "add": "{name} in den Warenkorb"
+      "add": "{name} in den Warenkorb",
+      "paused": "Bestellpause"
     },
     "orderMode": {
       "label": "Bestellart"

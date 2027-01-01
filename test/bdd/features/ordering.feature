@@ -63,6 +63,58 @@ Feature: Ordering
     Then I am told the restaurant takes no orders right now
     And no order is placed
 
+  # only the memory menu has dishes that the checkout suggests
+  @memory-only
+  Scenario Outline: Ordering is paused as the guest presses at the <place> of a <screen>
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my screen is a <screen>'s
+    When I go to the checkout
+    And I enter my details as a guest
+    Then the checkout suggests "Insalata verde"
+    But the restaurant pauses ordering as I place the order at the <place> of the screen
+    Then I am told the restaurant takes no orders right now
+    And the page did not jump since the press
+    And the checkout says that "Insalata verde" cannot be added for now
+    And no order is placed
+
+    Examples:
+      | screen  | place  |
+      | phone   | top    |
+      | phone   | bottom |
+      | desktop | top    |
+
+  @memory-only
+  Scenario Outline: Ordering is paused for a while as the guest reads, on a <screen>
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    And my screen is a <screen>'s
+    When I go to the checkout
+    Then the checkout suggests "Insalata verde"
+    When the restaurant pauses ordering while I read the suggestions
+    Then the page did not jump meanwhile
+    And the checkout says that "Insalata verde" cannot be added for now
+    When the restaurant takes orders again
+    Then the checkout suggests "Insalata verde"
+    And the page did not jump meanwhile
+    When I add the suggestion "Insalata verde"
+    Then "Insalata verde" is in my order
+
+    Examples:
+      | screen  |
+      | phone   |
+      | desktop |
+
+  # the page still knows from the menu that the restaurant took orders
+  @memory-only
+  Scenario: A checkout opened while ordering is paused suggests nothing
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When the restaurant pauses ordering before I go on from the menu to the checkout
+    Then the checkout suggests nothing
+    When the restaurant takes orders again
+    Then the checkout suggests "Insalata verde"
+
   Scenario: The delivery costs change while the guest orders
     Given the restaurant is open
     And a delivery costs "2,50 €"
