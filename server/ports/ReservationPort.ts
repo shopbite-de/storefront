@@ -57,6 +57,11 @@ export interface ReservationPort {
    */
   cancel(code: string, sender: ReservationSender): Promise<Reservation>;
   /**
+   * The id a reservation has in its customer's account, as far as its code
+   * tells without asking; else null. To compare, never to open one.
+   */
+  accountIdOf(code: string): Id | null;
+  /**
    * The customer's. `unauthenticated` without the login of an account;
    * `reservations_off` also for a backend that keeps none in accounts.
    */

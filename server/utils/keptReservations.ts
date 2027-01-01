@@ -2,7 +2,9 @@ import { createHash } from "node:crypto";
 import type { H3Event } from "h3";
 import {
   DomainError,
+  type AccountReservation,
   type FollowedReservation,
+  type Id,
   type KeptReservation,
   type RequestedReservation,
   type Reservation,
@@ -403,37 +405,45 @@ export function refreshKeptReservations(
 }
 
 /**
- * The customer has cancelled `cancelled` in the account (#746), which knows
- * no code: whether this device keeps it, its own codes tell. Each that is open
- * is asked for; the one that is cancelled now, for the same visit, the guest
- * knows about. Answers its id. One without an answer stays, and the bar tells
- * its end once. A device without a kept one asks nothing.
+ * The customer has cancelled `cancelled` in the account (#746), which tells
+ * no code: whether this device keeps it, its own codes tell. Where the
+ * backend reads the id in one (`idOf`), that one it is, and nobody is asked.
+ * Else each that is open is asked for, and the first that is cancelled now,
+ * for the same visit, is taken for it: one at the most, since a second would
+ * be a table whose end the guest does not know. Answers its id. One without
+ * an answer stays, and the bar tells its end once. A device without a kept
+ * one asks nothing.
  */
 export async function endKeptReservations(
   event: H3Event,
-  cancelled: Reservation,
+  cancelled: AccountReservation,
   ask: (code: string) => Promise<Reservation>,
+  idOf: (code: string) => Id | null = () => null,
 ): Promise<string[]> {
+  const open = readShown(event).filter(({ state }) => !ENDED.has(state));
+  const itself = open.find(({ code }) => idOf(code) === cancelled.id);
+  if (itself) {
+    update(event, itself, cancelled, true);
+    return [itself.id];
+  }
   const isSame = ({ state, startsAt, endsAt, people }: Reservation) =>
     state === "cancelled" &&
     people === cancelled.people &&
     Date.parse(startsAt) === Date.parse(cancelled.startsAt) &&
     Date.parse(endsAt) === Date.parse(cancelled.endsAt);
-  const open = readShown(event).filter(({ state }) => !ENDED.has(state));
-  const ended = await Promise.all(
-    open.map(async (kept) => {
-      try {
-        const now = await ask(kept.code);
-        const isIt = isSame(now);
-        update(event, kept, now, isIt);
-        return isIt ? [kept.id] : [];
-      } catch (error) {
+  const answers = await Promise.all(
+    open.map((kept) =>
+      ask(kept.code).catch((error) => {
         learn(event, kept, error);
-        return [];
-      }
-    }),
+        return null;
+      }),
+    ),
   );
-  return ended.flat();
+  const found = answers.findIndex((now) => now && isSame(now));
+  answers.forEach((now, index) => {
+    if (now) update(event, open[index]!, now, index === found);
+  });
+  return open[found] ? [open[found].id] : [];
 }
 
 /** For the page being rendered, from the cookies alone. */

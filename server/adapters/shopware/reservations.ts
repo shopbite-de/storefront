@@ -15,6 +15,7 @@ import { deadline, REQUEST_TIMEOUT_MS } from "./cart";
 import type { ContactTransport } from "./contact";
 import { causeOf, type ShopwareVisitorTools } from "./ordering";
 import { errorCodes, statusOf } from "./request";
+import type { AdapterLog } from "./shop";
 import type { VisitorStoreApi } from "./storeApi";
 
 /*
@@ -152,6 +153,34 @@ function toAccountReservation(
 const PLUGIN = "SHOPBITE__RESERVATION";
 /** The plugin's ids; of another shape there is none. */
 const ID = /^[0-9a-f]{32}$/;
+const ID_BYTES = 16;
+
+/** States of a later plugin that the log has, once each. */
+const unknownStates = new Set<string>();
+const MAX_UNKNOWN_STATES = 20;
+
+/**
+ * The entries whose state this storefront knows. One that a later plugin
+ * adds has no words here: it is left out, and the others stay to be seen.
+ */
+function readable(
+  entries: readonly SwAccountReservation[],
+  log: AdapterLog,
+): SwAccountReservation[] {
+  return entries.filter((entry) => {
+    const { id, state } = entry ?? {};
+    // not the plugin's at all: `toAccountReservation` refuses it
+    if (typeof state !== "string" || !ID.test(id ?? "")) return true;
+    if (RESERVATION_STATES.some((known) => known === state)) return true;
+    if (!unknownStates.has(state) && unknownStates.size < MAX_UNKNOWN_STATES) {
+      unknownStates.add(state);
+      log("Shopware: left out a reservation in a state it cannot read.", {
+        state: state.slice(0, 40),
+      });
+    }
+    return false;
+  });
+}
 const NOT_FOUND = "There is no such reservation.";
 
 /**
@@ -228,10 +257,11 @@ export function createShopwareReservations(
     /** Both are missing without a visitor transport: no accounts then. */
     visitorApi?: VisitorStoreApi;
     visitor?: ShopwareVisitorTools;
+    log?: AdapterLog;
   } = {},
 ): ReservationPort {
   const timeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
-  const { visitorApi, visitor } = options;
+  const { visitorApi, visitor, log = () => {} } = options;
 
   /**
    * The request with the customer's context token, as it is and only here:
@@ -355,11 +385,20 @@ export function createShopwareReservations(
       ask("/status", { code }, sender.forwardedFor, toReservation),
     cancel: (code, sender) =>
       ask("/cancel", { code }, sender.forwardedFor, toReservation),
+    // the plugin begins its codes with the id; should that change, no id fits
+    accountIdOf: (code) => {
+      const bytes = Buffer.from(code, "base64url");
+      return bytes.length > ID_BYTES
+        ? bytes.subarray(0, ID_BYTES).toString("hex")
+        : null;
+    },
     listReservations: (session, page, limit) =>
       askAccount(session, "", { page, limit }, (answer: SwAccountPage) => {
         if (!Array.isArray(answer?.reservations)) unreadable();
         return deepFreeze({
-          reservations: answer.reservations!.map(toAccountReservation),
+          reservations: readable(answer.reservations!, log).map(
+            toAccountReservation,
+          ),
           total: answer.total ?? 0,
           upcoming: answer.upcoming ?? 0,
           page: answer.page ?? page,

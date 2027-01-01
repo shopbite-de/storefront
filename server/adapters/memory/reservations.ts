@@ -448,6 +448,7 @@ export function createMemoryReservations(
       refuseWhenOff();
       return cancelled(byCode(code));
     },
+    accountIdOf: (code) => stored.get(code)?.id ?? null,
     listReservations: async (session, page, limit) => {
       if (isForgetful) {
         throw new DomainError("reservations_off", "There are no accounts.");
