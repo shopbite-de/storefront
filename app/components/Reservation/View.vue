@@ -3,9 +3,14 @@
  * A reservation, how it stands and what the guest can do: the same behind
  * its link (#714) and in the account (#746), which differ in the slots.
  */
-const props = defineProps<{ status: ReturnType<typeof useReservation> }>();
-/** What had the focus is gone: the page's heading takes it. */
-const emit = defineEmits<{ moved: [] }>();
+const props = defineProps<{
+  status: ReturnType<typeof useReservation>;
+  /**
+   * What had the focus is gone: the page's heading takes it. No event, since
+   * a refusal to cancel can take this component off the page as well.
+   */
+  moveFocus: () => void;
+}>();
 
 const { t } = useI18n();
 const { config } = useShopConfig();
@@ -34,7 +39,7 @@ function ask() {
 async function cancel() {
   if (!(await props.status.cancel())) return;
   isAsking.value = false;
-  emit("moved");
+  props.moveFocus();
 }
 </script>
 
@@ -45,7 +50,7 @@ async function cancel() {
     :text="$t('reservation.status.failedText')"
     :loading="isLoading"
     @retry="status.reload"
-    @leave="emit('moved')"
+    @leave="moveFocus"
   />
   <ReservationStatus v-else :reservation="reservation" :kept="keptId" />
   <p v-if="cancelProblem === 'tooLate'" role="alert" class="font-semibold">

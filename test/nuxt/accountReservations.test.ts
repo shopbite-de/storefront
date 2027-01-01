@@ -234,6 +234,30 @@ describe("whether the account shows reservations", () => {
   });
 });
 
+describe("after a reload of one table's page", () => {
+  it.each([
+    ["keeps the way while one is to come", {}, listOf([entry()]), true],
+    [
+      "has none with an older plugin",
+      OFFER,
+      failure("reservations_off"),
+      false,
+    ],
+  ])("the account %s", async (_, takes, says, isThere) => {
+    shop.config = ref(takes);
+    answers[LIST] = says;
+    await mount(AccountLayout, "/konto/reservierung/1");
+    expect(asked()).toBe(1);
+    const next = await mount(AccountLayout, "/konto/bestellungen");
+    expect(text(next).includes("Reservierungen")).toBe(isThere);
+  });
+
+  it("asks once on the list's own page", async () => {
+    await mount(AccountLayout, "/konto/reservierungen");
+    expect(asked()).toBe(0);
+  });
+});
+
 describe("the list", () => {
   const open = (route = "/konto/reservierungen") => mount(ListPage, route);
 
@@ -366,6 +390,34 @@ describe("the list", () => {
   });
 });
 
+describe("a list that was asked for before a cancel", () => {
+  it.each(["with", "without"])(
+    "does not take it back, %s a list before",
+    async (before) => {
+      const [one, other] = [entry("requested"), entry("confirmed")];
+      if (before === "with") {
+        useState("account-reservations").value = listOf([one, other]);
+      }
+      let answer!: (value: unknown) => void;
+      answers[LIST] = () => new Promise((resolve) => (answer = resolve));
+      const { load, note, page } = useAccountReservations();
+      const late = load();
+      note({ ...entry("cancelled"), id: one.id });
+      answer(listOf([one, other], { total: 30, upcoming: 2 }));
+      await late;
+      expect(page.value).toMatchObject({
+        total: 30,
+        upcoming: 1,
+        reservations: [{ state: "cancelled" }, { state: "confirmed" }],
+      });
+      // one that was asked for later knows better
+      answers[LIST] = listOf([one]);
+      await load();
+      expect(page.value?.reservations[0]?.state).toBe("requested");
+    },
+  );
+});
+
 describe("one of them", () => {
   const open = (id: string) => mount(TablePage, `/konto/reservierung/${id}`);
   const dialog = (label: string) =>
@@ -417,6 +469,22 @@ describe("one of them", () => {
       upcoming: 0,
       reservations: [{ id: one.id, state: "cancelled" }],
     });
+  });
+
+  it.each([
+    ["reservations_off", 409, "keine Tischanfragen an"],
+    ["not_found", 404, "In Ihrem Konto gibt es diese Reservierung"],
+  ])("keeps the focus when a cancel answers %s", async (code, status, says) => {
+    const one = entry("requested");
+    answers[`${LIST}/${one.id}`] = one;
+    answers[`${LIST}/${one.id}/cancel`] = failure(code, status);
+    const page = await open(one.id);
+    await button(page, "Anfrage zurückziehen").trigger("click");
+    await flushPromises();
+    dialog("Ja, absagen").click();
+    await flushPromises();
+    expect(text(page)).toContain(says);
+    expect(document.activeElement?.tagName).toBe("H1");
   });
 
   it.each(["unknown", "a b"])("is not there for %j", async (id) => {

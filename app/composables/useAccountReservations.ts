@@ -8,6 +8,26 @@ const LIST_LIMIT_MS = 30_000;
 
 // one list in the browser; the server never loads it
 const order = answerOrder();
+/** What was heard about single ones, for lists that were asked for before. */
+const heard = new Map<string, { at: number; now: AccountReservation }>();
+let clock = 0;
+
+/** `page` with what another answer said about one of them. */
+function withNews(
+  page: AccountReservationPage,
+  now: AccountReservation,
+): AccountReservationPage {
+  const before = page.reservations.find(({ id }) => id === now.id);
+  if (!before) return page;
+  return {
+    ...page,
+    upcoming:
+      page.upcoming - Number(before.isUpcoming) + Number(now.isUpcoming),
+    reservations: page.reservations.map((one) =>
+      one.id === now.id ? now : one,
+    ),
+  };
+}
 
 /**
  * The customer's table reservations (#746), a page at a time, and whether
@@ -38,6 +58,7 @@ export function useAccountReservations() {
    */
   async function load(number = 1): Promise<void> {
     const isNewest = order.ask();
+    const since = clock;
     try {
       const answer = await guardedAccountRead(() =>
         answeredWithin(
@@ -53,7 +74,10 @@ export function useAccountReservations() {
       if (!answer) return;
       // a hotspot's login page answers 200 too
       if (!Array.isArray(answer.reservations)) throw new Error("no answer");
-      if (isNewest()) known.value = answer;
+      if (!isNewest()) return;
+      known.value = [...heard.values()]
+        .filter(({ at }) => at > since)
+        .reduce((list, { now }) => withNews(list, now), answer);
     } catch (error) {
       const code = domainErrorCode(error);
       if (code === "reservations_off") {
@@ -65,21 +89,13 @@ export function useAccountReservations() {
     }
   }
 
-  /** What another answer said about one of them. */
+  /**
+   * What another answer said about one of them, for the list that is there and
+   * for one still on its way, which may be older.
+   */
   function note(now: AccountReservation): void {
-    if (!page.value) return;
-    const before = page.value.reservations.find(({ id }) => id === now.id);
-    if (!before) return;
-    known.value = {
-      ...page.value,
-      upcoming:
-        page.value.upcoming -
-        Number(before.isUpcoming) +
-        Number(now.isUpcoming),
-      reservations: page.value.reservations.map((one) =>
-        one.id === now.id ? now : one,
-      ),
-    };
+    heard.set(now.id, { at: ++clock, now });
+    if (page.value) known.value = withNews(page.value, now);
   }
 
   return {
