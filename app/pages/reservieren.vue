@@ -39,10 +39,19 @@ const request = useTableRequest((reservation) => {
 const { now } = useTableClock(request.preselectAgain);
 const { step, wish, answer, option, details, problem, isLocked } = request;
 
-/** Known to the shop's configuration, which the browser reads live. */
-const offer = computed(() => config.value?.reservations);
+/**
+ * The shop's configuration, which the browser reads live. A read that fails
+ * empties it: what the page knew before stays. The cases are the table in
+ * `test/nuxt/TableRequestConfig.test.ts`.
+ */
+const known = computed<typeof config.value>((last) => config.value ?? last);
+const offer = computed(() => known.value?.reservations);
+/** Without a configuration nobody knows of an offer: no first step then. */
+const isOffered = computed(
+  () => !!offer.value || (!known.value && step.value !== "wish"),
+);
 const none = computed(
-  () => request.none.value ?? (config.value && !offer.value ? "off" : null),
+  () => request.none.value ?? (isOffered.value ? null : "off"),
 );
 const NONE = {
   off: "reservation.none.off",
@@ -52,6 +61,20 @@ const NONE = {
 } as const;
 /** The shop's switch counts at once, but never against an open request. */
 const isOff = computed(() => none.value === "off" && !isLocked.value);
+/** The page began without a configuration: room for what may come with it. */
+const isLate = ref(false);
+/** As long as the server leaves a backend alone that has failed. */
+const ASK_AGAIN_MS = 30_000;
+let asking: ReturnType<typeof setInterval> | undefined;
+onMounted(() => {
+  isLate.value = !known.value;
+  if (!isLate.value) return;
+  asking = setInterval(() => {
+    if (known.value) clearInterval(asking);
+    else if (document.visibilityState === "visible") void refreshShopData();
+  }, ASK_AGAIN_MS);
+});
+onBeforeUnmount(() => clearInterval(asking));
 const shown = computed<TableRequestStep | "none">(() => {
   if (isOff.value) return "none";
   if (step.value === "options" && none.value) return "none";
@@ -107,8 +130,18 @@ const stopFollowing = router.afterEach((to) => {
   });
 });
 onBeforeUnmount(stopFollowing);
-watch(shown, async () => {
+watch([shown, isOff], async ([next], [before, wasOff]) => {
+  if (next === before) return;
+  // the offer has come with the configuration, not by the guest's doing: the
+  // page stays where it is, and the focus unless what had it is gone
+  const hadFocus = page.value?.contains(document.activeElement);
   await nextTick();
+  if (wasOff && next === "wish") {
+    if (hadFocus && !page.value?.contains(document.activeElement)) {
+      heading.value?.focus({ preventScroll: true });
+    }
+    return;
+  }
   heading.value?.focus({ preventScroll: true });
   page.value?.scrollIntoView({ block: "start", behavior: "instant" });
 });
@@ -129,7 +162,11 @@ onMounted(request.resume);
       >
         {{ $t("reservation.form.title") }}
       </h1>
-      <p v-if="!isOff" class="text-sb-ink-muted">
+      <p
+        v-if="!isOff || !known || isLate"
+        class="text-sb-ink-muted"
+        :class="{ invisible: isOff }"
+      >
         {{ $t("reservation.shared.onlyConfirmed") }}
       </p>
     </header>
@@ -145,6 +182,13 @@ onMounted(request.resume);
 
     <template v-if="shown === 'none' && none">
       <p>{{ $t(NONE[none]) }}</p>
+      <p
+        v-if="problem?.kind === 'lapsed'"
+        role="alert"
+        class="rounded-sb-control border-[1.5px] border-sb-danger p-4 text-sm"
+      >
+        {{ notice }}
+      </p>
       <TableRequestCallButton variant="primary" block />
       <SbButton
         v-if="!isOff"

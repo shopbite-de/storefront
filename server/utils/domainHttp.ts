@@ -51,12 +51,17 @@ const STATUS_MESSAGES: Readonly<Record<number, string>> = {
 /**
  * A DomainError as an HTTP error with `data: { code, details }`; its
  * message and cause (backend details) stay in the server log. Other errors
- * (e.g. the 503 of a resilient loader) are returned unchanged.
+ * (e.g. the 503 of a resilient loader) are returned unchanged. A cause that
+ * is only text makes one line in the log, without a stack.
  */
 export function toHttpError(error: unknown): unknown {
   if (!isDomainError(error)) return error;
   const statusCode = DOMAIN_ERROR_STATUS[error.code];
-  if (statusCode >= 500) console.error(`[bff] ${error.code}`, error);
+  if (statusCode >= 500) {
+    if (typeof error.cause === "string") {
+      console.error(`[bff] ${error.code}: ${error.message} ${error.cause}`);
+    } else console.error(`[bff] ${error.code}`, error);
+  }
   return createError({
     statusCode,
     statusMessage: STATUS_MESSAGES[statusCode] ?? "Error",
