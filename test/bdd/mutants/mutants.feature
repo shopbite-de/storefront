@@ -709,6 +709,36 @@ Feature: Mutants of the behaviour scenarios
     When I go to the checkout
     Then the Tab key leads to the buttons of the dish after it
 
+  # --- the suggestions of the checkout while ordering stops
+
+  @fail
+  Scenario: M281 a suggestion in a checkout opened during a pause
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When the restaurant pauses ordering before I go on from the menu to the checkout
+    Then the checkout suggests "Insalata verde"
+
+  @fail
+  Scenario: M282 no suggestions while taking orders
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then the checkout suggests nothing
+
+  @fail
+  Scenario: M283 a suggestion that can be added said to be paused
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then the checkout says that "Insalata verde" cannot be added for now
+
+  @fail
+  Scenario: M284 a suggestion nobody added
+    Given the restaurant is open
+    And my cart holds a "Spaghetti Bolognese"
+    When I go to the checkout
+    Then "Insalata verde" is in my order
+
   # --- the store status while ordering is paused
 
   @fail

@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
 
 mockNuxtImport("useShopConfig", () => () => ({
   acceptsOrders: ref(false),
+  refresh: async () => {},
 }));
 mockNuxtImport("useAddToCart", () => () => ({
   setSelectedDish: vi.fn(),

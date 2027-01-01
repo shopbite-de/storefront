@@ -178,9 +178,12 @@ When("the scripts have loaded", async ({ page }) => {
 });
 
 /** Before a page is open: resizing one shifts its layout, some frames later. */
-Given("my screen is a phone's", async ({ page }) => {
-  await page.setViewportSize(SCREENS.phone);
-});
+Given(
+  /^my screen is a (phone|desktop)'s$/,
+  async ({ page }, screen: "phone" | "desktop") => {
+    await page.setViewportSize(SCREENS[screen]);
+  },
+);
 
 When("my screen is {int} px wide", async ({ page }, width: number) => {
   await page.setViewportSize({ width, height: SCREENS.phone.height });

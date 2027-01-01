@@ -2,11 +2,14 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import type { DataTable } from "playwright-bdd";
 import { Given, Then, When } from "./fixtures";
 import {
+  type ButtonPlace,
   logIn,
   cartWritten,
+  measureShift,
   openCart,
   orderCard,
   SCREENS,
+  scrollTo,
   waitForHydration,
 } from "../support/storefront";
 
@@ -207,34 +210,11 @@ Then("I am told that my cart has changed", async ({ page }) => {
   ).toBeVisible({ timeout: 15_000 });
 });
 
-declare global {
-  interface Window {
-    shiftSincePress?: number;
-    shiftObserver?: PerformanceObserver;
-  }
-}
-
-type ButtonPlace = "top" | "bottom";
-
 const orderButton = (page: Page) =>
   orderCard(page).getByRole("button", {
     name: "Zahlungspflichtig bestellen",
     exact: true,
   });
-
-/**
- * What a shift counts depends on how much of the page below is on the
- * screen: the most with the button right below the header.
- */
-const scrollTo = (button: Locator, place: ButtonPlace) =>
-  button.evaluate((element, place) => {
-    const { top, bottom } = element.getBoundingClientRect();
-    const header = document.querySelector("header")!.getBoundingClientRect();
-    window.scrollBy({
-      top: place === "top" ? top - header.bottom - 8 : bottom - innerHeight + 8,
-      behavior: "instant",
-    });
-  }, place);
 
 /** Presses, with every answer about the cart late, and measures from there. */
 async function pressSlowly(page: Page, button: Locator, place?: ButtonPlace) {
@@ -242,18 +222,7 @@ async function pressSlowly(page: Page, button: Locator, place?: ButtonPlace) {
   if (place) await scrollTo(button, place);
   await expect(button).toBeEnabled();
   await page.waitForTimeout(600);
-  await page.evaluate(() => {
-    window.shiftSincePress = 0;
-    window.shiftObserver?.disconnect();
-    window.shiftObserver = new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) {
-        window.shiftSincePress! += (
-          entry as PerformanceEntry & { value: number }
-        ).value;
-      }
-    });
-    window.shiftObserver.observe({ type: "layout-shift" });
-  });
+  await measureShift(page);
   // slower than the half second in which a shift counts as the guest's own
   await page.route("**/api/cart**", async (route) => {
     await page.waitForTimeout(900);
@@ -409,8 +378,11 @@ When("a notice pushes the order button down", async ({ page }) => {
   });
 });
 
-Then("the page did not jump since the press", async ({ page }) => {
-  await page.waitForTimeout(500);
-  const shift = await page.evaluate(() => window.shiftSincePress);
-  expect(shift, "layout shift").toBeLessThanOrEqual(0.1);
-});
+Then(
+  /^the page did not jump (?:since the press|meanwhile)$/,
+  async ({ page }) => {
+    await page.waitForTimeout(500);
+    const shift = await page.evaluate(() => window.shiftSincePress);
+    expect(shift, "layout shift").toBeLessThanOrEqual(0.1);
+  },
+);

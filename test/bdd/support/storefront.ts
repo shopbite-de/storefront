@@ -281,3 +281,41 @@ export async function hold(page: Page, url: string, method: string) {
   });
   return { sent: () => sent, release };
 }
+
+declare global {
+  interface Window {
+    shiftSincePress?: number;
+    shiftObserver?: PerformanceObserver;
+  }
+}
+
+export type ButtonPlace = "top" | "bottom";
+
+/**
+ * What a shift counts depends on how much of the page below is on the
+ * screen: the most with the button right below the header.
+ */
+export const scrollTo = (button: Locator, place: ButtonPlace) =>
+  button.evaluate((element, place) => {
+    const { top, bottom } = element.getBoundingClientRect();
+    const header = document.querySelector("header")!.getBoundingClientRect();
+    window.scrollBy({
+      top: place === "top" ? top - header.bottom - 8 : bottom - innerHeight + 8,
+      behavior: "instant",
+    });
+  }, place);
+
+/** Adds up what moves on the page from here on. */
+export const measureShift = (page: Page) =>
+  page.evaluate(() => {
+    window.shiftSincePress = 0;
+    window.shiftObserver?.disconnect();
+    window.shiftObserver = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        window.shiftSincePress! += (
+          entry as PerformanceEntry & { value: number }
+        ).value;
+      }
+    });
+    window.shiftObserver.observe({ type: "layout-shift" });
+  });

@@ -135,7 +135,8 @@
     },
     "upsell": {
       "title": "Goes well with it",
-      "add": "Add {name} to basket"
+      "add": "Add {name} to basket",
+      "paused": "Orders paused"
     },
     "orderMode": {
       "label": "Order type"
