@@ -3,11 +3,11 @@
  * seam, never in a production build: see `modules/test-seams.ts`).
  *
  * Time is made deterministic without a fake clock: the restaurant's time
- * zone is chosen so that its local time reads 12:xx right now (an
- * `Etc/GMT±N` zone), and the opening hours are set around that. Server
- * (ordering window, order placement) and browser (wished time, status
+ * zone is chosen so that its local time reads 12:40 as the scenario begins
+ * (an offset such as `+02:17`), and the opening hours are set around that.
+ * Server (ordering window, order placement) and browser (wished time, status
  * pill) both compute in the restaurant's time zone, so they agree, and a
- * scenario behaves the same at any hour of the day the suite runs.
+ * scenario behaves the same at any minute of the day the suite runs.
  */
 import {
   money,
@@ -91,21 +91,30 @@ export type RestaurantScenario = Readonly<{
   tables?: readonly number[];
 }>;
 
-/** Open 10:00–22:00, around the restaurant's 12:xx. */
+/** Open 10:00–22:00, around the restaurant's 12:40. */
 export const OPEN_HOURS: ScenarioHours = { from: "10:00", to: "22:00" };
 
 const WEEK: Weekday[] = [1, 2, 3, 4, 5, 6, 7];
 const HH_MM = /^([01]\d|2[0-4]):[0-5]\d$/;
 
-/** The `Etc/GMT±N` zone in which `now` reads 12:xx. */
+/**
+ * When every scenario begins, in minutes of the restaurant's day: 12:40. Far
+ * enough from 13:00, when one restaurant opens (`opens-soon`), that it is
+ * still closed after the steps before that (#740). And after 12:15: by the
+ * wished time alone the kitchen would start then with a pickup for that
+ * opening, so an earlier scenario does not see that it waits (#707).
+ */
+const BEGINS_AT = 12 * 60 + 40;
+
+/** The zone, as an offset from UTC, in which `now` reads 12:40. */
 export function middayTimeZone(now: Date): TimeZone {
-  const offset = 12 - now.getUTCHours(); // -11 … 12
-  // Etc zones count the other way round: Etc/GMT-2 is UTC+2
-  const name =
-    offset === 0
-      ? "Etc/GMT"
-      : `Etc/GMT${offset > 0 ? "-" : "+"}${Math.abs(offset)}`;
-  return timeZone(name);
+  // -11:19 … +12:40
+  const offset = BEGINS_AT - (now.getUTCHours() * 60 + now.getUTCMinutes());
+  const two = (part: number) => String(Math.floor(part)).padStart(2, "0");
+  const size = Math.abs(offset);
+  return timeZone(
+    `${offset < 0 ? "-" : "+"}${two(size / 60)}:${two(size % 60)}`,
+  );
 }
 
 function parseHours(value: unknown): ScenarioHours {

@@ -15,18 +15,19 @@ import {
 } from "../bdd/seam/scenario";
 import { cart } from "../support/cart";
 
-const localHour = (zone: string, at: Date) =>
+const localTime = (zone: string, at: Date) =>
   new Intl.DateTimeFormat("en-GB", {
     timeZone: zone,
     hour: "2-digit",
+    minute: "2-digit",
     hourCycle: "h23",
   }).format(at);
 
 describe("behaviour test seam: the scenario's restaurant", () => {
-  it("reads 12:xx in its time zone at every hour of the day", () => {
-    for (let hour = 0; hour < 24; hour++) {
-      const at = new Date(Date.UTC(2026, 10, 24, hour, 42));
-      expect(localHour(middayTimeZone(at), at), `UTC ${hour}:42`).toBe("12");
+  it("begins at 12:40 in its time zone at every minute of the day (#740)", () => {
+    for (let minute = 0; minute < 24 * 60; minute++) {
+      const at = new Date(Date.UTC(2026, 10, 24, 0, minute, 59));
+      expect(localTime(middayTimeZone(at), at), at.toISOString()).toBe("12:40");
     }
   });
 
