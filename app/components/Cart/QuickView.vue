@@ -59,10 +59,10 @@ watch(rows, (next, before) => {
   }
 });
 
-function read(id: string, index: number) {
+function read(id: string, index: number, press: MouseEvent) {
   const row = list.value?.children[index];
   const next = (row && focusAfterReading(row)) ?? root.value;
-  passFocusOn(next, () => forget(id));
+  passFocusOn(next, () => forget(id), press);
 }
 </script>
 
@@ -80,7 +80,7 @@ function read(id: string, index: number) {
           v-if="gone"
           :change="gone"
           :style="{ minHeight: `${roomOf.get(id) ?? 0}px` }"
-          @read="read(id, index)"
+          @read="read(id, index, $event)"
         />
         <CartItem
           v-else
