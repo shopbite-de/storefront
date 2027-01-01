@@ -57,12 +57,19 @@ export function useCustomer() {
   const withReservations = useState<true | undefined>(
     "account-has-reservations",
   );
+  const forgetReservations = () => {
+    if (reservations.value) reservations.value = undefined;
+  };
+  /** Somebody leaves this device: nothing of their tables stays on it. */
   const forgetKept = () => {
+    leaveTables();
     // also what is still on its way
     noteAllForgotten();
     if (kept.value) kept.value = undefined;
   };
-  const switchTo = (next: Customer | null) => {
+  /** `left`: the mark of `tablesLeft.ts` when `next` was asked for. */
+  const switchTo = (next: Customer | null, left = tablesLeft()) => {
+    seeTablesLeft(left);
     if (orderer.value && orderer.value.customer.id !== next?.id) {
       orderer.value = undefined;
     }
@@ -70,7 +77,14 @@ export function useCustomer() {
       switchAccount();
       addresses.value = null;
       orders.value = null;
-      reservations.value = undefined;
+      forgetReservations();
+      // a request without an answer is not the next one's (#746)
+      if (import.meta.client && next && !next.guest && hasTableAttempt()) {
+        void import("~/utils/tableRequestAttempt").then(
+          ({ keptTableAttempt }) => keptTableAttempt(next.id),
+          () => {}, // the form looks for itself
+        );
+      }
     }
     if ((next as { hasReservations?: true } | null)?.hasReservations) {
       withReservations.value = true;
@@ -78,6 +92,7 @@ export function useCustomer() {
     customer.value = next;
   };
   async function refresh(): Promise<Customer | null> {
+    const left = tablesLeft();
     // during server-side rendering the request's cookie goes along, and a
     // session the read sealed anew comes back with the page
     const answer = await guardedAccountRead((signal) =>
@@ -87,7 +102,7 @@ export function useCustomer() {
     );
     // a login or logout while it ran: that answer is the newer one
     if (!answer) return customer.value ?? null;
-    switchTo(answer.customer);
+    switchTo(answer.customer, left);
     return answer.customer;
   }
 
@@ -116,7 +131,7 @@ export function useCustomer() {
     switchAccount();
     addresses.value = null;
     orders.value = null;
-    reservations.value = undefined;
+    forgetReservations();
   }
 
   async function register(

@@ -1,4 +1,7 @@
-/** A telephone number as the backend takes it with a request for a table. */
+/* Name and number as the backend takes them with a request for a table. */
+
+export const TABLE_NAME_MAX = 100;
+
 export function isTablePhone(text: string): boolean {
   const number = text.trim();
   return (

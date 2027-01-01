@@ -76,6 +76,58 @@ describe("useCustomer", () => {
     expect(customer.value).toBeNull();
   });
 
+  describe("a table request without an answer (#746)", () => {
+    const KEY = "shopbite-table-request";
+    const ask = (owner: string | null) =>
+      sessionStorage.setItem(
+        KEY,
+        JSON.stringify({
+          request: { attemptId: "a".repeat(48), name: "Gina" },
+          option: { startsAt: new Date(Date.now() + 86_400_000).toISOString() },
+          wish: {},
+          owner,
+          left: tablesLeft(),
+          startedAt: Date.now(),
+        }),
+      );
+    const kept = () => sessionStorage.getItem(KEY);
+
+    it("goes with a real logout, also for the other tabs", async () => {
+      const { logout } = useCustomer();
+      const before = tablesLeft();
+      ask(null);
+      await logout(true);
+      expect(kept()).toContain("Gina");
+      expect(tablesLeft()).toBe(before);
+      await logout();
+      expect(kept()).toBeNull();
+      expect(tablesLeft()).not.toBe(before);
+    });
+
+    it.each([
+      ["of another customer", "other", null],
+      ["of nobody", null, "lapsed"],
+      ["of the same customer", "c1", "Gina"],
+    ])("is looked at with a login: %s", async (_, owner, stays) => {
+      useState("customer").value = null;
+      mocks.login.mockResolvedValue(gina);
+      ask(owner);
+      await useCustomer().login("gina@example.de", "geheim-123");
+      await vi.dynamicImportSettled();
+      if (stays) expect(kept()).toContain(stays);
+      else expect(kept()).toBeNull();
+      if (stays !== "Gina") expect(kept() ?? "").not.toContain("Gina");
+    });
+  });
+
+  it("puts nothing about reservations into the page without any", async () => {
+    const { state } = useNuxtApp().payload;
+    delete state["$saccount-reservations"];
+    mocks.customer.mockResolvedValueOnce({ customer: gina });
+    await useCustomer().refresh();
+    expect(Object.keys(state)).not.toContain("$saccount-reservations");
+  });
+
   it("forgets the previous customer's addresses and orders on login and logout", async () => {
     mocks.login.mockResolvedValue(gina);
     mocks.logout.mockResolvedValue(null);

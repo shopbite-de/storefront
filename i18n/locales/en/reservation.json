@@ -79,6 +79,7 @@
       "unanswered": "We do not know whether your request has arrived. Send it again, it only counts once.",
       "unsettled": "We could not withdraw your request. It may have reached us.",
       "lapsed": "We do not know whether your last request has arrived.",
+      "otherLogin": "The login in this browser has changed. Please check your details before you send a request.",
       "limited": "No more requests are possible right now. Please try again in {minutes} minutes.",
       "limitedLong": "No more requests are possible today."
     },

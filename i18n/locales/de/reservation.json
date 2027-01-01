@@ -79,6 +79,7 @@
       "unanswered": "Wir wissen nicht, ob Ihre Anfrage angekommen ist. Senden Sie sie noch einmal, sie zählt nur einmal.",
       "unsettled": "Wir konnten Ihre Anfrage nicht zurückziehen. Sie kann bei uns angekommen sein.",
       "lapsed": "Wir wissen nicht, ob Ihre letzte Anfrage angekommen ist.",
+      "otherLogin": "Die Anmeldung in diesem Browser hat sich geändert. Bitte prüfen Sie Ihre Angaben, bevor Sie anfragen.",
       "limited": "Gerade sind keine weiteren Anfragen möglich. Bitte versuchen Sie es in {minutes} Minuten noch einmal.",
       "limitedLong": "Heute sind keine weiteren Anfragen möglich."
     },

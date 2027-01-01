@@ -8,7 +8,7 @@ import {
   waitForHydration,
 } from "../support/storefront";
 
-async function logOut(page: Page) {
+export async function logOut(page: Page) {
   await gotoHydrated(page, "/konto");
   await Promise.all([
     page.waitForResponse((r) => r.url().includes("/api/account/logout")),

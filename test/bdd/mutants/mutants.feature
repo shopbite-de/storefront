@@ -2307,3 +2307,18 @@ Feature: Mutants of the behaviour scenarios
     And I am a logged-in customer
     When I open my account, and then my orders
     Then the account has a way to my tables
+
+  @fail
+  Scenario: M317 a table said not to be in the account it was asked for with
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I am a logged-in customer
+    And I have asked for a table for 2 tomorrow at "19:00"
+    Then the account in this browser has 0 tables
+
+  @fail
+  Scenario: M318 the heading said to have the focus after a mere reload
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I am a logged-in customer
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I open my table on its page
+    Then the heading of the page has the focus

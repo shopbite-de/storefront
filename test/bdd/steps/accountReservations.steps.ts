@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { escape, gotoHydrated, logIn, register } from "../support/storefront";
+import { logOut } from "./account.steps";
 import { Then, When } from "./fixtures";
 import {
   main,
@@ -196,3 +197,72 @@ When("I log out in another tab", async ({ page }) => {
   });
   expect(answer.ok()).toBe(true);
 });
+
+const post = async (page: Page, path: string, data?: object) => {
+  const { origin } = new URL(page.url());
+  const answer = await page.request.post(path, { headers: { origin }, data });
+  expect(answer.ok(), await answer.text()).toBe(true);
+};
+/** Whoever was logged in here is not any more, and did not log out. */
+const endLogin = (page: Page) =>
+  page.context().clearCookies({ name: /shopbite-session$/ });
+When("{string} logs in, in another tab", async ({ page }, name: string) => {
+  const [firstName, lastName] = name.split(" ");
+  await endLogin(page);
+  await post(page, "/api/account/register", {
+    email: `bdd-${Date.now()}@example.com`,
+    password: "a-long-password-3",
+    firstName,
+    lastName,
+    billingAddress: {
+      street: "Musterweg 2",
+      postalCode: "12345",
+      city: "Musterstadt",
+      phone: "0987654321",
+    },
+  });
+});
+When(
+  "my login ends, and I log in again in another tab",
+  async ({ page, world: { email, password } }) => {
+    await endLogin(page);
+    await post(page, "/api/account/login", { email, password });
+  },
+);
+When("I log out on the account page of another tab", async ({ page }) => {
+  const other = await page.context().newPage();
+  await gotoHydrated(other, "/konto");
+  await logOut(other);
+});
+When("the shop answers again and I open the page for a table", ({ page }) =>
+  openFormAgain(page),
+);
+When(
+  "five minutes pass, the shop answers again and I open the page for a table",
+  async ({ page }) => {
+    await page.clock.fastForward("05:00");
+    await openFormAgain(page);
+  },
+);
+async function openFormAgain(page: Page) {
+  await page.unroute("**/api/reservations");
+  await gotoHydrated(page, "/reservieren");
+}
+Then(
+  /^the account in this browser has (\d+) tables?$/,
+  async ({ page }, count: string) => {
+    const answer = await page.request.get(ROUTE);
+    expect((await answer.json()).total).toBe(Number(count));
+  },
+);
+When("I open my table in the account", async ({ page }) => {
+  await gotoHydrated(page, `/konto/reservierung/${await idOf(page)}`);
+  await expect(state(page)).toContainText("Angefragt");
+});
+When("I open my table on its page", async ({ page }) => {
+  await page.reload();
+  await expect(state(page)).toContainText("Angefragt");
+});
+Then("the heading of the page has the focus", ({ page }) =>
+  expect(main(page).getByRole("heading", { level: 1 })).toBeFocused(),
+);

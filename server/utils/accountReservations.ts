@@ -36,18 +36,44 @@ export function withReservations<C extends Customer | null>(
 }
 
 /**
+ * Whose details the page has sent with a request (`customer`): the id of a
+ * customer, null for nobody's. Undefined when it does not say.
+ */
+export function shownCustomer(body: unknown): Id | null | undefined {
+  const { customer } = body as { customer?: unknown };
+  if (customer === undefined || customer === null) return customer;
+  if (typeof customer === "string" && /^[\w-]{1,64}$/.test(customer)) {
+    return customer;
+  }
+  throw new DomainError("invalid_value", "Invalid customer.");
+}
+
+/**
  * The session a request for a table is sent with, so that it is the
- * customer's who is logged in. Only read: a guest gets no session by it,
- * and no cookie is set that could replace another tab's login.
+ * customer's who is logged in. The session alone says who that is; `shown`,
+ * what the page says, can only prevent it: another customer, or one the page
+ * knew nothing of, is `customer_changed`, and a page that does not say gets
+ * no link. Without a login, or once it has ended, there is none either.
+ *
+ * Only read: a guest gets no session by it, and no cookie is set that could
+ * replace another tab's login.
  */
 export async function requestLogin(
   event: H3Event,
+  shown: Id | null | undefined,
 ): Promise<BackendSession | undefined> {
-  if (!isOn(event)) return undefined;
-  return backendSession(event, useBackend(event).name, {
-    create: false,
-    extend: false,
-  });
+  if (shown === undefined || !isOn(event)) return undefined;
+  const { name, customer } = useBackend(event);
+  const login: BackendSession = {
+    ...(await backendSession(event, name, { create: false, extend: false })),
+    write: async () => {},
+  };
+  const now = await customer.getCustomer(login);
+  if (!now || now.guest) return undefined;
+  if (now.id !== shown) {
+    throw new DomainError("customer_changed", "Somebody else is logged in.");
+  }
+  return login;
 }
 
 const notFound = () =>

@@ -105,9 +105,14 @@ const TITLES = computed(
           : "reservation.none.titleWithoutPhone",
     }) as const,
 );
+/** Something of before, not of the search. */
+const isNews = computed(() =>
+  ["lapsed", "otherLogin"].includes(problem.value?.kind ?? ""),
+);
 /** Below the form: a search that failed, or a request nobody can tell of. */
 const notice = computed(() => {
   const { value } = problem;
+  if (value?.kind === "otherLogin") return t("reservation.details.otherLogin");
   if (value?.kind === "lapsed") {
     return orCall(t("reservation.details.lapsed"), "callFirst");
   }
@@ -199,7 +204,7 @@ onMounted(request.resume);
     <template v-if="shown === 'none' && none">
       <p>{{ $t(NONE[none]) }}</p>
       <p
-        v-if="problem?.kind === 'lapsed'"
+        v-if="isNews"
         role="alert"
         class="rounded-sb-control border-[1.5px] border-sb-danger p-4 text-sm"
       >
@@ -251,7 +256,7 @@ onMounted(request.resume);
         @search="request.findTables"
       />
       <p
-        v-if="problem?.kind === 'lapsed'"
+        v-if="isNews"
         role="alert"
         class="rounded-sb-control border-[1.5px] border-sb-danger p-4 text-sm"
       >
