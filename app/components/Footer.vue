@@ -57,7 +57,7 @@ const columns = computed(() =>
       class="mx-auto flex w-full max-w-(--sb-container) flex-col gap-12 px-4 pt-14 pb-10 sm:px-6 lg:px-8"
     >
       <div
-        class="grid gap-10 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)]"
+        class="grid gap-10 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(17.5rem,1fr)_minmax(22.5rem,1.4fr)]"
       >
         <address class="flex flex-col gap-3 not-italic">
           <h2 id="footer-title" class="font-display text-[28px] leading-none">

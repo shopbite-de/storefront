@@ -221,7 +221,7 @@ test("the footer's store status is as high in every state (#741)", async ({
     const status = page.getByRole("contentinfo").getByRole("status");
     await page.getByRole("contentinfo").scrollIntoViewIfNeeded();
     await expect(status).toBeVisible();
-    for (const width of [320, 360, 390]) {
+    for (const width of [320, 360, 390, 1024, 1060]) {
       await page.setViewportSize({ width, height: 664 });
       const { height } = (await status.boundingBox())!;
       heights[`${state}, ${width} px`] = height;
