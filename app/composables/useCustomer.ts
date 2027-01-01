@@ -79,11 +79,8 @@ export function useCustomer() {
       orders.value = null;
       forgetReservations();
       // a request without an answer is not the next one's (#746)
-      if (import.meta.client && next && !next.guest && hasTableAttempt()) {
-        void import("~/utils/tableRequestAttempt").then(
-          ({ keptTableAttempt }) => keptTableAttempt(next.id),
-          () => {}, // the form looks for itself
-        );
+      if (import.meta.client && next && !next.guest) {
+        keepTableAttemptOf(next.id);
       }
     }
     if ((next as { hasReservations?: true } | null)?.hasReservations) {

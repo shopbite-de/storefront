@@ -498,10 +498,11 @@ export function useTableRequest(
 
   /** After mounting: a request this tab sent has no answer yet. */
   async function resume() {
-    if (!hasTableAttempt()) return;
     // whose page it is comes first
-    if (!loaded.value) await refreshCustomer().catch(() => {});
-    if (isGone) return;
+    if (!loaded.value && keptTableAttempt()) {
+      await refreshCustomer().catch(() => {});
+      if (isGone) return;
+    }
     const kept = keptTableAttempt(account()?.id);
     if (!kept) return;
     if (kept === "lapsed") {
