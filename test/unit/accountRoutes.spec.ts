@@ -117,7 +117,6 @@ async function setup(
     ...accountRoutes,
     ...(await import("../../server/utils/requestBody")),
     ...(await import("../../server/utils/keptReservations")),
-    ...(await import("../../server/utils/accountReservations")),
     ...(await import("../../server/utils/calendarEntry")),
     useBackend: () => backend,
     useRuntimeConfig: () => ({
