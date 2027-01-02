@@ -359,6 +359,8 @@ const TABLE_ANSWERS = [
   "older",
   // the storefront's switch for them is off (#746)
   "hidden",
+  // and the one for the guest's calendar (#747)
+  "uncalendared",
 ] as const;
 export type TableAnswer = (typeof TABLE_ANSWERS)[number];
 

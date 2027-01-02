@@ -38,6 +38,27 @@ import type { Reservation, ReservationState } from "../../shared/domain";
  * | kept                       | answered: still kept     | noted with its state and time    |
  * | kept                       | answered: not kept       | kept no more                     |
  * | kept                       | logout, asked before it  | shown, but not kept again        |
+ *
+ * And the guest's calendar (#747; the server's side is the table in
+ * `test/unit/calendarEntry.spec.ts`). "Taken" is what the server says this
+ * device has taken; without that the page knows only that it offered one:
+ *
+ * | state                      | event                    | the page                         |
+ * | -------------------------- | ------------------------ | -------------------------------- |
+ * | requested                  | confirmed                | offers the entry                 |
+ * | confirmed                  | the answer has no entry  | says nothing (switched off)      |
+ * | confirmed, not taken       | moved by the staff       | offers it, as if for the first   |
+ * | confirmed, taken           | moved by the staff       | offers it and says why           |
+ * | moved, taken again         | comes back               | offers it, says nothing more     |
+ * | confirmed, offered         | cancelled by the guest   | to be deleted by hand            |
+ * | confirmed, offered         | cancelled by the staff   | the same                         |
+ * | confirmed, offered         | cancelled in another tab | the same, on the way back        |
+ * | cancelled, taken           | opened anew              | the same                         |
+ * | cancelled, not taken       | opened anew              | says nothing: no entry is known  |
+ * | never confirmed            | cancelled                | says nothing                     |
+ * | confirmed, offered         | over                     | offers nothing, says nothing     |
+ * | confirmed, offered         | an older read, or none   | stays as it is                   |
+ * | confirmed, offered         | another link in the tab  | begins anew                      |
  */
 const NOW = new Date("2027-01-08T12:00:00Z");
 const CODE = "a".repeat(32);
@@ -381,5 +402,123 @@ describe("one this device keeps", () => {
     expect(status.reservation.value?.state).toBe("confirmed");
     expect(kept()).toBe("");
     expect(status.keptId.value).toBeNull();
+  });
+});
+
+describe("the guest's calendar", () => {
+  const FILE = "/api/reservations/calendar/v1.a.b.c";
+  const withEntry = (
+    state: ReservationState,
+    taken: "same" | "other" | null = null,
+  ) => ({
+    ...reservation(state),
+    calendar: { file: state === "confirmed" ? FILE : null, taken },
+  });
+  const nothing = { file: null, isMoved: false, isLeft: false };
+  const offered = { ...nothing, file: FILE };
+  const left = { ...nothing, isLeft: true };
+  const comeBack = async () => {
+    look("hidden");
+    await wait(60);
+    look("visible");
+    await wait(0);
+  };
+
+  it("offers an entry once the table is confirmed", async () => {
+    fetched.mockResolvedValueOnce(reservation("requested"));
+    const { status } = await opened();
+    expect(status.calendar.value).toEqual(nothing);
+    fetched.mockResolvedValueOnce(withEntry("confirmed"));
+    await wait(15);
+    expect(status.calendar.value).toEqual(offered);
+    expect(status.reservation.value).not.toHaveProperty("calendar");
+    // no answer: as it was
+    fetched.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await comeBack();
+    expect(status.calendar.value).toEqual(offered);
+    fetched.mockResolvedValueOnce(reservation("over"));
+    await comeBack();
+    expect(status.calendar.value).toEqual(nothing);
+  });
+
+  it("says nothing while the shop has it switched off", async () => {
+    fetched.mockResolvedValueOnce(reservation("confirmed"));
+    const { status } = await opened();
+    expect(status.calendar.value).toEqual(nothing);
+    fetched.mockResolvedValueOnce(reservation("cancelled"));
+    await status.cancel();
+    expect(status.calendar.value).toEqual(nothing);
+  });
+
+  it("says that the table was moved until the new time is taken", async () => {
+    fetched.mockResolvedValueOnce(withEntry("confirmed"));
+    const { status } = await opened();
+    for (const [taken, isMoved] of [
+      [null, false],
+      ["same", false],
+      ["other", true],
+      ["same", false],
+    ] as const) {
+      fetched.mockResolvedValueOnce(withEntry("confirmed", taken));
+      await comeBack();
+      expect(status.calendar.value).toEqual({ ...offered, isMoved });
+    }
+  });
+
+  it("says what to delete after a cancel, by whoever it was", async () => {
+    fetched.mockResolvedValueOnce(withEntry("confirmed"));
+    const { status } = await opened();
+    fetched.mockResolvedValueOnce(reservation("cancelled"));
+    await status.cancel();
+    expect(status.calendar.value).toEqual(left);
+    page!.unmount();
+
+    fetched.mockResolvedValueOnce(withEntry("confirmed"));
+    const { status: other } = await opened();
+    fetched.mockResolvedValueOnce(reservation("cancelled"));
+    await comeBack();
+    expect(other.calendar.value).toEqual(left);
+  });
+
+  it("knows after a reload only what this device has taken", async () => {
+    fetched.mockResolvedValueOnce(withEntry("cancelled", "same"));
+    const { status } = await opened();
+    expect(status.calendar.value).toEqual(left);
+    page!.unmount();
+    fetched.mockResolvedValueOnce(reservation("cancelled"));
+    const { status: other } = await opened();
+    expect(other.calendar.value).toEqual(nothing);
+  });
+
+  it("says nothing about a request that was never confirmed", async () => {
+    fetched.mockResolvedValueOnce(reservation("requested"));
+    const { status } = await opened();
+    fetched.mockResolvedValueOnce(reservation("cancelled"));
+    await status.cancel();
+    expect(status.calendar.value).toEqual(nothing);
+  });
+
+  it("takes nothing over to another link", async () => {
+    fetched.mockResolvedValueOnce(withEntry("confirmed"));
+    const { status, link } = await opened();
+    link.value = "b".repeat(32);
+    fetched.mockResolvedValueOnce(reservation("cancelled"));
+    status.open();
+    expect(status.calendar.value).toEqual(nothing);
+    await wait(0);
+    expect(status.calendar.value).toEqual(nothing);
+  });
+
+  it("is not offered by an answer older than a cancel", async () => {
+    fetched.mockResolvedValueOnce(withEntry("confirmed"));
+    const { status } = await opened();
+    let read!: (value: unknown) => void;
+    fetched.mockReturnValueOnce(new Promise((resolve) => (read = resolve)));
+    await comeBack();
+    fetched.mockResolvedValueOnce(reservation("cancelled"));
+    await status.cancel();
+    read(withEntry("confirmed"));
+    await wait(0);
+    expect(status.calendar.value).toEqual(left);
   });
 });

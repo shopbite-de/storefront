@@ -1,0 +1,94 @@
+# the ShopBite plugin's side of a table is not released yet
+@memory-only
+Feature: A confirmed table in the guest's calendar
+  A guest whose table is confirmed takes it into the calendar (#747). The
+  file says nothing that leads to the reservation, and the page says when
+  what stands in the calendar is no longer right.
+
+  Background:
+    Given guests can ask for tables of 2, 4 and 4 online
+
+  Scenario: Confirmed while the guest waits
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    And what the page tells anybody is watched
+    Then no entry for the calendar is offered
+    When the restaurant answers my request with "confirmed"
+    And half a minute passes on the page
+    Then my table is "Bestätigt"
+    And nothing moved on the page
+    When I take the table into my calendar with the keyboard
+    Then the entry is for 2 people tomorrow at "19:00" with 2 reminders
+    And it leads nobody to my reservation
+    And the page stays as it is, with the focus on the button
+    And its code stood in no address, referrer, statistics or message
+
+  Scenario: The staff moves the table
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    And the restaurant answers my request with "confirmed"
+    And I open my confirmed table again
+    When the restaurant answers my request with "moved"
+    And I open my confirmed table again
+    Then the page says nothing about what my calendar has
+    When I take the table into my calendar
+    And the restaurant answers my request with "moved"
+    And I open my confirmed table again
+    Then I am told "In Ihrem Kalender steht noch die alte Zeit"
+    When I take the table into my calendar
+    Then the entry is for 2 people tomorrow at "21:00" with 2 reminders
+    And it is the same entry as before, and newer
+    When I open my confirmed table again
+    Then the page says nothing about what my calendar has
+
+  Scenario: The guest cancels
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    And the restaurant answers my request with "confirmed"
+    And I open my confirmed table again
+    When I take the table into my calendar
+    And I cancel my reservation
+    Then my table is "Storniert"
+    And I am told "Termin im Kalender? Bitte dort selbst löschen."
+    And no entry for the calendar is offered
+
+  Scenario: The restaurant cancels, and the guest comes back later
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    And the restaurant answers my request with "confirmed"
+    And I open my confirmed table again
+    When I take the table into my calendar
+    And the restaurant answers my request with "cancelled"
+    And I come back later with the link of my table
+    Then my table is "Storniert"
+    And I am told "Termin im Kalender? Bitte dort selbst löschen."
+
+  Scenario Outline: A request that is <answer>
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "<answer>"
+    And half a minute passes on the page
+    Then my table is "<title>"
+    And no entry for the calendar is offered
+    And the page says nothing about what my calendar has
+
+    Examples:
+      | answer   | title           |
+      | declined | Abgelehnt       |
+      | expired  | Nicht bestätigt |
+
+  Scenario: In the account it is the same entry
+    Given I am a logged-in customer
+    And I have asked for a table for 2 tomorrow at "19:00"
+    And the restaurant answers my request with "confirmed"
+    And I open my confirmed table again
+    When I take the table into my calendar
+    And I open my confirmed table in the account
+    And I take the table into my calendar
+    Then it is the same entry as before, and newer
+    When the restaurant answers my request with "moved"
+    And I open my confirmed table in the account
+    Then I am told "In Ihrem Kalender steht noch die alte Zeit"
+
+  Scenario: The shop does not offer it
+    Given the shop offers no entries for the calendar
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And half a minute passes on the page
+    Then my table is "Bestätigt"
+    And no entry for the calendar is offered

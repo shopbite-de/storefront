@@ -151,6 +151,49 @@ test("a reservation, its cancellation and an unknown link", async ({
   await expectNoSeriousViolations(page, "reservation-unknown");
 });
 
+test("the calendar entry of a confirmed table", async ({ page }) => {
+  // the restaurant's answers, which nobody gives here
+  let answer = {};
+  await page.route("**/api/reservations/status", async (route) => {
+    const tomorrow = Date.now() + 86_400_000;
+    const at = (hours: number) =>
+      new Date(tomorrow + hours * 3_600_000).toISOString();
+    await route.fulfill({
+      json: {
+        timeZone: "Europe/Berlin",
+        day: at(0).slice(0, 10),
+        startsAt: at(0),
+        endsAt: at(2),
+        people: 2,
+        tables: [{ name: "4", room: "Terrasse" }],
+        answerBy: null,
+        canCancel: true,
+        ...answer,
+      },
+    });
+  });
+  const file = "/api/reservations/calendar/v1.a.b.c";
+  const link = page.getByRole("link", { name: "In den Kalender" });
+  for (const [name, text, given] of [
+    ["offered", "Bestätigt", { taken: null, file }],
+    ["moved", "steht noch die alte Zeit", { taken: "other", file }],
+    ["left", "Bitte dort selbst löschen", { taken: "same", file: null }],
+  ] as const) {
+    const state = given.file ? "confirmed" : "cancelled";
+    answer = { state, calendar: given };
+    await page.goto("about:blank");
+    await gotoHydrated(page, `/reservierung#${"x".repeat(43)}`);
+    await expect(page.getByRole("main").getByRole("status")).toContainText(
+      text,
+    );
+    await expect(link).toHaveCount(given.file ? 1 : 0);
+    if (given.file) {
+      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    await expectNoSeriousViolations(page, `calendar-entry-${name}`);
+  }
+});
+
 test("menu page", async ({ page }) => {
   await gotoHydrated(page, await menuUrl(page));
   await expect(page.locator("main h1")).toBeVisible();

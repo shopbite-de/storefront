@@ -33,6 +33,16 @@
       "faq": "Häufige Fragen",
       "menu": "Speisekarte",
       "morePages": "Weitere Informationen"
+    },
+    "calendar": {
+      "file": "tisch",
+      "title": "Tisch bei {name}",
+      "titleWithoutName": "Tisch im Restaurant",
+      "people": "1 Person | {count} Personen",
+      "start": "Beginn: {day}, {time} Uhr, Ortszeit des Restaurants",
+      "end": "Das Ende ist nur ein Richtwert.",
+      "phone": "Telefon: {phone}",
+      "changes": "Ändert sich etwas, steht es auf der Seite Ihrer Reservierung und nicht in diesem Termin."
     }
   }
 }

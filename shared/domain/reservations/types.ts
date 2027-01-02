@@ -143,6 +143,17 @@ export type KeptReservation = Readonly<{
   startsAt: string;
 }>;
 
-/** `kept`: the id, when this device keeps it; `code` when asked by the id. */
+/** A confirmed table for the guest's calendar (#747). */
+export type CalendarEntry = Readonly<{
+  /** Where its calendar file is; null when it has none (any more). */
+  file: string | null;
+  /** What this device has taken before: for the same time, or another one. */
+  taken: "same" | "other" | null;
+}>;
+
+/**
+ * `kept`: the id, when this device keeps it; `code` when asked by the id;
+ * `calendar`: missing when there is nothing to say about the calendar.
+ */
 export type FollowedReservation = Reservation &
-  Readonly<{ kept?: string; code?: string }>;
+  Readonly<{ kept?: string; code?: string; calendar?: CalendarEntry }>;

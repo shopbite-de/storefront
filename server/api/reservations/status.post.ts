@@ -15,7 +15,12 @@ export default defineEventHandler((event) =>
       const reservation = await followReservation(event, code, () =>
         port.getReservation(code, sender),
       );
-      return isKept ? { ...reservation, code } : reservation;
+      const followed = withCalendarEntry(
+        event,
+        reservation,
+        port.accountIdOf(code) ?? code,
+      );
+      return isKept ? { ...followed, code } : followed;
     },
   ),
 );

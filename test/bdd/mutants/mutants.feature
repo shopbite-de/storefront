@@ -2322,3 +2322,63 @@ Feature: Mutants of the behaviour scenarios
     And I have asked for a table for 2 tomorrow at "19:00"
     When I open my table on its page
     Then the heading of the page has the focus
+
+  @fail
+  Scenario: M319 a confirmed table said to offer no entry
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And I open my confirmed table again
+    Then no entry for the calendar is offered
+
+  @fail
+  Scenario: M320 a cancelled table said to leave nothing to delete
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And I open my confirmed table again
+    And I take the table into my calendar
+    And I cancel my reservation
+    And my table is "Storniert"
+    Then the page says nothing about what my calendar has
+
+  @fail
+  Scenario: M321 the file of a moved table said to have the old time
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And the restaurant answers my request with "moved"
+    And I open my confirmed table again
+    And I take the table into my calendar
+    Then the entry is for 2 people tomorrow at "19:00" with 2 reminders
+
+  @fail
+  Scenario: M322 a file with the code of the table
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    And the file of my table had its code
+    When the restaurant answers my request with "confirmed"
+    And I open my confirmed table again
+    And I take the table into my calendar
+    Then it leads nobody to my reservation
+
+  @fail
+  Scenario: M323 the focus said to be on a button nobody has pressed
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And I open my confirmed table again
+    Then the page stays as it is, with the focus on the button
+
+  @fail
+  Scenario: M324 another table said to be the same entry
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And I open my confirmed table again
+    And I take the table into my calendar
+    And I have asked for a table for 4 tomorrow at "12:00"
+    And the restaurant answers my request with "confirmed"
+    And I open my confirmed table again
+    And I take the table into my calendar
+    Then it is the same entry as before, and newer

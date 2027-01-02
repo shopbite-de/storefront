@@ -133,6 +133,13 @@
       "otherDevice": "Without this link you cannot cancel on another device yourself.",
       "otherDeviceCall": "On another device without this link, please call us and we will cancel for you."
     },
+    "calendar": {
+      "add": "Add to calendar",
+      "moved": "Your visit was moved.",
+      "oldTime": "Your calendar still has the old time.",
+      "again": "Delete the old entry, then add it again.",
+      "left": "Entry in your calendar? Please delete it there."
+    },
     "cancel": {
       "request": "Withdraw request",
       "reservation": "Cancel reservation",

@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { addReservationMessages } from "../../i18n/runtime/reservation";
 import ReservationStatus from "~/components/Reservation/Status.vue";
+import { forgetShopTime } from "~/utils/shopClock";
 import type { Reservation } from "../../shared/domain";
 
 addReservationMessages();
@@ -69,5 +70,57 @@ describe("a reservation on its page (#714)", () => {
     const text = await shown({ state: "confirmed", answerBy: null });
     expect(text).toContain("Bestätigt");
     expect(text).not.toContain("Wir antworten");
+  });
+});
+
+describe("the entry for the calendar (#747)", () => {
+  afterEach(() => vi.useRealTimers());
+  const FILE = "/api/reservations/calendar/v1.a.b.c";
+  const mounted = (
+    values: Partial<Reservation>,
+    calendar?: Partial<{ file: string; isMoved: boolean; isLeft: boolean }>,
+  ) => {
+    forgetShopTime();
+    vi.useFakeTimers({ now: new Date("2027-01-08T12:00:00+01:00") });
+    return mountSuspended(ReservationStatus, {
+      props: {
+        reservation: reservation({ answerBy: null, ...values }),
+        ...(calendar && {
+          calendar: { file: null, isMoved: false, isLeft: false, ...calendar },
+        }),
+      },
+    });
+  };
+  const told = (page: Awaited<ReturnType<typeof mounted>>) =>
+    page.get("[role=status]").text().replace(/\s+/g, " ");
+
+  it("is a link with a name, until the visit begins", async () => {
+    const page = await mounted({ state: "confirmed" }, { file: FILE });
+    const link = page.get("a");
+    expect(link.text()).toBe("In den Kalender");
+    expect(link.attributes("href")).toBe(FILE);
+    expect(told(page)).not.toContain("Kalender");
+    await vi.advanceTimersByTimeAsync(7 * 3_600_000 + 60_000);
+    expect(page.find("a").exists()).toBe(false);
+  });
+
+  it("says in the one live region what is wrong in the calendar", async () => {
+    const moved = await mounted(
+      { state: "confirmed" },
+      { file: FILE, isMoved: true },
+    );
+    expect(told(moved)).toContain("In Ihrem Kalender steht noch die alte Zeit");
+    const left = await mounted({ state: "cancelled" }, { isLeft: true });
+    expect(told(left)).toContain("Bitte dort selbst löschen");
+    expect(left.find("a").exists()).toBe(false);
+  });
+
+  it("changes nothing on the page without one", async () => {
+    for (const state of ["confirmed", "cancelled"] as const) {
+      const without = await mounted({ state });
+      const nothing = await mounted({ state }, {});
+      expect(nothing.html()).toBe(without.html());
+      expect(without.html()).not.toContain("Kalender");
+    }
   });
 });

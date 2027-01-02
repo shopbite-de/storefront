@@ -62,6 +62,7 @@ export const watchShifts = (page: Page) =>
 
 /** The code of the newest request. */
 const codes = new WeakMap<Page, string>();
+export const codeOf = (page: Page) => codes.get(page)!;
 async function askForTable(page: Page, people: number, time: string) {
   await page.setViewportSize(SCREENS.phone);
   await page.clock.install();
@@ -100,7 +101,7 @@ async function somebodyTakes(page: Page, people: number, time: string) {
 }
 let guests = 0;
 
-async function tomorrow(page: Page) {
+export async function tomorrow(page: Page) {
   const { timeZone } = await (
     await page.request.get("/api/shop/config")
   ).json();

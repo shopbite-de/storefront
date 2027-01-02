@@ -33,6 +33,16 @@
       "faq": "Frequently asked questions",
       "menu": "Menu",
       "morePages": "More information"
+    },
+    "calendar": {
+      "file": "table",
+      "title": "Table at {name}",
+      "titleWithoutName": "Table at the restaurant",
+      "people": "1 person | {count} people",
+      "start": "Begins: {day}, {time}, local time of the restaurant",
+      "end": "The end is only a guide.",
+      "phone": "Telephone: {phone}",
+      "changes": "If anything changes, you find it on the page of your reservation and not in this entry."
     }
   }
 }

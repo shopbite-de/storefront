@@ -21,5 +21,5 @@ export default defineEventHandler(async (event) => {
     (code) => reservations.getReservation(code, sender),
     reservations.accountIdOf,
   );
-  return { ...reservation, told };
+  return { ...withCalendarEntry(event, reservation, reservation.id), told };
 });

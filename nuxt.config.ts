@@ -63,6 +63,8 @@ export default defineNuxtConfig({
       feature: {
         // a customer's table reservations in the account (#746)
         accountReservations: false,
+        // a confirmed table for the guest's calendar (#747)
+        calendarEntry: false,
       },
     },
     // The Shopware adapter's Store API (server/adapters/shopware/connection.ts):

@@ -150,6 +150,7 @@ beforeEach(async () => {
     ...(await import("../../server/utils/reservationRoutes")),
     ...(await import("../../server/utils/keptReservations")),
     ...(await import("../../server/utils/accountReservations")),
+    ...(await import("../../server/utils/calendarEntry")),
     useBackend: () => backend,
     useRuntimeConfig: () => ({
       shopBite: { feature },

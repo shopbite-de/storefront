@@ -11,6 +11,12 @@ const props = defineProps<{
   reservation: Reservation | null;
   /** Its id while this device keeps it: an end is told once. */
   kept?: string | null;
+  /** What to say about the guest's calendar (#747). */
+  calendar?: Readonly<{
+    file: string | null;
+    isMoved: boolean;
+    isLeft: boolean;
+  }>;
 }>();
 const { t } = useI18n();
 const { inTheNightTo, visitDay, tableName, orCall } = useReservationWords();
@@ -56,6 +62,15 @@ function wordsOf(state: Reservation["state"]) {
     ? orCall(text, CALL[state])
     : text;
 }
+const now = ref(shopNow());
+followShopClock(() => {
+  now.value = shopNow();
+}, 60_000);
+/** Until the visit begins, on a page that stays open too. */
+const entry = computed(() => {
+  const begins = Date.parse(props.reservation?.startsAt ?? "");
+  return begins > now.value.getTime() ? props.calendar?.file : null;
+});
 const answerBy = computed(() => {
   const { answerBy: until, startsAt, timeZone, day } = props.reservation ?? {};
   if (!until || !timeZone || !startsAt) return null;
@@ -126,6 +141,17 @@ const answerBy = computed(() => {
             $t(`reservation.status.${reservation.state}.title`)
           }}</SbStatusPill>
           <p>{{ wordsOf(reservation.state) }}</p>
+          <!-- a line for each sentence: a paragraph larger than what the
+               server sends would be the largest paint, and a late one. The old
+               entry goes first: Apple adds nothing beside one it has. -->
+          <div v-if="entry && calendar?.isMoved" class="text-sm">
+            <p class="font-semibold">{{ $t("reservation.calendar.moved") }}</p>
+            <p>{{ $t("reservation.calendar.oldTime") }}</p>
+            <p>{{ $t("reservation.calendar.again") }}</p>
+          </div>
+          <p v-else-if="calendar?.isLeft" class="text-sm">
+            {{ $t("reservation.calendar.left") }}
+          </p>
         </div>
       </div>
       <div
@@ -140,9 +166,28 @@ const answerBy = computed(() => {
         <p>{{ wordsOf(state) }}</p>
       </div>
     </div>
-    <!-- its room stays when the answer is there -->
-    <p :class="['text-sm text-sb-ink-muted', !answerBy && 'invisible']">
-      {{ answerBy ?? $t("reservation.status.answerBy", { when: "" }) }}
-    </p>
+    <div class="grid items-center">
+      <!-- its room stays when the answer is there -->
+      <p
+        :class="[
+          'col-start-1 row-start-1 text-sm text-sb-ink-muted',
+          !answerBy && 'invisible',
+        ]"
+      >
+        {{ answerBy ?? $t("reservation.status.answerBy", { when: "" }) }}
+      </p>
+      <!-- Ways to be reminded, in that room: the margins take what a button is
+           higher, so that nothing moves when the restaurant confirms. A link
+           to another document: the page and its focus stay, and the browser
+           hands the file on. -->
+      <div
+        v-if="entry"
+        class="col-start-1 row-start-1 -my-3 flex flex-wrap gap-3"
+      >
+        <SbButton variant="tint" :to="entry" external>{{
+          $t("reservation.calendar.add")
+        }}</SbButton>
+      </div>
+    </div>
   </section>
 </template>
