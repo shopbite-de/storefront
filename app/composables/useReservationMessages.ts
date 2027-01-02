@@ -33,15 +33,19 @@ export function useReservationMessages(
     () => void status.reload(),
   );
 
-  /** What will come: no reminder that may not come any more. */
-  const what = computed(() => {
-    const { state: stands, startsAt = "", answerBy } = reservation.value ?? {};
+  /** Which reminders will come: none that may not come any more. */
+  const left = computed(() => {
+    const { startsAt = "", answerBy } = reservation.value ?? {};
     // there is none before the answer, which may take that long
     const from = Math.max(now.value.getTime(), Date.parse(answerBy ?? "") || 0);
     const hours = (Date.parse(startsAt) - from) / HOUR_MS;
-    const left = hours > 24 ? "both" : hours > 2 ? "one" : "none";
-    const answer = stands === "confirmed" ? "confirmed" : "requested";
-    return t(`reservation.messages.${answer}.${left}`);
+    return hours > 24 ? "both" : hours > 2 ? "one" : "none";
+  });
+  /** What will come. */
+  const what = computed(() => {
+    const isConfirmed = reservation.value?.state === "confirmed";
+    const answer = isConfirmed ? "confirmed" : "requested";
+    return t(`reservation.messages.${answer}.${left.value}`);
   });
   const isSwitch = computed(
     () => state.value === "off" || state.value === "on",
@@ -69,6 +73,8 @@ export function useReservationMessages(
     isBusy,
     hasFailed,
     isSwitch,
+    /** A reminder may still come, not only an answer or a change. */
+    reminds: computed(() => left.value !== "none"),
     what,
     instead,
     // the button keeps the focus while it is busy: no `disabled`

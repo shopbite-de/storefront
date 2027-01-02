@@ -70,7 +70,7 @@ async function askForTable(page: Page, people: number, time: string) {
   await lookFor(page, people, time);
   await enterDetails(page);
   await sendButton(page).click();
-  await expect(state(page)).toContainText("Angefragt");
+  await expect(state(page)).toContainText("Anfrage ist da");
   codes.set(page, new URL(page.url()).hash.slice(1));
   await waitForHydration(page);
   await watchShifts(page);
@@ -176,13 +176,15 @@ Then("my table is {string}", async ({ page }, title: string) => {
 Then("I start at the top of the page", async ({ page }) => {
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await expect(
-    main(page).getByRole("heading", { level: 1, name: "Ihr Tisch" }),
+    main(page).getByRole("heading", { level: 1, name: "Anfrage ist da" }),
   ).toBeFocused();
 });
 
 Then("I read when the restaurant answers", async ({ page }) => {
   await expect(
-    main(page).getByText(/^\s*Wir antworten bis .*\d\d:\d\d\sUhr\.\s*$/),
+    main(page)
+      .getByText(/^\s*Wir antworten bis .*\d\d:\d\d\sUhr\.\s*$/)
+      .filter({ visible: true }),
   ).toBeVisible();
 });
 
@@ -191,7 +193,7 @@ Then(
   async ({ page }) => {
     await expect(
       main(page).getByText(
-        "Bewahren Sie den Link zu dieser Seite auf. Wir schicken keine E-Mail.",
+        "Wir schicken keine E-Mail. Mit dem Link finden Sie diese Seite wieder.",
       ),
     ).toBeVisible();
     await page
@@ -393,7 +395,7 @@ When("I confirm the cancellation again", ({ page }) =>
 );
 
 Then("I can ask for another table", async ({ page }) => {
-  await main(page).getByRole("link", { name: "Neuen Tisch anfragen" }).click();
+  await main(page).getByRole("link", { name: "Neu anfragen" }).click();
   await expect(
     main(page).getByRole("button", { name: "Freie Tische zeigen" }),
   ).toBeVisible();
@@ -488,7 +490,7 @@ When("I open the page of my request on a slow phone", async ({ page }) => {
   await askForTable(page, 2, "19:00");
   await onSlowPhone(page);
   await page.reload();
-  await expect(state(page)).toContainText("Angefragt");
+  await expect(state(page)).toContainText("Anfrage ist da");
   await page.waitForTimeout(500);
 });
 
@@ -980,18 +982,6 @@ Then("I see {string} without scrolling", async ({ page }, name: string) => {
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   const { y, height } = (await button.boundingBox())!;
   expect(y + height).toBeLessThanOrEqual(PHONE_SCREEN.height);
-  // a button with an edge, but not the filled one of a main action
-  const { border, fill } = await button.evaluate((element) => {
-    const { borderTopColor, backgroundColor } = getComputedStyle(element);
-    return { border: borderTopColor, fill: backgroundColor };
-  });
-  const NONE = "rgba(0, 0, 0, 0)";
-  expect(border).not.toBe(NONE);
-  expect(fill).toBe(
-    await main(page)
-      .getByRole("button", { name: /^Link kopier(en|t)$/ })
-      .evaluate((element) => getComputedStyle(element).backgroundColor),
-  );
 });
 When(
   "I press {string} and think better of it",
@@ -1037,7 +1027,7 @@ When("I open the link on another device", async ({ page }) => {
 });
 Then("the other device shows my table, and keeps none", async ({ page }) => {
   const other = others.get(page)!;
-  await expect(state(other)).toContainText("Angefragt");
+  await expect(state(other)).toContainText("Anfrage ist da");
   await expect(
     main(other).getByRole("button", { name: /auf diesem Gerät/i }),
   ).toHaveCount(0);
@@ -1309,8 +1299,8 @@ When("I open the address my table had", async ({ page, world }) => {
 });
 
 When(
-  "I close the browser and come back to the page of my table on a phone held sideways",
-  ({ page }) => comeBack(page, STATUS, SMALL["phone held sideways"]),
+  "I close the browser and come back to the page of my table, which I have magnified four times",
+  ({ page }) => comeBack(page, STATUS, { width: 320, height: 150 }),
 );
 const endOnPage = (page: Page, end: string) =>
   main(page).getByText(end, { exact: true }).locator("visible=true");

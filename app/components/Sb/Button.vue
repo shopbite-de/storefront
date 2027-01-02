@@ -8,7 +8,7 @@ import type { RouteLocationRaw } from "vue-router";
  */
 const props = withDefaults(
   defineProps<{
-    variant?: "primary" | "secondary" | "tint" | "ghost";
+    variant?: "primary" | "secondary" | "tint" | "ghost" | "quiet";
     size?: "md" | "lg";
     to?: RouteLocationRaw;
     type?: "button" | "submit" | "reset";
@@ -46,6 +46,9 @@ const VARIANTS = {
   tint: "bg-sb-primary-tint text-sb-primary-ink border-transparent hover:brightness-95",
   ghost:
     "bg-transparent text-sb-primary-ink border-transparent hover:bg-sb-muted",
+  // a way out beside what the page is for
+  quiet:
+    "bg-transparent text-sb-ink border-transparent underline underline-offset-4 hover:bg-sb-muted",
 } as const;
 
 const classes = computed(() => [

@@ -113,7 +113,7 @@ test("a reservation, its cancellation and an unknown link", async ({
   await page.getByLabel("Telefon", { exact: true }).fill("030 1234567");
   await page.getByRole("button", { name: "Tisch anfragen" }).click();
   await expect(page.getByRole("main").getByRole("status")).toContainText(
-    "Angefragt",
+    "Anfrage ist da",
   );
   await expectNoSeriousViolations(page, "reservation");
   // found again without its link
@@ -127,7 +127,7 @@ test("a reservation, its cancellation and an unknown link", async ({
   }
   await kept.getByRole("link").click();
   await expect(page.getByRole("main").getByRole("status")).toContainText(
-    "Angefragt",
+    "Anfrage ist da",
   );
   await page
     .getByRole("button", { name: "Auf diesem Gerät nicht mehr anzeigen" })
@@ -151,86 +151,158 @@ test("a reservation, its cancellation and an unknown link", async ({
   await expectNoSeriousViolations(page, "reservation-unknown");
 });
 
-test("the calendar entry of a confirmed table", async ({ page }) => {
-  // the restaurant's answers, which nobody gives here
-  let answer = {};
-  await page.route("**/api/reservations/status", async (route) => {
-    const tomorrow = Date.now() + 86_400_000;
-    const at = (hours: number) =>
-      new Date(tomorrow + hours * 3_600_000).toISOString();
-    await route.fulfill({
-      json: {
-        timeZone: "Europe/Berlin",
-        day: at(0).slice(0, 10),
-        startsAt: at(0),
-        endsAt: at(2),
-        people: 2,
-        tables: [{ name: "4", room: "Terrasse" }],
-        answerBy: null,
-        canCancel: true,
-        ...answer,
-      },
-    });
-  });
-  const file = "/api/reservations/calendar/v1.a.b.c";
-  const link = page.getByRole("link", { name: "In den Kalender" });
-  for (const [name, text, given] of [
-    ["offered", "Bestätigt", { taken: null, file }],
-    ["moved", "vielleicht noch der alte Termin", { taken: "other", file }],
-    ["left", "Bitte dort selbst löschen", { taken: "same", file: null }],
-  ] as const) {
-    const state = given.file ? "confirmed" : "cancelled";
-    answer = { state, calendar: given };
+/** The restaurant's answers, which nobody gives here; the last one counts. */
+async function answerTables(page: Page) {
+  let answer: object | number = {};
+  const startsAt = new Date(Date.now() + 2 * 86_400_000).toISOString();
+  await page.route("**/api/reservations/status", (route) =>
+    typeof answer === "number"
+      ? route.fulfill({
+          status: answer,
+          json: { data: { code: "not_found" } },
+        })
+      : route.fulfill({
+          json: {
+            timeZone: "Europe/Berlin",
+            day: startsAt.slice(0, 10),
+            startsAt,
+            endsAt: new Date(Date.parse(startsAt) + 7_200_000).toISOString(),
+            people: 2,
+            tables: [{ name: "4", room: "Terrasse" }],
+            answerBy: null,
+            canCancel: true,
+            ...answer,
+          },
+        }),
+  );
+  return async (next: object | number) => {
+    answer = next;
     await page.goto("about:blank");
     await gotoHydrated(page, `/reservierung#${"x".repeat(43)}`);
-    await expect(page.getByRole("main").getByRole("status")).toContainText(
-      text,
-    );
-    await expect(link).toHaveCount(given.file ? 1 : 0);
-    if (given.file) {
-      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  };
+}
+const ENTRY = "/api/reservations/calendar/v1.a.b.c";
+const TICKETS = {
+  requested: [{ state: "requested", messages: true }, "Anfrage ist da"],
+  expired: [{ state: "expired", messages: true }, "Nicht bestätigt"],
+  confirmed: [
+    { state: "confirmed", messages: true, file: ENTRY },
+    "Ihr Tisch ist reserviert",
+  ],
+  moved: [
+    { state: "confirmed", messages: true, file: ENTRY, taken: "other" },
+    "Ihr Tisch ist reserviert",
+  ],
+  declined: [{ state: "declined", canCancel: false }, "Abgelehnt"],
+  cancelled: [
+    { state: "cancelled", canCancel: false, taken: "same" },
+    "Storniert",
+  ],
+  over: [{ state: "over", canCancel: false }, "Vorbei"],
+} as const;
+const answerOf = ({
+  messages,
+  file,
+  taken,
+  ...rest
+}: {
+  messages?: boolean;
+  file?: string;
+  taken?: string;
+  state: string;
+  canCancel?: boolean;
+}) => ({
+  ...rest,
+  ...(messages && { messages: { key: "k", calendar: true } }),
+  calendar: { file: file ?? null, taken: taken ?? null },
+});
+
+test("the ticket of a table, in every state", async ({ page }) => {
+  test.slow();
+  const open = await answerTables(page);
+  // what stands below the head band, below the tiles, and the last of these
+  const call = page.getByRole("main").getByRole("link", { name: /^Anrufen/ });
+  const cancel = page.getByRole("button", { name: /stornieren|zurückziehen/ });
+  const places = new Map<string, Map<string, string[]>>();
+  const note = (what: string, at: number, state: string) => {
+    const seen = places.get(what) ?? new Map<string, string[]>();
+    const y = String(Math.round(at));
+    places.set(what, seen.set(y, [...(seen.get(y) ?? []), state]));
+  };
+  for (const [state, [given, title]] of Object.entries(TICKETS)) {
+    await open(answerOf(given));
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    await expectNoSeriousViolations(page, `ticket-${state}`);
+    await page.evaluate(() => document.fonts.ready);
+    for (const [width, text] of [
+      [320, "100%"],
+      [360, "100%"],
+      [412, "100%"],
+      [1280, "100%"],
+      [320, "200%"],
+      [1280, "200%"],
+    ] as const) {
+      const size = `${width} px, text ${text}`;
+      await page.setViewportSize({ width, height: 900 });
+      const isWide = await page.evaluate((fontSize) => {
+        const root = document.documentElement;
+        root.style.fontSize = fontSize;
+        return document.querySelector("main")!.scrollWidth > root.clientWidth;
+      }, text);
+      expect(isWide, `${state}, ${size}: scrolls sideways`).toBe(false);
+      const tiles = page.locator("main .border-dashed").locator("a, button");
+      for (const tile of await tiles.all()) {
+        const { width: wide, height } = (await tile.boundingBox())!;
+        expect(Math.min(wide, height), size).toBeGreaterThanOrEqual(44);
+        // no word is cut
+        const isCut = await tile.evaluate(
+          (el) => el.scrollWidth > el.clientWidth,
+        );
+        expect(isCut, `${state}, ${size}: a tile's word is cut`).toBe(false);
+      }
+      // the ticket cuts what is wider than it
+      const cut = await page.locator("main section").evaluate((ticket) => {
+        const { right } = ticket.getBoundingClientRect();
+        const range = document.createRange();
+        return [...ticket.querySelectorAll("p, h1")]
+          .filter((el) => !el.closest(".sr-only"))
+          .filter((el) => {
+            range.selectNodeContents(el);
+            return range.getBoundingClientRect().right > right - 1;
+          })
+          .map((el) => el.textContent);
+      });
+      expect(cut, `${state}, ${size}: cut`).toEqual([]);
+      // very large text on a very small screen: a word more takes a line more
+      if (width === 320 && text === "200%") continue;
+      const box = (await call.boundingBox())!;
+      note(`${size}: the telephone`, box.y, state);
+      if (await cancel.count()) {
+        note(`${size}: to cancel`, (await cancel.boundingBox())!.y, state);
+      }
     }
-    await expectNoSeriousViolations(page, `calendar-entry-${name}`);
+  }
+  for (const [what, ys] of places) {
+    expect([...ys], `${what} moves`).toHaveLength(1);
   }
 });
 
-test("an entry and what is said about it move nothing", async ({ page }) => {
-  let answer = {};
-  const startsAt = new Date(Date.now() + 86_400_000).toISOString();
-  await page.route("**/api/reservations/status", (route) =>
-    route.fulfill({
-      json: {
-        timeZone: "Europe/Berlin",
-        day: startsAt.slice(0, 10),
-        startsAt,
-        endsAt: new Date(Date.parse(startsAt) + 7_200_000).toISOString(),
-        people: 2,
-        tables: [],
-        answerBy: null,
-        canCancel: true,
-        ...answer,
-      },
-    }),
-  );
-  const file = "/api/reservations/calendar/v1.a.b.c";
-  const cancel = page.getByRole("button", { name: /stornieren|zurückziehen/ });
-  for (const width of [360, 412, 1280]) {
-    await page.setViewportSize({ width, height: 900 });
-    const places = [];
-    for (const given of [
-      { state: "requested", calendar: { file: null, taken: null } },
-      { state: "confirmed", calendar: { file, taken: null } },
-      { state: "confirmed", calendar: { file, taken: "other" } },
-    ]) {
-      answer = given;
-      await page.goto("about:blank");
-      await gotoHydrated(page, `/reservierung#${"x".repeat(43)}`);
-      await expect(cancel).toBeVisible();
-      await page.evaluate(() => document.fonts.ready);
-      places.push((await cancel.boundingBox())!.y);
-    }
-    expect(new Set(places).size, `${width}: ${places.join(", ")}`).toBe(1);
+test("the ways into the calendar", async ({ page }) => {
+  const open = await answerTables(page);
+  await open(answerOf(TICKETS.confirmed[0]));
+  const tile = page
+    .getByRole("main")
+    .getByRole("link", { name: "In den Kalender" });
+  const sheet = page.getByRole("dialog", { name: "In den Kalender" });
+  await tile.click();
+  await expect(sheet).toBeVisible();
+  for (const link of await sheet.getByRole("link").all()) {
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
+  await expectNoSeriousViolations(page, "calendar-ways");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(tile).toBeFocused();
 });
 
 test("menu page", async ({ page }) => {
@@ -462,7 +534,7 @@ test("tables in the account", async ({ page }) => {
   await expectNoSeriousViolations(page, "table-details-from-account");
   await page.getByRole("button", { name: "Tisch anfragen" }).click();
   await expect(page.getByRole("main").getByRole("status")).toContainText(
-    "Angefragt",
+    "Anfrage ist da",
   );
   await gotoHydrated(page, "/konto");
   await expectNoSeriousViolations(page, "account-overview-tables");
@@ -471,7 +543,7 @@ test("tables in the account", async ({ page }) => {
   await expectNoSeriousViolations(page, "account-tables");
   await row.click();
   await expect(page.getByRole("main").getByRole("status")).toContainText(
-    "Angefragt",
+    "Anfrage ist da",
   );
   await expectNoSeriousViolations(page, "account-table");
   await page.getByRole("button", { name: "Anfrage zurückziehen" }).click();
@@ -769,29 +841,14 @@ test("messages to this device, in every state", async ({ page }) => {
       Object.defineProperty(navigator, "userAgent", { value: "iPhone" });
     }
   });
-  let answer = {};
-  const startsAt = new Date(Date.now() + 2 * 86_400_000).toISOString();
-  await page.route("**/api/reservations/status", (route) =>
-    route.fulfill({
-      json: {
-        timeZone: "Europe/Berlin",
-        day: startsAt.slice(0, 10),
-        startsAt,
-        endsAt: new Date(Date.parse(startsAt) + 7_200_000).toISOString(),
-        people: 2,
-        tables: [],
-        answerBy: null,
-        canCancel: true,
-        ...answer,
-      },
-    }),
-  );
-  const file = "/api/reservations/calendar/v1.a.b.c";
-  const messages = { key: "k", calendar: true };
-  // what stands below them, and the one thing above
-  const call = page.getByRole("main").getByRole("link", { name: /^Anrufen/ });
-  const cancel = page.getByRole("button", { name: /stornieren|zurückziehen/ });
-  const button = page.getByRole("switch", { name: "Benachrichtigen Sie mich" });
+  const open = await answerTables(page);
+  const tile = page
+    .getByRole("main")
+    .getByRole("button", { name: /^Erinnern lassen/ });
+  const sheet = page.getByRole("dialog", { name: "Erinnern lassen" });
+  const button = sheet.getByRole("switch", {
+    name: "Benachrichtigen Sie mich",
+  });
   const words = {
     off: "Auf diesem Gerät:",
     on: "Auf diesem Gerät:",
@@ -800,18 +857,19 @@ test("messages to this device, in every state", async ({ page }) => {
     iphone: "Zum Home-Bildschirm",
     unsupported: "Dieser Browser kann",
   };
-  const places = new Map<string, Set<number>>();
   await gotoHydrated(page, "/kontakt");
   for (const state of ["requested", "confirmed"] as const) {
-    const calendar = { file: state === "confirmed" ? file : null, taken: null };
-    answer = { state, messages, calendar };
     for (const [is, text] of Object.entries(words)) {
       await page.evaluate((name) => localStorage.setItem("is", name), is);
-      await page.goto("about:blank");
-      await gotoHydrated(page, `/reservierung#${"x".repeat(43)}`);
+      await open(answerOf(TICKETS[state][0]));
+      await expect(tile).toHaveAccessibleName(
+        is === "on" ? "Erinnern lassen: an" : "Erinnern lassen",
+      );
+      await expectNoSeriousViolations(page, `messages-tile-${state}-${is}`);
+      await tile.click();
       if (is === "failed") await button.click();
       await expect(
-        page.getByText(text).filter({ visible: true }),
+        sheet.getByText(text).filter({ visible: true }),
       ).toBeVisible();
       const isSwitch = ["off", "on", "failed"].includes(is);
       await expect(button).toHaveCount(isSwitch ? 1 : 0);
@@ -820,41 +878,10 @@ test("messages to this device, in every state", async ({ page }) => {
           "aria-checked",
           String(is === "on"),
         );
+        const { height } = (await button.boundingBox())!;
+        expect(height).toBeGreaterThanOrEqual(44);
       }
-      await page.evaluate(() => document.fonts.ready);
       await expectNoSeriousViolations(page, `messages-${state}-${is}`);
-      for (const [width, text] of [
-        [320, "100%"],
-        [360, "100%"],
-        [412, "100%"],
-        [1280, "100%"],
-        [1280, "200%"],
-      ] as const) {
-        const size = `${width} px, text ${text}`;
-        await page.setViewportSize({ width, height: 900 });
-        const isWide = await page.evaluate((fontSize) => {
-          const root = document.documentElement;
-          root.style.fontSize = fontSize;
-          const main = document.querySelector("main")!;
-          return main.scrollWidth > root.clientWidth;
-        }, text);
-        expect(isWide, `${size}, ${is}: scrolls sideways`).toBe(false);
-        if (isSwitch) {
-          const { height } = (await button.boundingBox())!;
-          expect(height, size).toBeGreaterThanOrEqual(44);
-        }
-        const { y } = (await cancel.boundingBox())!;
-        const below = (await call.boundingBox())!.y - y;
-        // with large text the calendar entry itself is higher than its room
-        const place = text === "100%" ? size : `${size}, ${state}`;
-        const note = (name: string, at: number) =>
-          places.set(name, (places.get(name) ?? new Set()).add(Math.round(at)));
-        note(`${place}: the button above`, y);
-        note(`${place}: the button below`, below);
-      }
     }
-  }
-  for (const [what, ys] of places) {
-    expect([...ys], `${what} moves`).toHaveLength(1);
   }
 });

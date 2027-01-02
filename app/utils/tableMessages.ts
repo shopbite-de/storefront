@@ -7,6 +7,8 @@ import { shopNow } from "./shopClock";
 
 /** The page of a table leaves room for the offer of messages (#748). */
 export const ROOM_FOR_MESSAGES = "table-messages";
+/** And for an entry in the guest's calendar (#747). */
+export const ROOM_FOR_CALENDAR = "table-calendar";
 
 /**
  * What a page knows of the messages to this device without the service worker,

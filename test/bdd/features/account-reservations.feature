@@ -14,7 +14,7 @@ Feature: Tables in the customer's account
     Then the form has the name "Erika Muster" and the number "0123456789"
     And I am told "Ihr Konto bleibt, wie es ist, auch wenn Sie hier etwas ändern."
     When I send my name and number
-    Then my table is "Angefragt"
+    Then my table is "Anfrage ist da"
     And the restaurant has 1 request for a table
     And my account has the name "Erika Muster" and the number "0123456789"
 
@@ -25,7 +25,7 @@ Feature: Tables in the customer's account
     Then my account there has "Angefragt" for tomorrow at "19:00" among "Kommende"
     When the restaurant answers my request with "confirmed"
     And I open that table there
-    Then the other device says "Bestätigt"
+    Then the other device says "Ihr Tisch ist reserviert"
     When I cancel it there
     Then the other device says "Storniert", and its heading has the focus
     And my account there has "Storniert" for tomorrow at "19:00" among "Vergangen oder abgesagt"
@@ -49,7 +49,7 @@ Feature: Tables in the customer's account
 
     Examples:
       | answer    | title     |
-      | confirmed | Bestätigt |
+      | confirmed | Ihr Tisch ist reserviert |
       | cancelled | Storniert |
 
   Scenario: Logging out takes it off the device, the account brings it back
@@ -67,7 +67,7 @@ Feature: Tables in the customer's account
     When another customer opens the address of my table in the account
     Then they read the same as for a table that does not exist
     And they cannot cancel it either
-    And my table is "Angefragt"
+    And my table is "Anfrage ist da"
 
   Scenario: Without an account nothing is different
     Given what the page tells anybody is watched
@@ -86,7 +86,7 @@ Feature: Tables in the customer's account
     And I open my account, and then my orders
     Then the account has no way to my tables
     When I open my table from there
-    Then my table is "Angefragt"
+    Then my table is "Anfrage ist da"
 
   Scenario: The restaurant takes no more requests, but one table is to come
     Given I am a logged-in customer
@@ -174,7 +174,7 @@ Feature: Tables in the customer's account
     And the form has the name "Ben Beispiel" and the number "0987654321"
     And the account in this browser has 0 tables
     When I send the request
-    Then my table is "Angefragt"
+    Then my table is "Anfrage ist da"
     And the account in this browser has 1 table
 
   Scenario: A login between the typing and the press
@@ -186,7 +186,7 @@ Feature: Tables in the customer's account
     Then I am told "Die Anmeldung in diesem Browser hat sich geändert."
     And my name and number are still there
     When I send the request
-    Then my table is "Angefragt"
+    Then my table is "Anfrage ist da"
     And the account in this browser has 1 table
 
   Scenario: The form is emptied when I log out in another tab
@@ -205,7 +205,7 @@ Feature: Tables in the customer's account
     And I enter my name and number
     And my login ends, and I log in again in another tab
     And I send the request
-    Then my table is "Angefragt"
+    Then my table is "Anfrage ist da"
     And the account in this browser has 1 table
 
   Scenario Outline: The restaurant has no reservations any more when I cancel: <where>

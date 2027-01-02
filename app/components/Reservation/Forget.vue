@@ -36,7 +36,7 @@ async function confirm() {
 
 <template>
   <div>
-    <SbButton variant="ghost" block wrap @click="ask">{{
+    <SbButton variant="ghost" wrap @click="ask">{{
       $t("reservation.kept.forget")
     }}</SbButton>
     <SbConfirmDialog

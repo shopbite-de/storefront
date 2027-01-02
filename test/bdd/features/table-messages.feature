@@ -23,7 +23,7 @@ Feature: Messages about a table on the guest's device
     Then the device shows "Ihr Tisch ist bestätigt" for tomorrow at "19:00"
     When I tap the message
     Then the address holds no code, but I can copy the link
-    And my table is "Bestätigt"
+    And my table is "Ihr Tisch ist reserviert"
     And the messages are on
 
   Scenario: The restaurant confirms while I look at the page
@@ -31,7 +31,7 @@ Feature: Messages about a table on the guest's device
     When I switch the messages on
     And the restaurant answers my request with "confirmed"
     And half a minute passes on the page
-    Then my table is "Bestätigt"
+    Then my table is "Ihr Tisch ist reserviert"
     And the messages are on
     And I read what messages will come: "und wenn sich etwas ändert"
     And nothing moved on the page
@@ -91,7 +91,7 @@ Feature: Messages about a table on the guest's device
     Given I have asked for a table for 2 tomorrow at "19:00"
     And I switch the messages on
     When I take the table off this device
-    Then I read the heading "Ihr Tisch"
+    Then I read the heading "Nicht mehr auf diesem Gerät"
     And no message reaches me any more
 
   Scenario: A message about a table this device no longer knows

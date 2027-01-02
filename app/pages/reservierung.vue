@@ -31,10 +31,11 @@ const link = ref(ofAddress(route.hash));
 const code = ref(link.value);
 const status = useReservation(code);
 const { problem } = status;
-const { config } = useShopConfig();
-const { hasPhone, orCall } = useReservationWords();
+const { hasPhone } = useReservationWords();
 
-const heading = useTemplateRef<HTMLElement>("heading");
+const ticket = useTemplateRef<{ focus: (how?: FocusOptions) => void }>(
+  "ticket",
+);
 const answered = useState<(RequestedReservation & FollowedReservation) | null>(
   "table-answer",
 );
@@ -57,7 +58,7 @@ function open() {
   // from the form: the router looked for the code as a place on the page
   if (known) {
     window.scrollTo({ top: 0, behavior: "instant" });
-    heading.value?.focus({ preventScroll: true });
+    ticket.value?.focus({ preventScroll: true });
   }
 }
 onMounted(open);
@@ -94,7 +95,7 @@ function letGo() {
   status.open();
   isForgotten.value = true;
   setAddress();
-  void focusHeading();
+  void nextTick(() => ticket.value?.focus());
 }
 // another link in the same tab
 watch(
@@ -116,50 +117,60 @@ watch(
   },
 );
 
-/** Why there is nothing to show, and what to do. */
-const isGone = computed(
-  () =>
-    isFromMessage.value &&
-    (problem.value === "incomplete" || problem.value === "unknown"),
-);
-const notFound = computed(() =>
-  isGone.value
-    ? t("reservation.kept.gone.text")
-    : problem.value === "incomplete"
-      ? t(
-          hasPhone.value
-            ? "reservation.status.incomplete.textOrCall"
-            : "reservation.status.incomplete.text",
-        )
-      : orCall(t("reservation.status.unknown.text"), "withQuestions"),
-);
-const isShown = computed(() => !problem.value || problem.value === "failed");
-const focusHeading = () => nextTick(() => heading.value?.focus());
+/** Why there is no table to show, and what to do. */
+const notice = computed(() => {
+  const mayCall = hasPhone.value ? [t("reservation.shared.withQuestions")] : [];
+  if (isForgotten.value) {
+    return {
+      title: t("reservation.kept.gone.title"),
+      texts: [t("reservation.kept.forgotten")],
+    };
+  }
+  if (isChoosing.value || !problem.value || problem.value === "failed") {
+    return null;
+  }
+  if (problem.value === "off") {
+    return {
+      title: t("reservation.status.title"),
+      texts: [t("reservation.none.off")],
+    };
+  }
+  if (isFromMessage.value) {
+    return {
+      title: t("reservation.kept.gone.title"),
+      texts: [t("reservation.kept.gone.text"), ...mayCall],
+    };
+  }
+  return problem.value === "incomplete"
+    ? {
+        title: t("reservation.status.incomplete.title"),
+        texts: [
+          t(
+            hasPhone.value
+              ? "reservation.status.incomplete.textOrCall"
+              : "reservation.status.incomplete.text",
+          ),
+        ],
+      }
+    : {
+        title: t("reservation.status.unknown.title"),
+        texts: [t("reservation.status.unknown.text"), ...mayCall],
+      };
+});
 </script>
 
 <template>
   <div
-    class="mx-auto flex min-h-svh w-full max-w-xl flex-col gap-6 px-4 pt-6 pb-16 font-body text-sb-ink sm:px-6 sm:pt-12"
+    class="mx-auto flex min-h-svh w-full max-w-xl flex-col gap-6 px-4 pt-5 pb-16 font-body text-sb-ink sm:px-6 sm:pt-12"
   >
-    <h1
-      ref="heading"
-      tabindex="-1"
-      class="font-display text-4xl leading-none focus:outline-none sm:text-5xl"
-    >
-      {{ $t("reservation.status.title") }}
-    </h1>
-    <template v-if="isForgotten">
-      <p>{{ $t("reservation.kept.forgotten") }}</p>
-      <ReservationKept v-if="kept.length" variant="list" />
-      <TableRequestCallButton block />
-    </template>
-    <ReservationKept v-else-if="isChoosing" variant="list" />
     <ReservationView
-      v-else-if="isShown"
+      ref="ticket"
       :status="status"
-      :move-focus="focusHeading"
+      :code="code"
+      :notice="notice"
+      :is-choosing="isChoosing"
     >
-      <template #keep><ReservationKeepLink :code="code" /></template>
+      <template #choose><ReservationKept variant="list" /></template>
       <template #forget>
         <ReservationForget
           v-if="status.keptId.value"
@@ -167,36 +178,9 @@ const focusHeading = () => nextTick(() => heading.value?.focus());
           @forgotten="letGo"
         />
       </template>
+      <template v-if="isForgotten && kept.length" #more>
+        <ReservationKept variant="list" />
+      </template>
     </ReservationView>
-    <template v-else>
-      <!-- in a card like the one before it: wider text would be the LCP, and
-           only the browser knows that the link has no code -->
-      <div
-        v-if="problem === 'incomplete' || problem === 'unknown'"
-        class="flex flex-col gap-2 rounded-sb-card bg-sb-muted p-5"
-      >
-        <h2 class="font-display text-xl">
-          {{
-            $t(
-              isGone
-                ? "reservation.kept.gone.title"
-                : `reservation.status.${problem}.title`,
-            )
-          }}
-        </h2>
-        <p>{{ notFound }}</p>
-        <!-- apart: in one they are larger than the first paint's words -->
-        <p v-if="isGone && hasPhone">{{ $t("reservation.shared.mayCall") }}</p>
-      </div>
-      <p v-else>{{ $t("reservation.none.off") }}</p>
-      <TableRequestCallButton variant="primary" block />
-    </template>
-    <SbButton
-      v-if="config?.reservations && !isShown && !isChoosing && !isForgotten"
-      variant="ghost"
-      block
-      :to="{ name: 'reservieren' }"
-      >{{ $t("reservation.status.newRequest") }}</SbButton
-    >
   </div>
 </template>

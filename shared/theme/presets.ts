@@ -235,6 +235,28 @@ export function contrastRatio(a: string, b: string): number {
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
+/**
+ * Text that can be read on a shop's colour whatever the shop has set (#759):
+ * the preset's own `wanted` while it reaches 4.5:1, else the first of the
+ * shop's colours that does, else black or white, one of which always does.
+ */
+export function readableOn(
+  bg: string,
+  wanted: string,
+  colors: ThemeColors,
+): string {
+  return [wanted, colors.ink, colors.bg, "#000000", "#FFFFFF"].find(
+    (fg) => contrastRatio(fg, bg) >= 4.5,
+  )!;
+}
+/** Large fields of colour with text: `--sb-<colour>-text`. */
+const readable = (colors: ThemeColors) => ({
+  primaryText: readableOn(colors.primary, colors.onPrimary, colors),
+  primaryTintText: readableOn(colors.primaryTint, colors.primaryInk, colors),
+  mutedText: readableOn(colors.muted, colors.ink, colors),
+  accentText: readableOn(colors.accent, "#FFFFFF", colors),
+});
+
 export type ContrastFailure = ContrastPair & { ratio: number };
 
 export function contrastFailures(colors: ThemeColors): ContrastFailure[] {
@@ -269,9 +291,10 @@ function fontStack(font: { family: string; fallback: string }): string {
  */
 export function presetCss(preset: ThemePreset): string {
   const scope = `:root[data-preset="${preset.name}"]`;
-  const tokens = Object.entries(preset.colors).map(
-    ([token, value]) => `  --sb-${kebab(token)}: ${value};`,
-  );
+  const tokens = Object.entries({
+    ...preset.colors,
+    ...readable(preset.colors),
+  }).map(([token, value]) => `  --sb-${kebab(token)}: ${value};`);
   return `${scope} {
 ${tokens.join("\n")}
   --font-sb-display: ${fontStack(preset.fonts.display)};

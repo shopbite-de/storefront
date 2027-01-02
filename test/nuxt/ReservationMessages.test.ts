@@ -1,6 +1,14 @@
 import { mountSuspended } from "@nuxt/test-utils/runtime";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { computed, nextTick, ref } from "vue";
+import {
+  computed,
+  defineComponent,
+  h,
+  nextTick,
+  reactive,
+  ref,
+  toRef,
+} from "vue";
 import ReservationMessages from "~/components/Reservation/Messages.vue";
 import { addReservationMessages } from "../../i18n/runtime/reservation";
 import type { FollowedReservation, Reservation } from "../../shared/domain";
@@ -22,6 +30,21 @@ vi.mock("../../app/composables/useTableMessages", () => ({
   },
 }));
 
+/** As the tile has them (`Reservation/MessagesTile.vue`). */
+const Window = defineComponent({
+  props: ["status", "reservation", "now"],
+  setup(props) {
+    const messages = reactive(
+      useReservationMessages(
+        props.status,
+        toRef(() => props.reservation),
+        toRef(() => props.now),
+      ),
+    );
+    return () => h(ReservationMessages, { messages: messages as never });
+  },
+});
+
 const START = "2027-01-08T19:00:00+01:00";
 async function shown(
   values: Partial<Reservation> = {},
@@ -32,7 +55,7 @@ async function shown(
   } = {},
 ) {
   const reload = vi.fn();
-  const page = await mountSuspended(ReservationMessages, {
+  const page = await mountSuspended(Window, {
     attachTo: document.body,
     props: {
       reservation: {

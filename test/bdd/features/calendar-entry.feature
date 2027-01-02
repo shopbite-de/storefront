@@ -14,13 +14,41 @@ Feature: A confirmed table in the guest's calendar
     Then no entry for the calendar is offered
     When the restaurant answers my request with "confirmed"
     And half a minute passes on the page
-    Then my table is "Bestätigt"
+    Then my table is "Ihr Tisch ist reserviert"
     And nothing moved on the page
     When I take the table into my calendar with the keyboard
     Then the entry is for 2 people tomorrow at "19:00" with 2 reminders
     And it leads nobody to my reservation
     And the page stays as it is, with the focus on the button
     And its code stood in no address, referrer, statistics or message
+
+  Scenario Outline: The calendar of <calendar> opens with the table filled in
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    And the restaurant answers my request with "confirmed"
+    And I open my confirmed table again
+    When I open the calendar of <calendar> with my table
+    Then that calendar has my table for 2 people tomorrow at "19:00" filled in
+    And it learns nothing about me or my reservation
+    When the restaurant answers my request with "moved"
+    And I open my confirmed table again
+    Then the page says that my calendar may have the old entry
+    When I cancel my reservation
+    Then I am told "Termin im Kalender? Bitte dort selbst löschen."
+
+    Examples:
+      | calendar        |
+      | Google          |
+      | Outlook         |
+      | Outlook at work |
+
+  Scenario: "Back" closes the window, and no more
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    And the restaurant answers my request with "confirmed"
+    And I open my confirmed table again
+    When I open the ways into my calendar, and go back
+    Then I am still at my table, and its tile has the focus
+    When I close the ways into my calendar, and go back
+    Then I am no longer at my table
 
   Scenario: The staff moves the table
     Given I have asked for a table for 2 tomorrow at "19:00"
@@ -131,5 +159,5 @@ Feature: A confirmed table in the guest's calendar
     And I have asked for a table for 2 tomorrow at "19:00"
     When the restaurant answers my request with "confirmed"
     And half a minute passes on the page
-    Then my table is "Bestätigt"
+    Then my table is "Ihr Tisch ist reserviert"
     And no entry for the calendar is offered

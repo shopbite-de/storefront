@@ -89,6 +89,7 @@ export function useReservation(
   const calendar = shallowRef<CalendarEntry | null>(null);
   const messages = shallowRef<FollowedReservation["messages"] | null>(null);
   const hasRoomForMessages = useState<true | undefined>(ROOM_FOR_MESSAGES);
+  const hasRoomForCalendar = useState<true | undefined>(ROOM_FOR_CALENDAR);
   /** Another link is another table, whatever was asked about the last one. */
   const opening = ref(0);
   /** This page has offered an entry; whether it was taken is not certain. */
@@ -162,6 +163,7 @@ export function useReservation(
     if (itsCode) keptCode.value = itsCode;
     reservation.value = answer;
     calendar.value = entry ?? null;
+    if (entry) hasRoomForCalendar.value = true;
     if (entry?.file) wasOffered.value = true;
     messages.value = offer ?? null;
     if (offer) hasRoomForMessages.value = true;
@@ -331,6 +333,8 @@ export function useReservation(
     messages: computed(() => messages.value),
     /** They may come with an answer, while the guest looks at the page. */
     hasRoomForMessages: computed(() => !!hasRoomForMessages.value),
+    /** There may be an entry for the calendar, now or after an answer. */
+    hasRoomForCalendar: computed(() => !!hasRoomForCalendar.value),
     opening: readonly(opening),
     /** The table for the worker; null while the page has none to show. */
     tableRef: computed(() =>

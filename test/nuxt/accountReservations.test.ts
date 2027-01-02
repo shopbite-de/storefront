@@ -456,8 +456,8 @@ describe("one of them", () => {
     ].find((one) => one.textContent?.includes(label))!;
 
   it.each([
-    ["requested", "Angefragt", true],
-    ["confirmed", "Bestätigt", true],
+    ["requested", "Anfrage ist da", true],
+    ["confirmed", "Ihr Tisch ist reserviert", true],
     ["expired", "", false],
     ["declined", "", false],
     ["cancelled", "Storniert", false],
@@ -480,7 +480,7 @@ describe("one of them", () => {
     const one = entry("confirmed");
     first.value = one;
     const page = await open(one.id);
-    expect(page.get("[role=status]").text()).toContain("Bestätigt");
+    expect(page.get("h1").text()).toBe("Ihr Tisch ist reserviert");
     expect(api.mock.calls.map(([path]) => path)).not.toContain(
       `${LIST}/${one.id}`,
     );
@@ -491,8 +491,8 @@ describe("one of them", () => {
     first.value = one;
     const other = { ...entry("declined"), id: "b".repeat(32) };
     answers[`${LIST}/${other.id}`] = other;
-    const shown = (await open(other.id)).get("[role=status]").text();
-    expect(shown).toContain("Abgelehnt");
+    const shown = (await open(other.id)).get("h1").text();
+    expect(shown).toBe("Abgelehnt");
     expect(first.value).toBeNull();
   });
 
