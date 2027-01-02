@@ -10,6 +10,7 @@ import type { ReservationPort, ReservationSender } from "../ports";
 import { textOf } from "./checkoutRoutes";
 import { contactSender } from "./contactRoutes";
 import { answerDomain } from "./domainHttp";
+import { noteArrival } from "./keptReservations";
 import { readSmallBody } from "./requestBody";
 
 /*
@@ -130,6 +131,7 @@ export function answerReservations<Body, Answer>(
 ): Promise<Answer> {
   assertSameOriginWrite(event);
   answerPrivately(event);
+  noteArrival(event);
   const { reservations } = useBackend(event);
   return answerDomain(async () => {
     const body = read(await readSmallBody(event, MAX_BODY_BYTES));

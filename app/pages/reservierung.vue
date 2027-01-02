@@ -124,7 +124,7 @@ const isGone = computed(
 );
 const notFound = computed(() =>
   isGone.value
-    ? orCall(t("reservation.kept.gone.text"), "withQuestions")
+    ? t("reservation.kept.gone.text")
     : problem.value === "incomplete"
       ? t(
           hasPhone.value
@@ -185,6 +185,8 @@ const focusHeading = () => nextTick(() => heading.value?.focus());
           }}
         </h2>
         <p>{{ notFound }}</p>
+        <!-- apart: in one they are larger than the first paint's words -->
+        <p v-if="isGone && hasPhone">{{ $t("reservation.shared.mayCall") }}</p>
       </div>
       <p v-else>{{ $t("reservation.none.off") }}</p>
       <TableRequestCallButton variant="primary" block />

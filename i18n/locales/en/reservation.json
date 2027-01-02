@@ -184,7 +184,7 @@
       "forgotten": "This device no longer shows your table. The reservation itself is not cancelled.",
       "gone": {
         "title": "No longer on this device",
-        "text": "This device no longer shows a table for this message."
+        "text": "This message has no table here."
       }
     },
     "account": {

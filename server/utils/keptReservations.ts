@@ -42,7 +42,12 @@ import { isCalendarEntryCookie } from "./calendarEntry";
  * no more than `MAX_LOOKED_AT` or `MAX_ERASED` of a kind are used, whatever is
  * done with them. So a logout names its moment in one more note,
  * `shopbite-gone-all`: whatever this device was given before is forgotten, also
- * what the logout has not looked at, or whose own note had to give way.
+ * what the logout has not looked at, or whose own note had to give way. It is
+ * there after every logout, because the device's first table may be on its way:
+ * what counts is when the request for it has arrived (`noteArrival`), not when
+ * the shop has answered. A moment is the server's. Of several servers a clock
+ * that is behind forgets no less after a logout the device knows of; only a
+ * first table asked for within the clocks' difference before a logout stays.
  */
 
 /** Two tabs that ask at once may have more; the next request puts it right. */
@@ -130,6 +135,12 @@ type Brought = Readonly<{
 /** Id of `gone`: everything the device was given before is forgotten. */
 const ALL = "all";
 const ID = new RegExp(`^[\\w-]{${ID_LENGTH}}$`);
+
+/** When requests that may give the device a table have arrived (ms). */
+const arrivals = new WeakMap<H3Event, number>();
+/** Before anything is waited for: a logout may come before the answer. */
+export const noteArrival = (event: H3Event): void =>
+  void arrivals.set(event, Date.now());
 
 /** By the event itself: a page Nitro caches shares its `context`. */
 const brought = new WeakMap<H3Event, Brought>();
@@ -235,11 +246,15 @@ function forget(event: H3Event, ids: readonly string[]): void {
     noteGone(event, id);
   }
 }
-const noteGone = (event: H3Event, id: string) =>
-  setCookie(event, cookieName("gone", id), String(Date.now()), {
+const noteGone = (event: H3Event, id: string, at = Date.now()) =>
+  setCookie(event, cookieName("gone", id), String(at), {
     ...cookieOptions(),
     maxAge: FORGOTTEN_FOR_S,
   });
+
+/** The logout this request knows of; 0: none. */
+const leftBefore = (event: H3Event) =>
+  Number(cookiesOf(event).get("gone", ALL)) || 0;
 
 /** The guest knows how it ended. */
 const noteTold = (event: H3Event, { id, until }: Kept) =>
@@ -261,7 +276,7 @@ export function forgetReservation(event: H3Event, id: string): void {
 
 /** The guest leaves this device (logout, account deleted). */
 export function forgetReservations(event: H3Event): void {
-  const { open, hidden, gone, entries } = cookiesOf(event);
+  const { open, hidden, entries } = cookiesOf(event);
   const { path, secure } = cookieOptions();
   const isMuch = open.length + hidden.length > MAX_LOOKED_AT;
   for (const name of entries.slice(
@@ -276,7 +291,7 @@ export function forgetReservations(event: H3Event): void {
   for (const id of [...open, ...hidden].slice(0, MAX_ERASED)) {
     if (!kept.includes(id)) drop(event, id);
   }
-  if (open.length || hidden.length || gone.length) noteGone(event, ALL);
+  noteGone(event, ALL, Math.max(Date.now(), leftBefore(event) + 1));
 }
 
 const isPast = ({ endsAt }: Reservation) => Date.parse(endsAt) <= Date.now();
@@ -355,8 +370,8 @@ export function keepReservation(
   const { state, day, startsAt, endsAt } = reservation;
   const until = Math.ceil(Date.parse(endsAt) / 1_000);
   // after the logout this request knows of, whatever another server's clock says
-  const left = Number(cookiesOf(event).get("gone", ALL) ?? 0);
-  const since = before?.since ?? Math.max(Date.now(), left + 1);
+  const arrived = arrivals.get(event) ?? Date.now();
+  const since = before?.since ?? Math.max(arrived, leftBefore(event) + 1);
   write(event, { id, code, state, day, startsAt, until, since });
   return { ...reservation, code, kept: id };
 }

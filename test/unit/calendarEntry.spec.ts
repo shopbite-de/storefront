@@ -251,7 +251,9 @@ describe("a logout or a deleted account", () => {
     const { forgetReservations } =
       await import("../../server/utils/keptReservations");
     forgetReservations(guest as never);
-    expect([...guest.jar]).toEqual(others);
+    // and the moment of the logout (`keptReservations.ts`)
+    const left = [...guest.jar].filter(([name]) => !name.endsWith("gone-all"));
+    expect(left).toEqual(others);
   });
 
   it("erases at most 10 in one answer", async () => {

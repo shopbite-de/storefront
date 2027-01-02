@@ -24,8 +24,9 @@ import { readMessage, wordsOf, type TableMessage, type Words } from "./words";
  * | the memory does not answer      | "news"                                 |
  *
  * It does not ask the shop first how the table stands: the backend looks right
- * before it sends, keeps a message for half an hour at the most, and an answer
- * in between takes the reminder away. What a request would add is a wait in
+ * before it sends, keeps a reminder for half an hour at the most, and an answer
+ * in between takes it away. An answer waits for the device until the visit, and
+ * a newer one takes its place. What a request would add is a wait in
  * which the browser may end the worker with nothing shown. It asks once the
  * message is there (`seen` in `subscription.ts`): the cookie of a table that
  * was moved to a later day ends with the old visit until an answer renews it.
