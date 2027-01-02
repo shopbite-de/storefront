@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import {
   cartWritten,
@@ -139,6 +140,29 @@ test("no page shows a message key or an unfilled placeholder", async ({
     await gotoHydrated(page, path);
     expect(raw(await pageText(page)), `${path} after hydration`).toEqual([]);
   }
+});
+
+test("the browser gets no text that only the server writes", async () => {
+  const leaves = (tree: object): string[] =>
+    Object.values(tree).flatMap((value) =>
+      typeof value === "string" ? [value] : leaves(value),
+    );
+  const built = ".output/public/_nuxt";
+  const scripts = readdirSync(built)
+    .filter((name) => name.endsWith(".js"))
+    .map((name) => readFileSync(`${built}/${name}`, "utf8"))
+    .join("\n");
+  const found = (area: string) =>
+    ["de", "en"].flatMap((code) =>
+      leaves(
+        JSON.parse(readFileSync(`i18n/locales/${code}/${area}.json`, "utf8")),
+      )
+        // a sentence without a placeholder stays one string in the build
+        .filter((text) => /^[^{|"\\]{20,}$/.test(text))
+        .filter((text) => scripts.includes(text)),
+    );
+  expect(found("reservation").length).toBeGreaterThan(10);
+  expect(found("server")).toEqual([]);
 });
 
 test("no account page about tables shows one either", async ({ page }) => {

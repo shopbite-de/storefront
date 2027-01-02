@@ -242,14 +242,19 @@ export default defineNuxtModule<ShopLocaleOptions & ShopBiteThemeOptions>({
     // The messages, compiled at build time and bundled (ADR 0002)
     const messages = addTemplate({
       filename: "shopbite-messages.mjs",
-      getContents: () => messagesModule(layerRoots, bundled),
+      getContents: () => messagesModule(layerRoots, bundled, "app"),
       write: true,
     });
     nuxt.options.alias["#shopbite-messages"] = messages.dst;
-    nuxt.options.nitro.alias["#shopbite-messages"] = messages.dst;
+    const serverMessages = addTemplate({
+      filename: "shopbite-server-messages.mjs",
+      getContents: () => messagesModule(layerRoots, bundled, "server"),
+      write: true,
+    });
+    nuxt.options.nitro.alias["#shopbite-messages"] = serverMessages.dst;
     const lateMessages = addTemplate({
       filename: "shopbite-late-messages.mjs",
-      getContents: () => messagesModule(layerRoots, bundled, true),
+      getContents: () => messagesModule(layerRoots, bundled, "late"),
       write: true,
     });
     nuxt.options.alias["#shopbite-late-messages"] = lateMessages.dst;
@@ -265,6 +270,7 @@ export default defineNuxtModule<ShopLocaleOptions & ShopBiteThemeOptions>({
         await updateTemplates({
           filter: ({ filename }) =>
             filename === messages.filename ||
+            filename === serverMessages.filename ||
             filename === lateMessages.filename,
         });
       }
