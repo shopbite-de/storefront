@@ -108,7 +108,8 @@ export interface Backend {
       | "cancelled"
       | "moved"
       | "off"
-      | "on",
+      | "on"
+      | "hidden",
   ): Promise<void>;
   /** The requests for a table it took (memory only). */
   tableRequests(): Promise<

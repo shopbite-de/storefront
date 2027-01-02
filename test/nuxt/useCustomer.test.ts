@@ -100,8 +100,13 @@ describe("useCustomer", () => {
       expect(kept()).toContain("Gina");
       expect(tablesLeft()).toBe(before);
       await logout();
-      expect(kept()).toBeNull();
       expect(tablesLeft()).not.toBe(before);
+      // only that there was one, for the guest who still sees the page
+      expect(JSON.parse(kept()!)).toEqual({
+        lapsed: expect.any(String),
+        left: tablesLeft(),
+        hasLeft: true,
+      });
     });
 
     it.each([

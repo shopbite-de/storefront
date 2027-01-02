@@ -116,6 +116,31 @@ Feature: Tables in the customer's account
     Then the form has the name "Ben Beispiel" and the number "0987654321"
     And the account in this browser has 0 tables
 
+  Scenario: After a logout the guest still hears that a request may have arrived
+    Given I am a logged-in customer
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "19:00"
+    And I tap twice on send, and the answer is lost
+    And I log out
+    And the shop answers again and I open the page for a table
+    Then I am told "Wir wissen nicht, ob Ihre letzte Anfrage angekommen ist."
+    When I look for a table for 2 tomorrow at "20:00"
+    Then the form has the name "" and the number ""
+
+  Scenario: A shop without tables in accounts: a request goes with the logout too
+    Given the shop shows no tables in accounts
+    And I am a logged-in customer
+    When I open the page for a table on a phone
+    And I look for a table for 2 tomorrow at "19:00"
+    Then the form has the name "" and the number ""
+    When I enter my name and number
+    And I tap twice on send, and the answer is lost
+    Then I am told that the request may have arrived, and it cannot be changed
+    When I log out on the account page of another tab
+    Then I am told "Wir wissen nicht, ob Ihre letzte Anfrage angekommen ist."
+    When I look for a table for 2 tomorrow at "20:00"
+    Then the form has the name "" and the number ""
+
   Scenario: A request without an answer is not the next customer's
     Given I am a logged-in customer
     When I open the page for a table on a phone

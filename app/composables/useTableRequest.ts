@@ -153,8 +153,11 @@ export function useTableRequest(
     empty();
   }
 
-  /** Who is there now, and whether the page is still theirs. */
-  function meet() {
+  /**
+   * Who is there now, and whether the page is still theirs; true when
+   * something was taken away.
+   */
+  function meet(): boolean {
     const mark = tablesLeft();
     const hasLeft = mark !== left;
     left = mark;
@@ -163,24 +166,28 @@ export function useTableRequest(
     const whose = attempt.value ? attempt.value.owner : owner;
     const isOpen = !!attempt.value;
     const isOthers = hasLeft || (!!now && now !== whose && (isOpen || !!owner));
-    if (isOthers && (isOpen || owner)) {
+    const isTaken = isOthers && (isOpen || !!owner);
+    if (isTaken) {
       const isSeen = isOpen || step.value === "details";
-      // the same guest may have logged in since
-      const isLapsed = isOpen && !whose && !hasLeft;
+      // who sees the page may be the one who sent it, and would ask again
+      const isLapsed = isOpen && (hasLeft || !whose);
       clear();
       if (isLapsed) problem.value = { kind: "lapsed" };
       else if (isSeen) problem.value = { kind: "otherLogin" };
     }
     if (now) owner = now;
     fillFromAccount();
+    return isTaken;
   }
+  /** The browser may tell of a logout in another tab late. */
+  const hasGone = () => tablesLeft() !== left && meet();
   /** `gone` is logged in no more; until it is known, nobody is. */
   async function learnCustomer(gone: Id | null) {
     stranger = gone;
     await refreshCustomer().catch(() => {});
     if (!isGone) meet();
   }
-  watch([customer, hasReservations, () => !!attempt.value], meet, {
+  watch([customer, hasReservations, () => !!attempt.value], () => void meet(), {
     immediate: true,
   });
   if (import.meta.client) {
@@ -283,7 +290,7 @@ export function useTableRequest(
   }
 
   function send() {
-    if (isSending.value || isSettling.value) return;
+    if (isSending.value || isSettling.value || hasGone()) return;
     if (!option.value || !asked.value) return;
     if (attempt.value && !attemptLeftMs(attempt.value)) return lapse();
     if (!attempt.value) {
@@ -363,6 +370,7 @@ export function useTableRequest(
    */
   async function meetAnother(sent: TableAttempt) {
     const isFirst = !wasUnanswered;
+    const hasLeft = sent.left !== tablesLeft();
     if (isFirst) {
       attempt.value = null;
       dropTableAttempt();
@@ -371,7 +379,7 @@ export function useTableRequest(
     await learnCustomer(sent.owner);
     if (isGone) return;
     problem.value = {
-      kind: isFirst || sent.owner ? "otherLogin" : "lapsed",
+      kind: isFirst || (sent.owner && !hasLeft) ? "otherLogin" : "lapsed",
     };
   }
 
@@ -435,7 +443,8 @@ export function useTableRequest(
    * over all the same.
    */
   async function startOver() {
-    if (isSending.value || isSettling.value || !attempt.value) return;
+    if (isSending.value || isSettling.value || hasGone()) return;
+    if (!attempt.value) return;
     if (problem.value?.kind === "unsettled") return giveUp();
     const sent = attempt.value;
     problem.value = null;

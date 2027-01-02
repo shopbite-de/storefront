@@ -31,7 +31,8 @@ import { stubNitro } from "./nitroStubs";
  * | does not say        | there                  | sent without a link                  |
  * | anybody             | none, guest, ended     | sent without a link                  |
  * | what is no id       | any                    | `invalid_value`                      |
- * | anybody             | the backend is silent  | `backend_unavailable`, nothing sent  |
+ * | a customer          | the backend is silent  | `backend_unavailable`, nothing sent  |
+ * | nobody              | silent, or over 5 s    | sent without a link                  |
  *
  * The mark `hasReservations` is in the answers with a customer (account,
  * login, registration), only for an account and only with the switch on.
@@ -294,6 +295,51 @@ describe("whose a request for a table is", () => {
     const sent = vi.spyOn(backend.reservations, "request");
     expect((await request(ada, "19:00", shown)).error?.statusCode).toBe(503);
     expect(sent).not.toHaveBeenCalled();
+  });
+
+  // a guest with a cart or an order has a session too (#746)
+  it.each(["fails", "takes too long"])(
+    "goes through without a link when nobody is shown and the read %s",
+    async (how) => {
+      const device: Device = new Map();
+      const { password: _, ...guest } = details("gast");
+      await ask(device, "guest", guest);
+      const { DomainError } = await import("../../shared/domain");
+      const read = vi.spyOn(backend.customer, "getCustomer");
+      if (how === "fails") {
+        read.mockRejectedValue(new DomainError("backend_unavailable", "lost"));
+      } else read.mockReturnValue(new Promise(() => {}));
+      const sent = vi.spyOn(backend.reservations, "request");
+      vi.useFakeTimers({ now: NOW });
+      const made = request(device, "19:00", { customer: null });
+      await vi.waitFor(() => expect(read).toHaveBeenCalled());
+      // with the request's own 10 s it stays within the browser's 20 s
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(sent).toHaveBeenCalledTimes(1);
+      expect(sent.mock.calls[0]![2]).toBeUndefined();
+      expect((await made).code).toBeTruthy();
+    },
+  );
+
+  it("waits for the read as long as it takes when a customer is shown", async () => {
+    const ada = await customer("ada");
+    const shown = { customer: await shownTo(ada) };
+    const real = backend.customer.getCustomer.bind(backend.customer);
+    vi.useFakeTimers({ now: NOW });
+    vi.spyOn(backend.customer, "getCustomer").mockImplementation(
+      async (session) => {
+        await new Promise((done) => setTimeout(done, 9_000));
+        return real(session);
+      },
+    );
+    const made = request(ada, "19:00", shown);
+    await vi.waitFor(() =>
+      expect(backend.customer.getCustomer).toHaveBeenCalled(),
+    );
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect((await made).code).toBeTruthy();
+    vi.mocked(backend.customer.getCustomer).mockRestore();
+    expect(await list(ada)).toHaveLength(1);
   });
 
   it("gives a guest without a session none", async () => {

@@ -9,7 +9,9 @@
  * have arrived.
  *
  * It is somebody's (`owner`), and nobody else sees or sends it: a logout takes
- * it along (`tablesLeft.ts`), and so does the login of another customer.
+ * it along (`tablesLeft.ts`), and so does the login of another customer. Who
+ * still sees the page after a logout is told, as above, that it may have
+ * arrived.
  */
 import type {
   Id,
@@ -20,7 +22,7 @@ import type {
 import { shopNow } from "./shopClock";
 import { ageLeftMs, dropWhenLeft } from "./tableAttemptAge";
 import { TABLE_ATTEMPT_KEY as KEY } from "./tableAttemptKey";
-import { tablesLeft } from "./tablesLeft";
+import { leaveTableAttempt, tablesLeft } from "./tablesLeft";
 
 export type TableAttempt = Readonly<{
   request: TableRequest;
@@ -35,7 +37,8 @@ export type TableAttempt = Readonly<{
   startedAt: number;
   sentAt: number;
 }>;
-type Lapsed = Readonly<{ lapsed: string; left: string }>;
+/** `hasLeft`: by a logout. */
+type Lapsed = Readonly<{ lapsed: string; left: string; hasLeft?: true }>;
 
 /**
  * Random enough to be a secret: whoever has it gets the reservation's code.
@@ -77,7 +80,8 @@ export function keepTableAttempt(attempt: TableAttempt): void {
  * still ahead. Also takes name and number out of the tab when it is time.
  *
  * `viewer`: who is logged in now. One of nobody's lapses with a login, which
- * may be the same guest's; of another customer's nothing is told.
+ * may be the same guest's; of another customer's nothing is told, nor what a
+ * logout has left to somebody who has logged in since.
  */
 export function keptTableAttempt(
   viewer: Id | null = null,
@@ -85,12 +89,16 @@ export function keptTableAttempt(
   let kept: Partial<TableAttempt & Lapsed> | null;
   try {
     kept = JSON.parse(sessionStorage.getItem(KEY) ?? "null");
+    // the logout was in a tab this one has not heard of
+    if (kept && (kept.left ?? "") !== tablesLeft()) leaveTableAttempt();
+    kept = JSON.parse(sessionStorage.getItem(KEY) ?? "null");
   } catch {
     kept = null;
   }
   const startsAt = kept?.lapsed ?? kept?.option?.startsAt;
   const left = tablesLeft();
-  const isOthers = !!viewer && (kept?.owner ?? viewer) !== viewer;
+  const isOthers =
+    !!viewer && (!!kept?.hasLeft || (kept?.owner ?? viewer) !== viewer);
   if (
     typeof startsAt !== "string" ||
     !isAhead(startsAt) ||
@@ -105,7 +113,7 @@ export function keptTableAttempt(
     const attempt = kept as TableAttempt;
     if (attemptLeftMs(attempt) > 0) return attempt;
   }
-  keep({ lapsed: startsAt, left });
+  if (!kept?.hasLeft) keep({ lapsed: startsAt, left });
   return "lapsed";
 }
 
