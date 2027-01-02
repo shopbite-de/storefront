@@ -310,6 +310,29 @@ describe("a device behind a link", () => {
     expect(desk.requests()[0]!.devices).toEqual([]);
   });
 
+  it("keeps no table when somebody has left it meanwhile", async () => {
+    const { code } = await ask();
+    jar.clear();
+    const { forgetReservations } =
+      await import("../../server/utils/keptReservations");
+    const start = backend.reservations.startMessages;
+    vi.spyOn(backend.reservations, "startMessages").mockImplementationOnce(
+      async (...args) => {
+        const answer = await start(...args);
+        vi.setSystemTime(NOW + 1_000);
+        // the other tab's request brings its own cookies
+        forgetReservations(event({}) as never);
+        vi.setSystemTime(NOW + 2_000);
+        return answer;
+      },
+    );
+    const { reservation } = await post({ code, wants: true, ...DEVICE });
+    const { keptReservations } =
+      await import("../../server/utils/keptReservations");
+    expect(reservation.kept).toBeDefined();
+    expect(keptReservations(event({}) as never)).toEqual([]);
+  });
+
   it("gets nothing from the id of a table it does not keep", async () => {
     await ask();
     const { endpoint } = DEVICE;

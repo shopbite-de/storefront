@@ -41,6 +41,7 @@ import { stubNitro } from "./nitroStubs";
  * | kept              | its visit ends                     | forgotten, by the browser and the server |
  * | kept              | login, new or ended session        | stays                                    |
  * | kept              | logout, account deleted            | forgotten, all                           |
+ * | nothing kept      | logout, account deleted            | its moment is noted, see `LATE` below    |
  * | kept              | only an order taken off the device | stays                                    |
  * | kept              | the shop's password rotated        | stays, sealed anew when asked            |
  * | kept              | cookie changed or copied to an id  | as if there were none                    |
@@ -62,6 +63,18 @@ import { stubNitro } from "./nitroStubs";
  * | logout, deleted, forget| gone  | gone  | gone | gone      | gone               |
  * | the request again      | shown | told  | told | on time: shown while it is open;    |
  * |                        |       |       |      | late: gone                          |
+ *
+ * And what a device has that did not keep the table, when one of the two
+ * answers arrives that give it one. Late: the request reached the server
+ * before the logout or the deletion, whenever the shop has answered it.
+ *
+ * | answer to                         | nobody left | left, on time | left, late |
+ * | --------------------------------- | ----------- | ------------- | ---------- |
+ * | the request for a table           | shown       | shown         | gone       |
+ * | messages behind a link (switched  | shown       | shown         | gone       |
+ * | on, `tableMessages.spec.ts`)      |             |               |            |
+ *
+ * So every logout notes its moment, also on a device that has no table.
  *
  * shown: the bar and the lists have it; told: only its own page; gone:
  * nothing, not even its page by its id. Late and on time are the same but
@@ -769,6 +782,69 @@ describe("answers in any order", () => {
       kept: kept.id,
     });
     expect(await has(kept)).toBe("shown");
+  });
+});
+
+describe("the answer that gives a device its first table", () => {
+  async function logout() {
+    const { forgetReservations } =
+      await import("../../server/utils/keptReservations");
+    const event = eventOf();
+    forgetReservations(event as never);
+    event.answers.forEach((arrive) => arrive());
+  }
+  const pass = (ms: number) => vi.setSystemTime(Date.now() + ms);
+  /** The shop takes its time, and `meanwhile` happens. */
+  const slow = (meanwhile: () => Promise<void>) => {
+    const ask = backend.reservations.request;
+    vi.spyOn(backend.reservations, "request").mockImplementationOnce(
+      async (...args) => {
+        const made = await ask(...args);
+        pass(1_000);
+        await meanwhile();
+        pass(1_000);
+        return made;
+      },
+    );
+  };
+
+  it("keeps it when nobody has left, or before", async () => {
+    await logout();
+    // also in the same millisecond, or on a server whose clock is behind
+    pass(-5_000);
+    slow(async () => {});
+    await post("index", request());
+    expect(await states()).toEqual(["requested"]);
+  });
+
+  it("keeps none for a device that was logged out meanwhile", async () => {
+    slow(logout);
+    const { kept } = await post("index", request());
+    expect(await page()).toEqual([]);
+    expect(await codeOf(post("status", { kept }))).toBe("not_found");
+  });
+
+  it("nor when the logout's server is behind the one of before", async () => {
+    await logout();
+    pass(-5_000);
+    slow(logout);
+    await post("index", request());
+    expect(await page()).toEqual([]);
+  });
+
+  it("for which a logout leaves its moment, and no more", async () => {
+    await logout();
+    expect([...device]).toEqual([
+      [
+        "__Host-shopbite-gone-all",
+        { value: String(START), maxAge: 400 * 86_400 },
+      ],
+    ]);
+    expect(written[0]!.options).toMatchObject({
+      httpOnly: true,
+      secure: true,
+      sameSite: "lax",
+    });
   });
 });
 
