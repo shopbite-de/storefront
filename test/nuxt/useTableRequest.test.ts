@@ -65,15 +65,19 @@ import type { TableOption, TableOptions } from "../../shared/domain";
  * | it is      | event                              | the details         | an open request         |
  * | ---------- | ---------------------------------- | ------------------- | ----------------------- |
  * | nobody's   | a customer logs in                 | typed stays, theirs | gone, told as lapsed    |
- * | nobody's   | left                               | stay                | gone                    |
+ * | nobody's   | left                               | stay                | gone, told as lapsed    |
  * | customer's | the login ends                     | stay                | stays, can be sent      |
  * | customer's | the same one logs in again         | stay                | stays, can be sent      |
- * | customer's | left                               | empty, told         | gone with the wish, told|
+ * | customer's | left                               | empty, told         | gone, told as lapsed    |
  * | customer's | another one logs in                | that one's, told    | gone with the wish, told|
  * | any        | left, and then the answer comes    |                     | taken off the device too|
  *
- * After a reload (or the way back to the page) the same, but silently, except
- * for what lapses. The request says whose it is; the server refuses it when
+ * Who sends or starts over looks for the mark of a logout first: the browser
+ * may tell of it late. Nobody's details are sent all the same.
+ *
+ * After a reload (or the way back to the page, also after a logout in this
+ * tab) the same, but silently, except for what lapses. What a logout left to
+ * be told is for nobody who has logged in since. The request says whose it is; the server refuses it when
  * somebody else is logged in (`customer_changed`, nothing was sent):
  *
  * | sent as    | logged in now | first try                   | may have arrived before |
@@ -658,6 +662,7 @@ describe("name and number of the customer (#746)", () => {
 
   describe("whose they are", () => {
     const OTHER = { kind: "otherLogin" };
+    const LAPSED = { kind: "lapsed" };
     /** In this tab; `elsewhere`: in another one, which this one hears of. */
     const leave = async () => {
       localStorage.setItem("shopbite-tables-left", String(Math.random()));
@@ -769,7 +774,69 @@ describe("name and number of the customer (#746)", () => {
       expect(request.isLocked.value).toBe(false);
       expect(sessionStorage.getItem(KEY)).toBeNull();
       expect(all(request)).toBe("");
-      expect(request.problem.value).toEqual(OTHER);
+      expect(request.step.value).toBe("wish");
+      expect({ ...request.wish }).toEqual({ people: 2, day: "", time: "" });
+      expect(request.problem.value).toEqual(LAPSED);
+    });
+
+    it("take nobody's open request along with a logout in another tab", async () => {
+      const { request } = await open(null);
+      await leaveElsewhere();
+      expect(request.isLocked.value).toBe(false);
+      expect(request.problem.value).toEqual(LAPSED);
+    });
+
+    describe("when the browser has not told of a logout yet", () => {
+      const leaveUnheard = () => {
+        localStorage.setItem("shopbite-tables-left", String(Math.random()));
+        isLoggedInNow(null);
+        fetched.mockClear();
+      };
+
+      it("are neither sent for the first time", async () => {
+        await login(ada);
+        const { request } = await atDetails();
+        leaveUnheard();
+        await request.send();
+        await flushPromises();
+        expect(sentBodies()).toEqual([]);
+        expect(all(request)).toBe("");
+        expect(request.problem.value).toEqual(OTHER);
+      });
+
+      it.each(["send", "startOver"] as const)(
+        "nor again with %s",
+        async (action) => {
+          const { request } = await open(ada);
+          leaveUnheard();
+          await request[action]();
+          await flushPromises();
+          expect(sentBodies()).toEqual([]);
+          expect(request.isLocked.value).toBe(false);
+          expect(all(request)).toBe("");
+          expect(request.problem.value).toEqual(LAPSED);
+        },
+      );
+
+      it("are sent with one press when they are nobody's", async () => {
+        const { request } = await atDetails();
+        leaveUnheard();
+        fetched.mockResolvedValueOnce(answered);
+        await request.send();
+        expect(sentBodies()).toMatchObject([{ name: "Ada", customer: null }]);
+        expect(onAnswer).toHaveBeenCalledTimes(1);
+      });
+
+      it("may have arrived when the server tells of it", async () => {
+        const { request } = await open(ada);
+        fetched.mockImplementationOnce(async () => {
+          leaveUnheard();
+          throw refusal("customer_changed");
+        });
+        await request.send();
+        expect(all(request)).toBe("");
+        expect(request.problem.value).toEqual(LAPSED);
+      });
     });
 
     it("keep an open request when the login ends, and send it as theirs", async () => {
@@ -833,8 +900,8 @@ describe("name and number of the customer (#746)", () => {
       it.each([
         ["another customer's", ada, ben, false, null],
         ["nobody's, and somebody logs in", null, ben, false, "lapsed"],
-        ["of a guest who left", null, null, true, null],
-        ["of a customer who left", ada, null, true, null],
+        ["of a guest who left", null, null, true, "lapsed"],
+        ["of a customer who left", ada, null, true, "lapsed"],
         ["of a customer who left and is back", ada, ada, true, null],
       ] as const)(
         "it is neither sent nor shown when it is %s",
@@ -849,6 +916,30 @@ describe("name and number of the customer (#746)", () => {
           expect(sessionStorage.getItem(KEY)).toBeNull();
         },
       );
+
+      it.each([
+        ["is told to have been on its way", null, "lapsed"],
+        ["is nothing for the next customer", ben, null],
+      ])("after a logout in this tab it %s", async (_, next, told) => {
+        const { scope } = await open(ada);
+        scope.stop();
+        const account = useCustomer();
+        fetched.mockResolvedValueOnce(null);
+        await account.logout();
+        const left = sessionStorage.getItem(KEY)!;
+        for (const word of ["Ada", "0123", "ada", "Fenster"]) {
+          expect(left).not.toContain(word);
+        }
+        if (next) {
+          fetched.mockResolvedValueOnce({ ...next, hasReservations: true });
+          await account.login("ben@example.com", "a-long-password");
+        }
+        const { request } = setup();
+        await request.resume();
+        expect(request.isLocked.value).toBe(false);
+        expect(request.problem.value).toEqual(told && { kind: told });
+        expect(sessionStorage.getItem(KEY)).toBeNull();
+      });
 
       it("asks who is there when the page does not know", async () => {
         const { scope } = await open(ada);

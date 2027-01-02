@@ -2,7 +2,9 @@
  * PATCH /api/_test/reservations: the restaurant answers the newest request
  * for a table (`{ answer }`: confirmed, declined, expired, cancelled or
  * moved by an hour), has no reservations at all for a while (off, on), or an
- * older plugin without tables in accounts (older), as its staff does in Shopware. Test seam only (`modules/test-seams.ts`).
+ * older plugin without tables in accounts (older), as its staff does in
+ * Shopware; or the storefront's switch for those is off (hidden) until the
+ * next scenario. Test seam only (`modules/test-seams.ts`).
  */
 import { createError, defineEventHandler, readBody } from "h3";
 import { useRuntimeConfig } from "nitropack/runtime";

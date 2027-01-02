@@ -77,8 +77,16 @@ export const tableRequests = () =>
     state,
   }));
 
+/** The runtime config reads the environment anew for every request. */
+const ACCOUNT_SWITCH = "NUXT_SHOP_BITE_FEATURE_ACCOUNT_RESERVATIONS";
+const accountSwitch = process.env[ACCOUNT_SWITCH];
+
 /** The restaurant answers the newest request for a table. */
 export function answerTableRequest(answer: TableAnswer) {
+  if (answer === "hidden") {
+    process.env[ACCOUNT_SWITCH] = "false";
+    return;
+  }
   const newest = desk?.requests().at(-1);
   if (!newest) throw new TypeError("There is no request for a table.");
   if (answer === "off" || answer === "on") desk!.switchOff(answer === "off");
@@ -158,6 +166,7 @@ export function startScenario(
   };
   stock = scenarioStock(demo.catalog, scenario);
   holdPaymentMethod(false);
+  if (accountSwitch) process.env[ACCOUNT_SWITCH] = accountSwitch;
   outbox.length = 0;
   placedOrders.length = 0;
   statuses.clear();

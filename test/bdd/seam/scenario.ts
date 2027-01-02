@@ -357,6 +357,8 @@ const TABLE_ANSWERS = [
   "on",
   // its plugin knows nothing of tables in accounts (#746)
   "older",
+  // the storefront's switch for them is off (#746)
+  "hidden",
 ] as const;
 export type TableAnswer = (typeof TABLE_ANSWERS)[number];
 

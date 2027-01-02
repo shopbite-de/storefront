@@ -47,6 +47,7 @@ import type {
  * | shown   | comes back within 15 s      | nothing                                |
  * | shown   | comes back later            | read again; a failure changes nothing  |
  * | shown   | another page                | the old one until the new one is there |
+ * | shown   | tables, but none it can read| says so, and whom to ask               |
  * | shown   | fewer pages than asked for  | the last one                           |
  * | any     | an older answer arrives     | dropped                                |
  * | any     | another customer, logged out| nothing of the one before              |
@@ -291,6 +292,15 @@ describe("the list", () => {
     expect(text(page)).toContain("angemeldet angefragt");
   });
 
+  // a state this storefront does not know is left out of the answer
+  it.each([1, 21])("says when none of %i can be shown", async (total) => {
+    answers[LIST] = { ...listOf([]), total };
+    const page = await open();
+    expect(text(page)).toContain("können wir hier nicht anzeigen");
+    expect(text(page)).not.toContain("noch kein Tisch");
+    expect(page.findAll("section")).toHaveLength(0);
+  });
+
   it.each([
     ["lost", lost()],
     ["busy", failure("backend_unavailable", 503)],
@@ -362,7 +372,8 @@ describe("the list", () => {
 
   it("goes to the last page when there are fewer", async () => {
     answers[LIST] = listOf([], { total: 21, page: 9 });
-    await open("/konto/reservierungen?page=9");
+    const page = await open("/konto/reservierungen?page=9");
+    expect(text(page)).not.toContain("nicht anzeigen");
     expect(navigate).toHaveBeenCalledWith(
       { name: "konto-reservierungen", query: { page: 2 } },
       { replace: true },

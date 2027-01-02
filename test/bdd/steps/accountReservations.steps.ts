@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { escape, gotoHydrated, logIn, register } from "../support/storefront";
 import { logOut } from "./account.steps";
-import { Then, When } from "./fixtures";
+import { Given, Then, When } from "./fixtures";
 import {
   main,
   nameField,
@@ -190,6 +190,9 @@ Then("the account has no way to my tables", async ({ page }) => {
   ).toBeVisible();
   await expect(way(page)).toHaveCount(0);
 });
+Given("the shop shows no tables in accounts", ({ backend }) =>
+  backend.answerTableRequest("hidden"),
+);
 When("I log out in another tab", async ({ page }) => {
   const origin = new URL(page.url()).origin;
   const answer = await page.request.post("/api/account/logout", {

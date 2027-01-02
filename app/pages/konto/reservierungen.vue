@@ -157,6 +157,9 @@ const PAGE_LINK =
           $t("reservation.invite.action")
         }}</SbButton>
       </div>
+      <p v-else-if="shown && shown.page <= pages && !groups.length">
+        {{ $t("reservation.account.unreadable") }}
+      </p>
       <section
         v-for="group in groups"
         :key="group.title"

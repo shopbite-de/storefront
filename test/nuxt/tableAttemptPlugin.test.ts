@@ -16,6 +16,12 @@ const attempt = (ago: number) =>
     sentAt: Date.now() - ago,
   }) as unknown as TableAttempt;
 const kept = () => sessionStorage.getItem(KEY);
+/** Only that there was one, for the guest who still sees the page. */
+const onlyItsStart = {
+  lapsed: expect.any(String),
+  left: expect.any(String),
+  hasLeft: true,
+};
 /** Any page of the shop is opened. */
 async function openPage() {
   await (plugin as unknown as (app: unknown) => unknown)(useNuxtApp());
@@ -60,7 +66,7 @@ describe("name and number of a request without an answer (#714)", () => {
     keepTableAttempt(attempt(1_000));
     localStorage.setItem("shopbite-tables-left", "1");
     await openPage();
-    await vi.waitFor(() => expect(kept()).toBeNull());
+    await vi.waitFor(() => expect(JSON.parse(kept()!)).toEqual(onlyItsStart));
   });
 
   it("go at once when somebody leaves in another tab", async () => {
@@ -74,7 +80,7 @@ describe("name and number of a request without an answer (#714)", () => {
     expect(kept()).toContain("1234567");
     localStorage.setItem("shopbite-tables-left", "2");
     left("shopbite-tables-left");
-    expect(kept()).toBeNull();
+    expect(JSON.parse(kept()!)).toEqual(onlyItsStart);
   });
 
   it("are not looked for where nothing is kept", async () => {

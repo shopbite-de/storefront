@@ -4,7 +4,7 @@
  * the shop's clock, so that a page without such a request loads no byte more.
  */
 import { TABLE_ATTEMPT_KEY } from "./tableAttemptKey";
-import { TABLES_LEFT_KEY, tablesLeft } from "./tablesLeft";
+import { leaveTableAttempt, TABLES_LEFT_KEY, tablesLeft } from "./tablesLeft";
 
 export const KEEP_ATTEMPT_MS = 30 * 60_000;
 
@@ -37,7 +37,7 @@ export function dropWhenLeft(): void {
     try {
       const kept = sessionStorage.getItem(TABLE_ATTEMPT_KEY);
       if (kept && (JSON.parse(kept).left ?? "") !== tablesLeft()) {
-        sessionStorage.removeItem(TABLE_ATTEMPT_KEY);
+        leaveTableAttempt();
       }
     } catch {
       // broken or no storage: the form deals with it
@@ -50,11 +50,11 @@ export function followTableAttempt(): void {
   dropWhenLeft();
   let wait = 0;
   try {
-    const kept = JSON.parse(sessionStorage.getItem(TABLE_ATTEMPT_KEY) ?? "{}");
+    const stored = sessionStorage.getItem(TABLE_ATTEMPT_KEY);
+    if (!stored) return;
+    const kept = JSON.parse(stored);
     const { request, startedAt, option, left = "" } = kept;
-    if (left !== tablesLeft()) {
-      return sessionStorage.removeItem(TABLE_ATTEMPT_KEY);
-    }
+    if (left !== tablesLeft()) return leaveTableAttempt();
     if (!request) return;
     wait = ageLeftMs(startedAt);
     if (!wait) {

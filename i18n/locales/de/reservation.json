@@ -164,6 +164,7 @@
       "upcoming": "Kommende",
       "past": "Vergangen oder abgesagt",
       "empty": "In Ihrem Konto steht noch kein Tisch.",
+      "unreadable": "Ihre Reservierungen können wir hier nicht anzeigen. Bitte rufen Sie uns an, wenn Sie Fragen dazu haben.",
       "which": "Hier stehen die Tische, die Sie angemeldet angefragt haben.",
       "pages": "Seiten",
       "page": "Seite {page} von {pages}",

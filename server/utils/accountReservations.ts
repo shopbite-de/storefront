@@ -18,6 +18,12 @@ import { backendSession } from "./visitorSession";
 /** Reservations on one page of the account's list (at most 50). */
 export const RESERVATIONS_PER_PAGE = 20;
 
+/**
+ * So long a guest's request waits to hear whether somebody is logged in: with
+ * its own 10 s at the backend it stays within the browser's 20 s.
+ */
+const GUEST_READ_LIMIT_MS = 5_000;
+
 const isOn = (event: H3Event) =>
   isFeatureOn("accountReservations", useRuntimeConfig(event));
 
@@ -53,7 +59,9 @@ export function shownCustomer(body: unknown): Id | null | undefined {
  * customer's who is logged in. The session alone says who that is; `shown`,
  * what the page says, can only prevent it: another customer, or one the page
  * knew nothing of, is `customer_changed`, and a page that does not say gets
- * no link. Without a login, or once it has ended, there is none either.
+ * no link. Without a login, or once it has ended, there is none either. While
+ * the backend cannot tell, a page that shows nobody is believed: a guest with
+ * a cart has a session too, and could not ask for a table otherwise.
  *
  * Only read: a guest gets no session by it, and no cookie is set that could
  * replace another tab's login.
@@ -68,12 +76,28 @@ export async function requestLogin(
     ...(await backendSession(event, name, { create: false, extend: false })),
     write: async () => {},
   };
-  const now = await customer.getCustomer(login);
+  const reading = customer.getCustomer(login);
+  const now = await (shown === null ? inTime(reading) : reading);
   if (!now || now.guest) return undefined;
   if (now.id !== shown) {
     throw new DomainError("customer_changed", "Somebody else is logged in.");
   }
   return login;
+}
+
+/** The answer, or null when it fails or takes too long for a guest. */
+async function inTime<T>(answer: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), GUEST_READ_LIMIT_MS);
+  });
+  try {
+    return await Promise.race([answer, late]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const notFound = () =>

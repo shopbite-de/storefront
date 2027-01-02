@@ -2,8 +2,9 @@
  * Somebody has left this device: a real logout, or a deleted account. What
  * the browser still has of their table requests goes with it, in every tab:
  * each such event leaves another mark, which says nothing but that, and
- * whatever was kept under an older one is dropped. In the entry chunk, so it
- * is small.
+ * whatever was kept under an older one is dropped. Of a request without an
+ * answer the start of the visit stays, to tell that it may have arrived. In
+ * the entry chunk, so it is small.
  */
 import type { Id } from "../../shared/domain";
 import { TABLE_ATTEMPT_KEY } from "./tableAttemptKey";
@@ -31,10 +32,26 @@ export const seeTablesLeft = (now: string): void => {
 export function leaveTables(): void {
   seen = mark = `${Date.now()}`;
   try {
-    sessionStorage.removeItem(TABLE_ATTEMPT_KEY);
     localStorage.setItem(TABLES_LEFT_KEY, mark);
   } catch {
     // no storage: nothing was kept either
+  }
+  leaveTableAttempt();
+}
+
+/** `hasLeft`: for nobody who has logged in since. */
+export function leaveTableAttempt(): void {
+  try {
+    const kept = sessionStorage.getItem(TABLE_ATTEMPT_KEY);
+    if (!kept) return;
+    sessionStorage.removeItem(TABLE_ATTEMPT_KEY);
+    const { option, lapsed = option?.startsAt } = JSON.parse(kept);
+    sessionStorage.setItem(
+      TABLE_ATTEMPT_KEY,
+      JSON.stringify({ lapsed, left: tablesLeft(), hasLeft: true }),
+    );
+  } catch {
+    // broken or no storage: nothing to tell
   }
 }
 

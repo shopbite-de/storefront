@@ -164,6 +164,7 @@
       "upcoming": "Upcoming",
       "past": "Past or cancelled",
       "empty": "There is no table in your account yet.",
+      "unreadable": "We cannot show your reservations here. Please call us if you have questions about them.",
       "which": "These are the tables you requested while logged in.",
       "pages": "Pages",
       "page": "Page {page} of {pages}",
