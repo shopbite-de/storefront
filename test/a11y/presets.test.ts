@@ -176,7 +176,7 @@ test("the calendar entry of a confirmed table", async ({ page }) => {
   const link = page.getByRole("link", { name: "In den Kalender" });
   for (const [name, text, given] of [
     ["offered", "Bestätigt", { taken: null, file }],
-    ["moved", "steht noch die alte Zeit", { taken: "other", file }],
+    ["moved", "vielleicht noch der alte Termin", { taken: "other", file }],
     ["left", "Bitte dort selbst löschen", { taken: "same", file: null }],
   ] as const) {
     const state = given.file ? "confirmed" : "cancelled";
@@ -191,6 +191,45 @@ test("the calendar entry of a confirmed table", async ({ page }) => {
       expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
     await expectNoSeriousViolations(page, `calendar-entry-${name}`);
+  }
+});
+
+test("an entry and what is said about it move nothing", async ({ page }) => {
+  let answer = {};
+  const startsAt = new Date(Date.now() + 86_400_000).toISOString();
+  await page.route("**/api/reservations/status", (route) =>
+    route.fulfill({
+      json: {
+        timeZone: "Europe/Berlin",
+        day: startsAt.slice(0, 10),
+        startsAt,
+        endsAt: new Date(Date.parse(startsAt) + 7_200_000).toISOString(),
+        people: 2,
+        tables: [],
+        answerBy: null,
+        canCancel: true,
+        ...answer,
+      },
+    }),
+  );
+  const file = "/api/reservations/calendar/v1.a.b.c";
+  const cancel = page.getByRole("button", { name: /stornieren|zurückziehen/ });
+  for (const width of [360, 412, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const places = [];
+    for (const given of [
+      { state: "requested", calendar: { file: null, taken: null } },
+      { state: "confirmed", calendar: { file, taken: null } },
+      { state: "confirmed", calendar: { file, taken: "other" } },
+    ]) {
+      answer = given;
+      await page.goto("about:blank");
+      await gotoHydrated(page, `/reservierung#${"x".repeat(43)}`);
+      await expect(cancel).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      places.push((await cancel.boundingBox())!.y);
+    }
+    expect(new Set(places).size, `${width}: ${places.join(", ")}`).toBe(1);
   }
 });
 

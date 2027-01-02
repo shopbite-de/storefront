@@ -57,6 +57,8 @@ async function cancel() {
     :reservation="reservation"
     :kept="keptId"
     :calendar="status.calendar.value"
+    :move-focus="moveFocus"
+    @entry-asked="status.entryAsked"
   />
   <p v-if="cancelProblem === 'tooLate'" role="alert" class="font-semibold">
     {{ orCall($t("reservation.cancel.tooLate")) }}

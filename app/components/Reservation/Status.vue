@@ -13,11 +13,15 @@ const props = defineProps<{
   kept?: string | null;
   /** What to say about the guest's calendar (#747). */
   calendar?: Readonly<{
+    hasRoom: boolean;
     file: string | null;
-    isMoved: boolean;
+    isChanged: boolean;
     isLeft: boolean;
   }>;
+  /** The link to the entry had the focus and is gone. */
+  moveFocus?: () => void;
 }>();
+defineEmits<{ entryAsked: [] }>();
 const { t } = useI18n();
 const { inTheNightTo, visitDay, tableName, orCall } = useReservationWords();
 
@@ -70,6 +74,12 @@ followShopClock(() => {
 const entry = computed(() => {
   const begins = Date.parse(props.reservation?.startsAt ?? "");
   return begins > now.value.getTime() ? props.calendar?.file : null;
+});
+const ways = useTemplateRef<HTMLElement>("ways");
+watch(entry, (link) => {
+  if (!link && ways.value?.contains(document.activeElement)) {
+    props.moveFocus?.();
+  }
 });
 const answerBy = computed(() => {
   const { answerBy: until, startsAt, timeZone, day } = props.reservation ?? {};
@@ -140,16 +150,18 @@ const answerBy = computed(() => {
           <SbStatusPill :tone="STATES[reservation.state]">{{
             $t(`reservation.status.${reservation.state}.title`)
           }}</SbStatusPill>
-          <p>{{ wordsOf(reservation.state) }}</p>
-          <!-- a line for each sentence: a paragraph larger than what the
-               server sends would be the largest paint, and a late one. The old
-               entry goes first: Apple adds nothing beside one it has. -->
-          <div v-if="entry && calendar?.isMoved" class="text-sm">
-            <p class="font-semibold">{{ $t("reservation.calendar.moved") }}</p>
-            <p>{{ $t("reservation.calendar.oldTime") }}</p>
+          <!-- two paragraphs: one alone would be larger than what the
+               server sends, and so the largest paint, seconds later -->
+          <div v-if="entry && calendar?.isChanged" class="text-sm">
+            <p>
+              <span class="font-semibold">{{
+                $t("reservation.calendar.changed")
+              }}</span>{{ " " }}{{ $t("reservation.calendar.old") }}
+            </p>
             <p>{{ $t("reservation.calendar.again") }}</p>
           </div>
-          <p v-else-if="calendar?.isLeft" class="text-sm">
+          <p v-else>{{ wordsOf(reservation.state) }}</p>
+          <p v-if="calendar?.isLeft" class="text-sm">
             {{ $t("reservation.calendar.left") }}
           </p>
         </div>
@@ -164,6 +176,25 @@ const answerBy = computed(() => {
           $t(`reservation.status.${state}.title`)
         }}</SbStatusPill>
         <p>{{ wordsOf(state) }}</p>
+      </div>
+      <!-- and of what may have to be said about an entry, from the first
+           answer on: it comes while the guest looks at the page -->
+      <div
+        v-if="calendar?.hasRoom"
+        aria-hidden="true"
+        class="invisible col-start-1 row-start-1 flex flex-col items-start gap-2"
+      >
+        <SbStatusPill>{{
+          $t("reservation.status.confirmed.title")
+        }}</SbStatusPill>
+        <div class="text-sm">
+          <p>
+            <span class="font-semibold">{{
+              $t("reservation.calendar.changed")
+            }}</span>{{ " " }}{{ $t("reservation.calendar.old") }}
+          </p>
+          <p>{{ $t("reservation.calendar.again") }}</p>
+        </div>
       </div>
     </div>
     <div class="grid items-center">
@@ -182,11 +213,16 @@ const answerBy = computed(() => {
            hands the file on. -->
       <div
         v-if="entry"
+        ref="ways"
         class="col-start-1 row-start-1 -my-3 flex flex-wrap gap-3"
       >
-        <SbButton variant="tint" :to="entry" external>{{
-          $t("reservation.calendar.add")
-        }}</SbButton>
+        <SbButton
+          variant="tint"
+          :to="entry"
+          external
+          @click="$emit('entryAsked')"
+          >{{ $t("reservation.calendar.add") }}</SbButton
+        >
       </div>
     </div>
   </section>

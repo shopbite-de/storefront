@@ -52,9 +52,9 @@ const hash = (value: string) =>
   createHash("sha256").update(`shopbite-calendar ${value}`).digest("hex");
 const cookieName = (uid: string) =>
   sessionCookieName().replace("shopbite-session", `shopbite-entry-${uid}`);
-/** Tells another start from this one, and no more. */
-const markOf = (uid: string, start: number) =>
-  hash(`${uid} ${start}`).slice(0, 16);
+/** Tells whether the visit is still the same, and no more. */
+const markOf = ([uid, ...visit]: Visit) =>
+  hash(`${uid} ${visit.join(" ")}`).slice(0, 16);
 
 /**
  * The reservation with what the page can say about the guest's calendar.
@@ -71,11 +71,14 @@ export function withCalendarEntry<R extends Reservation>(
   const uid = hash(of).slice(0, 32);
   const [start, end] = [Date.parse(startsAt), Date.parse(endsAt)];
   const isOffered = state === "confirmed" && start > Date.now();
+  if ((state === "requested" || state === "expired") && start > Date.now()) {
+    return { ...reservation, calendar: { file: null, taken: null } };
+  }
   if (!isOffered && state !== "cancelled") return reservation;
   const mark = getCookie(event, cookieName(uid));
-  const taken = !mark ? null : mark === markOf(uid, start) ? "same" : "other";
-  if (!isOffered && !taken) return reservation;
   const visit: Visit = [uid, start, end, people];
+  const taken = !mark ? null : mark === markOf(visit) ? "same" : "other";
+  if (!isOffered && !taken) return reservation;
   return {
     ...reservation,
     calendar: {
@@ -110,7 +113,7 @@ export async function answerCalendarFile(
   const town = [address.postalCode, address.city].filter(Boolean).join(" ");
   const moment = new Date(start);
 
-  setCookie(event, cookieName(uid), markOf(uid, start), {
+  setCookie(event, cookieName(uid), markOf(visit as Visit), {
     httpOnly: true,
     secure: cookieName(uid).startsWith("__Host-"),
     sameSite: "lax",
@@ -157,6 +160,14 @@ export async function answerCalendarFile(
     Date.now(),
   );
 }
+
+/** Erased with the tables a device keeps (`forgetReservations`). */
+export const isCalendarEntryCookie = (name: string): boolean => {
+  const prefix = cookieName("");
+  return (
+    name.startsWith(prefix) && /^[0-9a-f]{32}$/.test(name.slice(prefix.length))
+  );
+};
 
 /** A shop's own word may have letters a header cannot carry. */
 const fileName = (word: string) =>

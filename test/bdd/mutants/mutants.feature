@@ -2382,3 +2382,38 @@ Feature: Mutants of the behaviour scenarios
     And I open my confirmed table again
     And I take the table into my calendar
     Then it is the same entry as before, and newer
+
+  @fail
+  Scenario: M325 a table cancelled under an open page said to be confirmed
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And half a minute passes on the page
+    And the restaurant answers my request with "cancelled"
+    And I take the table into my calendar
+    And a quarter of a minute passes on the page
+    Then my table is "Bestätigt"
+
+  @fail
+  Scenario: M326 a table moved under an open page said to be right in the calendar
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And half a minute passes on the page
+    And the restaurant answers my request with "moved"
+    And I take the table into my calendar
+    And a quarter of a minute passes on the page
+    Then the page says nothing about what my calendar has
+
+  @fail
+  Scenario: M327 an entry taken anew said to be still the old one
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And I open my confirmed table again
+    And I take the table into my calendar
+    And the restaurant answers my request with "moved"
+    And I open my confirmed table again
+    And I take the table into my calendar
+    And a quarter of a minute passes on the page
+    Then the page says that my calendar may have the old entry

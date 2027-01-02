@@ -145,9 +145,12 @@ export type KeptReservation = Readonly<{
 
 /** A confirmed table for the guest's calendar (#747). */
 export type CalendarEntry = Readonly<{
-  /** Where its calendar file is; null when it has none (any more). */
+  /**
+   * Where its calendar file is; null when it has none (any more), or not yet:
+   * the page then keeps the room for what it may have to say.
+   */
   file: string | null;
-  /** What this device has taken before: for the same time, or another one. */
+  /** The file this device has got before: of the visit as it is, or was. */
   taken: "same" | "other" | null;
 }>;
 

@@ -59,6 +59,13 @@ import type { Reservation, ReservationState } from "../../shared/domain";
  * | confirmed, offered         | over                     | offers nothing, says nothing     |
  * | confirmed, offered         | an older read, or none   | stays as it is                   |
  * | confirmed, offered         | another link in the tab  | begins anew                      |
+ * | confirmed                  | the link is pressed      | asks after 1 s, then after 3 and |
+ * |                            |                          | 10 s more, until it is taken     |
+ * | pressed                    | the file comes late      | the next answer says so          |
+ * | pressed                    | the file never comes     | after three answers it stays     |
+ * | pressed                    | hidden, and back again   | asks at once                     |
+ * | pressed                    | meanwhile cancelled      | to be deleted by hand            |
+ * | pressed                    | meanwhile changed        | says so, and offers the new one  |
  */
 const NOW = new Date("2027-01-08T12:00:00Z");
 const CODE = "a".repeat(32);
@@ -414,9 +421,14 @@ describe("the guest's calendar", () => {
     ...reservation(state),
     calendar: { file: state === "confirmed" ? FILE : null, taken },
   });
-  const nothing = { file: null, isMoved: false, isLeft: false };
-  const offered = { ...nothing, file: FILE };
-  const left = { ...nothing, isLeft: true };
+  const nothing = {
+    hasRoom: false,
+    file: null,
+    isChanged: false,
+    isLeft: false,
+  };
+  const offered = { ...nothing, hasRoom: true, file: FILE };
+  const left = { ...nothing, hasRoom: true, isLeft: true };
   const comeBack = async () => {
     look("hidden");
     await wait(60);
@@ -453,7 +465,7 @@ describe("the guest's calendar", () => {
   it("says that the table was moved until the new time is taken", async () => {
     fetched.mockResolvedValueOnce(withEntry("confirmed"));
     const { status } = await opened();
-    for (const [taken, isMoved] of [
+    for (const [taken, isChanged] of [
       [null, false],
       ["same", false],
       ["other", true],
@@ -461,7 +473,7 @@ describe("the guest's calendar", () => {
     ] as const) {
       fetched.mockResolvedValueOnce(withEntry("confirmed", taken));
       await comeBack();
-      expect(status.calendar.value).toEqual({ ...offered, isMoved });
+      expect(status.calendar.value).toEqual({ ...offered, isChanged });
     }
   });
 
@@ -520,5 +532,65 @@ describe("the guest's calendar", () => {
     read(withEntry("confirmed"));
     await wait(0);
     expect(status.calendar.value).toEqual(left);
+  });
+
+  describe("after the link is pressed", () => {
+    const pressed = async (...answers: unknown[]) => {
+      fetched.mockResolvedValueOnce(withEntry("confirmed", "other"));
+      const { status } = await opened();
+      fetched.mockClear();
+      for (const answer of answers) fetched.mockResolvedValueOnce(answer);
+      status.entryAsked();
+      return status;
+    };
+
+    it("stops saying so as soon as the file has gone out", async () => {
+      const status = await pressed(
+        withEntry("confirmed", "other"),
+        withEntry("confirmed", "same"),
+      );
+      await wait(1);
+      expect(fetched).toHaveBeenCalledTimes(1);
+      expect(status.calendar.value.isChanged).toBe(true);
+      await wait(3);
+      expect(status.calendar.value).toEqual(offered);
+      await wait(120);
+      expect(fetched).toHaveBeenCalledTimes(2);
+    });
+
+    it("asks three times when the file never comes", async () => {
+      const status = await pressed();
+      fetched.mockResolvedValue(withEntry("confirmed", "other"));
+      await wait(300);
+      expect(fetched).toHaveBeenCalledTimes(3);
+      expect(status.calendar.value.isChanged).toBe(true);
+      // and a second press asks again
+      fetched.mockClear();
+      fetched.mockResolvedValue(withEntry("confirmed", "same"));
+      status.entryAsked();
+      await wait(300);
+      expect(fetched).toHaveBeenCalledTimes(1);
+      expect(status.calendar.value).toEqual(offered);
+    });
+
+    it("learns that the table was cancelled meanwhile", async () => {
+      const status = await pressed(withEntry("cancelled", "other"));
+      await wait(1);
+      expect(status.reservation.value?.state).toBe("cancelled");
+      expect(status.calendar.value).toEqual(left);
+      await wait(120);
+      expect(fetched).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks at once when the guest is back from the calendar", async () => {
+      const status = await pressed(withEntry("confirmed", "same"));
+      look("hidden");
+      await wait(5);
+      expect(fetched).not.toHaveBeenCalled();
+      look("visible");
+      await wait(0);
+      expect(fetched).toHaveBeenCalledTimes(1);
+      expect(status.calendar.value).toEqual(offered);
+    });
   });
 });

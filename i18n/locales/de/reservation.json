@@ -135,9 +135,9 @@
     },
     "calendar": {
       "add": "In den Kalender",
-      "moved": "Ihr Besuch wurde verschoben.",
-      "oldTime": "In Ihrem Kalender steht noch die alte Zeit.",
-      "again": "Alten Termin löschen, dann neu eintragen.",
+      "changed": "Besuch geändert.",
+      "old": "Im Kalender steht vielleicht noch der alte Termin.",
+      "again": "Bitte erst löschen, dann neu eintragen.",
       "left": "Termin im Kalender? Bitte dort selbst löschen."
     },
     "cancel": {
