@@ -131,23 +131,35 @@ export function compileMessages(messages: Messages, at = ""): CompiledMessages {
  */
 export const LATE_AREAS: readonly string[] = ["reservation"];
 
+/** Texts only the server writes: the app, and so the browser, has none. */
+export const SERVER_AREAS: readonly string[] = ["server"];
+
+/** Which of the messages a module has. */
+const PARTS = {
+  server: (area: string) => !LATE_AREAS.includes(area),
+  app: (area: string) =>
+    !LATE_AREAS.includes(area) && !SERVER_AREAS.includes(area),
+  late: (area: string) => LATE_AREAS.includes(area),
+};
+
 /**
  * `#shopbite-messages`: the compiled messages of the shop's locale and, for
- * a locale the shop adds, of its fallback (English); with `late` only those
- * of `LATE_AREAS`, `#shopbite-late-messages`.
+ * a locale the shop adds, of its fallback (English). The app's is without
+ * `SERVER_AREAS`, the server routes' has them; `late`: only those of
+ * `LATE_AREAS`, `#shopbite-late-messages`.
  */
 export function messagesModule(
   layerRoots: readonly string[],
   codes: readonly string[],
-  late = false,
+  part: keyof typeof PARTS,
 ): string {
   const messages = Object.fromEntries(
     codes.map((code) => [
       code,
       compileMessages(
         Object.fromEntries(
-          Object.entries(loadMessages(layerRoots, code)).filter(
-            ([area]) => LATE_AREAS.includes(area) === late,
+          Object.entries(loadMessages(layerRoots, code)).filter(([area]) =>
+            PARTS[part](area),
           ),
         ),
       ),

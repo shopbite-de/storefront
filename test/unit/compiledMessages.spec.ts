@@ -109,7 +109,7 @@ describe("the shop's messages", () => {
 
   it("falls back to English for a message an added locale lacks", () => {
     const root = shop({ "xx.json": { common: { own: "eigen" } } });
-    const source = messagesModule([root, storefront], ["xx", "en"]);
+    const source = messagesModule([root, storefront], ["xx", "en"], "app");
     const messages = JSON.parse(
       source.replace(/^export const messages = /, "").replace(/;\n$/, ""),
     );
@@ -119,6 +119,20 @@ describe("the shop's messages", () => {
       translator({ xx: messages.en })("common.header.cartLabel", 2),
     );
     expect(t("common.header.cartLabel", 2)).toMatch(/2/);
+  });
+
+  it("keeps what only the server writes out of the app's messages", () => {
+    const areas = (part: "app" | "server" | "late") => {
+      const source = messagesModule([storefront], ["de", "en"], part);
+      const { de, en } = JSON.parse(source.slice(source.indexOf("{"), -2));
+      expect(Object.keys(en).sort()).toEqual(Object.keys(de).sort());
+      return Object.keys(de);
+    };
+    expect(areas("server")).toContain("server");
+    expect(areas("app")).toEqual(
+      areas("server").filter((area) => area !== "server"),
+    );
+    expect(areas("late")).toEqual(["reservation"]);
   });
 
   it("compiles every message of the storefront in both languages", () => {
