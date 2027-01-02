@@ -155,8 +155,43 @@ export type CalendarEntry = Readonly<{
 }>;
 
 /**
+ * That the restaurant sends messages to a guest's device about one table
+ * (Web Push, #748): `key` is its public key, which a browser needs for them.
+ */
+export type TableMessageOffer = Readonly<{ key: string }>;
+
+/**
+ * A browser that wants messages, as its `PushSubscription` has it. The
+ * endpoint is the guest's secret: whoever has it can send to the device.
+ */
+export type MessageDevice = Readonly<{
+  /** An address at the push service of the browser. */
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  /** The restaurant's key the browser has subscribed with. */
+  key: string;
+  language: "de" | "en";
+}>;
+
+/** Whether a device gets messages about a table, and how the table stands. */
+export type TableMessages<R extends Reservation = Reservation> = Readonly<{
+  isOn: boolean;
+  /** Names the table in its messages; it opens nothing. */
+  reference: string;
+  reservation: R;
+}>;
+
+/**
  * `kept`: the id, when this device keeps it; `code` when asked by the id;
- * `calendar`: missing when there is nothing to say about the calendar.
+ * `calendar`: missing when there is nothing to say about the calendar;
+ * `messages`: missing while there can be none about this table.
  */
 export type FollowedReservation = Reservation &
-  Readonly<{ kept?: string; code?: string; calendar?: CalendarEntry }>;
+  Readonly<{
+    kept?: string;
+    code?: string;
+    calendar?: CalendarEntry;
+    /** `calendar`: there is an entry too, once the table is confirmed. */
+    messages?: TableMessageOffer & Readonly<{ calendar: boolean }>;
+  }>;

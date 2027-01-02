@@ -94,6 +94,7 @@ export function useKeptReservations() {
   /** Takes it off this device; the reservation itself stays. */
   async function forget(id: string): Promise<void> {
     await postReservation("/forget", { kept: id }, FORGET_LIMIT_MS);
+    endMessagesOf(id);
     note(id, null);
   }
 

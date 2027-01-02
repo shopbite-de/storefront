@@ -81,6 +81,7 @@ export function useCustomer() {
       // a request without an answer is not the next one's (#746)
       if (import.meta.client && next && !next.guest) {
         keepTableAttemptOf(next.id);
+        endMessagesOfOthers(next.id);
       }
     }
     if ((next as { hasReservations?: true } | null)?.hasReservations) {
@@ -117,6 +118,7 @@ export function useCustomer() {
    * real logout takes the reservations it keeps along (#714).
    */
   async function logout(keepsReservations = false): Promise<void> {
+    if (!keepsReservations) endMessages();
     await write(
       "/api/account/logout",
       "POST",
@@ -195,6 +197,7 @@ export function useCustomer() {
     });
 
   async function deleteAccount(): Promise<void> {
+    endMessages();
     await write("/api/account", "DELETE");
     forgetKept();
     switchTo(null);

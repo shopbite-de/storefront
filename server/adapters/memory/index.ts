@@ -133,6 +133,7 @@ export function createMemoryBackend(
   };
   const desk = createMemoryReservations({
     offer: () => seed.shop.config.reservations,
+    messages: () => seed.shop.config.tableMessages,
     schedule: () => ({
       timeZone: seed.shop.config.timeZone,
       openingHours: seed.shop.openingHours,

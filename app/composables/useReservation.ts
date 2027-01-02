@@ -4,6 +4,7 @@ import type {
   Reservation,
   ReservationState,
 } from "../../shared/domain";
+import type { TableRef } from "../../worker/tableMessages/protocol";
 
 /** A state's words, `reservation.status.<state>.*`. */
 const KNOWN: Readonly<Record<ReservationState, true>> = {
@@ -34,6 +35,8 @@ export type ReservationAccess = Readonly<{
   /** What an address can name; for anything else nothing is asked. */
   shape: RegExp;
   read: (what: "status" | "cancel", of: string) => Promise<FollowedReservation>;
+  /** How the service worker asks for it (#748). */
+  tableRef: (of: string, kept: string | null) => TableRef | null;
 }>;
 
 /** By the code of its link, or `~<id>` of one this device keeps. */
@@ -45,6 +48,10 @@ const BY_LINK: ReservationAccess = {
       of.startsWith("~") ? { kept: of.slice(1) } : { code: of },
       what === "cancel" ? CANCEL_LIMIT : READ_LIMIT,
     ),
+  tableRef: (of, kept) => {
+    if (kept) return { kept };
+    return of.startsWith("~") ? null : { code: of };
+  },
 };
 
 /**
@@ -80,6 +87,10 @@ export function useReservation(
   /** Its id, while this device keeps it. */
   const keptId = ref<string | null>(null);
   const calendar = shallowRef<CalendarEntry | null>(null);
+  const messages = shallowRef<FollowedReservation["messages"] | null>(null);
+  const hasRoomForMessages = useState<true | undefined>(ROOM_FOR_MESSAGES);
+  /** Another link is another table, whatever was asked about the last one. */
+  const opening = ref(0);
   /** This page has offered an entry; whether it was taken is not certain. */
   const wasOffered = ref(false);
   const problem = ref<ReservationProblem | null>(null);
@@ -135,7 +146,13 @@ export function useReservation(
     });
 
   function take(
-    { code: itsCode, kept, calendar: entry, ...answer }: FollowedReservation,
+    {
+      code: itsCode,
+      kept,
+      calendar: entry,
+      messages: offer,
+      ...answer
+    }: FollowedReservation,
     since = keptMoment(),
   ) {
     const id = kept ?? keptId.value;
@@ -146,6 +163,8 @@ export function useReservation(
     reservation.value = answer;
     calendar.value = entry ?? null;
     if (entry?.file) wasOffered.value = true;
+    messages.value = offer ?? null;
+    if (offer) hasRoomForMessages.value = true;
     problem.value = null;
     failures = 0;
   }
@@ -249,6 +268,7 @@ export function useReservation(
 
   /** Another link, or the first one; `known`: its request's own answer. */
   function open(known?: FollowedReservation | null) {
+    opening.value++;
     order = answerOrder();
     running = undefined;
     clearTimeout(timer);
@@ -259,6 +279,7 @@ export function useReservation(
     keptId.value = code.value.startsWith("~") ? code.value.slice(1) : null;
     reservation.value = null;
     calendar.value = null;
+    messages.value = null;
     wasOffered.value = false;
     // the request's own answer cannot tell whether the browser took a cookie
     if (known) {
@@ -306,6 +327,15 @@ export function useReservation(
         isLeft,
       };
     }),
+    /** That the restaurant can send messages about this one (#748). */
+    messages: computed(() => messages.value),
+    /** They may come with an answer, while the guest looks at the page. */
+    hasRoomForMessages: computed(() => !!hasRoomForMessages.value),
+    opening: readonly(opening),
+    /** The table for the worker; null while the page has none to show. */
+    tableRef: computed(() =>
+      reservation.value ? access.tableRef(code.value, keptId.value) : null,
+    ),
     keptCode: readonly(keptCode),
     keptId: readonly(keptId),
     problem: readonly(problem),

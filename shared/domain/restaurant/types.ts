@@ -1,5 +1,5 @@
 import type { Salutation } from "../customer";
-import type { ReservationOffer } from "../reservations";
+import type { ReservationOffer, TableMessageOffer } from "../reservations";
 import type {
   CalendarDate,
   CurrencyCode,
@@ -50,6 +50,11 @@ export type ShopConfig = Readonly<{
   preorderDays?: number;
   /** Guests can ask for a table online (#714); missing while they cannot. */
   reservations?: ReservationOffer;
+  /**
+   * The restaurant sends messages about a table (#748); missing while it does
+   * not. For the server only: no page gets it with the configuration.
+   */
+  tableMessages?: TableMessageOffer;
   /** IANA time zone of opening hours, holidays and wished times. */
   timeZone: TimeZone;
   telephone: string | null;

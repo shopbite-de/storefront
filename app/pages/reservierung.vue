@@ -21,8 +21,13 @@ useSeoMeta({
 
 const route = useRoute();
 const router = useRouter();
-/** What the address names: a code, `~<id>` of a kept one, or nothing. */
-const link = ref(route.hash.slice(1));
+/**
+ * What the address names: a code, `~<id>` of a kept one, or nothing. `~` alone
+ * comes from a message (#748) about a table that is not known any more.
+ */
+const ofAddress = (hash: string) => hash.slice(1).replace(/^~$/, "");
+const isFromMessage = ref(route.hash === "#~");
+const link = ref(ofAddress(route.hash));
 const code = ref(link.value);
 const status = useReservation(code);
 const { problem } = status;
@@ -95,8 +100,10 @@ function letGo() {
 watch(
   () => route.hash,
   (hash) => {
-    const next = hash.slice(1);
-    if (route.name !== "reservierung" || next === link.value) return;
+    const next = ofAddress(hash);
+    // `#~`: a tap on a message, also on this page after it let go of the table
+    if (route.name !== "reservierung") return;
+    if (next === link.value && hash !== "#~") return;
     // a jump to a place on this page is no link: the address gets its own
     // back, so that it can be reloaded
     if (next && code.value && document.getElementById(next)) {
@@ -104,19 +111,27 @@ watch(
       return;
     }
     code.value = link.value = next;
+    isFromMessage.value = hash === "#~";
     open();
   },
 );
 
 /** Why there is nothing to show, and what to do. */
+const isGone = computed(
+  () =>
+    isFromMessage.value &&
+    (problem.value === "incomplete" || problem.value === "unknown"),
+);
 const notFound = computed(() =>
-  problem.value === "incomplete"
-    ? t(
-        hasPhone.value
-          ? "reservation.status.incomplete.textOrCall"
-          : "reservation.status.incomplete.text",
-      )
-    : orCall(t("reservation.status.unknown.text"), "withQuestions"),
+  isGone.value
+    ? orCall(t("reservation.kept.gone.text"), "withQuestions")
+    : problem.value === "incomplete"
+      ? t(
+          hasPhone.value
+            ? "reservation.status.incomplete.textOrCall"
+            : "reservation.status.incomplete.text",
+        )
+      : orCall(t("reservation.status.unknown.text"), "withQuestions"),
 );
 const isShown = computed(() => !problem.value || problem.value === "failed");
 const focusHeading = () => nextTick(() => heading.value?.focus());
@@ -161,7 +176,13 @@ const focusHeading = () => nextTick(() => heading.value?.focus());
         class="flex flex-col gap-2 rounded-sb-card bg-sb-muted p-5"
       >
         <h2 class="font-display text-xl">
-          {{ $t(`reservation.status.${problem}.title`) }}
+          {{
+            $t(
+              isGone
+                ? "reservation.kept.gone.title"
+                : `reservation.status.${problem}.title`,
+            )
+          }}
         </h2>
         <p>{{ notFound }}</p>
       </div>

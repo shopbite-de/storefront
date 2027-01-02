@@ -1,13 +1,16 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   deepFreeze,
   DomainError,
   type AccountReservation,
   type Id,
+  type MessageDevice,
   type Reservation,
   type ReservationOffer,
   type ReservationState,
   type ServiceSchedule,
+  type TableMessageOffer,
+  type TableMessages,
   type TableOption,
   type TableOptions,
   type TableRequest,
@@ -23,6 +26,7 @@ import {
 } from "../../../app/utils/restaurantTime";
 import type {
   BackendSession,
+  ReservationKey,
   ReservationPort,
   ReservationSender,
 } from "../../ports";
@@ -37,6 +41,8 @@ export type MemoryTable = Readonly<{
 export type MemoryReservations = Readonly<{
   /** Read on every request: a behaviour scenario changes it while it runs. */
   offer: () => ReservationOffer | undefined;
+  /** While the restaurant sends messages about tables (#748). */
+  messages?: () => TableMessageOffer | undefined;
   schedule: () => ServiceSchedule;
   tables: () => readonly MemoryTable[];
   /** The account a session's token is logged in to. */
@@ -59,6 +65,8 @@ const NEXT_DAYS = 3;
 const REQUESTS_PER_ADDRESS = 3;
 const REQUESTS_WINDOW_MS = 600_000;
 const MAX_STORED = 1_000;
+const MAX_DEVICES = 5;
+const DEVICES_PER_ADDRESS = 10;
 
 type Stored = {
   id: Id;
@@ -72,6 +80,8 @@ type Stored = {
   to: number;
   table: MemoryTable;
   answerBy: number;
+  /** Those that want messages, the newest last. */
+  devices: MessageDevice[];
 };
 
 type Start = Readonly<{ day: string; at: number }>;
@@ -94,6 +104,9 @@ export type MemoryReservationDesk = Readonly<{
     code: string;
     request: TableRequest;
     state: ReservationState;
+    /** How its messages name it, and the devices that get them. */
+    reference: string;
+    devices: readonly MessageDevice[];
   }>[];
 }>;
 
@@ -110,6 +123,7 @@ export function createMemoryReservations(
   const now = restaurant.now ?? Date.now;
   const stored = new Map<string, Stored>();
   const sent = new Map<string, number[]>();
+  const subscribed = new Map<string, number[]>();
   let isOff = false;
   let isForgetful = false;
 
@@ -291,12 +305,17 @@ export function createMemoryReservations(
     });
   }
 
-  function limit({ forwardedFor }: ReservationSender) {
+  /** So many of a kind per address, in ten minutes. */
+  function limit(
+    { forwardedFor }: ReservationSender,
+    sent: Map<string, number[]>,
+    most: number,
+  ) {
     const address = forwardedFor?.split(",")[0]?.trim() || "unknown";
     const recent = (sent.get(address) ?? []).filter(
       (at) => now() - at < REQUESTS_WINDOW_MS,
     );
-    if (recent.length >= REQUESTS_PER_ADDRESS) {
+    if (recent.length >= most) {
       throw new DomainError("rate_limited", "Too many table requests.", {
         retryAfterSeconds: Math.max(
           1,
@@ -374,6 +393,29 @@ export function createMemoryReservations(
     return shown(entry);
   }
 
+  const referenceOf = ({ id }: Stored) =>
+    createHash("sha256").update(id).digest("base64url").slice(0, 32);
+  /** The table `key` opens, while the restaurant sends messages (#748). */
+  async function withMessages(
+    key: ReservationKey,
+    change: (entry: Stored, offered: TableMessageOffer) => boolean,
+  ): Promise<TableMessages> {
+    refuseWhenOff();
+    const offered = restaurant.messages?.();
+    if (!offered) {
+      throw new DomainError("messages_off", "There are no messages.");
+    }
+    const isLink = "code" in key;
+    const entry = isLink
+      ? byCode(key.code)
+      : await oneOfCustomer(key.session, key.id);
+    return deepFreeze({
+      isOn: change(entry, offered),
+      reference: referenceOf(entry),
+      reservation: isLink ? shown(entry) : listed(entry),
+    });
+  }
+
   const port: ReservationPort = {
     findTables: async ({ people, day, time }) => {
       const { timeZone, openingHours } = restaurant.schedule();
@@ -420,7 +462,7 @@ export function createMemoryReservations(
           { options: options(request.people, start?.day ?? date, from) },
         );
       }
-      limit(sender);
+      limit(sender, sent, REQUESTS_PER_ADDRESS);
       const entry: Stored = {
         id: randomUUID().replaceAll("-", ""),
         customer,
@@ -435,6 +477,7 @@ export function createMemoryReservations(
           now() + HOLD_MINUTES * MINUTE_MS,
           from - LAST_ANSWER_MINUTES * MINUTE_MS,
         ),
+        devices: [],
       };
       stored.set(entry.code, entry);
       if (stored.size > MAX_STORED) stored.delete(stored.keys().next().value!);
@@ -479,6 +522,47 @@ export function createMemoryReservations(
       cancelled(entry);
       return listed(entry);
     },
+    findMessages: (key, endpoint) =>
+      withMessages(key, ({ devices }, offered) =>
+        devices.some(
+          (one) => one.endpoint === endpoint && one.key === offered.key,
+        ),
+      ),
+    startMessages: (key, device) =>
+      withMessages(key, (entry, offered) => {
+        if (device.key !== offered.key) {
+          throw new DomainError("messages_key_changed", "There is a new key.", {
+            key: offered.key,
+          });
+        }
+        const reservation = shown(entry);
+        if (!reservation.canCancel) {
+          throw new DomainError(
+            "reservation_not_cancellable",
+            "Nothing will be said about it.",
+            { reservation },
+          );
+        }
+        const others = entry.devices.filter(
+          ({ endpoint }) => endpoint !== device.endpoint,
+        );
+        if (others.length === entry.devices.length) {
+          const sender =
+            "code" in key
+              ? key.sender
+              : { forwardedFor: key.session.forwardedFor };
+          limit(sender, subscribed, DEVICES_PER_ADDRESS);
+        }
+        entry.devices = [...others, device].slice(-MAX_DEVICES);
+        return true;
+      }),
+    stopMessages: (key, endpoint) =>
+      withMessages(key, (entry) => {
+        entry.devices = entry.devices.filter(
+          (one) => one.endpoint !== endpoint,
+        );
+        return false;
+      }),
   };
   return {
     port,
@@ -501,10 +585,12 @@ export function createMemoryReservations(
       ).date;
     },
     requests: () =>
-      [...stored.values()].map(({ code, request, state }) => ({
-        code,
-        request,
-        state,
+      [...stored.values()].map((entry) => ({
+        code: entry.code,
+        request: entry.request,
+        state: entry.state,
+        reference: referenceOf(entry),
+        devices: entry.devices,
       })),
   };
 }

@@ -8,6 +8,9 @@ export default defineEventHandler((event) =>
       session,
       accountReservationId(getRouterParam(event, "reservationId")),
     );
-    return withCalendarEntry(event, reservation, reservation.id);
+    return withMessages(
+      event,
+      withCalendarEntry(event, reservation, reservation.id),
+    );
   }),
 );

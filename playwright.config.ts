@@ -158,6 +158,8 @@ export default defineConfig<ConfigOptions>({
       NUXT_SHOP_BITE_FEATURE_ACCOUNT_RESERVATIONS: "true",
       // in preview: a confirmed table for the guest's calendar (#747)
       NUXT_SHOP_BITE_FEATURE_CALENDAR_ENTRY: "true",
+      // in preview: messages to the guest's device (#748)
+      NUXT_SHOP_BITE_FEATURE_TABLE_MESSAGES: "true",
       // a demo has the features in preview on: these tests are of any shop
       NUXT_PUBLIC_SHOP_BITE_FEATURE_DEMO_BANNER: "false",
       // what is reported to Matomo waits in the page's queue (`_paq`); the

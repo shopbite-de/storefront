@@ -72,15 +72,19 @@ let desk: MemoryReservationDesk | undefined;
 
 /** The requests for a table the running scenario's backend took. */
 export const tableRequests = () =>
-  (desk?.requests() ?? []).map(({ request, state }) => ({
+  (desk?.requests() ?? []).map(({ request, state, reference, devices }) => ({
     ...request,
     state,
+    reference,
+    /** Where its messages go (#748). */
+    endpoints: devices.map(({ endpoint }) => endpoint),
   }));
 
 /** The runtime config reads the environment anew for every request. */
 const SWITCHES = {
   hidden: "NUXT_SHOP_BITE_FEATURE_ACCOUNT_RESERVATIONS",
   uncalendared: "NUXT_SHOP_BITE_FEATURE_CALENDAR_ENTRY",
+  unmessaged: "NUXT_SHOP_BITE_FEATURE_TABLE_MESSAGES",
 } as const;
 const switches = Object.values(SWITCHES).map(
   (name) => [name, process.env[name]] as const,
@@ -88,7 +92,11 @@ const switches = Object.values(SWITCHES).map(
 
 /** The restaurant answers the newest request for a table. */
 export function answerTableRequest(answer: TableAnswer) {
-  if (answer === "hidden" || answer === "uncalendared") {
+  if (
+    answer === "hidden" ||
+    answer === "uncalendared" ||
+    answer === "unmessaged"
+  ) {
     process.env[SWITCHES[answer]] = "false";
     return;
   }

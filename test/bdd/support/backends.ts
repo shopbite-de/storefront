@@ -110,8 +110,11 @@ export interface Backend {
       | "off"
       | "on"
       | "hidden"
-      | "uncalendared",
+      | "uncalendared"
+      | "unmessaged",
   ): Promise<void>;
+  /** The restaurant sends messages to devices, or none any more. */
+  sendMessages(does: boolean): Promise<void>;
   /** The requests for a table it took (memory only). */
   tableRequests(): Promise<
     readonly {
@@ -119,6 +122,8 @@ export interface Backend {
       phone: string;
       people: number;
       state: string;
+      reference: string;
+      endpoints: readonly string[];
     }[]
   >;
   /** Before every scenario: the restaurant of the scenario. */
@@ -250,6 +255,7 @@ function memoryBackend(request: APIRequestContext): Backend {
       cashIn?: string;
       contact?: RestaurantContact;
       tables?: readonly number[];
+      sendsMessages?: boolean;
       menu?: readonly {
         name: string;
         to: "gone" | "sold out" | number;
@@ -289,6 +295,9 @@ function memoryBackend(request: APIRequestContext): Backend {
           cashForPickupOnly: scenario.cashForPickupOnly,
         }),
         ...(scenario.deliversTo && { deliversTo: scenario.deliversTo }),
+        ...(scenario.sendsMessages !== undefined && {
+          sendsMessages: scenario.sendsMessages,
+        }),
         ...(scenario.contact && { contact: scenario.contact }),
         ...(scenario.tables && { tables: scenario.tables }),
         ...(scenario.cashIn && { cashIn: scenario.cashIn }),
@@ -341,6 +350,7 @@ function memoryBackend(request: APIRequestContext): Backend {
     // the demo restaurant takes cash and card
     offerTwoPayments: async () => {},
     offerTables: (tables) => send("PATCH", { tables }),
+    sendMessages: (sendsMessages) => send("PATCH", { sendsMessages }),
     async answerTableRequest(answer) {
       const response = await request.patch("/api/_test/reservations", {
         data: { answer },
@@ -766,6 +776,9 @@ function shopwareBackend(request: APIRequestContext): Backend {
       throw new Error("The quickstart has no tables (@memory-only).");
     },
     async answerTableRequest() {
+      throw new Error("The quickstart has no tables (@memory-only).");
+    },
+    async sendMessages() {
       throw new Error("The quickstart has no tables (@memory-only).");
     },
     async tableRequests() {

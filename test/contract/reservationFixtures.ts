@@ -17,6 +17,7 @@ import {
   type TableRequest,
   type Weekday,
 } from "../../shared/domain";
+import type { ReservationKey } from "../../server/ports";
 import { testSession } from "./cart.contract";
 import {
   NOW,
@@ -36,6 +37,9 @@ function restaurant(scenario: ReservationScenario) {
     config: {
       ...config,
       ...(scenario.offer && { reservations: scenario.offer }),
+      ...(scenario.messageKey && {
+        tableMessages: { key: scenario.messageKey },
+      }),
     },
     openingHours: {
       intervals: ([1, 2, 3, 4, 5, 6, 7] as Weekday[]).flatMap((weekday) =>
@@ -114,6 +118,10 @@ function restaurant(scenario: ReservationScenario) {
       delete (shop.config as { reservations?: unknown }).reservations;
     },
     received: () => desk.requests().map(({ request }) => request),
+    sendWith: (key: string | null) => {
+      Object.assign(shop.config, { tableMessages: key ? { key } : undefined });
+    },
+    devices: () => desk.requests().at(-1)!.devices,
   };
 }
 
@@ -184,6 +192,14 @@ export const shopwareReservations: ReservationFixture = {
           retryAfter: details.retryAfterSeconds,
         });
       }
+      if (code === "messages_off") {
+        return pluginRefusal(409, "SHOPBITE__RESERVATION_PUSH_OFF");
+      }
+      if (code === "messages_key_changed") {
+        return pluginRefusal(409, "SHOPBITE__RESERVATION_PUSH_KEY_CHANGED", {
+          publicKey: details.key,
+        });
+      }
       if (code === "not_found") {
         return pluginRefusal(404, "SHOPBITE__RESERVATION_NOT_FOUND");
       }
@@ -194,16 +210,48 @@ export const shopwareReservations: ReservationFixture = {
         reservation: pluginReservation(details.reservation as Reservation),
       });
     };
+    /** Its routes `…/push*` (the README, "Messages to guests"). */
+    const push = async (
+      key: ReservationKey,
+      step: string | undefined,
+      body: Record<string, unknown>,
+    ) => {
+      const { reservations } = plugin;
+      const { endpoint, p256dh, auth, publicKey, language } = body as Record<
+        string,
+        string
+      >;
+      const answer = await (step === "subscribe"
+        ? reservations.startMessages(key, {
+            endpoint: endpoint!,
+            p256dh: p256dh!,
+            auth: auth!,
+            language: language as "de",
+            key: publicKey!,
+          })
+        : step === "unsubscribe"
+          ? reservations.stopMessages(key, endpoint!)
+          : reservations.findMessages(key, endpoint!));
+      return {
+        subscribed: answer.isOn,
+        reference: answer.reference,
+        reservation: pluginReservation(answer.reservation),
+      };
+    };
     const storeApi: StoreApi = {
       get: async <T>(path: string) => {
         if (path === "/context") return {} as T;
         if (path !== "/shopbite/config") throw new Error(`GET ${path}`);
-        const { reservations } = shop.config as {
+        const { reservations, tableMessages } = shop.config as {
           reservations?: unknown;
+          tableMessages?: { key: string };
         };
         return {
           isCheckoutEnabled: true,
           ...(reservations ? { reservations } : {}),
+          ...(tableMessages && {
+            reservationPush: { publicKey: tableMessages.key },
+          }),
         } as T;
       },
       post: async <T>(
@@ -226,6 +274,14 @@ export const shopwareReservations: ReservationFixture = {
               );
               return { code, ...pluginReservation(reservation) } as T;
             }
+            case "/shopbite/reservation/push":
+            case "/shopbite/reservation/push/subscribe":
+            case "/shopbite/reservation/push/unsubscribe":
+              return (await push(
+                { code: body.code as string, sender },
+                path.split("/")[4],
+                body,
+              )) as T;
             case "/shopbite/reservation/status":
               return pluginReservation(
                 await reservations.getReservation(body.code as string, sender),
@@ -263,7 +319,10 @@ export const shopwareReservations: ReservationFixture = {
             reservations: page.reservations.map(pluginReservation),
           };
         }
-        const [, id, step] = path.split("/");
+        const [, id, step, what] = path.split("/");
+        if (step === "push") {
+          return await push({ id: id!, session }, what, body);
+        }
         return pluginReservation(
           step
             ? await reservations.cancelAccountReservation(session, id!)

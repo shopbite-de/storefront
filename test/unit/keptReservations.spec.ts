@@ -94,6 +94,7 @@ async function load() {
     ...(await import("../../server/utils/keptReservations")),
     ...(await import("../../server/utils/accountReservations")),
     ...(await import("../../server/utils/calendarEntry")),
+    ...(await import("../../server/utils/tableMessages")),
     useBackend: () => backend,
     useRuntimeConfig: () => ({
       visitorSession: passwords,

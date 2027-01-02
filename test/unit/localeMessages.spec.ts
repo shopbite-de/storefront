@@ -74,6 +74,7 @@ const en = flatten(load("en"));
 
 /** English names both days of a night, German the second one alone (#714). */
 const NIGHT = "reservation.shared.night";
+const NIGHTS = [NIGHT, "worker.night"];
 
 describe("locale messages", () => {
   it("are one file per area in both languages, keyed by the area", () => {
@@ -95,7 +96,7 @@ describe("locale messages", () => {
 
   it("have the same placeholders and plural forms in both languages", () => {
     const differing = [...de]
-      .filter(([key]) => en.has(key) && key !== NIGHT)
+      .filter(([key]) => en.has(key) && !NIGHTS.includes(key))
       .filter(
         ([key, message]) =>
           placeholders(message).join() !== placeholders(en.get(key)!).join() ||

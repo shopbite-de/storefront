@@ -12,7 +12,12 @@ import {
 } from "nuxt/kit";
 import type { Nuxt } from "nuxt/schema";
 import type { ShopBiteThemeOptions } from "./theme";
-import { availableLocales, messagesModule } from "../i18n/messages";
+import {
+  availableLocales,
+  loadMessages,
+  messagesModule,
+} from "../i18n/messages";
+import { importTableMessages } from "./support/tableMessagesWorker";
 import {
   languageOf,
   localizedDefault,
@@ -222,6 +227,12 @@ export default defineNuxtModule<ShopLocaleOptions & ShopBiteThemeOptions>({
       ...new Set([...(robots.disallow ?? []), ...robotsDisallow]),
     ];
     (nuxt.options as unknown as { robots: unknown }).robots = robots;
+
+    importTableMessages(nuxt, {
+      language,
+      pagePaths: locale.pagePaths,
+      words: bundled.map((code) => loadMessages(layerRoots, code)),
+    });
 
     nuxt.options.nitro.alias ??= {};
     const template = addTemplate({

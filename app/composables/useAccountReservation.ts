@@ -3,7 +3,8 @@ import type {
   FollowedReservation,
 } from "../../shared/domain";
 
-type Answer = AccountReservation & Pick<FollowedReservation, "calendar">;
+type Answer = AccountReservation &
+  Pick<FollowedReservation, "calendar" | "messages">;
 
 /**
  * The server's page waits no longer for the reservation, and comes without.
@@ -47,7 +48,7 @@ export async function useFirstAccountReservation(
 export function useAccountReservation(id: Readonly<Ref<string>>) {
   const { note: noteKept } = useKeptReservations();
   const { note } = useAccountReservations();
-  const { refresh: refreshCustomer } = useCustomer();
+  const { refresh: refreshCustomer, customer } = useCustomer();
 
   async function read(what: "status" | "cancel", of: string) {
     const path = pathOf(of);
@@ -85,5 +86,10 @@ export function useAccountReservation(id: Readonly<Ref<string>>) {
     }
   }
 
-  return useReservation(id, { shape: /^[\w-]{1,64}$/, read });
+  return useReservation(id, {
+    shape: /^[\w-]{1,64}$/,
+    read,
+    tableRef: (account) =>
+      customer.value && { account, customer: customer.value.id },
+  });
 }
