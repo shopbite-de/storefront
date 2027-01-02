@@ -41,6 +41,17 @@ Feature: Tables in the customer's account
     And I open the contact page
     Then the shop shows no table of mine
 
+  Scenario Outline: The page comes with the table: <title>
+    Given I am a logged-in customer
+    And I have asked for a table for 2 tomorrow at "19:00"
+    And the restaurant answers my request with "<answer>"
+    Then the server's page of my table says "<title>"
+
+    Examples:
+      | answer    | title     |
+      | confirmed | Bestätigt |
+      | cancelled | Storniert |
+
   Scenario: Logging out takes it off the device, the account brings it back
     Given I am a logged-in customer
     And I have asked for a table for 2 tomorrow at "19:00"

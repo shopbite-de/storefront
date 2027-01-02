@@ -269,3 +269,26 @@ When("I open my table on its page", async ({ page }) => {
 Then("the heading of the page has the focus", ({ page }) =>
   expect(main(page).getByRole("heading", { level: 1 })).toBeFocused(),
 );
+
+/** What is there at the first paint, before a script has asked anything. */
+Then(
+  "the server's page of my table says {string}",
+  async ({ page }, title: string) => {
+    const origin = new URL(page.url()).origin;
+    const context = await page
+      .context()
+      .browser()!
+      .newContext({
+        javaScriptEnabled: false,
+        baseURL: origin,
+        storageState: await page.context().storageState(),
+      });
+    try {
+      const plain = await context.newPage();
+      await plain.goto(`/konto/reservierung/${await idOf(page)}`);
+      await expect(state(plain)).toContainText(title);
+    } finally {
+      await context.close();
+    }
+  },
+);

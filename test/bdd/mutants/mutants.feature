@@ -2417,3 +2417,11 @@ Feature: Mutants of the behaviour scenarios
     And I take the table into my calendar
     And a quarter of a minute passes on the page
     Then the page says that my calendar may have the old entry
+
+  @fail
+  Scenario: M328 a cancelled table said to come as a confirmed one
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I am a logged-in customer
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "cancelled"
+    Then the server's page of my table says "Bestätigt"

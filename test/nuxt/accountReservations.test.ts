@@ -456,6 +456,27 @@ describe("one of them", () => {
     expect(text(page)).not.toContain("Link kopieren");
   });
 
+  it("is there before anything is asked when the server had it", async () => {
+    const first = useState<unknown>("account-reservation");
+    const one = entry("confirmed");
+    first.value = one;
+    const page = await open(one.id);
+    expect(page.get("[role=status]").text()).toContain("Bestätigt");
+    expect(api.mock.calls.map(([path]) => path)).not.toContain(
+      `${LIST}/${one.id}`,
+    );
+    // not kept for the next page or the next customer
+    expect(first.value).toBeNull();
+
+    // one the server had for another address is not shown at this one
+    first.value = one;
+    const other = { ...entry("declined"), id: "b".repeat(32) };
+    answers[`${LIST}/${other.id}`] = other;
+    const shown = (await open(other.id)).get("[role=status]").text();
+    expect(shown).toContain("Abgelehnt");
+    expect(first.value).toBeNull();
+  });
+
   it("is cancelled there, in the list, and on this device", async () => {
     const one = entry("requested");
     const kept = { id: "k".repeat(16), state: "requested" };
