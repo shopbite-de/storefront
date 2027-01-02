@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test as base, createBdd } from "playwright-bdd";
+import { contextWithMessages } from "../support/messages";
 import { backendName, createBackend, type Backend } from "../support/backends";
 
 /** What a scenario remembers between its steps. */
@@ -73,6 +74,23 @@ export const test = base.extend<{
     },
     { auto: true },
   ],
+  // messages to the device (#748) need a browser that shows them
+  context: async (
+    { context, contextOptions, baseURL, userAgent, viewport, locale },
+    use,
+    testInfo,
+  ) => {
+    if (!testInfo.tags.includes("@messages")) return use(context);
+    const other = await contextWithMessages({
+      ...contextOptions,
+      baseURL,
+      userAgent,
+      viewport,
+      locale,
+    });
+    await use(other);
+    await other.browser()!.close();
+  },
   otherPage: async ({ browser, baseURL }, use) => {
     const context = await browser.newContext({ baseURL });
     await use(await context.newPage());

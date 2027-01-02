@@ -5,12 +5,18 @@ import {
   RESERVATION_STATES,
   WISH_ANSWERS,
   type AccountReservation,
+  type MessageDevice,
   type Reservation,
   type ReservationState,
+  type TableMessages,
   type TableOption,
   type TableOptions,
 } from "../../../shared/domain";
-import type { BackendSession, ReservationPort } from "../../ports";
+import type {
+  BackendSession,
+  ReservationKey,
+  ReservationPort,
+} from "../../ports";
 import { deadline, REQUEST_TIMEOUT_MS } from "./cart";
 import type { ContactTransport } from "./contact";
 import { causeOf, type ShopwareVisitorTools } from "./ordering";
@@ -27,7 +33,8 @@ import type { VisitorStoreApi } from "./storeApi";
  *
  * A customer's (`/shopbite/account/reservations*`, its README "In the
  * account of a customer", #746) go with the visitor's context token, like the
- * orders.
+ * orders. Messages to a device (`…/push*`, its README "Messages to guests",
+ * #748) are asked for either way.
  */
 
 type SwOptions = {
@@ -70,7 +77,14 @@ type SwAccountPage = {
   reservations?: SwAccountReservation[];
 };
 
+type SwMessages = {
+  subscribed?: boolean;
+  reference?: string;
+  reservation?: SwReservation;
+};
+
 type Meta = {
+  publicKey?: unknown;
   retryAfter?: unknown;
   field?: unknown;
   reservation?: SwReservation;
@@ -150,6 +164,24 @@ function toAccountReservation(
   });
 }
 
+const toMessages =
+  <R extends Reservation>(
+    read: (answer: SwReservation | null | undefined) => R,
+  ) =>
+  (answer: SwMessages | null | undefined): TableMessages<R> => {
+    const { subscribed, reference, reservation } = answer ?? {};
+    if (typeof reference !== "string" || !REFERENCE.test(reference)) {
+      unreadable();
+    }
+    return deepFreeze({
+      isOn: subscribed === true,
+      reference: reference!,
+      reservation: read(reservation),
+    });
+  };
+/** It comes back in a message, as the tag of what the browser shows. */
+const REFERENCE = /^[\w-]{1,100}$/;
+
 const PLUGIN = "SHOPBITE__RESERVATION";
 /** The plugin's ids; of another shape there is none. */
 const ID = /^[0-9a-f]{32}$/;
@@ -207,6 +239,16 @@ function refusal(error: unknown): DomainError {
 
   if (codes.includes(`${PLUGIN}S_OFF`)) {
     return refused("reservations_off", "Guests cannot ask for a table.");
+  }
+  if (codes.includes(`${PLUGIN}_PUSH_OFF`)) {
+    return refused("messages_off", "The restaurant sends no messages.");
+  }
+  if (codes.includes(`${PLUGIN}_PUSH_KEY_CHANGED`)) {
+    return typeof meta.publicKey === "string"
+      ? refused("messages_key_changed", "The restaurant has another key.", {
+          key: meta.publicKey,
+        })
+      : refused("backend_unavailable", "Shopware names no key for messages.");
   }
   if (codes.includes(`${PLUGIN}_NOT_AVAILABLE`)) {
     return refused("reservation_not_available", "The table is not free.", {
@@ -359,6 +401,25 @@ export function createShopwareReservations(
       throw refusal(error);
     }
   }
+  /** One of the routes for messages (`…/push`), with the code or the login. */
+  const askMessages = async (
+    table: ReservationKey,
+    path: string,
+    body: Record<string, unknown>,
+  ): Promise<TableMessages> =>
+    "code" in table
+      ? ask(
+          `/push${path}`,
+          { code: table.code, ...body },
+          table.sender.forwardedFor,
+          toMessages(toReservation),
+        )
+      : askAccount(
+          table.session,
+          `${pathOf(table.id)}/push${path}`,
+          body,
+          toMessages(toAccountReservation),
+        );
   return {
     findTables: ({ people, day, time }, sender) =>
       ask(
@@ -409,5 +470,10 @@ export function createShopwareReservations(
       askAccount(session, pathOf(id), {}, toAccountReservation),
     cancelAccountReservation: async (session, id) =>
       askAccount(session, `${pathOf(id)}/cancel`, {}, toAccountReservation),
+    findMessages: (table, endpoint) => askMessages(table, "", { endpoint }),
+    startMessages: (table, { key, ...device }: MessageDevice) =>
+      askMessages(table, "/subscribe", { ...device, publicKey: key }),
+    stopMessages: (table, endpoint) =>
+      askMessages(table, "/unsubscribe", { endpoint }),
   };
 }

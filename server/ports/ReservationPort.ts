@@ -2,8 +2,10 @@ import type {
   AccountReservation,
   AccountReservationPage,
   Id,
+  MessageDevice,
   RequestedReservation,
   Reservation,
+  TableMessages,
   TableOptions,
   TableRequest,
   TableWish,
@@ -13,6 +15,11 @@ import type { BackendSession } from "./session";
 
 /** Who asks, for the backend's limits per visitor address. */
 export type ReservationSender = ContactSender;
+
+/** What opens one table: the code of its link, or its customer's login. */
+export type ReservationKey =
+  | Readonly<{ code: string; sender: ReservationSender }>
+  | Readonly<{ id: Id; session: BackendSession }>;
 
 /**
  * Reservations (#714): a guest asks for a table and follows the restaurant's
@@ -29,6 +36,11 @@ export type ReservationSender = ContactSender;
  *
  * Shopware: the ShopBite plugin's `/shopbite/reservation*` and
  * `/shopbite/account/reservations*` (1.21.0 and newer).
+ *
+ * Messages to a device about one table (#748; `ShopConfig.tableMessages`,
+ * plugin 1.22.0): all three methods answer the table as it is now, since an
+ * answer given a moment before is told by no message. They refuse as
+ * `getReservation` and `getAccountReservation` do, and with `messages_off`.
  */
 export interface ReservationPort {
   /** The wished time when it is free, else others near it. */
@@ -80,4 +92,18 @@ export interface ReservationPort {
     session: BackendSession,
     id: Id,
   ): Promise<AccountReservation>;
+  /** Whether the device with this endpoint gets messages about the table. */
+  findMessages(table: ReservationKey, endpoint: string): Promise<TableMessages>;
+  /**
+   * It wants them from now on; once more is the same. Only while the guest
+   * can cancel (else `reservation_not_cancellable` with
+   * `details.reservation`). `messages_key_changed` with `details.key`,
+   * `validation_failed` for a browser the backend cannot send to.
+   */
+  startMessages(
+    table: ReservationKey,
+    device: MessageDevice,
+  ): Promise<TableMessages>;
+  /** It wants them no more: in every state, also of one that gets none. */
+  stopMessages(table: ReservationKey, endpoint: string): Promise<TableMessages>;
 }

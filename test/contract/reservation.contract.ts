@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isDomainError,
   type DomainError,
+  type MessageDevice,
   type Reservation,
   type ReservationOffer,
   type TableOptions,
@@ -19,6 +20,8 @@ export type ReservationScenario = Readonly<{
   isOpenLate?: boolean;
   /** Days it is closed. */
   holidays?: readonly string[];
+  /** The key it sends messages with (#748); missing: it sends none. */
+  messageKey?: string;
 }>;
 
 export type ReservationFixture = Readonly<{
@@ -40,6 +43,10 @@ export type ReservationFixture = Readonly<{
     /** A session without an account. */
     visitor: (who?: "a guest" | "an ended login") => BackendSession;
     received: () => readonly TableRequest[];
+    /** It sends messages with this key from now on, or none. */
+    sendWith: (key: string | null) => void;
+    /** Where its messages about the newest request go. */
+    devices: () => readonly MessageDevice[];
   };
 }>;
 

@@ -13,6 +13,7 @@ import {
   type Holiday,
   type OpeningHours,
   type ReservationOffer,
+  type TableMessageOffer,
   type ShopConfig,
   type TimeZone,
   type Weekday,
@@ -95,6 +96,18 @@ function reservationsOf(
     : null;
 }
 
+/** The plugin names its key only while the restaurant sends messages (#748). */
+function tableMessagesOf(
+  config: Partial<Schemas["ShopBiteConfig"]>,
+): TableMessageOffer | null {
+  const { publicKey } = Object(
+    (config as { reservationPush?: unknown }).reservationPush,
+  ) as Record<string, unknown>;
+  return typeof publicKey === "string" && /^[\w-]{1,100}$/.test(publicKey)
+    ? { key: publicKey }
+    : null;
+}
+
 export function toShopConfig(
   config: Schemas["ShopBiteConfig"],
   timeZone: TimeZone,
@@ -105,10 +118,12 @@ export function toShopConfig(
   const city = text(config.addressCity);
   const preorderDays = daysAheadOf(config);
   const reservations = reservationsOf(config);
+  const tableMessages = tableMessagesOf(config);
   return {
     acceptsOrders: config.isCheckoutEnabled === true,
     ...(preorderDays && { preorderDays }),
     ...(reservations && { reservations }),
+    ...(tableMessages && { tableMessages }),
     timeZone,
     telephone: text(config.telephone),
     address: street && postalCode && city ? { street, postalCode, city } : null,

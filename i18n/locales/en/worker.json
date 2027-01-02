@@ -1,0 +1,13 @@
+{
+  "worker": {
+    "confirmed": "Your table is confirmed",
+    "declined": "Sorry, no table",
+    "moved": "Your table has a new time",
+    "reminder": "A reminder of your table",
+    "news": "News about your table",
+    "look": "Tap here to have a look.",
+    "at": "{day}, {time}",
+    "night": "Night of {from} to {day}",
+    "unanswered": "Not confirmed yet."
+  }
+}

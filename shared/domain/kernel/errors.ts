@@ -92,6 +92,13 @@ export const DOMAIN_ERROR_CODES = [
    * the page is to show who it is now.
    */
   "customer_changed",
+  /** The restaurant sends no messages about tables (any more, #748). */
+  "messages_off",
+  /**
+   * The browser has subscribed to messages with a key that is no longer the
+   * restaurant's; `details.key` is the one of now.
+   */
+  "messages_key_changed",
 ] as const;
 
 export type DomainErrorCode = (typeof DOMAIN_ERROR_CODES)[number];

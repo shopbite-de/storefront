@@ -89,7 +89,13 @@ export type RestaurantScenario = Readonly<{
    * "2" … in the "Gastraum"; none: guests cannot ask.
    */
   tables?: readonly number[];
+  /** It sends messages about them to the guest's device (#748). */
+  sendsMessages?: boolean;
 }>;
+
+/** The key it sends them with; a browser takes a point of P-256 only. */
+export const MESSAGE_KEY =
+  "BJ5qDGVkHBpRegNsRlcqHABYpbk1pOhgzY1wGzLLvdaH7siPPylKpFe67bR-aOCcyHkoefmTFGZfXMnLVxL_ZAw";
 
 /** Open 10:00–22:00, around the restaurant's 12:41. */
 export const OPEN_HOURS: ScenarioHours = { from: "10:00", to: "22:00" };
@@ -178,6 +184,7 @@ export function parseScenario(body: unknown): RestaurantScenario {
     contact,
     menu,
     tables,
+    sendsMessages,
     ...rest
   } = body as Record<string, unknown>;
   const unknown = Object.keys(rest);
@@ -205,7 +212,14 @@ export function parseScenario(body: unknown): RestaurantScenario {
     contact?: Pick<ShopConfig, "address" | "telephone">;
     menu?: readonly MenuChange[];
     tables?: readonly number[];
+    sendsMessages?: boolean;
   } = {};
+  if (sendsMessages !== undefined) {
+    if (typeof sendsMessages !== "boolean") {
+      throw new TypeError("sendsMessages is a boolean.");
+    }
+    parsed.sendsMessages = sendsMessages;
+  }
   if (tables !== undefined) {
     if (!Array.isArray(tables) || !tables.every(Number.isInteger)) {
       throw new TypeError("tables are the seats of each, e.g. [2, 4].");
@@ -361,6 +375,8 @@ const TABLE_ANSWERS = [
   "hidden",
   // and the one for the guest's calendar (#747)
   "uncalendared",
+  // and the one for messages to the guest's device (#748)
+  "unmessaged",
 ] as const;
 export type TableAnswer = (typeof TABLE_ANSWERS)[number];
 
@@ -643,6 +659,7 @@ export function scenarioShop(
           daysAhead: 14,
         },
       }),
+      ...(scenario.sendsMessages && { tableMessages: { key: MESSAGE_KEY } }),
     },
     openingHours: scenarioHours(scenario.openingHours),
     // the zone has no clock changes: a day has 24 hours

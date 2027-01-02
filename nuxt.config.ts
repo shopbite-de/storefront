@@ -65,6 +65,8 @@ export default defineNuxtConfig({
         accountReservations: false,
         // a confirmed table for the guest's calendar (#747)
         calendarEntry: false,
+        // messages to the guest's device about a table (#748)
+        tableMessages: false,
       },
     },
     // The Shopware adapter's Store API (server/adapters/shopware/connection.ts):

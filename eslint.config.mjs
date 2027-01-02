@@ -97,7 +97,7 @@ export default withNuxt(
     // locale files. Keys, identifiers, paths, classes and codes are not;
     // backend data lives in the adapters.
     name: "shopbite/literal-text",
-    files: ["app/**/*.{ts,vue}", "server/**/*.ts", "shared/**/*.ts"],
+    files: ["app/**/*.{ts,vue}", "{server,shared,worker}/**/*.ts"],
     ignores: ["server/adapters/**"],
     plugins: { shopbite },
     rules: { "shopbite/no-literal-text": "error" },
@@ -106,7 +106,7 @@ export default withNuxt(
     // #675: only what every supported browser has (browserSupport.ts).
     name: "shopbite/browser-support",
     // i18n/runtime: modules/locale.ts adds it to the app.
-    files: ["{app,shared,i18n/runtime}/**/*.{ts,mts,js,mjs,vue}"],
+    files: ["{app,shared,i18n/runtime,worker}/**/*.{ts,mts,js,mjs,vue}"],
     ignores: ["app/**/*.server.*"],
     ...browserSupport(SUPPORTED_BROWSERS),
   },

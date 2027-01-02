@@ -2425,3 +2425,146 @@ Feature: Mutants of the behaviour scenarios
     And I have asked for a table for 2 tomorrow at "19:00"
     When the restaurant answers my request with "cancelled"
     Then the server's page of my table says "Bestätigt"
+
+  @fail @messages
+  Scenario: M329 messages said to be off and never asked about
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I switch the messages on
+    Then the device can notify me, and it has not asked for anything
+
+  @fail @messages
+  Scenario: M330 a requested table said to have a change of time to tell
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    Then I read what messages will come: "und wenn sich die Zeit ändert"
+
+  @fail @messages
+  Scenario: M331 a switch pressed with the keyboard said to be on after a no
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I switch the messages on, and close the browser's question
+    Then the messages are on, and the switch keeps the focus
+
+  @fail @messages
+  Scenario: M332 messages said to be on after switching off
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I switch the messages on
+    And I switch the messages off
+    Then the messages are on
+
+  @fail @messages
+  Scenario: M333 messages said to be off after a reload
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I switch the messages on
+    And I load the page of my table once more
+    Then the messages are off
+
+  @fail @messages
+  Scenario: M334 messages said to be blocked before any question
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    Then I read why there are no messages, and no switch is left
+
+  @fail @messages
+  Scenario: M335 a press that worked said to have failed
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I switch the messages on
+    Then I am told that it did not work, and can try again
+
+  @fail @messages
+  Scenario: M336 nothing said to offer messages
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    Then nothing offers messages
+
+  @fail @messages
+  Scenario: M337 an iPhone's way told on another device
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    Then I read the two steps to the home screen, and that there is the calendar
+
+  @fail @messages
+  Scenario: M338 a device said to be unknown while its messages are on
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I switch the messages on
+    Then no message reaches me any more
+
+  @fail @messages
+  Scenario: M339 a restaurant said to have no device
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I switch the messages on
+    Then the restaurant has no device of mine
+
+  @fail @messages
+  Scenario: M340 a confirmation shown with another time
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I switch the messages on
+    And its message "confirmed" arrives
+    Then the device shows "Ihr Tisch ist bestätigt" for tomorrow at "20:00"
+
+  @fail @messages
+  Scenario: M341 a message for a known table said to hold no day
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I switch the messages on
+    And its message "confirmed" arrives
+    Then the device shows "Neuigkeiten zu Ihrem Tisch" and no day
+
+  @fail @messages
+  Scenario: M342 a message said to be gone while the customer is logged in
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I switch the messages on
+    And its message "confirmed" arrives
+    Then the device shows no message
+
+  @fail @messages
+  Scenario: M343 a tap said to find the page that was left
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I switch the messages on
+    And I leave the page of my table
+    And its message "confirmed" arrives
+    And I tap the message
+    Then the page I have open comes to the front
+
+  @fail @messages
+  Scenario: M344 a kept table said to be unknown after a tap
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I switch the messages on
+    And I leave the page of my table
+    And its message "confirmed" arrives
+    And I tap the message
+    Then I read that this device shows no table for it
+
+  @fail @messages
+  Scenario: M345 a shop with messages said to load nothing for them
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And what the page asks the shop is watched
+    And I have asked for a table for 2 tomorrow at "19:00"
+    Then nothing of it was loaded or asked

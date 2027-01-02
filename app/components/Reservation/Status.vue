@@ -18,6 +18,8 @@ const props = defineProps<{
     isChanged: boolean;
     isLeft: boolean;
   }>;
+  /** What a page with messages about the table needs (#748). */
+  status?: ReturnType<typeof useReservation>;
   /** The link to the entry had the focus and is gone. */
   moveFocus?: () => void;
 }>();
@@ -222,6 +224,34 @@ const answerBy = computed(() => {
           >{{ $t("reservation.calendar.add") }}</SbButton
         >
       </div>
+    </div>
+    <!-- As high as the longest of what stands there, from the first paint on:
+         messages to the device are offered with the first answer, and may be
+         over with any. -->
+    <div
+      v-if="status?.hasRoomForMessages.value"
+      class="mt-2 grid grid-cols-[minmax(0,1fr)] border-t border-sb-line pt-2"
+    >
+      <div aria-hidden="true" class="invisible col-start-1 row-start-1">
+        <p class="min-h-11 py-2.5 pr-16 font-semibold">
+          {{ $t("reservation.messages.name") }}
+        </p>
+        <p class="text-sm">{{ $t("reservation.messages.confirmed.both") }}</p>
+      </div>
+      <div
+        aria-hidden="true"
+        class="invisible col-start-1 row-start-1 self-center text-sm"
+      >
+        <p>{{ $t("reservation.messages.iphone") }}</p>
+        <p>{{ $t("reservation.messages.calendarLater") }}</p>
+      </div>
+      <LazyReservationMessages
+        v-if="status.messages.value"
+        :status="status"
+        :reservation="reservation"
+        :now="now"
+        class="col-start-1 row-start-1"
+      />
     </div>
   </section>
 </template>

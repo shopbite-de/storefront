@@ -747,3 +747,108 @@ test("search, contact, wishlist, content and error pages", async ({ page }) => {
   );
   await expectNoSeriousViolations(page, "not-found");
 });
+
+test("messages to this device, in every state", async ({ page }) => {
+  // the browser's and the worker's part (#748), which has its own scenarios
+  await page.addInitScript(() => {
+    const is = (name: string) => localStorage.getItem("is") === name;
+    Object.defineProperty(Notification, "permission", {
+      get: () => (is("off") ? "default" : is("blocked") ? "denied" : "granted"),
+    });
+    Notification.requestPermission = async () => Notification.permission;
+    ServiceWorker.prototype.postMessage = (_: unknown, ports: unknown) =>
+      (ports as MessagePort[])[0]!.postMessage(
+        is("failed")
+          ? { isOn: false, until: 0, problem: "failed" }
+          : { isOn: true, until: 1 },
+      );
+    if (is("iphone") || is("unsupported")) {
+      Reflect.deleteProperty(window, "PushManager");
+    }
+    if (is("iphone")) {
+      Object.defineProperty(navigator, "userAgent", { value: "iPhone" });
+    }
+  });
+  let answer = {};
+  const startsAt = new Date(Date.now() + 2 * 86_400_000).toISOString();
+  await page.route("**/api/reservations/status", (route) =>
+    route.fulfill({
+      json: {
+        timeZone: "Europe/Berlin",
+        day: startsAt.slice(0, 10),
+        startsAt,
+        endsAt: new Date(Date.parse(startsAt) + 7_200_000).toISOString(),
+        people: 2,
+        tables: [],
+        answerBy: null,
+        canCancel: true,
+        ...answer,
+      },
+    }),
+  );
+  const file = "/api/reservations/calendar/v1.a.b.c";
+  const messages = { key: "k", calendar: true };
+  const cancel = page.getByRole("button", { name: /stornieren|zurückziehen/ });
+  const button = page.getByRole("switch", { name: "Benachrichtigen Sie mich" });
+  const words = {
+    off: "Auf diesem Gerät:",
+    on: "Auf diesem Gerät:",
+    failed: "Das hat nicht geklappt.",
+    blocked: "für diese Seite gesperrt",
+    iphone: "Zum Home-Bildschirm",
+    unsupported: "Dieser Browser kann",
+  };
+  const places = new Map<string, Set<number>>();
+  await gotoHydrated(page, "/kontakt");
+  for (const state of ["requested", "confirmed"] as const) {
+    const calendar = { file: state === "confirmed" ? file : null, taken: null };
+    answer = { state, messages, calendar };
+    for (const [is, text] of Object.entries(words)) {
+      await page.evaluate((name) => localStorage.setItem("is", name), is);
+      await page.goto("about:blank");
+      await gotoHydrated(page, `/reservierung#${"x".repeat(43)}`);
+      if (is === "failed") await button.click();
+      await expect(
+        page.getByText(text).filter({ visible: true }),
+      ).toBeVisible();
+      const isSwitch = ["off", "on", "failed"].includes(is);
+      await expect(button).toHaveCount(isSwitch ? 1 : 0);
+      if (isSwitch) {
+        await expect(button).toHaveAttribute(
+          "aria-checked",
+          String(is === "on"),
+        );
+      }
+      await page.evaluate(() => document.fonts.ready);
+      await expectNoSeriousViolations(page, `messages-${state}-${is}`);
+      for (const [width, text] of [
+        [320, "100%"],
+        [360, "100%"],
+        [412, "100%"],
+        [1280, "100%"],
+        [1280, "200%"],
+      ] as const) {
+        const size = `${width} px, text ${text}`;
+        await page.setViewportSize({ width, height: 900 });
+        const isWide = await page.evaluate((fontSize) => {
+          const root = document.documentElement;
+          root.style.fontSize = fontSize;
+          const main = document.querySelector("main")!;
+          return main.scrollWidth > root.clientWidth;
+        }, text);
+        expect(isWide, `${size}, ${is}: scrolls sideways`).toBe(false);
+        if (isSwitch) {
+          const { height } = (await button.boundingBox())!;
+          expect(height, size).toBeGreaterThanOrEqual(44);
+        }
+        const { y } = (await cancel.boundingBox())!;
+        // with large text the calendar entry itself is higher than its room
+        const place = text === "100%" ? size : `${size}, ${state}`;
+        places.set(place, (places.get(place) ?? new Set()).add(y));
+      }
+    }
+  }
+  for (const [size, ys] of places) {
+    expect([...ys], `${size}: the button below moves`).toHaveLength(1);
+  }
+});

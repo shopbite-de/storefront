@@ -140,6 +140,25 @@
       "again": "Bitte erst löschen, dann neu eintragen.",
       "left": "Termin im Kalender? Bitte dort selbst löschen."
     },
+    "messages": {
+      "name": "Benachrichtigen Sie mich",
+      "requested": {
+        "both": "Auf diesem Gerät: unsere Antwort, dazu eine Erinnerung 24 und 2 Stunden vorher.",
+        "one": "Auf diesem Gerät: unsere Antwort, dazu eine Erinnerung 2 Stunden vorher.",
+        "none": "Auf diesem Gerät: unsere Antwort."
+      },
+      "confirmed": {
+        "both": "Auf diesem Gerät: eine Erinnerung 24 und 2 Stunden vorher, und wenn sich die Zeit ändert.",
+        "one": "Auf diesem Gerät: eine Erinnerung 2 Stunden vorher, und wenn sich die Zeit ändert.",
+        "none": "Auf diesem Gerät: wenn sich die Zeit ändert."
+      },
+      "blocked": "Benachrichtigungen sind für diese Seite gesperrt. In den Einstellungen des Browsers können Sie sie erlauben.",
+      "unsupported": "Dieser Browser kann Sie nicht benachrichtigen.",
+      "iphone": "Benachrichtigungen gehen hier vom Home-Bildschirm aus: Tippen Sie auf „Teilen“, dann auf „Zum Home-Bildschirm“, und öffnen Sie Ihren Tisch dort.",
+      "calendar": "Oder tragen Sie den Termin in den Kalender ein.",
+      "calendarLater": "Oder tragen Sie den Termin in den Kalender ein, sobald er bestätigt ist.",
+      "failed": "Das hat nicht geklappt. Bitte versuchen Sie es noch einmal."
+    },
     "cancel": {
       "request": "Anfrage zurückziehen",
       "reservation": "Reservierung stornieren",
@@ -162,7 +181,11 @@
       "forgetText": "Ihre Reservierung bleibt bestehen. Zu dieser Seite kommen Sie danach nur noch mit dem Link.",
       "forgetConfirm": "Nicht mehr anzeigen",
       "forgetFailed": "Das hat nicht geklappt. Bitte versuchen Sie es noch einmal.",
-      "forgotten": "Dieses Gerät zeigt Ihren Tisch nicht mehr an. Die Reservierung selbst ist nicht storniert."
+      "forgotten": "Dieses Gerät zeigt Ihren Tisch nicht mehr an. Die Reservierung selbst ist nicht storniert.",
+      "gone": {
+        "title": "Nicht mehr auf diesem Gerät",
+        "text": "Dieses Gerät zeigt zu dieser Nachricht keinen Tisch mehr."
+      }
     },
     "account": {
       "title": "Meine Reservierungen",

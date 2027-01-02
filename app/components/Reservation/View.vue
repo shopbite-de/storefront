@@ -57,6 +57,7 @@ async function cancel() {
     :reservation="reservation"
     :kept="keptId"
     :calendar="status.calendar.value"
+    :status="status"
     :move-focus="moveFocus"
     @entry-asked="status.entryAsked"
   />

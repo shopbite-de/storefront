@@ -15,11 +15,12 @@ export default defineEventHandler((event) =>
       const login = await requestLogin(event, shown);
       const made = await port.request(request, sender, login);
       // sent again, it may be confirmed already
-      return withCalendarEntry(
+      const kept = withCalendarEntry(
         event,
         keepReservation(event, made),
         port.accountIdOf(made.code) ?? made.code,
       );
+      return withMessages(event, kept);
     },
   ),
 );

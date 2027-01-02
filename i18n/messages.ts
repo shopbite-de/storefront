@@ -134,11 +134,17 @@ export const LATE_AREAS: readonly string[] = ["reservation"];
 /** Texts only the server writes: the app, and so the browser, has none. */
 export const SERVER_AREAS: readonly string[] = ["server"];
 
+/** Of the service worker alone (`modules/table-messages.ts`, #748). */
+export const WORKER_AREAS: readonly string[] = ["worker"];
+
 /** Which of the messages a module has. */
 const PARTS = {
-  server: (area: string) => !LATE_AREAS.includes(area),
+  server: (area: string) =>
+    !LATE_AREAS.includes(area) && !WORKER_AREAS.includes(area),
   app: (area: string) =>
-    !LATE_AREAS.includes(area) && !SERVER_AREAS.includes(area),
+    !LATE_AREAS.includes(area) &&
+    !SERVER_AREAS.includes(area) &&
+    !WORKER_AREAS.includes(area),
   late: (area: string) => LATE_AREAS.includes(area),
 };
 

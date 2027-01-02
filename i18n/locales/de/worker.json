@@ -1,0 +1,13 @@
+{
+  "worker": {
+    "confirmed": "Ihr Tisch ist bestätigt",
+    "declined": "Leider kein Tisch",
+    "moved": "Ihr Tisch hat eine neue Zeit",
+    "reminder": "Erinnerung an Ihren Tisch",
+    "news": "Neuigkeiten zu Ihrem Tisch",
+    "look": "Tippen Sie hier, um nachzusehen.",
+    "at": "{day}, {time} Uhr",
+    "night": "In der Nacht auf {day}",
+    "unanswered": "Noch nicht bestätigt."
+  }
+}

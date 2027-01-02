@@ -12,7 +12,9 @@ export type PreviewFeature =
   /** Table reservations in the customer's account (#746). */
   | "accountReservations"
   /** A confirmed table for the guest's calendar (#747). */
-  | "calendarEntry";
+  | "calendarEntry"
+  /** Messages to the guest's device about a table (#748). */
+  | "tableMessages";
 
 type PreviewConfig = Readonly<{
   shopBite?: { feature?: Partial<Record<PreviewFeature, boolean>> };

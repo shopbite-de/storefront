@@ -33,6 +33,8 @@ export const DOMAIN_ERROR_STATUS: Readonly<Record<DomainErrorCode, number>> = {
   reservation_not_available: 409,
   reservation_not_cancellable: 409,
   customer_changed: 409,
+  messages_off: 409,
+  messages_key_changed: 409,
 };
 
 /* eslint-disable shopbite/no-literal-text -- HTTP's reason phrases (RFC 9110), a protocol; the app shows its own message for data.code */
