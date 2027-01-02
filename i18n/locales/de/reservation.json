@@ -133,6 +133,13 @@
       "otherDevice": "Ohne diesen Link können Sie auf einem anderen Gerät nicht selbst stornieren.",
       "otherDeviceCall": "Auf einem anderen Gerät ohne diesen Link rufen Sie uns bitte an, dann stornieren wir für Sie."
     },
+    "calendar": {
+      "add": "In den Kalender",
+      "moved": "Ihr Besuch wurde verschoben.",
+      "oldTime": "In Ihrem Kalender steht noch die alte Zeit.",
+      "again": "Alten Termin löschen, dann neu eintragen.",
+      "left": "Termin im Kalender? Bitte dort selbst löschen."
+    },
     "cancel": {
       "request": "Anfrage zurückziehen",
       "reservation": "Reservierung stornieren",

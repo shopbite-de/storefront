@@ -1,4 +1,5 @@
 import type {
+  CalendarEntry,
   FollowedReservation,
   Reservation,
   ReservationState,
@@ -71,6 +72,9 @@ export function useReservation(
   const keptCode = ref<string | null>(null);
   /** Its id, while this device keeps it. */
   const keptId = ref<string | null>(null);
+  const calendar = shallowRef<CalendarEntry | null>(null);
+  /** This page has offered an entry; whether it was taken is not certain. */
+  const wasOffered = ref(false);
   const problem = ref<ReservationProblem | null>(null);
   const isLoading = ref(true);
   const isCancelling = ref(false);
@@ -118,7 +122,7 @@ export function useReservation(
     });
 
   function take(
-    { code: itsCode, kept, ...answer }: FollowedReservation,
+    { code: itsCode, kept, calendar: entry, ...answer }: FollowedReservation,
     since = keptMoment(),
   ) {
     const id = kept ?? keptId.value;
@@ -127,6 +131,8 @@ export function useReservation(
     keptId.value = isKept ? kept : null;
     if (itsCode) keptCode.value = itsCode;
     reservation.value = answer;
+    calendar.value = entry ?? null;
+    if (entry?.file) wasOffered.value = true;
     problem.value = null;
     failures = 0;
   }
@@ -231,6 +237,8 @@ export function useReservation(
     keptCode.value = null;
     keptId.value = code.value.startsWith("~") ? code.value.slice(1) : null;
     reservation.value = null;
+    calendar.value = null;
+    wasOffered.value = false;
     // the request's own answer cannot tell whether the browser took a cookie
     if (known) {
       take(navigator.cookieEnabled ? known : { ...known, kept: undefined });
@@ -260,6 +268,16 @@ export function useReservation(
 
   return {
     reservation: computed(() => reservation.value),
+    /** What the page says about the guest's calendar (#747). */
+    calendar: computed(() => ({
+      file: calendar.value?.file ?? null,
+      /** The entry this device has taken is for another time. */
+      isMoved: !!calendar.value?.file && calendar.value.taken === "other",
+      /** There may be one in the calendar, and the table is gone. */
+      isLeft:
+        reservation.value?.state === "cancelled" &&
+        (wasOffered.value || !!calendar.value?.taken),
+    })),
     keptCode: readonly(keptCode),
     keptId: readonly(keptId),
     problem: readonly(problem),

@@ -1,4 +1,9 @@
-import type { AccountReservation } from "../../shared/domain";
+import type {
+  AccountReservation,
+  FollowedReservation,
+} from "../../shared/domain";
+
+type Answer = AccountReservation & Pick<FollowedReservation, "calendar">;
 
 /** As `useReservation` reads one; a login that has ended takes longer. */
 const READ_LIMIT_MS = 30_000;
@@ -21,7 +26,7 @@ export function useAccountReservation(id: Readonly<Ref<string>>) {
       if (what === "cancel") {
         const { told, ...answer } = await queuedWrite(() =>
           withStaleRetry(() =>
-            limitedFetch<AccountReservation & { told?: string[] }>(
+            limitedFetch<Answer & { told?: string[] }>(
               `${path}/cancel`,
               { method: "POST" },
               CANCEL_LIMIT_MS,
@@ -35,8 +40,7 @@ export function useAccountReservation(id: Readonly<Ref<string>>) {
       const answer = await guardedAccountRead(() =>
         answeredWithin(
           READ_LIMIT_MS,
-          (signal) =>
-            $fetch(path, { retry: 0, signal }) as Promise<AccountReservation>,
+          (signal) => $fetch(path, { retry: 0, signal }) as Promise<Answer>,
         ),
       );
       // somebody else has logged in: the page is on its way out

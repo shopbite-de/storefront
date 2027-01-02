@@ -288,6 +288,10 @@ _Avoid_: saved, stored, remembered booking
 A reservation that was asked for by a logged-in customer and so belongs to the account, which shows and cancels it on every device without its link.
 _Avoid_: booking history, linked reservation
 
+**Calendar entry** ("Termin im Kalender"):
+A copy of a confirmed reservation in the guest's own calendar. It does not follow the reservation: the page says when it is no longer right.
+_Avoid_: appointment, booking, sync
+
 **Table option** ("Freie Zeit"):
 A time near the wished one at which a table is free; it holds nothing.
 _Avoid_: slot

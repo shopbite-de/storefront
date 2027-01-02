@@ -78,13 +78,18 @@ export const tableRequests = () =>
   }));
 
 /** The runtime config reads the environment anew for every request. */
-const ACCOUNT_SWITCH = "NUXT_SHOP_BITE_FEATURE_ACCOUNT_RESERVATIONS";
-const accountSwitch = process.env[ACCOUNT_SWITCH];
+const SWITCHES = {
+  hidden: "NUXT_SHOP_BITE_FEATURE_ACCOUNT_RESERVATIONS",
+  uncalendared: "NUXT_SHOP_BITE_FEATURE_CALENDAR_ENTRY",
+} as const;
+const switches = Object.values(SWITCHES).map(
+  (name) => [name, process.env[name]] as const,
+);
 
 /** The restaurant answers the newest request for a table. */
 export function answerTableRequest(answer: TableAnswer) {
-  if (answer === "hidden") {
-    process.env[ACCOUNT_SWITCH] = "false";
+  if (answer === "hidden" || answer === "uncalendared") {
+    process.env[SWITCHES[answer]] = "false";
     return;
   }
   const newest = desk?.requests().at(-1);
@@ -166,7 +171,7 @@ export function startScenario(
   };
   stock = scenarioStock(demo.catalog, scenario);
   holdPaymentMethod(false);
-  if (accountSwitch) process.env[ACCOUNT_SWITCH] = accountSwitch;
+  for (const [name, value] of switches) if (value) process.env[name] = value;
   outbox.length = 0;
   placedOrders.length = 0;
   statuses.clear();

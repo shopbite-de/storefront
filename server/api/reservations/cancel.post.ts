@@ -4,7 +4,16 @@
  * `details.reservation` when it is too late.
  */
 export default defineEventHandler((event) =>
-  answerReservations(event, reservationCode, (port, code, sender) =>
-    followReservation(event, code, () => port.cancel(code, sender), true),
+  answerReservations(event, reservationCode, async (port, code, sender) =>
+    withCalendarEntry(
+      event,
+      await followReservation(
+        event,
+        code,
+        () => port.cancel(code, sender),
+        true,
+      ),
+      port.accountIdOf(code) ?? code,
+    ),
   ),
 );

@@ -96,6 +96,7 @@ async function setup(seed = demoSeed()) {
     ...checkoutRoutes,
     ...accountRoutes,
     ...(await import("../../server/utils/accountReservations")),
+    ...(await import("../../server/utils/calendarEntry")),
     ...wishlistRoutes,
     ...contactRoutes,
     ...requestBody,

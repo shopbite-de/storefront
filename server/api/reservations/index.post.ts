@@ -11,10 +11,15 @@ export default defineEventHandler((event) =>
   answerReservations(
     event,
     (body) => ({ request: tableRequest(body), shown: shownCustomer(body) }),
-    async (port, { request, shown }, sender) =>
-      keepReservation(
+    async (port, { request, shown }, sender) => {
+      const login = await requestLogin(event, shown);
+      const made = await port.request(request, sender, login);
+      // sent again, it may be confirmed already
+      return withCalendarEntry(
         event,
-        await port.request(request, sender, await requestLogin(event, shown)),
-      ),
+        keepReservation(event, made),
+        port.accountIdOf(made.code) ?? made.code,
+      );
+    },
   ),
 );
