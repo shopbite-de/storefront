@@ -18,7 +18,11 @@ const shop = (locale: string) => ({
   words: [loadMessages([root], locale)],
 });
 
-type Hook = (nitro: { options: { output: { publicDir: string } } }) => void;
+type Hook = (nitro: {
+  options: { output: { publicDir: string }; runtimeConfig: object };
+}) => void;
+/** As `nuxt.config.ts` has it: nothing is offered. */
+const config = () => ({ shopBite: { hasMessagesWorker: false } });
 function build(options: object = {}) {
   const hooks = new Map<string, Hook | (() => void)>();
   const nuxt = {
@@ -64,11 +68,14 @@ describe("the script of messages", () => {
     const { hooks, rules } = build();
     (hooks.get("modules:done") as () => void)();
     const dir = publicDir();
+    const runtimeConfig = config();
     const made = "precache([1, 2, 3]);";
     writeFileSync(join(dir, "sw.js"), made);
     (hooks.get("nitro:build:public-assets") as Hook)({
-      options: { output: { publicDir: dir } },
+      options: { output: { publicDir: dir }, runtimeConfig },
     });
+    // from now on the shop offers them
+    expect(runtimeConfig).toEqual({ shopBite: { hasMessagesWorker: true } });
     const [script] = readdirSync(dir).filter((name) => name !== "sw.js");
     expect(script).toMatch(/^table-messages-[0-9a-f]{10}\.js$/);
     expect(readFileSync(join(dir, "sw.js"), "utf8")).toBe(
@@ -83,15 +90,18 @@ describe("the script of messages", () => {
     const { hooks } = build();
     (hooks.get("modules:done") as () => void)();
     const dir = publicDir();
+    const runtimeConfig = config();
     (hooks.get("nitro:build:public-assets") as Hook)({
-      options: { output: { publicDir: dir } },
+      options: { output: { publicDir: dir }, runtimeConfig },
     });
     expect(readdirSync(dir)).toEqual([]);
+    expect(runtimeConfig).toEqual(config());
     for (const options of [
       { dev: true },
       { _prepare: true },
       { pwa: false },
       { pwa: { disable: true } },
+      { pwa: { selfDestroying: true } },
     ]) {
       expect(build(options).hooks.size).toBe(0);
     }

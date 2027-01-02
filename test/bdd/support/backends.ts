@@ -107,6 +107,7 @@ export interface Backend {
       | "expired"
       | "cancelled"
       | "moved"
+      | "moved later"
       | "off"
       | "on"
       | "hidden"

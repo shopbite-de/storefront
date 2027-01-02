@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Known } from "../../../worker/tableMessages/memory";
 import type { TableRef } from "../../../worker/tableMessages/protocol";
 import {
+  NoPushService,
   Refusal,
   tableSubscription,
   type Subscription,
@@ -36,6 +37,10 @@ function browser(
     isAllowed?: boolean;
     /** Other than what the shop would do by itself. */
     shop?: Shop;
+    /** The browser takes its time, or has no push service. */
+    subscribing?: () => Promise<unknown>;
+    /** When visits end, as the shop says. */
+    endsAt?: string;
   } = {},
 ) {
   const { memory, known } = plainMemory(options.known);
@@ -67,6 +72,7 @@ function browser(
     current: async () => now,
     subscribe: async (key) => {
       if (!allowed) throw new Error("denied");
+      await options.subscribing?.();
       if (now && now.key !== key) throw new Error("another key");
       return (now ??= make(key));
     },
@@ -87,9 +93,13 @@ function browser(
       if (wants === false) wanted.delete(row);
       return {
         isOn: said ?? wanted.has(row),
-        reference: `ref-${name}`,
+        // the same whichever way it is asked for
+        reference:
+          known().tables.find(({ kept, account }) =>
+            [kept, account].includes(name),
+          )?.reference ?? `ref-${name}`,
         reservation: {
-          endsAt: "2027-01-08T20:00:00Z",
+          endsAt: options.endsAt ?? "2027-01-08T20:00:00Z",
           ...(name.startsWith("code") && { kept: "kept-of-code" }),
         } as never,
       };
@@ -102,7 +112,8 @@ function browser(
     wanted: () => [...wanted].filter((row) => row.endsWith(` ${live()}`)),
     isSubscribed: () => !!now,
     key: () => now?.key,
-    ids: () => known().tables.map(({ id }) => id),
+    ids: () => known().tables.map(({ kept, account }) => kept ?? account),
+    tables: () => known().tables,
     setShop: (next?: Shop) => (shop = next),
     allow: (is: boolean) => {
       allowed = is;
@@ -248,7 +259,11 @@ describe("the guest switches it on", () => {
       has: "k",
     });
     await one.answer({ do: "start", table: ACCOUNT, key: "k" });
-    expect(one.ids()).toEqual(["c"]);
+    // in both ways, whichever page looked last
+    expect(one.tables()).toMatchObject([
+      { kept: "x", account: "c", customer: "erika", reference: "ref-c" },
+    ]);
+    expect(one.tables()).toHaveLength(1);
   });
 
   it("while the restaurant has a new key (409)", async () => {
@@ -297,6 +312,30 @@ describe("the guest switches it on", () => {
     expect(await one.answer({ do: "start", table: A, key: "k" })).toMatchObject(
       { isOn: false, problem: "blocked" },
     );
+  });
+
+  it("in a browser without a push service, which will not help", async () => {
+    const one = browser({
+      subscribing: () => Promise.reject(new NoPushService()),
+    });
+    expect(await one.answer({ do: "start", table: A, key: "k" })).toEqual({
+      isOn: false,
+      problem: "unusable",
+      until: 0,
+    });
+    // nor one whose service the shop does not know
+    const two = browser({ shop: () => new Refusal("validation_failed") });
+    expect(await two.answer({ do: "start", table: A, key: "k" })).toMatchObject(
+      { isOn: false, problem: "unusable" },
+    );
+    expect(two.isSubscribed()).toBe(false);
+    // offline it may
+    const three = browser({
+      subscribing: () => Promise.reject(new Error("offline")),
+    });
+    expect(
+      await three.answer({ do: "start", table: A, key: "k" }),
+    ).toMatchObject({ problem: "failed" });
   });
 
   it("when the table is over, and hears how it stands", async () => {
@@ -349,8 +388,8 @@ describe("somebody leaves the device", () => {
     key: "k",
     tables: [
       table("a"),
-      table("c", { kind: "account", customer: "erika" }),
-      table("d", { kind: "account", customer: "max" }),
+      table("c", { customer: "erika" }),
+      table("d", { customer: "max" }),
     ],
   };
 
@@ -372,6 +411,77 @@ describe("somebody leaves the device", () => {
     expect(one.isSubscribed()).toBe(false);
     expect(one.ids()).toEqual([]);
   });
+
+  it("while the browser is still subscribing: nobody waits for it", async () => {
+    let subscribed: undefined | ((value?: unknown) => void);
+    const one = browser({
+      subscribing: () => new Promise((resolve) => (subscribed = resolve)),
+    });
+    const started = one.answer({ do: "start", table: A, key: "k" });
+    const second = one.answer({ do: "start", table: B, key: "k" });
+    await vi.waitFor(() => expect(subscribed).toBeDefined());
+    expect(await one.answer({ do: "leave" })).toMatchObject({ until: 0 });
+    subscribed!();
+    subscribed = undefined;
+    // no failure to tell: it was the guest
+    expect(await started).toEqual({ isOn: false, until: 0 });
+    expect(await second).toEqual({ isOn: false, until: 0 });
+    await one.settled();
+    expect(one.asked).toEqual([]);
+    expect(one.isSubscribed()).toBe(false);
+    expect(one.ids()).toEqual([]);
+    // the next guest's press is none of that
+    const next = one.answer({ do: "start", table: B, key: "k" });
+    await vi.waitFor(() => expect(subscribed).toBeDefined());
+    subscribed!();
+    expect(await next).toMatchObject({ isOn: true });
+  });
+
+  it("while the shop's answer is on its way", async () => {
+    const left: Promise<unknown>[] = [];
+    const one = browser({
+      shop: (_, wants) => {
+        if (wants) left.push(one.answer({ do: "leave" }));
+        return wants ?? false;
+      },
+    });
+    await one.answer({ do: "start", table: A, key: "k" });
+    await Promise.all(left);
+    await one.settled();
+    expect(one.isSubscribed()).toBe(false);
+    expect(one.ids()).toEqual([]);
+  });
+
+  it("and another customer comes, whose device keeps the table too", async () => {
+    const both = table("a", { account: "x", customer: "erika" });
+    const one = browser({ known: { key: "k", tables: [both] }, has: "k" });
+    await one.answer({ do: "arrive", customer: "max" });
+    expect(one.tables()).toEqual([table("a")]);
+    expect(one.asked).toEqual([]);
+    expect(one.isSubscribed()).toBe(true);
+  });
+
+  it.each([
+    { do: "arrive", customer: "max" },
+    { do: "forget", kept: "z" },
+  ] as const)(
+    "after a start that a stopped worker has left: $do",
+    async (request) => {
+      // the shop may have a table that nobody here knows of
+      const one = browser({
+        known: { ...knows("a"), isStarting: true },
+        has: "k",
+      });
+      await one.answer(request);
+      expect(one.wanted()).toEqual(["a https://push.example.com/2"]);
+      const none = browser({
+        known: { key: "k", tables: [], isStarting: true },
+        has: "k",
+      });
+      await none.answer(request);
+      expect(none.isSubscribed()).toBe(false);
+    },
+  );
 
   it("without a logout, and another customer comes", async () => {
     const one = browser({ known: all, has: "k" });
@@ -398,6 +508,82 @@ describe("somebody leaves the device", () => {
     expect(one.asked).toEqual(["on b"]);
     await one.answer({ do: "forget", kept: "b" });
     expect(one.isSubscribed()).toBe(false);
+  });
+});
+
+describe("a visit is over", () => {
+  it("and with the last one everything ends", async () => {
+    const one = browser({ has: "k" });
+    expect(await one.answer({ do: "past" })).toEqual({ isOn: false, until: 0 });
+    expect(one.isSubscribed()).toBe(false);
+    expect(one.clear).toHaveBeenCalledWith();
+  });
+
+  it("but not while the worker knows of one to come", async () => {
+    const until = Date.parse("2027-01-11T20:00:00Z");
+    const one = browser({
+      known: { key: "k", tables: [table("a", { until })] },
+      has: "k",
+    });
+    expect(await one.answer({ do: "past" })).toEqual({ isOn: false, until });
+    expect(one.isSubscribed()).toBe(true);
+    expect(one.ids()).toEqual(["a"]);
+    expect(one.asked).toEqual([]);
+  });
+});
+
+describe("a message is on the screen", () => {
+  it("and the shop says until when, with the kept table's cookie", async () => {
+    const one = browser({
+      known: knows("a", "b"),
+      has: "k",
+      endsAt: "2027-01-20T20:00:00Z",
+    });
+    await one.seen("ref-a");
+    expect(one.asked).toEqual(["look a"]);
+    expect(one.tables()[1]).toMatchObject({
+      kept: "a",
+      until: Date.parse("2027-01-20T20:00:00Z"),
+    });
+  });
+
+  it("and nothing is lost without an answer", async () => {
+    const one = browser({
+      known: knows("a"),
+      has: "k",
+      shop: () => "silent",
+    });
+    await one.seen("ref-a");
+    await one.seen("ref-of-another");
+    expect(one.asked).toEqual(["look a"]);
+    expect(one.ids()).toEqual(["a"]);
+  });
+});
+
+describe("a table known in two ways", () => {
+  const both = (): Known => ({
+    key: "k",
+    tables: [table("a", { account: "x", customer: "erika" })],
+  });
+  const lost: Shop = (name, wants) =>
+    name === "a" ? new Refusal("not_found") : (wants ?? true);
+
+  it("is sent as the kept one, and by its account when that is gone", async () => {
+    const one = browser({ known: both(), has: "k" });
+    one.change();
+    await one.renewed();
+    expect(one.asked).toEqual(["on a"]);
+    const two = browser({ known: both(), has: "k", shop: lost });
+    await two.renewed();
+    expect(two.asked).toEqual(["on a", "on x"]);
+    expect(two.ids()).toEqual(["x"]);
+  });
+
+  it("loses only the way its page was refused", async () => {
+    const one = browser({ known: both(), has: "k", shop: lost });
+    await one.answer({ do: "look", table: A, key: "k" });
+    expect(one.ids()).toEqual(["x"]);
+    expect(one.isSubscribed()).toBe(true);
   });
 });
 

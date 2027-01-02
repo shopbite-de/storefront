@@ -5,10 +5,13 @@
  * every change is one transaction, also next to another tab's.
  */
 export type KnownTable = Readonly<{
-  /** Its id among those the device keeps, or in the customer's account. */
-  id: string;
-  kind: "kept" | "account";
-  /** Whose account it is in. */
+  /**
+   * The ways to it, one or both: its id among those the device keeps, and in
+   * the account of `customer`. Where there are both, the kept one goes first,
+   * because it needs no login, whichever page looked last.
+   */
+  kept?: string;
+  account?: string;
   customer?: string;
   /** Its name in the messages. */
   reference: string;
@@ -16,12 +19,20 @@ export type KnownTable = Readonly<{
   until: number;
   /** When the newest answer was sent (ms). */
   newest: number;
+  /** When the newest reminder was sent (ms). */
+  reminded?: number;
 }>;
 
 export type Known = Readonly<{
   tables: readonly KnownTable[];
   /** The restaurant's key the browser has subscribed with. */
   key: string | null;
+  /**
+   * A table is being sent to the shop. Still so at the next request: the
+   * worker was stopped in the middle, and the shop may have one that is not
+   * among these.
+   */
+  isStarting?: boolean;
 }>;
 
 export interface Memory {
@@ -32,8 +43,8 @@ export interface Memory {
 
 export const NOTHING: Known = { tables: [], key: null };
 
-const withoutPast = ({ tables, key }: Known, now: number): Known => ({
-  key,
+const withoutPast = ({ tables, ...known }: Known, now: number): Known => ({
+  ...known,
   tables: tables.filter(({ until }) => until > now),
 });
 

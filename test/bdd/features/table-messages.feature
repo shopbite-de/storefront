@@ -13,7 +13,7 @@ Feature: Messages about a table on the guest's device
   Scenario: The answer comes while the page is closed
     Given I have asked for a table for 2 tomorrow at "19:00"
     Then the device can notify me, and it has not asked for anything
-    And I read what messages will come: "unsere Antwort, dazu eine Erinnerung 24 und 2 Stunden vorher"
+    And I read what messages will come: "unsere Antwort, dazu Erinnerungen 24 und 2 Stunden vorher"
     When I switch the messages on with the keyboard
     Then the messages are on, and the switch keeps the focus
     And nothing moved on the page
@@ -33,7 +33,7 @@ Feature: Messages about a table on the guest's device
     And half a minute passes on the page
     Then my table is "Bestätigt"
     And the messages are on
-    And I read what messages will come: "und wenn sich die Zeit ändert"
+    And I read what messages will come: "und wenn sich etwas ändert"
     And nothing moved on the page
     When its message "confirmed" arrives
     And I tap the message
@@ -128,3 +128,70 @@ Feature: Messages about a table on the guest's device
     When I have asked for a table for 2 tomorrow at "19:00"
     Then nothing offers messages
     And nothing of it was loaded or asked
+
+  Scenario: I leave the page before the switch is on, and log out
+    Given I am a logged-in customer
+    And I have asked for a table for 2 tomorrow at "19:00"
+    And I open my table in the account by its address
+    When I switch the messages on, and go to the start page before the browser is ready
+    And I log out on my account page
+    Then no message reaches me any more
+
+  Scenario: I log out while the switch is still waiting
+    Given I am a logged-in customer
+    And I have asked for a table for 2 tomorrow at "19:00"
+    And I open my table in the account by its address
+    When I switch the messages on, and log out before the answer comes
+    Then no message reaches me any more
+
+  Scenario: The restaurant moves the table to a later day
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    And I switch the messages on
+    And I leave the page of my table
+    When a message says that it is 3 days later
+    Then this device keeps the table for 3 days more
+    When I open the start page after the day it was first for
+    Then messages still reach me
+
+  Scenario: The restaurant moves the table while I look at it
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    And the restaurant answers my request with "confirmed"
+    And I load the page of my table once more
+    And I switch the messages on
+    When the restaurant moves it while I look at it
+    And I tap the message
+    Then my table is at "20:00"
+
+  Scenario: My login has ended when I tap the message
+    Given I am a logged-in customer
+    And I have asked for a table for 2 tomorrow at "19:00"
+    And I open my table in the account by its address
+    And I switch the messages on
+    And its message "confirmed" arrives
+    When my login ends, and I log in from the message
+    Then I am at my table in the account
+
+  Scenario: The script of the switch does not load
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    When I press the switch, and its script does not load
+    Then I am told that it did not work, and can try again
+
+  Scenario: A browser without a push service
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    And my browser has no push service
+    When I press the switch
+    Then I read that this browser cannot, and that there is the calendar
+    And nothing moved on the page
+
+  Scenario: The restaurant cancels the table it has confirmed
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    And the restaurant answers my request with "confirmed"
+    And I load the page of my table once more
+    And I switch the messages on
+    And its message "confirmed" arrives
+    And I leave the page of my table
+    When the restaurant answers my request with "cancelled"
+    And its message "cancelled" arrives
+    Then the device says that the table for tomorrow at "19:00" is cancelled, and whom to ask
+    When I tap the message
+    Then my table is "Storniert"

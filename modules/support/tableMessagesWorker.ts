@@ -55,13 +55,15 @@ export function tableMessagesScript({
  * for it; what the worker caches and when it updates stays as it is. The
  * script's name has the content's hash, because browsers take imported scripts
  * from their HTTP cache. Not in `nuxt dev`, whose worker is a module and
- * imports no scripts.
+ * imports no scripts. Only a shop whose worker has it offers messages
+ * (`shopBite.hasMessagesWorker` of the runtime config).
  */
 export function importTableMessages(nuxt: Nuxt, shop: WorkerShop): void {
   const { pwa } = nuxt.options as unknown as {
-    pwa?: false | { disable?: boolean };
+    pwa?: false | { disable?: boolean; selfDestroying?: boolean };
   };
-  if (nuxt.options.dev || nuxt.options._prepare || !pwa || pwa.disable) return;
+  if (nuxt.options.dev || nuxt.options._prepare || !pwa) return;
+  if (pwa.disable || pwa.selfDestroying) return;
   const { name, code } = tableMessagesScript(shop);
   (nuxt.options.routeRules ??= {})[`/${name}`] = {
     headers: { "cache-control": "public, max-age=31536000, immutable" },
@@ -70,13 +72,19 @@ export function importTableMessages(nuxt: Nuxt, shop: WorkerShop): void {
   // files is complete then
   nuxt.hook("modules:done", () => {
     nuxt.hook("nitro:build:public-assets", ({ options }) => {
-      const { publicDir } = options.output;
+      const { output, runtimeConfig } = options;
+      const { publicDir } = output;
       const worker = join(publicDir, "sw.js");
-      // a shop with another strategy has a worker of its own
+      // another file name: that worker is the shop's own, and so is what it
+      // does with messages
       if (!existsSync(worker)) return;
       const generated = readFileSync(worker, "utf8");
       writeFileSync(join(publicDir, name), code);
       writeFileSync(worker, `importScripts("./${name}");\n${generated}`);
+      const { shopBite } = runtimeConfig as {
+        shopBite?: { hasMessagesWorker?: boolean };
+      };
+      if (shopBite) shopBite.hasMessagesWorker = true;
     });
   });
 }

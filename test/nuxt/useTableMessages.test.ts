@@ -24,13 +24,17 @@ import type { TableRef } from "../../worker/tableMessages/protocol";
  * | – no                          | `blocked`                                  |
  * | – closed without an answer    | `off`                                      |
  * | – start fails or is silent    | `off`, and it says so until the next press |
+ * | – the browser is of no use    | `unsupported`: once more would not help    |
  * | – the shop's answer has news  | the page takes them                        |
  * | press while on                | the worker stops: `off`; fails: `on`, and  |
  * |                               | it says so                                 |
  * | press while one runs          | nothing                                    |
  * | another table is opened       | as on opening; a late answer is dropped    |
  * | back from the settings        | looks again when the permission is another |
- * | the worker asks what is shown | yes for this table alone                   |
+ * | back from another tab         | looks again, as quietly as on opening: it  |
+ * |                               | may have switched, or logged out           |
+ * | a tap: the worker asks what   | yes for this table alone, which is then    |
+ * | is shown                      | asked for once more                        |
  */
 vi.mock("../../app/utils/tableMessagesWorker", () => ({ askWorker: vi.fn() }));
 const worker = vi.mocked(askWorker);
@@ -89,10 +93,11 @@ async function open(table: TableRef | null = A) {
   const offer = shallowRef<{ key: string } | null>({ key: "k" });
   const opening = ref(1);
   const news = vi.fn();
+  const tapped = vi.fn();
   let messages!: ReturnType<typeof useTableMessages>;
   const page = await mountSuspended({
     setup() {
-      messages = useTableMessages(shown, offer, opening, news);
+      messages = useTableMessages(shown, offer, opening, news, tapped);
       return () => null;
     },
   });
@@ -104,6 +109,7 @@ async function open(table: TableRef | null = A) {
     offer,
     opening,
     news,
+    tapped,
     press: async () => {
       await messages.press();
       await settle();
@@ -212,6 +218,26 @@ describe("a press", () => {
     expect(is()).toEqual({ ...calm, state: "on" });
   });
 
+  it("in a browser that cannot subscribe is not asked for again", async () => {
+    worker.mockResolvedValueOnce({
+      isOn: false,
+      until: 0,
+      problem: "unusable",
+    });
+    const { press, is } = await open();
+    await press();
+    expect(is()).toEqual({ ...calm, state: "unsupported" });
+  });
+
+  it("without the script for it says so, and can be done again", async () => {
+    worker.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const { press, is } = await open();
+    await press();
+    expect(is()).toEqual({ isBusy: false, state: "off", hasFailed: true });
+    await press();
+    expect(is()).toEqual({ ...calm, state: "on" });
+  });
+
   it("hands on what the shop says about the table", async () => {
     const reservation = { state: "declined" } as never;
     worker.mockResolvedValueOnce({
@@ -286,25 +312,40 @@ describe("meanwhile", () => {
     await comeBack();
     expect(asked()).toEqual(["look"]);
     expect(is().state).toBe("on");
-    await comeBack();
-    expect(asked()).toEqual(["look"]);
     permission = "default";
     await comeBack();
     expect(is().state).toBe("off");
   });
 
+  it("another tab has ended them, and nothing blinks", async () => {
+    permission = "granted";
+    const { is } = await open();
+    expect(is().state).toBe("on");
+    let answer!: (now: { isOn: boolean; until: number }) => void;
+    worker.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle();
+    expect(is()).toEqual({ ...calm, state: "on" });
+    answer({ isOn: false, until: 0 });
+    await settle();
+    expect(is()).toEqual({ ...calm, state: "off" });
+    expect(asked()).toEqual(["look", "look"]);
+  });
+
   it("the worker asks what the page shows", async () => {
-    await open();
+    const { tapped } = await open();
     const answers: unknown[] = [];
     const say = (shows: object, topic = "shopbite-table-messages") =>
       hear({
         data: { topic, shows },
         ports: [{ postMessage: (is: unknown) => answers.push(is) }],
       });
-    say({ kept: "0123456789abcdef" });
+    say({ kept: "0123456789abcdef", account: "of-the-same-table" });
+    expect(tapped).toHaveBeenCalledOnce();
     say({ kept: "fedcba9876543210" });
     say({ account: "0123456789abcdef", customer: "c" });
     say({ kept: "0123456789abcdef" }, "something-else");
     expect(answers).toEqual([true, false, false]);
+    expect(tapped).toHaveBeenCalledOnce();
   });
 });

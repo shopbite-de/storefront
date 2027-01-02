@@ -23,8 +23,9 @@ import { readSmallBody } from "./requestBody";
 
 /*
  * Messages to the guest's device about one table (Web Push, #748). In preview
- * (`tableMessages`), and only while the restaurant has switched them on: else
- * no answer says anything of them, and the routes answer `messages_off`. The
+ * (`tableMessages`), only while the restaurant has switched them on, and only
+ * where the shop's service worker can show them (not in `nuxt dev`, nor in a
+ * shop without the worker of this layer): else no answer says anything of them, and the routes answer `messages_off`. The
  * cases are the table in `test/unit/tableMessages.spec.ts`.
  *
  * The backend sends them; here a browser only says that it wants them for a
@@ -36,8 +37,12 @@ import { readSmallBody } from "./requestBody";
  * the code is in nothing a script can read.
  */
 
-const isOn = (event: H3Event) =>
-  isFeatureOn("tableMessages", useRuntimeConfig(event));
+const isOn = (event: H3Event) => {
+  const config = useRuntimeConfig(event);
+  return (
+    isFeatureOn("tableMessages", config) && !!config.shopBite.hasMessagesWorker
+  );
+};
 
 /** The restaurant's key; null while there are no messages, or none is known. */
 export async function tableMessageOffer(

@@ -81,15 +81,18 @@ When("the restaurant sends no messages any more", ({ backend }) =>
 Given("the shop offers no messages", ({ backend }) =>
   backend.answerTableRequest("unmessaged"),
 );
-Given("I have an iPhone that has no messages in the browser", ({ page }) =>
-  page.addInitScript(() => {
-    Object.defineProperty(navigator, "userAgent", {
-      value:
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1",
-    });
-    Reflect.deleteProperty(window, "PushManager");
-    Reflect.deleteProperty(window, "Notification");
-  }),
+Given(
+  "I have an iPhone that has no messages in the browser",
+  async ({ page }) => {
+    const iphone =
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1";
+    await page.setExtraHTTPHeaders({ "user-agent": iphone });
+    await page.addInitScript((value) => {
+      Object.defineProperty(navigator, "userAgent", { value });
+      Reflect.deleteProperty(window, "PushManager");
+      Reflect.deleteProperty(window, "Notification");
+    }, iphone);
+  },
 );
 
 Then(
@@ -154,6 +157,185 @@ When("I switch the messages on, and no answer comes", async ({ page }) => {
   });
   await messagesSwitch(page).click();
 });
+/** The shop has this browser's address: messages would arrive. */
+const isReached = async (page: Page, backend: Backend) => {
+  const endpoint = await endpointOf(page);
+  const mine = (await backend.tableRequests()).at(-1)!;
+  return !!endpoint && mine.endpoints.includes(endpoint);
+};
+When(
+  "I switch the messages on, and go to the start page before the browser is ready",
+  async ({ page, backend }) => {
+    await (
+      await workerOf(page)
+    ).evaluate(() => {
+      const { prototype } = (
+        globalThis as unknown as {
+          PushManager: {
+            prototype: { subscribe: (options: object) => Promise<unknown> };
+          };
+        }
+      ).PushManager;
+      const real = prototype.subscribe;
+      prototype.subscribe = async (options) => {
+        await new Promise((resolve) => setTimeout(resolve, 3_000));
+        return real(options);
+      };
+    });
+    await messagesSwitch(page).click();
+    await page.waitForTimeout(800);
+    await gotoHydrated(page, "/");
+    await expect
+      .poll(() => isReached(page, backend), { timeout: 15_000 })
+      .toBe(true);
+  },
+);
+When("I log out on my account page", async ({ page }) => {
+  await gotoHydrated(page, "/konto");
+  await page.getByRole("button", { name: "Abmelden" }).first().click();
+  await page.waitForURL(/anmelden/);
+});
+When(
+  "I switch the messages on, and log out before the answer comes",
+  async ({ page, backend }) => {
+    const worker = await workerOf(page);
+    await worker.evaluate(() => {
+      const real = globalThis.fetch;
+      globalThis.fetch = async (...args) => {
+        const answer = await real(...args);
+        globalThis.fetch = real;
+        await new Promise((resolve) => setTimeout(resolve, 3_000));
+        Object.assign(globalThis, { hasAnswered: true });
+        return answer;
+      };
+    });
+    await messagesSwitch(page).click();
+    await expect
+      .poll(() => isReached(page, backend), { timeout: 15_000 })
+      .toBe(true);
+    await page.getByRole("button", { name: "Abmelden" }).first().click();
+    await page.waitForURL(/anmelden/);
+    await expect
+      .poll(() => worker.evaluate(() => "hasAnswered" in globalThis))
+      .toBe(true);
+    // and what the worker makes of it
+    await page.waitForTimeout(500);
+  },
+);
+
+const DAY_MS = 86_400_000;
+When(
+  "a message says that it is {int} days later",
+  async ({ page, backend }, days: number) => {
+    const { message } = await messageOf(page, backend, "moved");
+    const date = new Date(Date.parse(message.date) + days * DAY_MS);
+    await backend.answerTableRequest("moved later");
+    await deliver(page, {
+      ...message,
+      state: "confirmed",
+      date: date.toISOString().slice(0, 10),
+    });
+  },
+);
+When(
+  "I open the start page after the day it was first for",
+  async ({ page }) => {
+    await page.clock.install({ time: Date.now() + 2.5 * DAY_MS });
+    await gotoHydrated(page, "/");
+    // it asks its worker once it has nothing else to do
+    await page.clock.runFor(5_000);
+    await page.waitForTimeout(1_500);
+  },
+);
+Then("messages still reach me", async ({ page, backend }) => {
+  expect(await isReached(page, backend)).toBe(true);
+});
+Then(
+  "this device keeps the table for {int} days more",
+  async ({ page }, days: number) => {
+    const ends = async () => {
+      const kept = (await page.context().cookies()).filter(({ name }) =>
+        name.includes("shopbite-table-"),
+      );
+      return Math.max(...kept.map(({ expires }) => expires * 1_000));
+    };
+    const until = Date.parse(await tomorrow(page)) + days * DAY_MS;
+    await expect.poll(ends).toBeGreaterThan(until);
+  },
+);
+
+When(
+  "the restaurant moves it while I look at it",
+  async ({ page, backend }) => {
+    const { message } = await messageOf(page, backend, "moved");
+    await backend.answerTableRequest("moved");
+    await deliver(page, { ...message, state: "confirmed", time: "20:00" });
+  },
+);
+Then("my table is at {string}", async ({ page }, time: string) => {
+  await expect(
+    main(page)
+      .getByRole("region", { name: "Ihr Tisch" })
+      .getByText(`${time} Uhr`, { exact: true }),
+  ).toBeVisible();
+});
+When(
+  "my login ends, and I log in from the message",
+  async ({ page, world }) => {
+    await page.context().clearCookies({ name: /shopbite-session$/ });
+    await gotoHydrated(page, "/kontakt");
+    const { opened } = await tapMessage(page);
+    await gotoHydrated(page, opened!);
+    await page.waitForURL(/anmelden/);
+    await page.getByLabel("E-Mail").first().fill(world.email);
+    await page.getByLabel("Passwort").first().fill(world.password);
+    await main(page).getByRole("button", { name: "Anmelden" }).click();
+  },
+);
+Then("I am at my table in the account", ({ page }) =>
+  expect(page).toHaveURL(/\/konto\/reservierung\/[\w-]+$/),
+);
+When("I press the switch, and its script does not load", async ({ page }) => {
+  // nor does the worker have it, which keeps every script of the shop
+  const session = await page.context().newCDPSession(page);
+  await session.send("Network.enable");
+  await session.send("Network.setBypassServiceWorker", { bypass: true });
+  let missing = 0;
+  await page.route(/_nuxt\/.*\.js/, (route) => {
+    missing++;
+    return route.abort();
+  });
+  await messagesSwitch(page).click();
+  await expect.poll(() => missing).toBeGreaterThan(0);
+});
+Given("my browser has no push service", async ({ page }) => {
+  await (
+    await workerOf(page)
+  ).evaluate(() => {
+    const { prototype } = (
+      globalThis as unknown as { PushManager: { prototype: object } }
+    ).PushManager;
+    Object.assign(prototype, {
+      subscribe: () =>
+        Promise.reject(new DOMException("Registration failed", "AbortError")),
+    });
+  });
+});
+When("I press the switch", ({ page }) => messagesSwitch(page).click());
+Then(
+  "I read that this browser cannot, and that there is the calendar",
+  async ({ page }) => {
+    const reason = main(page)
+      .getByText("Dieser Browser kann Sie nicht benachrichtigen.")
+      .filter({ visible: true });
+    await expect(reason).toBeVisible();
+    await expect(reason.locator("..")).toBeFocused();
+    await expect(reason.locator("..")).toContainText("in den Kalender ein");
+    await expect(messagesSwitch(page)).toHaveCount(0);
+    await expect(main(page).getByRole("alert")).toHaveCount(0);
+  },
+);
+
 Then(
   "the messages are on, and the switch keeps the focus",
   async ({ page }) => {
@@ -265,6 +447,17 @@ Then(
       expect.objectContaining({
         title,
         body: "Tippen Sie hier, um nachzusehen.",
+      }),
+    ]);
+  },
+);
+Then(
+  "the device says that the table for tomorrow at {string} is cancelled, and whom to ask",
+  async ({ page }, time: string) => {
+    expect(await shownMessages(page)).toEqual([
+      expect.objectContaining({
+        title: "Wir mussten Ihren Tisch stornieren",
+        body: `${await tomorrowWords(page)}, ${time} Uhr. Bei Fragen rufen Sie uns bitte an.`,
       }),
     ]);
   },

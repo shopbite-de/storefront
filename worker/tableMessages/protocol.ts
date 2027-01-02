@@ -26,12 +26,15 @@ export type WorkerRequest =
   /** This customer has logged in: those of any other end. */
   | Readonly<{ do: "arrive"; customer: string }>
   /** The device keeps this table no more. */
-  | Readonly<{ do: "forget"; kept: string }>;
+  | Readonly<{ do: "forget"; kept: string }>
+  /** A visit may be over: the worker knows which, and until when it has more. */
+  | Readonly<{ do: "past" }>;
 
 /**
  * - `isOn`: the device gets messages about the table.
  * - `problem`: what was asked for is not so; a code of the BFF, `blocked`
- *   (the browser does not allow it) or `failed` (no answer).
+ *   (the browser does not allow it), `unusable` (it has no push service, or
+ *   one the shop cannot send to) or `failed` (no answer).
  * - `reservation`: how it stands, when the shop has answered.
  */
 export type WorkerAnswer = Readonly<{
@@ -42,8 +45,11 @@ export type WorkerAnswer = Readonly<{
   until: number;
 }>;
 
-/** The worker asks an open page whether it shows this table. */
+/**
+ * After a tap the worker asks an open page whether it shows this table, which
+ * can be opened in one way or both. One that does asks the shop once more.
+ */
 export type PageQuestion = Readonly<{
   topic: typeof TOPIC;
-  shows: Exclude<TableRef, { code: string }>;
+  shows: Readonly<{ kept?: string; account?: string }>;
 }>;

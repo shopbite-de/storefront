@@ -110,7 +110,7 @@ describe("a message", () => {
     ["a text", "hello"],
     ["no table", { ...MESSAGE, reference: undefined }],
     ["markup for a table", { ...MESSAGE, reference: "<b>" }],
-    ["a kind of later", { ...MESSAGE, kind: "cancelled" }],
+    ["a kind of later", { ...MESSAGE, kind: "waiting" }],
     ["a name every object has", { ...MESSAGE, kind: "constructor" }],
     ["a version of later", { ...MESSAGE, version: 2 }],
     ["no day", { ...MESSAGE, date: "tomorrow" }],
@@ -183,6 +183,48 @@ describe("a message", () => {
     expect(phone.screen()).toEqual([expect.objectContaining({ body })]);
   });
 
+  it.each([
+    [
+      "de",
+      "Wir mussten Ihren Tisch stornieren",
+      "Freitag, 8. Januar, 19:00 Uhr. Bei Fragen rufen Sie uns bitte an.",
+    ],
+    [
+      "en",
+      "We had to cancel your table",
+      "Friday, January 8, 19:00. Please call us if you have any questions.",
+    ],
+  ])(
+    "says that the restaurant has cancelled: %s",
+    async (code, title, body) => {
+      const phone = device(undefined, code);
+      const cancelled = {
+        ...MESSAGE,
+        kind: "cancelled",
+        state: "cancelled",
+        sentAt: MESSAGE.sentAt + 2,
+      };
+      await phone.receive({ ...MESSAGE, kind: "reminder24" });
+      await phone.receive(cancelled);
+      // in the place of the answer, and no reminder stays
+      expect(phone.screen()).toEqual([{ title, body, tag: "ref-a" }]);
+      expect(phone.last()).toMatchObject({ renotify: true });
+      // the confirmation of before is late
+      await phone.receive({ ...MESSAGE, sentAt: MESSAGE.sentAt + 1 });
+      expect(phone.screen()).toEqual([{ title, body, tag: "ref-a" }]);
+      expect(phone.last()).toMatchObject({ silent: true });
+      // the staff has restored the table
+      await phone.receive({ ...MESSAGE, sentAt: MESSAGE.sentAt + 3 });
+      expect(phone.screen()).toEqual([
+        expect.objectContaining({
+          title: wordsIn(code).confirmed,
+          tag: "ref-a",
+        }),
+      ]);
+      expect(phone.last()).toMatchObject({ renotify: true });
+    },
+  );
+
   it("that is late replaces no newer one, and makes no sound", async () => {
     const phone = device();
     const newer = {
@@ -212,6 +254,29 @@ describe("a message", () => {
     expect(phone.last()).toMatchObject({ silent: true });
   });
 
+  it("also a reminder, and one of later has its own", async () => {
+    const phone = device();
+    const day = { ...MESSAGE, kind: "reminder24" };
+    await phone.receive(day);
+    expect(phone.last()).toMatchObject({ renotify: true });
+    await phone.receive(day);
+    expect(phone.last()).toMatchObject({ silent: true });
+    await phone.receive({
+      ...MESSAGE,
+      kind: "reminder2",
+      sentAt: MESSAGE.sentAt + 79_200_000,
+    });
+    expect(phone.last()).toMatchObject({ renotify: true });
+  });
+
+  it("tells whether it was about a table this device knows", async () => {
+    const phone = device();
+    expect(await phone.receive(MESSAGE)).toBe("ref-a");
+    expect(await phone.receive({ ...MESSAGE, kind: "waiting" })).toBe("ref-a");
+    expect(await phone.receive({ ...MESSAGE, reference: "ref-z" })).toBeNull();
+    expect(await phone.receive("<html>")).toBeNull();
+  });
+
   it("keeps a table that is moved to a later day", async () => {
     const { memory, known } = plainMemory({ tables: [table("a")], key: "k" });
     await device(memory).receive({
@@ -231,7 +296,7 @@ describe("a tap", () => {
     account: "/konto/reservierung/:id()",
   };
   const KNOWN = {
-    tables: [table("a"), table("b", { kind: "account", customer: "c1" })],
+    tables: [table("a"), table("b", { customer: "c1" })],
     key: "k",
   };
   /** A page that shows this table, or is too old to say. */
@@ -243,7 +308,7 @@ describe("a tap", () => {
         if (shows === null) return;
         const asked = question.shows as { kept?: string; account?: string };
         (port as MessagePort).postMessage(
-          (asked.kept ?? asked.account) === shows,
+          [asked.kept, asked.account].includes(shows),
         );
       },
     };
@@ -267,6 +332,16 @@ describe("a tap", () => {
   it("opens the table by its id, without a code", async () => {
     expect(await tap("ref-a")).toEqual(["/reservierung#~a"]);
     expect(await tap("ref-b")).toEqual(["/konto/reservierung/b"]);
+  });
+
+  it("opens one that is kept and in the account without a login", async () => {
+    const both = table("a", { account: "in-account", customer: "c1" });
+    const { memory } = plainMemory({ tables: [both], key: "k" });
+    expect(await tap("ref-a", [], memory)).toEqual(["/reservierung#~a"]);
+    // a page of the account shows it too
+    const shown = page("in-account");
+    expect(await tap("ref-a", [shown], memory)).toEqual([]);
+    expect(shown.focus).toHaveBeenCalledOnce();
   });
 
   it("goes to the page that shows it", async () => {

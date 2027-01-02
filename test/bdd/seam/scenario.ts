@@ -366,6 +366,8 @@ const TABLE_ANSWERS = [
   "cancelled",
   // an hour later
   "moved",
+  // three days later
+  "moved later",
   // the shop has no reservations at all for a while
   "off",
   "on",

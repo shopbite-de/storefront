@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { computed, nextTick, ref } from "vue";
 import ReservationMessages from "~/components/Reservation/Messages.vue";
 import { addReservationMessages } from "../../i18n/runtime/reservation";
-import type { Reservation } from "../../shared/domain";
+import type { FollowedReservation, Reservation } from "../../shared/domain";
 
 /** What the guest reads about messages to this device (#748). */
 addReservationMessages();
@@ -12,10 +12,12 @@ const state = ref("off");
 const hasFailed = ref(false);
 const isBusy = ref(false);
 const press = vi.fn();
-let hearNews: (now: Reservation) => void;
+let hearNews: (now: FollowedReservation) => void;
+let tap: () => void;
 vi.mock("../../app/composables/useTableMessages", () => ({
   useTableMessages: (...args: unknown[]) => {
     hearNews = args[3] as typeof hearNews;
+    tap = args[4] as typeof tap;
     return { state, hasFailed, isBusy, press };
   },
 }));
@@ -66,12 +68,12 @@ describe("messages to this device", () => {
     [
       "requested",
       "2027-01-05T12:00",
-      "unsere Antwort, dazu eine Erinnerung 24 und 2 Stunden vorher.",
+      "unsere Antwort, dazu Erinnerungen 24 und 2 Stunden vorher.",
     ],
     [
       "expired",
       "2027-01-05T12:00",
-      "unsere Antwort, dazu eine Erinnerung 24 und 2 Stunden vorher.",
+      "unsere Antwort, dazu Erinnerungen 24 und 2 Stunden vorher.",
     ],
     [
       "requested",
@@ -82,14 +84,14 @@ describe("messages to this device", () => {
     [
       "confirmed",
       "2027-01-05T12:00",
-      "eine Erinnerung 24 und 2 Stunden vorher, und wenn sich die Zeit ändert.",
+      "Erinnerungen 24 und 2 Stunden vorher, und wenn sich etwas ändert.",
     ],
     [
       "confirmed",
       "2027-01-08T12:00",
-      "eine Erinnerung 2 Stunden vorher, und wenn sich die Zeit ändert.",
+      "eine Erinnerung 2 Stunden vorher, und wenn sich etwas ändert.",
     ],
-    ["confirmed", "2027-01-08T18:00", "wenn sich die Zeit ändert."],
+    ["confirmed", "2027-01-08T18:00", "wenn sich etwas ändert."],
   ] as const)(
     "promise only what comes: %s at %s",
     async (stands, now, what) => {
@@ -98,10 +100,21 @@ describe("messages to this device", () => {
         { now: `${now}:00+01:00` },
       );
       expect(text()).toBe(`Benachrichtigen Sie michAuf diesem Gerät: ${what}`);
-      // it sends none for that, so nobody is told so
+      // only newer plugins send a message for that
       expect(text()).not.toMatch(/stornier|absag/i);
     },
   );
+
+  it.each([
+    // answered tonight, which is less than a day before
+    ["2027-01-07T20:00", "dazu eine Erinnerung 2 Stunden vorher."],
+    ["2027-01-08T18:00", "unsere Antwort."],
+    // the answer is late
+    ["2027-01-04T20:00", "dazu Erinnerungen 24 und 2 Stunden vorher."],
+  ])("promise no reminder before the answer: %s", async (until, what) => {
+    const { text } = await shown({ answerBy: `${until}:00+01:00` });
+    expect(text()).toContain(what);
+  });
 
   it("are a switch with one name and its state", async () => {
     const { button } = await shown();
@@ -175,7 +188,12 @@ describe("messages to this device", () => {
       true,
       /Oder tragen Sie den Termin in den Kalender ein\.$/,
     ],
-    ["iphone", "confirmed", false, /öffnen Sie Ihren Tisch dort\.$/],
+    [
+      "iphone",
+      "confirmed",
+      false,
+      /^Auf dem iPhone bekommen Sie .* nur, wenn.*bei ihm ein\.$/,
+    ],
     ["unsupported", "confirmed", true, /^Dieser Browser kann.*Kalender ein\.$/],
     ["blocked", "confirmed", true, /können Sie sie erlauben\.$/],
   ] as const)("say what helps: %s, %s", async (is, stands, calendar, words) => {
@@ -197,7 +215,18 @@ describe("messages to this device", () => {
     expect(reload).toHaveBeenCalledTimes(2);
     // the device keeps the table from now on, and the page does not know yet
     const link = await shown({}, { kept: null });
-    hearNews({ state: "requested", startsAt: START } as Reservation);
+    hearNews({
+      state: "requested",
+      startsAt: START,
+      kept: "0123456789abcdef",
+    } as FollowedReservation);
     expect(link.reload).toHaveBeenCalledOnce();
+    // in the account there is none to wait for
+    const account = await shown({}, { kept: null });
+    hearNews({ state: "requested", startsAt: START } as Reservation);
+    expect(account.reload).not.toHaveBeenCalled();
+    // a tap on a message: what it says may be newer than the page
+    tap();
+    expect(account.reload).toHaveBeenCalledOnce();
   });
 });

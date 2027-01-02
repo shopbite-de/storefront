@@ -68,6 +68,9 @@ export default defineNuxtConfig({
         // messages to the guest's device about a table (#748)
         tableMessages: false,
       },
+      // The service worker knows how to show them: the build says so
+      // (modules/support/tableMessagesWorker.ts), not the shop.
+      hasMessagesWorker: false,
     },
     // The Shopware adapter's Store API (server/adapters/shopware/connection.ts):
     // NUXT_SHOPWARE_ENDPOINT (e.g. "https://shop.example/store-api", or an

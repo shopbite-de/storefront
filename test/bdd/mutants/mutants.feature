@@ -2568,3 +2568,56 @@ Feature: Mutants of the behaviour scenarios
     And what the page asks the shop is watched
     And I have asked for a table for 2 tomorrow at "19:00"
     Then nothing of it was loaded or asked
+
+  @fail @messages
+  Scenario: M346 messages said to reach a device that has ended them
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I switch the messages on
+    And I switch the messages off
+    Then messages still reach me
+
+  @fail @messages
+  Scenario: M347 a table kept until its visit said to be kept longer
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I switch the messages on
+    Then this device keeps the table for 3 days more
+
+  @fail @messages
+  Scenario: M348 a page said to show a time nobody has moved it to
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I switch the messages on
+    And its message "confirmed" arrives
+    And I tap the message
+    Then my table is at "20:00"
+
+  @fail @messages
+  Scenario: M349 a login of its own said to lead to the table
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I am a logged-in customer
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I switch the messages on
+    Then I am at my table in the account
+
+  @fail @messages
+  Scenario: M350 a browser that can said not to
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I switch the messages on
+    Then I read that this browser cannot, and that there is the calendar
+
+  @fail @messages
+  Scenario: M351 a confirmed table said to be cancelled
+    Given guests can ask for tables of 2, 4 and 4 online
+    And the restaurant sends messages about tables
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When I switch the messages on
+    And its message "confirmed" arrives
+    Then the device says that the table for tomorrow at "19:00" is cancelled, and whom to ask
