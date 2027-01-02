@@ -1,4 +1,4 @@
-import type { Reservation } from "../../shared/domain";
+import type { FollowedReservation } from "../../shared/domain";
 import {
   TOPIC,
   type PageQuestion,
@@ -21,18 +21,16 @@ const isIphone = () =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
-/** A press that an update of the worker has cut off with a reload. */
-const PRESSED = "shopbite-messages-pressed";
 const PRESS_MS = 60_000;
 
 function notePress(table: TableRef | null): void {
   try {
-    if (!table) sessionStorage.removeItem(PRESSED);
+    if (!table) sessionStorage.removeItem(PRESSED_KEY);
     else {
       // never the code of a link
       const which = "code" in table ? null : JSON.stringify(table);
       sessionStorage.setItem(
-        PRESSED,
+        PRESSED_KEY,
         JSON.stringify({ at: Date.now(), which }),
       );
     }
@@ -42,7 +40,9 @@ function notePress(table: TableRef | null): void {
 }
 function wasPressed(table: TableRef): boolean {
   try {
-    const { at, which } = JSON.parse(sessionStorage.getItem(PRESSED) ?? "{}");
+    const { at, which } = JSON.parse(
+      sessionStorage.getItem(PRESSED_KEY) ?? "{}",
+    );
     return (
       Date.now() - at < PRESS_MS &&
       ("code" in table ? which === null : which === JSON.stringify(table))
@@ -67,7 +67,9 @@ export function useTableMessages(
   /** Another one is shown from now on. */
   opening: Readonly<Ref<number>>,
   /** The shop has said that the table stands otherwise than shown. */
-  onNews: (now: Reservation) => void,
+  onNews: (now: FollowedReservation) => void,
+  /** A tap on a message about it has led here. */
+  onTap: () => void,
 ) {
   const state = ref<MessagesState>("unknown");
   const isBusy = ref(false);
@@ -79,27 +81,39 @@ export function useTableMessages(
     "PushManager" in window &&
     "Notification" in window;
 
-  async function ask(what: "look" | "start" | "stop"): Promise<void> {
+  /** `isQuiet`: nobody has pressed, and the switch stays as it is meanwhile. */
+  async function ask(
+    what: "look" | "start" | "stop",
+    isQuiet = false,
+  ): Promise<void> {
     if (!table.value || !offer.value) return;
     const mine = ++turn;
-    isBusy.value = true;
-    const { askWorker } = await import("../utils/tableMessagesWorker");
+    if (!isQuiet) isBusy.value = true;
     const request: WorkerRequest = {
       do: what,
       // no proxy: it goes to another thread
       table: { ...table.value },
       key: offer.value.key,
     };
-    const answer = await askWorker(request).catch(() => null);
+    // also without the script: a new version of the shop, or no network
+    const answer = await import("../utils/tableMessagesWorker")
+      .then(({ askWorker }) => askWorker(request))
+      .catch(() => null);
     // another table, or a later press
     if (mine !== turn) return;
     isBusy.value = false;
     notePress(null);
     if (answer?.problem === "blocked") state.value = "blocked";
+    else if (answer?.problem === "unusable") state.value = "unsupported";
     else if (answer) state.value = answer.isOn ? "on" : "off";
     else if (state.value === "unknown") state.value = "off";
     // what the page found out by itself is no news to the guest
-    hasFailed.value = what !== "look" && (!answer || !!answer.problem);
+    if (!isQuiet) {
+      // another state has its own words
+      const isSwitch = state.value === "on" || state.value === "off";
+      hasFailed.value =
+        what !== "look" && isSwitch && (!answer || !!answer.problem);
+    }
     if (answer?.reservation) onNews(answer.reservation);
   }
 
@@ -139,7 +153,7 @@ export function useTableMessages(
     await ask("start");
   }
 
-  /** The guest was in the settings, or answered in another tab. */
+  /** The guest was in the settings, or has switched in another tab. */
   function comeBack(): void {
     if (document.visibilityState !== "visible" || isBusy.value) return;
     if (state.value === "unknown" || !canPush()) return;
@@ -151,9 +165,12 @@ export function useTableMessages(
           ? state.value === "off"
           : state.value !== "blocked";
     if (!isShownAs) look();
+    else if (state.value === "on" || state.value === "off") {
+      if (permission === "granted") void ask("look", true);
+    }
   }
 
-  /** The worker asks where a tap on a message should lead to. */
+  /** A tap on a message: the worker asks whether it leads here. */
   function answer({ data, ports }: MessageEvent): void {
     const { topic, shows } = Object(data) as Partial<PageQuestion>;
     if (topic !== TOPIC || !shows || !ports[0]) return;
@@ -163,6 +180,7 @@ export function useTableMessages(
         mine[kind] && mine[kind] === (shows as Record<string, string>)[kind],
     );
     ports[0].postMessage(isIt);
+    if (isIt) onTap();
   }
 
   const isAsked = computed(() => !!table.value && !!offer.value);

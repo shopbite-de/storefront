@@ -4,7 +4,7 @@ import { ROOM_FOR_MESSAGES } from "../utils/tableMessages";
 const PAGES = /^(reservier|konto|anmelden)/;
 
 /**
- * Whether the card of a table needs room for the offer of messages (#748):
+ * Whether the page of a table needs room for the offer of messages (#748):
  * for the pages of tables and for a visitor whose device keeps one. In no
  * other page, and in none while there are no messages.
  */

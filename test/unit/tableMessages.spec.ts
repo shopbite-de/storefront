@@ -10,6 +10,7 @@ import { CACHE_TTL, stubNitro } from "./nitroStubs";
  * | switch | the restaurant | the table         | its answers have          |
  * | ------ | -------------- | ----------------- | ------------------------- |
  * | off    | any            | any               | nothing, nothing is asked |
+ * | on, and no worker shows them | any | any    | nothing, nothing is asked |
  * | on     | sends none     | any               | nothing                   |
  * | on     | silent (config) | any              | nothing                   |
  * | on     | sends          | can be cancelled  | `messages` with the key   |
@@ -17,7 +18,7 @@ import { CACHE_TTL, stubNitro } from "./nitroStubs";
  *
  * | a request                       | answer                              |
  * | ------------------------------- | ----------------------------------- |
- * | the switch is off               | 409 `messages_off`, nobody is asked |
+ * | the switch is off, or no worker | 409 `messages_off`, nobody is asked |
  * | from another site               | 403                                 |
  * | a field that is none            | 400 with its name, never its value  |
  * | by a code, `wants: true`        | on, and the device keeps the table  |
@@ -54,6 +55,7 @@ let feature: {
   calendarEntry?: boolean;
   accountReservations?: boolean;
 };
+let hasMessagesWorker: boolean;
 let config: Record<string, unknown>;
 let jar: Map<string, string>;
 let session: BackendSession;
@@ -63,6 +65,7 @@ beforeEach(async () => {
   vi.resetModules();
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   feature = { tableMessages: true, accountReservations: true };
+  hasMessagesWorker = true;
   jar = new Map();
   logs.length = 0;
   for (const level of ["log", "warn", "error", "info"] as const) {
@@ -94,7 +97,7 @@ beforeEach(async () => {
     }),
     useBackend: () => backend,
     useRuntimeConfig: () => ({
-      shopBite: { feature },
+      shopBite: { feature, hasMessagesWorker },
       visitorSession: { password: "route-test-session-password-0123456789" },
       public: {
         storeUrl: "http://localhost:3000",
@@ -254,8 +257,11 @@ describe("what the answers about a table offer", () => {
     ).toEqual({ canCancel: true });
   });
 
-  it("is nothing with the switch off, and nobody is asked", async () => {
-    feature = {};
+  it.each([
+    ["with the switch off", () => (feature = {})],
+    ["where no worker can show one", () => (hasMessagesWorker = false)],
+  ])("is nothing %s, and nobody is asked", async (_, off) => {
+    off();
     const asked = vi.spyOn(backend.shop, "getConfig");
     expect(await offered()).toBeUndefined();
     expect(asked).not.toHaveBeenCalled();
@@ -314,9 +320,12 @@ describe("a device behind a link", () => {
     ).toBe(404);
   });
 
-  it("is not asked about with the switch off", async () => {
+  it.each([
+    ["with the switch off", () => (feature = {})],
+    ["where no worker can show one", () => (hasMessagesWorker = false)],
+  ])("is not asked about %s", async (_, off) => {
     const { code } = await ask();
-    feature = {};
+    off();
     const asked = vi.spyOn(backend.reservations, "startMessages");
     const error = await refused(post({ code, wants: true, ...DEVICE }));
     expect(error.data?.code).toBe("messages_off");

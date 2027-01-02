@@ -53,8 +53,11 @@ async function knowingWorker(): Promise<ServiceWorker | null> {
 export async function askWorker(
   request: WorkerRequest,
 ): Promise<WorkerAnswer | null> {
+  const holds = request.do === "start" ? startMessages() : () => true;
   const worker = await knowingWorker();
+  // that may have taken a while, and the worker would know of no leave
+  if (!holds()) return null;
   const answer = worker && (await ask(worker, request, ANSWER_MS));
-  if (answer) markMessages(answer.until);
+  if (answer) markMessages(answer);
   return answer;
 }

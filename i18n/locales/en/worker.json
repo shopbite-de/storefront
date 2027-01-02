@@ -8,6 +8,8 @@
     "look": "Tap here to have a look.",
     "at": "{day}, {time}",
     "night": "Night of {from} to {day}",
-    "unanswered": "Not confirmed yet."
+    "unanswered": "Not confirmed yet.",
+    "cancelled": "We had to cancel your table",
+    "questions": "Please call us if you have any questions."
   }
 }

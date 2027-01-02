@@ -143,18 +143,18 @@
     "messages": {
       "name": "Benachrichtigen Sie mich",
       "requested": {
-        "both": "Auf diesem Gerät: unsere Antwort, dazu eine Erinnerung 24 und 2 Stunden vorher.",
+        "both": "Auf diesem Gerät: unsere Antwort, dazu Erinnerungen 24 und 2 Stunden vorher.",
         "one": "Auf diesem Gerät: unsere Antwort, dazu eine Erinnerung 2 Stunden vorher.",
         "none": "Auf diesem Gerät: unsere Antwort."
       },
       "confirmed": {
-        "both": "Auf diesem Gerät: eine Erinnerung 24 und 2 Stunden vorher, und wenn sich die Zeit ändert.",
-        "one": "Auf diesem Gerät: eine Erinnerung 2 Stunden vorher, und wenn sich die Zeit ändert.",
-        "none": "Auf diesem Gerät: wenn sich die Zeit ändert."
+        "both": "Auf diesem Gerät: Erinnerungen 24 und 2 Stunden vorher, und wenn sich etwas ändert.",
+        "one": "Auf diesem Gerät: eine Erinnerung 2 Stunden vorher, und wenn sich etwas ändert.",
+        "none": "Auf diesem Gerät: wenn sich etwas ändert."
       },
       "blocked": "Benachrichtigungen sind für diese Seite gesperrt. In den Einstellungen des Browsers können Sie sie erlauben.",
       "unsupported": "Dieser Browser kann Sie nicht benachrichtigen.",
-      "iphone": "Benachrichtigungen gehen hier vom Home-Bildschirm aus: Tippen Sie auf „Teilen“, dann auf „Zum Home-Bildschirm“, und öffnen Sie Ihren Tisch dort.",
+      "iphone": "Auf dem iPhone bekommen Sie Benachrichtigungen nur, wenn der Shop auf dem Home-Bildschirm liegt: Tippen Sie auf „Teilen“, dann auf „Zum Home-Bildschirm“. Zeigt der Shop dort Ihren Tisch, schalten Sie sie bei ihm ein.",
       "calendar": "Oder tragen Sie den Termin in den Kalender ein.",
       "calendarLater": "Oder tragen Sie den Termin in den Kalender ein, sobald er bestätigt ist.",
       "failed": "Das hat nicht geklappt. Bitte versuchen Sie es noch einmal."

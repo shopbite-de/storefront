@@ -24,6 +24,7 @@ const isEnded = computed(() =>
   ["declined", "cancelled", "over"].includes(reservation.value?.state ?? ""),
 );
 const isAsking = ref(false);
+const { now } = useTableClock(() => {});
 const what = computed(() => {
   const { startsAt, timeZone, day, people } = reservation.value ?? {};
   if (!startsAt || !timeZone || !day || !people) return "";
@@ -57,7 +58,6 @@ async function cancel() {
     :reservation="reservation"
     :kept="keptId"
     :calendar="status.calendar.value"
-    :status="status"
     :move-focus="moveFocus"
     @entry-asked="status.entryAsked"
   />
@@ -84,6 +84,35 @@ async function cancel() {
         >
       </div>
       <slot name="keep" />
+      <!-- Messages to the device (#748): as high as the longest of what stands
+           there, from the first paint on, because they are offered with the
+           first answer. Below the page's largest text, which they would
+           outdo: theirs comes seconds later. -->
+      <div
+        v-if="status.hasRoomForMessages.value"
+        class="grid grid-cols-[minmax(0,1fr)]"
+      >
+        <div aria-hidden="true" class="invisible col-start-1 row-start-1">
+          <p class="min-h-11 py-2.5 pr-16 font-semibold">
+            {{ $t("reservation.messages.name") }}
+          </p>
+          <p class="text-sm">{{ $t("reservation.messages.confirmed.both") }}</p>
+        </div>
+        <div
+          aria-hidden="true"
+          class="invisible col-start-1 row-start-1 text-sm"
+        >
+          <p>{{ $t("reservation.messages.iphone") }}</p>
+          <p>{{ $t("reservation.messages.calendarLater") }}</p>
+        </div>
+        <LazyReservationMessages
+          v-if="status.messages.value"
+          :status="status"
+          :reservation="reservation"
+          :now="now"
+          class="col-start-1 row-start-1"
+        />
+      </div>
       <TableRequestCallButton block />
       <slot name="forget" />
     </template>

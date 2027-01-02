@@ -6,22 +6,23 @@ useSeoMeta({
 });
 
 const { isLoggedIn } = useCustomer();
+const table = useLoginReturn().take();
 
 onBeforeMount(async () => {
   if (import.meta.client && isLoggedIn.value) {
-    navigateTo({ name: "konto" });
+    navigateTo(table ?? { name: "konto" });
   }
 });
 
 watch(isLoggedIn, (newValue) => {
   if (newValue) {
-    navigateTo({ name: "konto" });
+    navigateTo(table ?? { name: "konto" });
   }
 });
 
 // app.vue moves the guest's wishlist into the account (#467).
 function handleLoginSuccess() {
-  navigateTo("/");
+  navigateTo(table ?? "/");
 }
 </script>
 

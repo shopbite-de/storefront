@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { ask } from "./ask";
 import { browserMemory } from "./memory";
 import {
   openTable,
@@ -8,13 +9,17 @@ import {
   type Shown,
 } from "./notifications";
 import { TOPIC, type WorkerRequest } from "./protocol";
-import { Refusal, tableSubscription, type Subscription } from "./subscription";
+import {
+  NoPushService,
+  tableSubscription,
+  type Subscription,
+} from "./subscription";
 import type { Words } from "./words";
 
 /**
  * The shop's service worker, as far as it is about messages to guests (#748).
- * `modules/table-messages.ts` bundles this and has the worker of
- * `@vite-pwa/nuxt` import it: one worker, whose cache knows nothing of it. Only
+ * `modules/support/tableMessagesWorker.ts` bundles this and has the worker
+ * of `@vite-pwa/nuxt` import it: one worker, whose cache knows nothing of it. Only
  * listeners; nothing runs, is stored or asked for before a page or the push
  * service says something.
  */
@@ -31,8 +36,6 @@ const shop = __SHOPBITE_SHOP__;
 const memory = browserMemory(indexedDB);
 /** Where the shop is, which may be below another path. */
 const at = (path: string) => new URL(`.${path}`, self.registration.scope).href;
-/** The server's limit is 10 s for each of its requests. */
-const ASK_MS = 15_000;
 
 const base64url = (bytes: ArrayBuffer | null) =>
   bytes &&
@@ -49,30 +52,6 @@ const subscriptionOf = (one: PushSubscription): Subscription => ({
   end: () => one.unsubscribe(),
 });
 
-async function ask(path: string, body: Record<string, unknown>) {
-  // the session was sealed anew by a request of the page: it goes again
-  for (let tries = 0; ; tries++) {
-    const response = await fetch(at(`/api/${path}`), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(ASK_MS),
-    }).catch(() => {
-      throw new Refusal(null);
-    });
-    const answer = await response.json().catch(() => null);
-    if (response.ok && typeof answer?.reference === "string") return answer;
-    const { code, details } = Object(answer?.data) as {
-      code?: unknown;
-      details?: Record<string, unknown>;
-    };
-    if (code === "stale_session" && tries < 2) continue;
-    // a server that does not answer, or a proxy before it
-    const isRefusal = typeof code === "string" && response.status < 500;
-    throw new Refusal(isRefusal ? code : null, details);
-  }
-}
-
 const shown = async (tag?: string) =>
   (await self.registration.getNotifications(
     tag ? { tag } : {},
@@ -80,19 +59,25 @@ const shown = async (tag?: string) =>
 
 const subscription = tableSubscription({
   memory,
-  ask,
+  ask: (path, body) => ask(at(`/api/${path}`), body),
   isAllowed: () => Notification.permission === "granted",
   async current() {
     const one = await self.registration.pushManager?.getSubscription();
     return one ? subscriptionOf(one) : null;
   },
-  subscribe: async (key) =>
-    subscriptionOf(
-      await self.registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: key,
-      }),
-    ),
+  async subscribe(key) {
+    try {
+      return subscriptionOf(
+        await self.registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: key,
+        }),
+      );
+    } catch (error) {
+      // offline it may work the next time
+      throw navigator.onLine ? new NoPushService() : error;
+    }
+  },
   async clear(reference) {
     const tags = reference && [reference, `${reference}-reminder`];
     for (const one of await shown()) {
@@ -109,7 +94,10 @@ self.addEventListener("message", (event) => {
   const [port] = event.ports;
   if (topic !== TOPIC || !request || !port) return;
   event.waitUntil(
-    subscription.answer(request).then((answer) => port.postMessage(answer)),
+    subscription.answer(request).then((answer) => {
+      port.postMessage(answer);
+      return subscription.settled();
+    }),
   );
 });
 
@@ -131,7 +119,7 @@ self.addEventListener("push", (event) => {
           icon: at("/logo-192.png"),
           ...options,
         }),
-    }),
+    }).then((known) => (known ? subscription.seen(known) : undefined)),
   );
 });
 

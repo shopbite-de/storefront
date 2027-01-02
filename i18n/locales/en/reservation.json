@@ -143,18 +143,18 @@
     "messages": {
       "name": "Notify me",
       "requested": {
-        "both": "On this device: our answer, and a reminder 24 and 2 hours before.",
+        "both": "On this device: our answer, and reminders 24 and 2 hours before.",
         "one": "On this device: our answer, and a reminder 2 hours before.",
         "none": "On this device: our answer."
       },
       "confirmed": {
-        "both": "On this device: a reminder 24 and 2 hours before, and if the time changes.",
-        "one": "On this device: a reminder 2 hours before, and if the time changes.",
-        "none": "On this device: if the time changes."
+        "both": "On this device: reminders 24 and 2 hours before, and if anything changes.",
+        "one": "On this device: a reminder 2 hours before, and if anything changes.",
+        "none": "On this device: if anything changes."
       },
       "blocked": "Notifications are blocked for this page. You can allow them in the settings of your browser.",
       "unsupported": "This browser cannot notify you.",
-      "iphone": "Notifications work from the Home Screen here: tap “Share”, then “Add to Home Screen”, and open your table there.",
+      "iphone": "On an iPhone you only get notifications when the shop is on the Home Screen: tap “Share”, then “Add to Home Screen”. If the shop shows your table there, switch them on next to it.",
       "calendar": "Or add the visit to your calendar.",
       "calendarLater": "Or add the visit to your calendar once it is confirmed.",
       "failed": "That did not work. Please try again."

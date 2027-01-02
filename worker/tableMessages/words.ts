@@ -14,7 +14,9 @@ export type Words = Readonly<
     | "look"
     | "at"
     | "night"
-    | "unanswered",
+    | "unanswered"
+    | "cancelled"
+    | "questions",
     string
   >
 >;
@@ -28,6 +30,8 @@ const KINDS = {
   confirmed: { words: "confirmed", isReminder: false },
   declined: { words: "declined", isReminder: false },
   moved: { words: "moved", isReminder: false },
+  // by the restaurant: for one the guest cancels none is sent
+  cancelled: { words: "cancelled", isReminder: false },
   reminder24: { words: "reminder", isReminder: true },
   reminder2: { words: "reminder", isReminder: true },
 } as const satisfies Record<
@@ -102,8 +106,12 @@ export function wordsOf(
     day: isNight ? fill(words.night, { from: day(1), day: day() }) : day(),
     time: message.time,
   });
+  const more =
+    message.kind === "cancelled"
+      ? words.questions
+      : message.isUnanswered && words.unanswered;
   return {
     title: words[KINDS[message.kind].words],
-    body: message.isUnanswered ? `${at}. ${words.unanswered}` : at,
+    body: more ? `${at}. ${more}` : at,
   };
 }

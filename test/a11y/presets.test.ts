@@ -788,6 +788,8 @@ test("messages to this device, in every state", async ({ page }) => {
   );
   const file = "/api/reservations/calendar/v1.a.b.c";
   const messages = { key: "k", calendar: true };
+  // what stands below them, and the one thing above
+  const call = page.getByRole("main").getByRole("link", { name: /^Anrufen/ });
   const cancel = page.getByRole("button", { name: /stornieren|zurückziehen/ });
   const button = page.getByRole("switch", { name: "Benachrichtigen Sie mich" });
   const words = {
@@ -842,13 +844,17 @@ test("messages to this device, in every state", async ({ page }) => {
           expect(height, size).toBeGreaterThanOrEqual(44);
         }
         const { y } = (await cancel.boundingBox())!;
+        const below = (await call.boundingBox())!.y - y;
         // with large text the calendar entry itself is higher than its room
         const place = text === "100%" ? size : `${size}, ${state}`;
-        places.set(place, (places.get(place) ?? new Set()).add(y));
+        const note = (name: string, at: number) =>
+          places.set(name, (places.get(name) ?? new Set()).add(Math.round(at)));
+        note(`${place}: the button above`, y);
+        note(`${place}: the button below`, below);
       }
     }
   }
-  for (const [size, ys] of places) {
-    expect([...ys], `${size}: the button below moves`).toHaveLength(1);
+  for (const [what, ys] of places) {
+    expect([...ys], `${what} moves`).toHaveLength(1);
   }
 });

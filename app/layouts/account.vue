@@ -45,9 +45,20 @@ const links = computed(() =>
   ),
 );
 
+// A message leads to its table (#748), also when the login has ended: then it
+// goes on there after the next one. Not for somebody who has left.
+const { returnTo } = useLoginReturn();
+const left = tablesLeft();
+function goToLogin() {
+  if (route.name === "konto-reservierung-id" && tablesLeft() === left) {
+    returnTo(route.fullPath);
+  }
+  navigateTo({ name: "anmelden" });
+}
+
 onMounted(() => {
   if (!isLoggedIn.value) {
-    navigateTo({ name: "anmelden" });
+    goToLogin();
     return;
   }
   // the list asks itself, and for the page it shows
@@ -61,9 +72,7 @@ onMounted(() => {
 });
 
 watch(isLoggedIn, (newValue) => {
-  if (!newValue) {
-    navigateTo({ name: "anmelden" });
-  }
+  if (!newValue) goToLogin();
 });
 
 const logoutHandler = () => {

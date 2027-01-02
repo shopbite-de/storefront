@@ -293,7 +293,7 @@ A copy of a confirmed reservation in the guest's own calendar. It does not follo
 _Avoid_: appointment, booking, sync
 
 **Message to the device** ("Benachrichtigen Sie mich"):
-What a guest's device says about one reservation while the page is closed: the answer, another time, a reminder 24 and 2 hours before. Each device is switched on for each table.
+What a guest's device says about one reservation while the page is closed: the answer, another time, that the restaurant has cancelled, a reminder 24 and 2 hours before. Each device is switched on for each table.
 _Avoid_: push, notification subscription, alert
 
 **Table option** ("Freie Zeit"):

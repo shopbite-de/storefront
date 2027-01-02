@@ -105,6 +105,7 @@ export function answerTableRequest(answer: TableAnswer) {
   if (answer === "off" || answer === "on") desk!.switchOff(answer === "off");
   else if (answer === "older") desk!.forgetAccounts(true);
   else if (answer === "moved") desk!.move(newest.code, 60);
+  else if (answer === "moved later") desk!.move(newest.code, 3 * 1_440);
   else desk!.answer(newest.code, answer);
 }
 
