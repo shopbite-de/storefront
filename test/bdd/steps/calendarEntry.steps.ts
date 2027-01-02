@@ -81,16 +81,28 @@ When("I take the table into my calendar with the keyboard", ({ page }) =>
   }),
 );
 
+When("a quarter of a minute passes on the page", async ({ page }) => {
+  for (let passed = 0; passed < 15; passed++) {
+    await page.clock.runFor(1_000);
+    await page.waitForLoadState("networkidle");
+    await page.waitForTimeout(50);
+  }
+});
+
 Then("no entry for the calendar is offered", async ({ page }) => {
   await expect(state(page)).not.toBeEmpty();
   await expect(button(page)).toHaveCount(0);
 });
 Then("the page says nothing about what my calendar has", async ({ page }) => {
   await expect(state(page)).not.toBeEmpty();
-  await expect(main(page)).not.toContainText(
-    /In Ihrem Kalender|Termin im Kalender/,
-  );
+  // not the whole page: the room for these words has them, unseen
+  await expect(state(page)).not.toContainText("Kalender");
 });
+Then("the page says that my calendar may have the old entry", ({ page }) =>
+  expect(state(page)).toContainText(
+    "Besuch geändert. Im Kalender steht vielleicht noch der alte Termin",
+  ),
+);
 Then(
   "the entry is for {int} people tomorrow at {string} with {int} reminders",
   async ({ page }, people: number, time: string, reminders: number) => {

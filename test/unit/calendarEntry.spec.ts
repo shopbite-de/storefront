@@ -10,9 +10,11 @@ import { stubNitro } from "./nitroStubs";
  * | switch | state                | taken on this device | the answer says        |
  * | ------ | -------------------- | -------------------- | ---------------------- |
  * | off    | any                  | any                  | nothing                |
+ * | on     | requested, expired   | any                  | no file: room is kept  |
  * | on     | confirmed, to come   | nothing              | file                   |
  * | on     | confirmed, to come   | for this time        | file, "same"           |
  * | on     | confirmed, moved     | for the time before  | file, "other"          |
+ * | on     | other people or end  | for the one before   | file, "other"          |
  * | on     | moved back again     | for this time        | file, "same"           |
  * | on     | confirmed, has begun | any                  | nothing                |
  * | on     | cancelled            | nothing              | nothing                |
@@ -27,6 +29,9 @@ import { stubNitro } from "./nitroStubs";
  * | the visit is over          | 404                                        |
  * | made up, changed, cut      | 404                                        |
  * | the switch is off          | 404                                        |
+ *
+ * A logout or a deleted account erases what the device has taken, like the
+ * tables it keeps.
  */
 const NOW = Date.parse("2027-01-08T12:00:00+01:00");
 const CODE = "Kq3vT0aQ9_sX-81mPq7TrVbKq3vT0aQ9_sX-81mPq7T";
@@ -76,6 +81,11 @@ async function load() {
         site,
       },
     }),
+    parseCookies: ({ jar }: Event) => Object.fromEntries(jar),
+    deleteCookie: ({ jar }: Event, name: string, options: object) => {
+      expect(options).toEqual({ path: "/", secure: true });
+      jar.delete(name);
+    },
     getCookie: ({ jar }: Event, name: string) => jar.get(name),
     setCookie: (
       event: Event,
@@ -164,9 +174,19 @@ describe("what an answer says about the calendar", () => {
     expect(await entryOf(guest)).toBeDefined();
   });
 
-  it.each(["requested", "declined", "expired", "over", "cancelled"] as const)(
+  it.each(["declined", "over", "cancelled"] as const)(
     "is nothing for one that is %s",
     async (state) => {
+      expect(await entryOf(device(), { state })).toBeUndefined();
+    },
+  );
+
+  it.each(["requested", "expired"] as const)(
+    "is that there may be one later, for one that is %s",
+    async (state) => {
+      const nothing = { file: null, taken: null };
+      expect(await entryOf(device(), { state })).toEqual(nothing);
+      vi.setSystemTime(NOW + 7 * HOUR);
       expect(await entryOf(device(), { state })).toBeUndefined();
     },
   );
@@ -197,9 +217,57 @@ describe("what an answer says about the calendar", () => {
       file: null,
       taken: "other",
     });
-    for (const state of ["over", "expired"] as const) {
+    for (const state of ["over", "declined"] as const) {
       expect(await entryOf(guest, { state })).toBeUndefined();
     }
+  });
+});
+
+describe("another visit than the one taken", () => {
+  it.each([
+    ["the number of people", { people: 4 }],
+    ["the end", { endsAt: "2027-01-08T22:00:00+01:00" }],
+    ["the start", { startsAt: "2027-01-08T18:30:00+01:00" }],
+  ])("is known by %s", async (_, change) => {
+    const guest = device();
+    await open(guest, (await entryOf(guest))!.file!);
+    expect((await entryOf(guest, change))!.taken).toBe("other");
+    await open(guest, (await entryOf(guest, change))!.file!);
+    expect((await entryOf(guest, change))!.taken).toBe("same");
+  });
+});
+
+describe("a logout or a deleted account", () => {
+  it("erases what the device has taken, and nothing else", async () => {
+    const guest = device();
+    await open(guest, (await entryOf(guest))!.file!);
+    await open(guest, (await entryOf(guest, {}, ID))!.file!);
+    const others = [
+      ["__Host-shopbite-session", "s"],
+      ["__Host-shopbite-entry-of-a-shop", "x"],
+      ["shopbite-wishlist", "w"],
+    ] as const;
+    for (const [name, value] of others) guest.jar.set(name, value);
+    const { forgetReservations } =
+      await import("../../server/utils/keptReservations");
+    forgetReservations(guest as never);
+    expect([...guest.jar]).toEqual(others);
+  });
+
+  it("erases at most 10 in one answer", async () => {
+    const guest = device();
+    for (let i = 0; i < 50; i++) {
+      guest.jar.set(
+        `__Host-shopbite-entry-${String(i).padStart(32, "0")}`,
+        "x",
+      );
+    }
+    const { forgetReservations } =
+      await import("../../server/utils/keptReservations");
+    forgetReservations(guest as never);
+    expect(
+      [...guest.jar.keys()].filter((name) => name.includes("-entry-")),
+    ).toHaveLength(40);
   });
 });
 

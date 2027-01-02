@@ -10,6 +10,7 @@ import {
   type Reservation,
 } from "../../shared/domain";
 import { createSealer, type Sealer } from "../session/seal";
+import { isCalendarEntryCookie } from "./calendarEntry";
 
 /*
  * The reservations a guest asked for on this device (#714): the shop finds
@@ -53,6 +54,9 @@ const MAX_LOOKED_AT = 2 * MAX_KEPT;
  * forgotten each that a late answer has brought back.
  */
 const MAX_ERASED = 4 * MAX_KEPT;
+/** Marks of calendar entries; fewer, when an answer erases much besides. */
+const MAX_ENTRIES = MAX_LOOKED_AT;
+const MAX_ENTRIES_BESIDES = 4;
 const ID_LENGTH = 16;
 /**
  * As long as a browser keeps a cookie, and longer than a guest can ask ahead
@@ -120,6 +124,8 @@ type Brought = Readonly<{
   hidden: readonly string[];
   /** Notes of forgotten ones. */
   gone: readonly string[];
+  /** Cookies of what was taken into a calendar (`calendarEntry.ts`). */
+  entries: readonly string[];
 }>;
 /** Id of `gone`: everything the device was given before is forgotten. */
 const ALL = "all";
@@ -133,12 +139,15 @@ function cookiesOf(event: H3Event): Brought {
   const cookies = parseCookies(event);
   const [table, note] = [cookieName("table"), cookieName("gone")];
   const get = (kind: Kind, id: string) => cookies[cookieName(kind, id)];
-  const [open, hidden, gone]: string[][] = [[], [], []];
+  const [open, hidden, gone, entries]: string[][] = [[], [], [], []];
   const idIn = (name: string, prefix: string) => {
     const id = name.startsWith(prefix) ? name.slice(prefix.length) : "";
     return ID.test(id) ? id : undefined;
   };
   for (const name in cookies) {
+    if (entries!.length < MAX_ENTRIES && isCalendarEntryCookie(name)) {
+      entries!.push(name);
+    }
     const forgotten = idIn(name, note);
     if (forgotten && gone!.length < MAX_ERASED) gone!.push(forgotten);
     const id = idIn(name, table);
@@ -147,7 +156,13 @@ function cookiesOf(event: H3Event): Brought {
       if (hidden!.length < MAX_ERASED) hidden!.push(id);
     } else if (open!.length < MAX_LOOKED_AT) open!.push(id);
   }
-  const all = { get, open: open!, hidden: hidden!, gone: gone! };
+  const all = {
+    get,
+    open: open!,
+    hidden: hidden!,
+    gone: gone!,
+    entries: entries!,
+  };
   brought.set(event, all);
   return all;
 }
@@ -246,7 +261,15 @@ export function forgetReservation(event: H3Event, id: string): void {
 
 /** The guest leaves this device (logout, account deleted). */
 export function forgetReservations(event: H3Event): void {
-  const { open, hidden, gone } = cookiesOf(event);
+  const { open, hidden, gone, entries } = cookiesOf(event);
+  const { path, secure } = cookieOptions();
+  const isMuch = open.length + hidden.length > MAX_LOOKED_AT;
+  for (const name of entries.slice(
+    0,
+    isMuch ? MAX_ENTRIES_BESIDES : MAX_ENTRIES,
+  )) {
+    deleteCookie(event, name, { path, secure });
+  }
   const kept = readKept(event).map(({ id }) => id);
   forget(event, kept);
   // expired ones, and what late answers have brought back

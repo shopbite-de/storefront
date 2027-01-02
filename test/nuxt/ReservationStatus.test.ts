@@ -78,15 +78,29 @@ describe("the entry for the calendar (#747)", () => {
   const FILE = "/api/reservations/calendar/v1.a.b.c";
   const mounted = (
     values: Partial<Reservation>,
-    calendar?: Partial<{ file: string; isMoved: boolean; isLeft: boolean }>,
+    calendar?: Partial<{
+      hasRoom: boolean;
+      file: string;
+      isChanged: boolean;
+      isLeft: boolean;
+    }>,
+    more: { moveFocus?: () => void; onEntryAsked?: () => void } = {},
   ) => {
     forgetShopTime();
     vi.useFakeTimers({ now: new Date("2027-01-08T12:00:00+01:00") });
     return mountSuspended(ReservationStatus, {
+      attachTo: document.body,
       props: {
+        ...more,
         reservation: reservation({ answerBy: null, ...values }),
         ...(calendar && {
-          calendar: { file: null, isMoved: false, isLeft: false, ...calendar },
+          calendar: {
+            hasRoom: true,
+            file: null,
+            isChanged: false,
+            isLeft: false,
+            ...calendar,
+          },
         }),
       },
     });
@@ -107,18 +121,52 @@ describe("the entry for the calendar (#747)", () => {
   it("says in the one live region what is wrong in the calendar", async () => {
     const moved = await mounted(
       { state: "confirmed" },
-      { file: FILE, isMoved: true },
+      { file: FILE, isChanged: true },
     );
-    expect(told(moved)).toContain("In Ihrem Kalender steht noch die alte Zeit");
+    expect(told(moved)).toContain("vielleicht noch der alte Termin");
     const left = await mounted({ state: "cancelled" }, { isLeft: true });
     expect(told(left)).toContain("Bitte dort selbst löschen");
     expect(left.find("a").exists()).toBe(false);
   });
 
+  it("keeps the room of these words before anything is to be said", async () => {
+    const page = await mounted({ state: "requested" }, {});
+    const rooms = page.findAll(".invisible").map((room) => room.text());
+    expect(rooms.some((text) => text.includes("alte Termin"))).toBe(true);
+    const without = await mounted({ state: "requested" }, { hasRoom: false });
+    expect(without.html()).not.toContain("alte Termin");
+  });
+
+  it("gives the focus away when the link with it is gone", async () => {
+    const moveFocus = vi.fn();
+    for (const hasFocus of [false, true]) {
+      const offer = { file: FILE };
+      const page = await mounted({ state: "confirmed" }, offer, { moveFocus });
+      if (hasFocus) page.get("a").element.focus();
+      await page.setProps({
+        moveFocus,
+        reservation: reservation({ state: "cancelled" }),
+        calendar: { hasRoom: true, file: null, isChanged: false, isLeft: true },
+      });
+      expect(moveFocus).toHaveBeenCalledTimes(hasFocus ? 1 : 0);
+      page.unmount();
+    }
+  });
+
+  it("tells the page when it is pressed", async () => {
+    const onEntryAsked = vi.fn();
+    const offer = { file: FILE };
+    const page = await mounted({ state: "confirmed" }, offer, { onEntryAsked });
+    page.get("a").element.addEventListener("click", (e) => e.preventDefault());
+    await page.get("a").trigger("click");
+    expect(onEntryAsked).toHaveBeenCalledTimes(1);
+    page.unmount();
+  });
+
   it("changes nothing on the page without one", async () => {
     for (const state of ["confirmed", "cancelled"] as const) {
       const without = await mounted({ state });
-      const nothing = await mounted({ state }, {});
+      const nothing = await mounted({ state }, { hasRoom: false });
       expect(nothing.html()).toBe(without.html());
       expect(without.html()).not.toContain("Kalender");
     }

@@ -20,6 +20,11 @@ export type ReservationProblem = "incomplete" | "unknown" | "off" | "failed";
 /** So long after opening the page asks every 15 s, then once a minute. */
 const EAGER_MS = 10 * 60_000;
 const CALM_PAUSE_MS = 60_000;
+/**
+ * After the press for the calendar entry, until an answer says that the file
+ * has gone out: how long it takes is not known here, or whether it comes.
+ */
+const ENTRY_PAUSES_MS = [1_000, 3_000, 10_000];
 /** One request of the server at 10 s. */
 const READ_LIMIT = 15_000;
 const CANCEL_LIMIT = 20_000;
@@ -52,6 +57,8 @@ const BY_LINK: ReservationAccess = {
  *   30, then 60 s. The other states ask nothing by themselves
  * - a hidden page asks nothing; coming back it asks at once, but never
  *   within 15 s of the last request, in every state that can still change
+ * - the press for the calendar entry asks again, in every state: the browser
+ *   fetches the file by itself, and the table may have changed meanwhile
  * - an answer older than the newest one is dropped, also than a cancel's
  *
  * The code goes into the bodies of the requests only. Instead of a code
@@ -87,6 +94,8 @@ export function useReservation(
   let askedAt = -Infinity;
   let askedAtDevice = 0;
   let failures = 0;
+  /** What is left of `ENTRY_PAUSES_MS`. */
+  let entryPauses: number[] = [];
 
   const isEnded = () =>
     problem.value === "unknown" ||
@@ -98,6 +107,9 @@ export function useReservation(
   function pause(): number | null {
     if (isEnded()) return null;
     if (failures) return statusPause(failures);
+    if (calendar.value?.taken === "same") entryPauses = [];
+    const next = entryPauses.shift();
+    if (next !== undefined) return next;
     const { state, startsAt } = reservation.value ?? {};
     if (state === "expired") {
       return Date.parse(startsAt!) > shopNow().getTime() ? CALM_PAUSE_MS : null;
@@ -110,7 +122,8 @@ export function useReservation(
 
   function plan(wait: number | null) {
     clearTimeout(timer);
-    if (wait === null || document.visibilityState !== "visible") return;
+    if (import.meta.server || wait === null) return;
+    if (document.visibilityState !== "visible") return;
     timer = setTimeout(() => void load(), Math.max(0, wait));
   }
 
@@ -173,6 +186,13 @@ export function useReservation(
     plan(pause());
   }
 
+  /** The guest has pressed the link to the calendar file. */
+  function entryAsked() {
+    if (isEnded()) return;
+    entryPauses = [...ENTRY_PAUSES_MS];
+    plan(entryPauses.shift()!);
+  }
+
   async function cancel(): Promise<boolean> {
     if (isCancelling.value) return false;
     isCancelling.value = true;
@@ -221,7 +241,7 @@ export function useReservation(
     );
     // its connection may have died while the phone was locked
     if (running && since >= STATUS_PAUSE_MS) running = undefined;
-    if (!running) plan(STATUS_PAUSE_MS - since);
+    if (!running) plan(entryPauses.length ? 0 : STATUS_PAUSE_MS - since);
   }
   const restore = (event: PageTransitionEvent) => {
     if (event.persisted) comeBack();
@@ -233,6 +253,7 @@ export function useReservation(
     running = undefined;
     clearTimeout(timer);
     failures = 0;
+    entryPauses = [];
     cancelProblem.value = null;
     keptCode.value = null;
     keptId.value = code.value.startsWith("~") ? code.value.slice(1) : null;
@@ -269,15 +290,21 @@ export function useReservation(
   return {
     reservation: computed(() => reservation.value),
     /** What the page says about the guest's calendar (#747). */
-    calendar: computed(() => ({
-      file: calendar.value?.file ?? null,
-      /** The entry this device has taken is for another time. */
-      isMoved: !!calendar.value?.file && calendar.value.taken === "other",
-      /** There may be one in the calendar, and the table is gone. */
-      isLeft:
+    calendar: computed(() => {
+      const { file = null, taken = null } = calendar.value ?? {};
+      /** There may be an entry in the calendar, and the table is gone. */
+      const isLeft =
         reservation.value?.state === "cancelled" &&
-        (wasOffered.value || !!calendar.value?.taken),
-    })),
+        (wasOffered.value || !!taken);
+      return {
+        /** Something may have to be said while the guest looks at the page. */
+        hasRoom: !!calendar.value || isLeft,
+        file,
+        /** The entry this device has taken is not the table as it is now. */
+        isChanged: !!file && taken === "other",
+        isLeft,
+      };
+    }),
     keptCode: readonly(keptCode),
     keptId: readonly(keptId),
     problem: readonly(problem),
@@ -286,6 +313,7 @@ export function useReservation(
     cancelProblem,
     open,
     reload: load,
+    entryAsked,
     cancel,
   };
 }

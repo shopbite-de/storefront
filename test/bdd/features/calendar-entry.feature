@@ -32,12 +32,53 @@ Feature: A confirmed table in the guest's calendar
     When I take the table into my calendar
     And the restaurant answers my request with "moved"
     And I open my confirmed table again
-    Then I am told "In Ihrem Kalender steht noch die alte Zeit"
+    Then the page says that my calendar may have the old entry
     When I take the table into my calendar
     Then the entry is for 2 people tomorrow at "21:00" with 2 reminders
     And it is the same entry as before, and newer
     When I open my confirmed table again
     Then the page says nothing about what my calendar has
+
+  Scenario: The new time is taken, and the page stays open
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    And the restaurant answers my request with "confirmed"
+    And I open my confirmed table again
+    And I take the table into my calendar
+    And the restaurant answers my request with "moved"
+    And I open my confirmed table again
+    Then the page says that my calendar may have the old entry
+    When I take the table into my calendar with the keyboard
+    And a quarter of a minute passes on the page
+    Then the entry is for 2 people tomorrow at "20:00" with 2 reminders
+    And the page says nothing about what my calendar has
+    And the page stays as it is, with the focus on the button
+
+  Scenario: Moved while the page is open
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    And the restaurant answers my request with "confirmed"
+    And half a minute passes on the page
+    When the restaurant answers my request with "moved"
+    And I take the table into my calendar with the keyboard
+    And a quarter of a minute passes on the page
+    Then the entry is for 2 people tomorrow at "19:00" with 2 reminders
+    And the page says that my calendar may have the old entry
+    And nothing moved on the page
+    And the page stays as it is, with the focus on the button
+    When I take the table into my calendar
+    And a quarter of a minute passes on the page
+    Then the entry is for 2 people tomorrow at "20:00" with 2 reminders
+    And the page says nothing about what my calendar has
+
+  Scenario: Cancelled while the page is open
+    Given I have asked for a table for 2 tomorrow at "19:00"
+    And the restaurant answers my request with "confirmed"
+    And half a minute passes on the page
+    When the restaurant answers my request with "cancelled"
+    And I take the table into my calendar with the keyboard
+    And a quarter of a minute passes on the page
+    Then my table is "Storniert"
+    And I am told "Termin im Kalender? Bitte dort selbst löschen."
+    And the heading of the page has the focus
 
   Scenario: The guest cancels
     Given I have asked for a table for 2 tomorrow at "19:00"
@@ -83,7 +124,7 @@ Feature: A confirmed table in the guest's calendar
     Then it is the same entry as before, and newer
     When the restaurant answers my request with "moved"
     And I open my confirmed table in the account
-    Then I am told "In Ihrem Kalender steht noch die alte Zeit"
+    Then the page says that my calendar may have the old entry
 
   Scenario: The shop does not offer it
     Given the shop offers no entries for the calendar

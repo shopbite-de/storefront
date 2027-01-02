@@ -135,9 +135,9 @@
     },
     "calendar": {
       "add": "Add to calendar",
-      "moved": "Your visit was moved.",
-      "oldTime": "Your calendar still has the old time.",
-      "again": "Delete the old entry, then add it again.",
+      "changed": "Visit changed.",
+      "old": "Your calendar may still have the old entry.",
+      "again": "Please delete it first, then add it again.",
       "left": "Entry in your calendar? Please delete it there."
     },
     "cancel": {

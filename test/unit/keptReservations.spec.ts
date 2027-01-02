@@ -1074,6 +1074,12 @@ describe("a browser that brings hundreds", () => {
     device = jar;
     expect(tables()).toHaveLength(20);
     expect(await page()).toHaveLength(5);
+    const entries = () =>
+      [...device.keys()].filter((name) => name.includes("-entry-"));
+    for (let index = 0; index < 4; index++) {
+      const uid = String(index).padStart(32, "0");
+      device.set(`__Host-shopbite-entry-${uid}`, { value: "x", maxAge: 9 });
+    }
     const late = new Map(device);
     work = { parsed: 0, set: 0 };
     await logout();
@@ -1081,6 +1087,7 @@ describe("a browser that brings hundreds", () => {
     // what the answer's header has room for behind a usual proxy
     expect(work.set).toBeLessThanOrEqual(60);
     expect(tables()).toEqual([]);
+    expect(entries()).toEqual([]);
     const all = [...open, ...cancelled, ...forgotten];
     await expectNothing(all);
     // every one of them comes back late
