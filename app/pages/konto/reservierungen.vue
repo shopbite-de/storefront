@@ -32,6 +32,14 @@ const shown = computed<typeof page.value>((last) =>
       ? last
       : null,
 );
+/**
+ * None in accounts although guests can ask for a table: an older plugin,
+ * which does not put there what is asked for from here on either.
+ */
+const isUnkept = computed(() => isOff.value && isOffered.value);
+const isEmpty = computed(
+  () => isUnkept.value || (!!shown.value && !shown.value.total),
+);
 const groups = computed(() =>
   [
     { title: "reservation.account.upcoming" as const, isUpcoming: true },
@@ -131,9 +139,9 @@ const PAGE_LINK =
     <UserAccountHeader
       ref="header"
       :title="$t('reservation.account.title')"
-      :description="$t('reservation.account.which')"
+      :description="isUnkept ? undefined : $t('reservation.account.which')"
     />
-    <p v-if="isOff">{{ $t("reservation.none.off") }}</p>
+    <p v-if="isOff && !isOffered">{{ $t("reservation.none.off") }}</p>
     <div v-else class="flex flex-col gap-6" :aria-busy="isLoading || undefined">
       <SbLoadFailed
         v-if="hasFailed"
@@ -143,11 +151,15 @@ const PAGE_LINK =
         @retry="read"
         @leave="focusHeading"
       />
-      <p v-else-if="!shown" role="status" class="text-sb-ink-muted">
+      <p
+        v-else-if="!shown && !isUnkept"
+        role="status"
+        class="text-sb-ink-muted"
+      >
         {{ $t("reservation.account.loading") }}
       </p>
       <div
-        v-if="shown && !shown.total"
+        v-if="isEmpty"
         class="flex flex-col items-start gap-4 rounded-sb-card border border-sb-line bg-sb-surface p-6"
       >
         <p>{{ $t("reservation.account.empty") }}</p>

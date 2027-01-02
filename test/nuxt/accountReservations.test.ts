@@ -10,11 +10,13 @@ import AccountLayout from "~/layouts/account.vue";
 import OverviewPage from "~/pages/konto/index.vue";
 import ListPage from "~/pages/konto/reservierungen.vue";
 import TablePage from "~/pages/konto/reservierung/[id].vue";
+import RequestDetails from "~/components/TableRequest/Details.vue";
 import type {
   AccountReservation,
   AccountReservationPage,
   ReservationState,
 } from "../../shared/domain";
+import { addReservationMessages } from "../../i18n/runtime/reservation";
 
 /**
  * A customer's table reservations in the account (#746). The server's side
@@ -42,7 +44,10 @@ import type {
  * | loading | answered                    | to come first, then past ones          |
  * | loading | answered, none              | says so, and how one gets there        |
  * | loading | failed, late, a login page  | says so, can be tried again            |
- * | loading | off, older plugin           | says so                                |
+ * | loading | off, guests cannot ask      | says so                                |
+ * | loading | off, guests can ask (older  | none yet, and the way to ask; not that |
+ * |         | plugin)                     | tables asked for would be here         |
+ * | any     | nobody is logged in         | nothing is asked, also on coming back  |
  * | loading | login has ended             | the customer is asked for: to the login|
  * | shown   | comes back within 15 s      | nothing                                |
  * | shown   | comes back later            | read again; a failure changes nothing  |
@@ -54,7 +59,10 @@ import type {
  * | shown   | cancelled on its page       | so in the list as well                 |
  *
  * One of them: every state has its words and its place, and only those to come
- * name a table.
+ * name a table. Without a login nothing is asked, and nothing shown that the
+ * server had.
+ *
+ * The form says that the account stays as it is to a customer only.
  */
 const { api, navigate } = vi.hoisted(() => ({
   api: vi.fn(),
@@ -314,9 +322,32 @@ describe("the list", () => {
     expect(text(page)).toContain("konnten nicht geladen werden");
   });
 
-  it("says when the shop has none in accounts", async () => {
+  it("says when guests cannot ask for a table", async () => {
+    shop.config = ref({});
     answers[LIST] = failure("reservations_off");
-    expect(text(await open())).toContain("keine Tischanfragen an");
+    const page = await open();
+    expect(text(page)).toContain("keine Tischanfragen an");
+    expect(text(page)).not.toContain("noch kein Tisch");
+  });
+
+  it("is empty with an older plugin while guests can ask", async () => {
+    answers[LIST] = failure("reservations_off");
+    const page = await open();
+    expect(text(page)).toContain("In Ihrem Konto steht noch kein Tisch.");
+    expect(text(page)).toContain("Tisch anfragen");
+    expect(text(page)).not.toContain("keine Tischanfragen an");
+    expect(text(page)).not.toContain("angemeldet angefragt");
+    expect(text(page)).not.toContain("werden geladen");
+  });
+
+  it("asks nothing without a login, also on the way back", async () => {
+    vi.useFakeTimers();
+    login(null);
+    await open();
+    expect(asked()).toBe(0);
+    await vi.advanceTimersByTimeAsync(16_000);
+    await comeBack();
+    expect(asked()).toBe(0);
   });
 
   it("finds out that the login has ended", async () => {
@@ -465,6 +496,18 @@ describe("one of them", () => {
     expect(first.value).toBeNull();
   });
 
+  it("is neither asked for nor shown without a login", async () => {
+    login(null);
+    const one = entry("confirmed");
+    answers[`${LIST}/${one.id}`] = one;
+    await open(one.id);
+    expect(asked(`${LIST}/${one.id}`)).toBe(0);
+    useState<unknown>("account-reservation").value = one;
+    // the words of every state are there, for their room: the time is not
+    expect(text(await open(one.id))).not.toContain("19:00");
+    useState<unknown>("account-reservation").value = null;
+  });
+
   it("is cancelled there, in the list, and on this device", async () => {
     const one = entry("requested");
     const kept = { id: "k".repeat(16), state: "requested" };
@@ -520,4 +563,39 @@ describe("one of them", () => {
     await open(one.id);
     expect(useCustomer().isLoggedIn.value).toBe(false);
   });
+});
+
+describe("the form for a table", () => {
+  it.each([
+    ["a customer", ada, true],
+    ["a guest's order", { ...ada, guest: true }, false],
+    ["nobody", null, false],
+  ])(
+    "says to %s whether the account stays as it is",
+    async (_, who, isSaid) => {
+      addReservationMessages();
+      login(who);
+      const form = await mountSuspended(RequestDetails, {
+        props: {
+          option: {
+            day: "2027-01-08",
+            startsAt: "2027-01-08T19:00:00+01:00",
+            endsAt: "2027-01-08T21:00:00+01:00",
+            room: { id: "r1", name: "Terrasse" },
+            table: { name: "4" },
+          },
+          people: 2,
+          timeZone: "Europe/Berlin",
+          problem: null,
+          refusedFields: [],
+          sending: false,
+          settling: false,
+          locked: false,
+          modelValue: { name: "", phone: "", note: "" },
+        },
+      });
+      pages.push(form);
+      expect(text(form).includes("Ihr Konto bleibt, wie es ist")).toBe(isSaid);
+    },
+  );
 });
