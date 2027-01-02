@@ -152,15 +152,22 @@ test("the browser gets no text that only the server writes", async () => {
     .filter((name) => name.endsWith(".js"))
     .map((name) => readFileSync(`${built}/${name}`, "utf8"))
     .join("\n");
+  const textsOf = (code: string, file: string) =>
+    leaves(JSON.parse(readFileSync(`i18n/locales/${code}/${file}`, "utf8")));
   const found = (area: string) =>
-    ["de", "en"].flatMap((code) =>
-      leaves(
-        JSON.parse(readFileSync(`i18n/locales/${code}/${area}.json`, "utf8")),
-      )
-        // a sentence without a placeholder stays one string in the build
-        .filter((text) => /^[^{|"\\]{20,}$/.test(text))
-        .filter((text) => scripts.includes(text)),
-    );
+    ["de", "en"].flatMap((code) => {
+      // words that another area has as well may be in the browser
+      const elsewhere = readdirSync(`i18n/locales/${code}`)
+        .filter((file) => file !== `${area}.json`)
+        .flatMap((file) => textsOf(code, file));
+      return (
+        textsOf(code, `${area}.json`)
+          // a sentence without a placeholder stays one string in the build
+          .filter((text) => /^[^{|"\\]{20,}$/.test(text))
+          .filter((text) => !elsewhere.includes(text))
+          .filter((text) => scripts.includes(text))
+      );
+    });
   expect(found("reservation").length).toBeGreaterThan(10);
   expect(found("server")).toEqual([]);
 });
