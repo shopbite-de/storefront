@@ -11,9 +11,8 @@ import { cartRevisions } from "../../utils/cartRevision";
 export default defineEventHandler((event) =>
   answerVisitor(event, "write", async (backend, session) => {
     const { email, password } = loginBody(await readBody(event));
-    const customer = await cartRevisions.merge(session, () =>
+    return cartRevisions.merge(session, () =>
       backend.customer.login(session, email, password),
     );
-    return withReservations(event, customer);
   }),
 );

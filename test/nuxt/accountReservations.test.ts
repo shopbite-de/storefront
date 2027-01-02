@@ -23,17 +23,17 @@ import type {
  *
  * Whether the account shows them:
  *
- * | login    | feature | restaurant takes requests | the list says         | link and card        | asked |
- * | -------- | ------- | ------------------------- | --------------------- | -------------------- | ----- |
- * | none     | any     | any                       |                       | to the login         | no    |
- * | customer | off     | any                       |                       | no; pages are 404    | no    |
- * | customer | on      | yes                       | nothing yet, or failed| yes, at first paint  | once  |
- * | customer | on      | yes                       | any                   | yes                  | once  |
- * | customer | on      | no                        | nothing yet, or failed| no                   | once  |
- * | customer | on      | no                        | none to come          | no                   | once  |
- * | customer | on      | no                        | some to come          | yes, link: next page | once  |
- * | customer | on      | yes                       | older plugin, or off  | gone with next page  | once  |
- * | customer | on      | unknown (read failed)     |                       | as it was            |       |
+ * | login    | restaurant takes requests | the list says         | link and card        | asked |
+ * | -------- | ------------------------- | --------------------- | -------------------- | ----- |
+ * | none     | any                       |                       | to the login         | no    |
+ * | customer | yes                       | nothing yet, or failed| yes, at first paint  | once  |
+ * | customer | yes                       | any                   | yes                  | once  |
+ * | customer | no                        | nothing yet, or failed| no                   | once  |
+ * | customer | no                        | none to come          | no                   | once  |
+ * | customer | no                        | some to come          | yes, link: next page | once  |
+ * | customer | no                        | older plugin, or off  | no                   | once  |
+ * | customer | yes                       | older plugin, or off  | gone with next page  | once  |
+ * | customer | unknown (read failed)     |                       | as it was            |       |
  *
  * The list:
  *
@@ -129,8 +129,7 @@ async function mount(component: unknown, route = "/konto") {
   return page;
 }
 const text = (page: VueWrapper) => page.text().replace(/\s+/g, " ");
-const login = (customer: unknown, isOn = true) => {
-  useState("account-has-reservations").value = isOn || undefined;
+const login = (customer: unknown) => {
   useState("customer").value = customer;
 };
 const button = (page: VueWrapper, label: string) =>
@@ -207,17 +206,6 @@ describe("whether the account shows reservations", () => {
       });
     },
   );
-
-  it("asks nothing and has nothing with the feature off", async () => {
-    login(ada, false);
-    const { link, card } = await shows();
-    expect([link(), card()]).toEqual([false, false]);
-    expect(asked()).toBe(0);
-    for (const page of [ListPage, TablePage]) {
-      // its setup ends with the 404
-      expect((await mount(page)).text()).toBe("");
-    }
-  });
 
   it("leads to the login without one, and asks nothing", async () => {
     login(null);
@@ -392,7 +380,7 @@ describe("the list", () => {
     expect(page.value?.reservations[0]?.state).toBe("confirmed");
 
     const late = load();
-    answers["/api/account/login"] = { ...ben, hasReservations: true };
+    answers["/api/account/login"] = ben;
     await useCustomer().login("ben@example.com", "secret");
     expect(page.value).toBeNull();
     waiting[2]!(listOf([entry("confirmed")]));

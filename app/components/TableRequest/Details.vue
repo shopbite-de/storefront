@@ -26,7 +26,7 @@ const details = defineModel<Record<TableDetailsField, string>>({
 const { t } = useI18n();
 const { visitTime, tableName, orCall } = useReservationWords();
 /** Name and number come from the account (#746), which stays as it is. */
-const { hasReservations } = useCustomer();
+const { isLoggedIn } = useCustomer();
 
 // the backend's rules
 const MAX = { name: TABLE_NAME_MAX, note: 200 };
@@ -145,7 +145,7 @@ const when = computed(() =>
     </p>
     <fieldset :disabled="locked" class="flex flex-col gap-4">
       <legend class="sr-only">{{ $t("reservation.details.title") }}</legend>
-      <p v-if="hasReservations" class="text-sm text-sb-ink-muted">
+      <p v-if="isLoggedIn" class="text-sm text-sb-ink-muted">
         {{ $t("reservation.details.fromAccount") }}
       </p>
       <SbField

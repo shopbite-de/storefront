@@ -32,15 +32,15 @@ function withNews(
 /**
  * The customer's table reservations (#746), a page at a time, and whether
  * the account shows them at all: while guests can ask for a table, or one is
- * to come. Not with the feature off (`hasReservations`), nor with a backend
- * that has none in accounts. The states and events are the table in
- * `test/nuxt/accountReservations.test.ts`; change it there first.
+ * to come. Not with a backend that has none in accounts. The states and
+ * events are the table in `test/nuxt/accountReservations.test.ts`; change it
+ * there first.
  */
 export function useAccountReservations() {
   const known = useState<AccountReservationPage | "off" | undefined>(
     "account-reservations",
   );
-  const { hasReservations, refresh: refreshCustomer } = useCustomer();
+  const { isLoggedIn, refresh: refreshCustomer } = useCustomer();
   const { config } = useShopConfig();
 
   /** A read of the configuration that fails empties it: the last one counts. */
@@ -104,7 +104,7 @@ export function useAccountReservations() {
     isOffered,
     isShown: computed(
       () =>
-        hasReservations.value &&
+        isLoggedIn.value &&
         !isOff.value &&
         (isOffered.value || !!page.value?.upcoming),
     ),

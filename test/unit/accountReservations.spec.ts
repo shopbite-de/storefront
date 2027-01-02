@@ -13,14 +13,17 @@ import { stubNitro } from "./nitroStubs";
  * table in `test/nuxt/accountReservations.test.ts`, the backend's in
  * `test/contract/accountReservation.contract.ts`.
  *
- * | switch | login                     | a request for a table              | account routes      |
- * | ------ | ------------------------- | ---------------------------------- | ------------------- |
- * | off    | any                       | no session is read, no link        | 404, not asked      |
- * | on     | none, no session          | no link, no session, no cookie     | 401                 |
- * | on     | guest, or login has ended | no link, the session stays         | 401                 |
- * | on     | customer                  | the next table, the session stays  | theirs              |
- * | on     | another customer          | the next table                     | 404 as for none     |
- * | on     | logged out, old cookie    | no link                            | 401                 |
+ * | login                     | a request for a table              | account routes      |
+ * | ------------------------- | ---------------------------------- | ------------------- |
+ * | none, no session          | no link, no session, no cookie     | 401                 |
+ * | guest, or login has ended | no link, the session stays         | 401                 |
+ * | customer                  | the next table, the session stays  | theirs              |
+ * | another customer          | the next table                     | 404 as for none     |
+ * | logged out, old cookie    | no link                            | 401                 |
+ *
+ * That is so in every shop, also in one that still has the variable of the
+ * preview set, on or off. Reservations off, or an older plugin that keeps
+ * none in accounts: 409 `reservations_off`.
  *
  * The page says whom it shows (`customer`), which can only prevent a link:
  *
@@ -33,9 +36,6 @@ import { stubNitro } from "./nitroStubs";
  * | what is no id       | any                    | `invalid_value`                      |
  * | a customer          | the backend is silent  | `backend_unavailable`, nothing sent  |
  * | nobody              | silent, or over 5 s    | sent without a link                  |
- *
- * The mark `hasReservations` is in the answers with a customer (account,
- * login, registration), only for an account and only with the switch on.
  *
  * | this device keeps         | cancelled in the account | then                       |
  * | ------------------------- | ------------------------ | -------------------------- |
@@ -56,7 +56,8 @@ type Device = Map<string, string>;
 let backend: Backend;
 let desk: MemoryReservationDesk;
 let forget: () => void;
-let feature: { accountReservations?: boolean };
+/** What a shop may still have set for the preview of the feature. */
+let leftover: { accountReservations?: boolean };
 let written: string[];
 let guests = 0;
 let attempts = 0;
@@ -111,7 +112,7 @@ beforeEach(async () => {
   vi.resetModules();
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   vi.spyOn(console, "error").mockImplementation(() => {});
-  feature = { accountReservations: true };
+  leftover = {};
   written = [];
   const memory = await import("../../server/adapters/memory");
   const demo = memory.demoSeed();
@@ -154,7 +155,7 @@ beforeEach(async () => {
     ...(await import("../../server/utils/tableMessages")),
     useBackend: () => backend,
     useRuntimeConfig: () => ({
-      shopBite: { feature },
+      shopBite: { feature: leftover },
       visitorSession: { password: PASSWORD },
       public: { storeUrl: "http://localhost:3000" },
     }),
@@ -441,49 +442,22 @@ describe("the account's routes", () => {
   });
 });
 
-describe("the mark for the app", () => {
-  it("is in every answer with a customer's account, never a guest's", async () => {
-    const device: Device = new Map();
-    const { customer: registered } = await ask(
-      device,
-      "register",
-      details("a"),
-    );
-    expect(registered).toMatchObject({ hasReservations: true });
-    expect((await ask(device, "account")).customer).toMatchObject({
-      hasReservations: true,
-    });
-    const { email, password } = details("a");
-    expect(await ask(new Map(), "login", { email, password })).toMatchObject({
-      hasReservations: true,
-    });
-    const guest: Device = new Map();
-    expect((await ask(guest, "account")).customer).toBeNull();
-    const { password: _, ...asGuest } = details("gast");
-    await ask(guest, "guest", asGuest);
-    const { customer: theGuest } = await ask(guest, "account");
-    expect(theGuest).toMatchObject({ guest: true });
-    expect(theGuest).not.toHaveProperty("hasReservations");
-  });
-
-  it("is missing with the switch off, and so is everything else", async () => {
+describe("a shop that had the preview", () => {
+  it.each([
+    ["nothing", {}],
+    ["off", { accountReservations: false }],
+    ["on", { accountReservations: true }],
+  ])("notices nothing of its variable: %s", async (_, left) => {
+    leftover = left;
     const ada = await customer("ada");
     await request(ada);
     const [{ id } = { id: "" }] = await list(ada);
-    feature = {};
-    expect((await ask(ada, "account")).customer).not.toHaveProperty(
-      "hasReservations",
-    );
-    const asked = vi.spyOn(backend.reservations, "listReservations");
-    for (const route of ["list", "one", "cancel"] as const) {
-      expect((await ask(ada, route, {}, { id })).error?.statusCode).toBe(404);
-    }
-    expect(asked).not.toHaveBeenCalled();
-    const sent = vi.spyOn(backend.reservations, "request");
-    await request(ada);
-    expect(sent.mock.calls[0]![2]).toBeUndefined();
-    feature = { accountReservations: true };
-    expect(await list(ada)).toHaveLength(1);
+    expect(await ask(ada, "one", {}, { id })).toMatchObject({
+      state: "requested",
+    });
+    expect(await ask(ada, "cancel", {}, { id })).toMatchObject({
+      state: "cancelled",
+    });
   });
 });
 

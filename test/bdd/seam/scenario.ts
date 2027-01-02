@@ -373,9 +373,7 @@ const TABLE_ANSWERS = [
   "on",
   // its plugin knows nothing of tables in accounts (#746)
   "older",
-  // the storefront's switch for them is off (#746)
-  "hidden",
-  // and the one for the guest's calendar (#747)
+  // the storefront's switch for the guest's calendar is off (#747)
   "uncalendared",
   // and the one for messages to the guest's device (#748)
   "unmessaged",

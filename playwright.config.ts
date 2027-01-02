@@ -154,8 +154,6 @@ export default defineConfig<ConfigOptions>({
     env: {
       // off by default, but its form is tested too
       NUXT_PUBLIC_SHOP_BITE_FEATURE_CONTACT_FORM: "true",
-      // in preview: reservations in the customer's account (#746)
-      NUXT_SHOP_BITE_FEATURE_ACCOUNT_RESERVATIONS: "true",
       // in preview: a confirmed table for the guest's calendar (#747)
       NUXT_SHOP_BITE_FEATURE_CALENDAR_ENTRY: "true",
       // in preview: messages to the guest's device (#748)

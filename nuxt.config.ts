@@ -61,8 +61,6 @@ export default defineNuxtConfig({
       // accepted; a demo shop (public.shopBite.feature.demoBanner) has them
       // on. Private, so a page with a feature off stays as it was.
       feature: {
-        // a customer's table reservations in the account (#746)
-        accountReservations: false,
         // a confirmed table for the guest's calendar (#747)
         calendarEntry: false,
         // messages to the guest's device about a table (#748)

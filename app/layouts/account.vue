@@ -27,7 +27,7 @@ const LINKS = [
   },
 ];
 const isCurrent = (current: string[]) => current.includes(String(route.name));
-const { isLoggedIn, hasReservations, logout } = useCustomer();
+const { isLoggedIn, logout } = useCustomer();
 
 // Table reservations (#746). Whether the link is there can become known
 // late: then it changes with the next page, not below the guest's finger.
@@ -62,7 +62,7 @@ onMounted(() => {
     return;
   }
   // the list asks itself, and for the page it shows
-  if (!hasReservations.value || isCurrent(["konto-reservierungen"])) return;
+  if (isCurrent(["konto-reservierungen"])) return;
   loadReservations().catch((error) =>
     console.error(
       "[account] reservations",

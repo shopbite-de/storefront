@@ -12,9 +12,7 @@ useSeoMeta({
   robots: "noindex, nofollow",
 });
 
-const { isLoggedIn, hasReservations } = useCustomer();
-if (isLoggedIn.value && !hasReservations.value) throw createNotFoundError();
-
+const { isLoggedIn } = useCustomer();
 const { page, isOff, isOffered, load } = useAccountReservations();
 const { visitTime, tableName } = useReservationWords();
 
@@ -86,7 +84,7 @@ watch(number, async () => {
 
 /** Another device or tab may have changed one: as on the page of one. */
 function comeBack() {
-  if (document.visibilityState !== "visible" || !hasReservations.value) return;
+  if (document.visibilityState !== "visible" || !isLoggedIn.value) return;
   if (performance.now() - askedAt >= STATUS_PAUSE_MS) void read();
 }
 const restore = (event: PageTransitionEvent) => {
@@ -95,7 +93,7 @@ const restore = (event: PageTransitionEvent) => {
 onMounted(() => {
   document.addEventListener("visibilitychange", comeBack);
   window.addEventListener("pageshow", restore);
-  if (hasReservations.value) void read();
+  if (isLoggedIn.value) void read();
 });
 onBeforeUnmount(() => {
   asked++;

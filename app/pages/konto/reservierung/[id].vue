@@ -12,9 +12,7 @@ useSeoMeta({
   robots: "noindex, nofollow",
 });
 
-const { isLoggedIn, hasReservations } = useCustomer();
-if (isLoggedIn.value && !hasReservations.value) throw createNotFoundError();
-
+const { isLoggedIn } = useCustomer();
 const route = useRoute();
 const id = computed(() => String(route.params.id));
 const status = useAccountReservation(id);
@@ -23,12 +21,12 @@ const { orCall } = useReservationWords();
 
 const header = useTemplateRef<{ focus: () => void }>("header");
 const focusHeading = () => nextTick(() => header.value?.focus());
-const first = hasReservations.value
+const first = isLoggedIn.value
   ? await useFirstAccountReservation(id.value)
   : null;
 if (first) status.open(first);
 onMounted(() => {
-  if (hasReservations.value && !first) status.open();
+  if (isLoggedIn.value && !first) status.open();
 });
 </script>
 
