@@ -1,25 +1,18 @@
 <script setup lang="ts">
-import type { Reservation } from "../../../shared/domain";
+import type { UnwrapNestedRefs } from "vue";
 
 /**
  * "Benachrichtigen Sie mich" (#748): a switch for messages to this device
- * about the table, and what they are. `ReservationView` keeps its room, so
- * nothing around it moves. Where messages cannot come there is a sentence and
- * no switch.
+ * about the table, and what they are, in the window of its tile. Where
+ * messages cannot come there is a sentence and no switch.
  */
 const props = defineProps<{
-  status: ReturnType<typeof useReservation>;
-  reservation: Reservation | null;
-  /** The restaurant's clock. */
-  now: Date;
+  messages: UnwrapNestedRefs<ReturnType<typeof useReservationMessages>>;
 }>();
-
-const { isOffered, state, isBusy, hasFailed, isSwitch, what, instead, press } =
-  useReservationMessages(
-    props.status,
-    toRef(() => props.reservation),
-    toRef(() => props.now),
-  );
+const { state, isBusy, hasFailed, isSwitch, what, instead } = toRefs(
+  props.messages,
+);
+const { press } = props.messages;
 
 const button = useTemplateRef<HTMLButtonElement>("button");
 const sentence = useTemplateRef<HTMLElement>("sentence");
@@ -37,13 +30,8 @@ const id = useId();
 </script>
 
 <template>
-  <div
-    v-if="isOffered && (isSwitch || state === 'unknown')"
-    class="flex flex-col"
-  >
-    <!-- From the server already, and the text below stays the same element:
-         else it would be the page's largest paint after all its scripts. The
-         switch itself comes once the browser is known. -->
+  <div v-if="isSwitch || state === 'unknown'" class="flex flex-col font-body">
+    <!-- the switch itself comes once the browser is known -->
     <p
       v-if="!isSwitch"
       class="flex min-h-11 items-center py-2 pr-16 font-semibold"
@@ -84,10 +72,10 @@ const id = useId();
     </p>
   </div>
   <div
-    v-else-if="isOffered && instead.length"
+    v-else-if="instead.length"
     ref="sentence"
     tabindex="-1"
-    class="text-sm text-sb-ink-muted focus:outline-none"
+    class="flex flex-col gap-2 font-body focus:outline-none"
   >
     <p v-for="text in instead" :key="text">{{ text }}</p>
   </div>

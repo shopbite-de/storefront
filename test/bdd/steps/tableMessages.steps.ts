@@ -23,8 +23,30 @@ import {
 } from "./tableRequest.steps";
 
 /** Messages about a table on the guest's device (#748). */
+const tile = (page: Page) =>
+  main(page).getByRole("button", {
+    name: /^(Erinnern lassen|Nachricht bekommen)/,
+  });
+const sheet = (page: Page) =>
+  page.getByRole("dialog", { name: /^(Erinnern lassen|Nachricht bekommen)$/ });
+/** The window of the tile, which may be open from the step before. */
+async function openSheet(page: Page) {
+  if (!(await sheet(page).count())) await tile(page).click();
+  await expect(sheet(page)).toBeVisible();
+}
+async function closeSheet(page: Page) {
+  await page.keyboard.press("Escape");
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(tile(page)).toBeFocused();
+}
+/** Looks at the window and closes it again. */
+async function inSheet(page: Page, look: () => Promise<unknown>) {
+  await openSheet(page);
+  await look();
+  await closeSheet(page);
+}
 const messagesSwitch = (page: Page) =>
-  main(page).getByRole("switch", {
+  sheet(page).getByRole("switch", {
     name: "Benachrichtigen Sie mich",
     exact: true,
   });
@@ -41,6 +63,7 @@ const say = (page: Page, answer: NotificationPermission) =>
     answer,
   );
 async function press(page: Page) {
+  await openSheet(page);
   await expect(messagesSwitch(page)).not.toHaveAttribute("aria-busy", "true");
   // it has to be the one without the push service
   await workerOf(page);
@@ -98,7 +121,8 @@ Given(
 Then(
   "the device can notify me, and it has not asked for anything",
   async ({ page }) => {
-    await expectState(page, "off");
+    await inSheet(page, () => expectState(page, "off"));
+    await expect(tile(page)).toHaveAccessibleName("Erinnern lassen");
     expect(
       await page.evaluate(() => localStorage.getItem("bdd-asked")),
     ).toBeNull();
@@ -108,21 +132,28 @@ Then(
 Then(
   "I read what messages will come: {string}",
   async ({ page }, text: string) => {
-    await expect(messagesSwitch(page)).toHaveAccessibleDescription(
-      new RegExp(text),
+    await inSheet(page, () =>
+      expect(messagesSwitch(page)).toHaveAccessibleDescription(
+        new RegExp(text),
+      ),
     );
   },
 );
 When("I switch the messages on", async ({ page }) => {
   await press(page);
   await expectState(page, "on");
+  await closeSheet(page);
 });
 When("I switch the messages off", async ({ page }) => {
   await press(page);
   await expectState(page, "off");
+  await closeSheet(page);
 });
 When("I switch the messages on with the keyboard", async ({ page }) => {
   await workerOf(page);
+  await tile(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(messagesSwitch(page)).toBeVisible();
   const isThere = () =>
     messagesSwitch(page).evaluate((el) => el === document.activeElement);
   for (let tabs = 0; tabs < 30 && !(await isThere()); tabs++) {
@@ -155,6 +186,7 @@ When("I switch the messages on, and no answer comes", async ({ page }) => {
       throw new TypeError("Failed to fetch");
     };
   });
+  await openSheet(page);
   await messagesSwitch(page).click();
 });
 /** The shop has this browser's address: messages would arrive. */
@@ -182,6 +214,7 @@ When(
         return real(options);
       };
     });
+    await openSheet(page);
     await messagesSwitch(page).click();
     await page.waitForTimeout(800);
     await gotoHydrated(page, "/");
@@ -209,7 +242,9 @@ When(
         return answer;
       };
     });
+    await openSheet(page);
     await messagesSwitch(page).click();
+    await closeSheet(page);
     await expect
       .poll(() => isReached(page, backend), { timeout: 15_000 })
       .toBe(true);
@@ -297,6 +332,7 @@ Then("I am at my table in the account", ({ page }) =>
 );
 When("I press the switch, and its script does not load", async ({ page }) => {
   // nor does the worker have it, which keeps every script of the shop
+  await openSheet(page);
   const session = await page.context().newCDPSession(page);
   await session.send("Network.enable");
   await session.send("Network.setBypassServiceWorker", { bypass: true });
@@ -321,18 +357,22 @@ Given("my browser has no push service", async ({ page }) => {
     });
   });
 });
-When("I press the switch", ({ page }) => messagesSwitch(page).click());
+When("I press the switch", async ({ page }) => {
+  await openSheet(page);
+  await messagesSwitch(page).click();
+});
 Then(
   "I read that this browser cannot, and that there is the calendar",
   async ({ page }) => {
-    const reason = main(page)
+    const reason = sheet(page)
       .getByText("Dieser Browser kann Sie nicht benachrichtigen.")
       .filter({ visible: true });
     await expect(reason).toBeVisible();
     await expect(reason.locator("..")).toBeFocused();
     await expect(reason.locator("..")).toContainText("in den Kalender ein");
     await expect(messagesSwitch(page)).toHaveCount(0);
-    await expect(main(page).getByRole("alert")).toHaveCount(0);
+    await expect(sheet(page).getByRole("alert")).toHaveCount(0);
+    await closeSheet(page);
   },
 );
 
@@ -341,52 +381,65 @@ Then(
   async ({ page }) => {
     await expectState(page, "on");
     await expect(messagesSwitch(page)).toBeFocused();
+    await closeSheet(page);
   },
 );
-Then("the messages are on", ({ page }) => expectState(page, "on"));
-Then("the messages are off", ({ page }) => expectState(page, "off"));
+/** Both the switch and its tile say so. */
+async function expectSaid(page: Page, is: "on" | "off") {
+  await inSheet(page, () => expectState(page, is));
+  await expect(tile(page)).toHaveAccessibleName(
+    is === "on" ? /: an$/ : /^(Erinnern lassen|Nachricht bekommen)$/,
+  );
+}
+Then("the messages are on", ({ page }) => expectSaid(page, "on"));
+Then("the messages are off", ({ page }) => expectSaid(page, "off"));
 Then(
   "I read why there are no messages, and no switch is left",
   async ({ page }) => {
-    const reason = main(page).getByText(
+    // after the press it is where the switch was
+    const isPressed = !!(await sheet(page).count());
+    await openSheet(page);
+    const reason = sheet(page).getByText(
       "Benachrichtigungen sind für diese Seite gesperrt.",
     );
     await expect(reason).toBeVisible();
     await expect(messagesSwitch(page)).toHaveCount(0);
-    // after the press it is where the switch was
-    const isPressed = await page.evaluate(
-      () => document.activeElement !== document.body,
-    );
     if (isPressed) await expect(reason.locator("..")).toBeFocused();
+    await closeSheet(page);
   },
 );
 Then("I am told that it did not work, and can try again", async ({ page }) => {
-  await expect(main(page).getByRole("alert")).toHaveText(
+  await expect(sheet(page).getByRole("alert")).toHaveText(
     "Das hat nicht geklappt. Bitte versuchen Sie es noch einmal.",
   );
   await expect(messagesSwitch(page)).toBeFocused();
   await expectState(page, "off");
+  await closeSheet(page);
 });
 Then("nothing offers messages", async ({ page }) => {
   await expect(state(page)).not.toBeEmpty();
   await page.waitForLoadState("networkidle");
-  await expect(messagesSwitch(page)).toHaveCount(0);
-  expect(await main(page).innerText()).not.toMatch(/Benachrichtig/);
+  await expect(tile(page)).toHaveCount(0);
+  expect(await main(page).innerText()).not.toMatch(
+    /Benachrichtig|Erinner|Nachricht/,
+  );
 });
 Then(
   "I read the two steps to the home screen, and that there is the calendar",
   async ({ page }) => {
+    await openSheet(page);
     await expect(
-      main(page)
+      sheet(page)
         .getByText(/„Teilen“.*„Zum Home-Bildschirm“/)
         .filter({ visible: true }),
     ).toBeVisible();
     await expect(
-      main(page)
+      sheet(page)
         .getByText("Oder tragen Sie den Termin in den Kalender ein")
         .filter({ visible: true }),
     ).toBeVisible();
     await expect(messagesSwitch(page)).toHaveCount(0);
+    await closeSheet(page);
   },
 );
 

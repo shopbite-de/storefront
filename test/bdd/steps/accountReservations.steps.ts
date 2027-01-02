@@ -81,7 +81,7 @@ Then(
   async ({ otherPage: other }, word: string) => {
     await expect(state(other)).toContainText(word);
     await expect(
-      main(other).getByRole("heading", { level: 1, name: "Ihr Tisch" }),
+      main(other).getByRole("heading", { level: 1, name: word }),
     ).toBeFocused();
   },
 );
@@ -259,11 +259,11 @@ Then(
 );
 When("I open my table in the account", async ({ page }) => {
   await gotoHydrated(page, `/konto/reservierung/${await idOf(page)}`);
-  await expect(state(page)).toContainText("Angefragt");
+  await expect(state(page)).toContainText("Anfrage ist da");
 });
 When("I open my table on its page", async ({ page }) => {
   await page.reload();
-  await expect(state(page)).toContainText("Angefragt");
+  await expect(state(page)).toContainText("Anfrage ist da");
 });
 Then("the heading of the page has the focus", ({ page }) =>
   expect(main(page).getByRole("heading", { level: 1 })).toBeFocused(),

@@ -1852,7 +1852,7 @@ Feature: Mutants of the behaviour scenarios
   Scenario: M208 a request said to be confirmed
     Given guests can ask for tables of 2, 4 and 4 online
     And I have asked for a table for 2 tomorrow at "19:00"
-    Then my table is "Bestätigt"
+    Then my table is "Ihr Tisch ist reserviert"
 
   @fail
   Scenario: M209 two requests where there is one
@@ -2198,7 +2198,7 @@ Feature: Mutants of the behaviour scenarios
     Given guests can ask for tables of 2, 4 and 4 online
     And I have asked for a table for 2 tomorrow at "19:00"
     When the restaurant answers my request with "cancelled"
-    And I close the browser and come back to the page of my table on a phone held sideways
+    And I close the browser and come back to the page of my table, which I have magnified four times
     And I scroll to "Storniert" on the page
     And I have had a moment to read it
     Then the page of my table has not told me "Storniert" yet
@@ -2243,7 +2243,7 @@ Feature: Mutants of the behaviour scenarios
     When I log in on another device
     Then my account there has "Angefragt" for tomorrow at "19:00" among "Kommende"
     When I open that table there
-    Then the other device says "Bestätigt"
+    Then the other device says "Ihr Tisch ist reserviert"
 
   @fail
   Scenario: M309 the heading said to have the focus without a cancel
@@ -2253,7 +2253,7 @@ Feature: Mutants of the behaviour scenarios
     When I log in on another device
     Then my account there has "Angefragt" for tomorrow at "19:00" among "Kommende"
     When I open that table there
-    Then the other device says "Angefragt", and its heading has the focus
+    Then the other device says "Anfrage ist da", and its heading has the focus
 
   @fail
   Scenario: M310 a start page with the bar said to be the list
@@ -2392,7 +2392,7 @@ Feature: Mutants of the behaviour scenarios
     And the restaurant answers my request with "cancelled"
     And I take the table into my calendar
     And a quarter of a minute passes on the page
-    Then my table is "Bestätigt"
+    Then my table is "Ihr Tisch ist reserviert"
 
   @fail
   Scenario: M326 a table moved under an open page said to be right in the calendar
@@ -2424,7 +2424,7 @@ Feature: Mutants of the behaviour scenarios
     And I am a logged-in customer
     And I have asked for a table for 2 tomorrow at "19:00"
     When the restaurant answers my request with "cancelled"
-    Then the server's page of my table says "Bestätigt"
+    Then the server's page of my table says "Ihr Tisch ist reserviert"
 
   @fail @messages
   Scenario: M329 messages said to be off and never asked about
@@ -2621,3 +2621,40 @@ Feature: Mutants of the behaviour scenarios
     When I switch the messages on
     And its message "confirmed" arrives
     Then the device says that the table for tomorrow at "19:00" is cancelled, and whom to ask
+
+  @fail
+  Scenario: M352 a moved table said to open the calendar at its old time
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And the restaurant answers my request with "moved"
+    And I open my confirmed table again
+    And I open the calendar of Google with my table
+    Then that calendar has my table for 2 people tomorrow at "19:00" filled in
+
+  @fail
+  Scenario: M353 the window's own button said to leave the focus on the tile after going back
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And I open my confirmed table again
+    And I close the ways into my calendar, and go back
+    Then I am still at my table, and its tile has the focus
+
+  @fail
+  Scenario: M354 going back with the window open said to leave the table
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And I open my confirmed table again
+    And I open the ways into my calendar, and go back
+    Then I am no longer at my table
+
+  @fail
+  Scenario: M355 a calendar that is given the code of the table
+    Given guests can ask for tables of 2, 4 and 4 online
+    And I have asked for a table for 2 tomorrow at "19:00"
+    When the restaurant answers my request with "confirmed"
+    And I open my confirmed table again
+    And the calendar of Google was given the code of my table
+    Then it learns nothing about me or my reservation

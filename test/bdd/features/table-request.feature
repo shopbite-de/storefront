@@ -14,14 +14,14 @@ Feature: Asking for a table
     Then I read that a table is reserved only once it is confirmed
     When I look for a table for 4 tomorrow at "19:00"
     And I send my name and number
-    Then my table is "Angefragt"
+    Then my table is "Anfrage ist da"
     And I start at the top of the page
     And I read when the restaurant answers
     And I am told to keep the link, because no mail is sent
     And the restaurant has 1 request for a table
     When the restaurant answers my request with "confirmed"
     And half a minute passes on the page
-    Then my table is "Bestätigt"
+    Then my table is "Ihr Tisch ist reserviert"
     And nothing moved on the page
 
   Scenario: Another time is free
@@ -34,7 +34,7 @@ Feature: Asking for a table
     And I get at most 4 times to choose from
     When I choose the first time
     And I send my name and number
-    Then my table is "Angefragt"
+    Then my table is "Anfrage ist da"
 
   Scenario: Somebody else is faster
     When I open the page for a table on a phone
@@ -46,7 +46,7 @@ Feature: Asking for a table
     When I choose the first time
     Then my name and number are still there
     When I send the request
-    Then my table is "Angefragt"
+    Then my table is "Anfrage ist da"
 
   Scenario: A double tap and a reload while the request is sent
     When I open the page for a table on a phone
@@ -55,7 +55,7 @@ Feature: Asking for a table
     And I tap twice on send, and the answer is lost
     Then I am told that the request may have arrived, and it cannot be changed
     When I load the page of my request again
-    Then my table is "Angefragt"
+    Then my table is "Anfrage ist da"
     And the restaurant has 1 request for a table
 
   Scenario: Back leads to the step before
@@ -86,7 +86,7 @@ Feature: Asking for a table
 
     Examples:
       | answer    | title           |
-      | confirmed | Bestätigt       |
+      | confirmed | Ihr Tisch ist reserviert       |
       | declined  | Abgelehnt       |
       | expired   | Nicht bestätigt |
 
@@ -122,7 +122,7 @@ Feature: Asking for a table
     When I have asked for a table for 2 tomorrow at "19:00"
     And I open the start page from there
     And I open the link of my table again
-    Then my table is "Angefragt"
+    Then my table is "Anfrage ist da"
     And its code stood in no address, referrer, statistics or message
 
   Scenario Outline: The pages stay in place on a slow phone
@@ -156,9 +156,9 @@ Feature: Asking for a table
     When guests can no longer ask for a table online
     And the restaurant answers my request with "confirmed"
     And half a minute passes on the page
-    Then my table is "Bestätigt"
+    Then my table is "Ihr Tisch ist reserviert"
     When I load the page of my request again
-    Then my table is "Bestätigt"
+    Then my table is "Ihr Tisch ist reserviert"
     And nothing offers a table online
 
   Scenario: The people are chosen with the keyboard
@@ -178,7 +178,7 @@ Feature: Asking for a table
     When I look for a table tomorrow at "19:00"
     Then the request is for "4 Personen"
     When I send my name and number
-    Then my table is "Angefragt"
+    Then my table is "Anfrage ist da"
     And the restaurant has a request for 4 people
 
   Scenario: A table after midnight
@@ -189,7 +189,7 @@ Feature: Asking for a table
     When I look for a table
     Then the request names the night to the day after tomorrow
     When I send my name and number
-    Then my table is "Angefragt"
+    Then my table is "Anfrage ist da"
     And the page names the night to the day after tomorrow
     And so does the question whether to cancel
 
@@ -208,10 +208,10 @@ Feature: Asking for a table
   Scenario: The skip link leaves the secret link alone
     Given I have asked for a table for 2 tomorrow at "19:00"
     When I skip to the content with the keyboard
-    Then my table is "Angefragt"
+    Then my table is "Anfrage ist da"
     When a link of the page jumps to its content
     And I load the page of my request again
-    Then my table is "Angefragt"
+    Then my table is "Anfrage ist da"
 
   Scenario: The start page's own buttons
     When I open the start page
@@ -237,7 +237,7 @@ Feature: Asking for a table
     And I tap twice on send, and the answer is lost
     And the restaurant answers my request with "confirmed"
     And the shop answers again and I start over
-    Then my table is "Bestätigt"
+    Then my table is "Ihr Tisch ist reserviert"
     And my first request is still confirmed at the restaurant
 
   Scenario: Nothing of a request without an answer stays for long
@@ -298,11 +298,11 @@ Feature: Asking for a table
     And I close the browser and come back to the start page
     Then the shop shows "Ihr Tisch" for tomorrow at "19:00"
     When I open my table from there
-    Then my table is "Bestätigt"
+    Then my table is "Ihr Tisch ist reserviert"
     And I see "Reservierung stornieren" without scrolling
     And the address holds no code, but I can copy the link
     When I press "Reservierung stornieren" and think better of it
-    Then my table is "Bestätigt"
+    Then my table is "Ihr Tisch ist reserviert"
     When I cancel my reservation
     Then my table is "Storniert"
     And my first request is cancelled at the restaurant
@@ -348,7 +348,7 @@ Feature: Asking for a table
     When I open my table from there
     Then I can choose between my tables at "12:00" and "19:00"
     When I choose the one at "19:00"
-    Then my table is "Angefragt"
+    Then my table is "Anfrage ist da"
     When I withdraw my request
     And I open the start page
     Then the shop shows "Ihre Tischanfrage" for tomorrow at "12:00"
@@ -367,7 +367,6 @@ Feature: Asking for a table
 
   Scenario: What to do on another device
     Given I have asked for a table for 2 tomorrow at "19:00"
-    Then I am told "Auf einem anderen Gerät ohne diesen Link rufen Sie uns bitte an, dann stornieren wir für Sie."
     When I open the link on another device
     Then the other device shows my table, and keeps none
 
@@ -390,7 +389,7 @@ Feature: Asking for a table
     When I open my table from there
     Then I am told "Der Stand Ihrer Reservierung konnte nicht geladen werden."
     When the shop answers about tables again, and I try again
-    Then my table is "Angefragt"
+    Then my table is "Anfrage ist da"
 
   Scenario: A guest without a table
     Given what the page tells anybody is watched
@@ -406,7 +405,7 @@ Feature: Asking for a table
     When I close the browser and come back to the start page
     Then the page and what a script can read hold no code
     When I open my table from there
-    Then my table is "Angefragt"
+    Then my table is "Anfrage ist da"
     And its code stood in no address, referrer, statistics or message
 
   Scenario Outline: A kept table moves nothing on a slow phone: <page>
@@ -425,7 +424,7 @@ Feature: Asking for a table
     Given I have asked for a table for 2 tomorrow at "19:00"
     When I close the browser and come back to the start page
     And I go to my table with the keyboard
-    Then my table is "Angefragt"
+    Then my table is "Anfrage ist da"
 
   Scenario Outline: On to the <page> before the shop has answered about my table
     Given I have asked for a table for 2 tomorrow at "19:00"
@@ -539,7 +538,7 @@ Feature: Asking for a table
   Scenario: The end below the fold of its own page is told when I get there
     Given I have asked for a table for 2 tomorrow at "19:00"
     When the restaurant answers my request with "cancelled"
-    And I close the browser and come back to the page of my table on a phone held sideways
+    And I close the browser and come back to the page of my table, which I have magnified four times
     And I look at the top of it for a while
     Then the page of my table has not told me "Storniert" yet
     When I scroll to "Storniert" on the page

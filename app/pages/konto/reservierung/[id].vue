@@ -17,10 +17,8 @@ const route = useRoute();
 const id = computed(() => String(route.params.id));
 const status = useAccountReservation(id);
 const { problem } = status;
-const { orCall } = useReservationWords();
+const { hasPhone } = useReservationWords();
 
-const header = useTemplateRef<{ focus: () => void }>("header");
-const focusHeading = () => nextTick(() => header.value?.focus());
 const first = isLoggedIn.value
   ? await useFirstAccountReservation(id.value)
   : null;
@@ -28,39 +26,33 @@ if (first) status.open(first);
 onMounted(() => {
   if (isLoggedIn.value && !first) status.open();
 });
+
+/** Why there is no table to show. */
+const notice = computed(() => {
+  if (!problem.value || problem.value === "failed") return null;
+  if (problem.value === "off") {
+    return {
+      title: t("reservation.status.title"),
+      texts: [t("reservation.none.off")],
+    };
+  }
+  return {
+    title: t("reservation.status.unknown.title"),
+    texts: [
+      t("reservation.account.unknown"),
+      ...(hasPhone.value ? [t("reservation.shared.withQuestions")] : []),
+    ],
+  };
+});
 </script>
 
 <template>
-  <div class="flex min-h-svh max-w-xl flex-col gap-6 font-body text-sb-ink">
-    <div>
-      <NuxtLink
-        :to="{ name: 'konto-reservierungen' }"
-        class="mb-4 inline-flex min-h-11 items-center font-semibold text-sb-primary-ink underline underline-offset-4"
-        >{{ $t("reservation.account.all") }}</NuxtLink
-      >
-      <UserAccountHeader
-        ref="header"
-        class="mb-0"
-        :title="$t('reservation.status.title')"
-      />
-    </div>
-    <ReservationView
-      v-if="!problem || problem === 'failed'"
-      :status="status"
-      :move-focus="focusHeading"
-    />
-    <template v-else>
-      <div
-        v-if="problem !== 'off'"
-        class="flex flex-col gap-2 rounded-sb-card bg-sb-muted p-5"
-      >
-        <h2 class="font-display text-xl">
-          {{ $t("reservation.status.unknown.title") }}
-        </h2>
-        <p>{{ orCall($t("reservation.account.unknown"), "withQuestions") }}</p>
-      </div>
-      <p v-else>{{ $t("reservation.none.off") }}</p>
-      <TableRequestCallButton variant="primary" block />
-    </template>
+  <div class="flex min-h-svh max-w-xl flex-col gap-4 font-body text-sb-ink">
+    <NuxtLink
+      :to="{ name: 'konto-reservierungen' }"
+      class="inline-flex min-h-11 items-center self-start font-semibold text-sb-primary-ink underline underline-offset-4"
+      >{{ $t("reservation.account.all") }}</NuxtLink
+    >
+    <ReservationView :status="status" :notice="notice" />
   </div>
 </template>

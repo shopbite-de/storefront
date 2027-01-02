@@ -29,6 +29,9 @@ import { stubNitro } from "./nitroStubs";
  * | the visit is over          | 404                                        |
  * | made up, changed, cut      | 404                                        |
  * | the switch is off          | 404                                        |
+ * | with `?in=` a calendar     | to that calendar with the visit filled in, |
+ * |                            | and the same cookie                        |
+ * | with any other `?in=`      | 404, and no cookie                         |
  *
  * A logout or a deleted account erases what the device has taken, like the
  * tables it keeps.
@@ -96,6 +99,12 @@ async function load() {
       event.jar.set(name, value);
       event.options = options;
     },
+    getQuery: ({ query }: { query?: object }) => query ?? {},
+    sendRedirect: (event: Event, to: string, status: number) => {
+      expect(status).toBe(302);
+      event.headers.location = to;
+      return to;
+    },
     setResponseHeader: ({ headers }: Event, name: string, value: string) => {
       headers[name.toLowerCase()] = value;
     },
@@ -144,12 +153,18 @@ async function entryOf(
   expect(rest).toEqual(given);
   return calendar;
 }
-async function open(event: Event, file: string): Promise<string> {
+async function open(
+  event: Event,
+  file: string,
+  calendar?: unknown,
+): Promise<string> {
   const route = (
     await import("../../server/api/reservations/calendar/[entry].get")
   ).default as unknown as (event: Event) => Promise<string>;
   const entry = file.replace("/api/reservations/calendar/", "");
-  return route(Object.assign(event, { params: { entry } }));
+  return route(
+    Object.assign(event, { params: { entry }, query: { in: calendar } }),
+  );
 }
 const read = (file: string) =>
   new ICAL.Event(
@@ -271,6 +286,46 @@ describe("a logout or a deleted account", () => {
       [...guest.jar.keys()].filter((name) => name.includes("-entry-")),
     ).toHaveLength(40);
   });
+});
+
+describe("a calendar on the web", () => {
+  it.each([
+    ["google", "calendar.google.com"],
+    ["outlook", "outlook.live.com"],
+    ["outlook-work", "outlook.office.com"],
+  ])("opens with the visit: %s", async (calendar, host) => {
+    const guest = device();
+    const { file } = (await entryOf(guest, {}, ID))!;
+    await open(guest, file!, calendar);
+    const to = new URL(guest.headers.location!);
+    expect(to.host).toBe(host);
+    const told = decodeURIComponent(to.href);
+    expect(told).toContain("Tisch bei Müllers; Küche");
+    expect(told).toContain("2 Personen");
+    // no guest, no code, no address of ours
+    for (const secret of [CODE, ID, file!, "shop.example"]) {
+      expect(told).not.toContain(secret);
+    }
+    expect(guest.headers).toMatchObject({
+      "referrer-policy": "no-referrer",
+      "cache-control": expect.stringContaining("no-store"),
+    });
+    // as taken as the file: the page speaks up after a move
+    expect((await entryOf(guest, {}, ID))!.taken).toBe("same");
+    expect((await entryOf(guest, MOVED, ID))!.taken).toBe("other");
+  });
+
+  it.each(["", "apple", "https://example.com", ["google", "google"]])(
+    "is none of ours: %s",
+    async (calendar) => {
+      const guest = device();
+      const { file } = (await entryOf(guest))!;
+      await expect(open(guest, file!, calendar)).rejects.toMatchObject({
+        statusCode: 404,
+      });
+      expect(guest.jar.size).toBe(0);
+    },
+  );
 });
 
 describe("the file", () => {

@@ -85,30 +85,36 @@
     },
     "status": {
       "title": "Ihr Tisch",
-      "loading": "Wird geladen",
       "loadingText": "Einen Moment bitte.",
       "requested": {
         "title": "Angefragt",
-        "text": "Ihr Tisch ist erst reserviert, wenn wir ihn bestätigen. Das steht dann hier."
+        "headline": "Anfrage ist da",
+        "text": "Noch nicht reserviert."
       },
       "confirmed": {
         "title": "Bestätigt",
-        "text": "Ihr Tisch ist reserviert. Wir freuen uns auf Sie."
+        "headline": "Ihr Tisch ist reserviert",
+        "text": "Wir freuen uns auf Sie."
       },
       "declined": {
         "title": "Abgelehnt",
+        "headline": "Abgelehnt",
         "text": "Dieses Mal klappt es leider nicht."
       },
       "expired": {
         "title": "Nicht bestätigt",
-        "text": "Wir haben nicht rechtzeitig geantwortet. Ein Tisch ist nicht reserviert."
+        "headline": "Nicht bestätigt",
+        "text": "Ein Tisch ist nicht reserviert.",
+        "late": "Wir haben nicht rechtzeitig geantwortet."
       },
       "cancelled": {
         "title": "Storniert",
+        "headline": "Storniert",
         "text": "Für Sie ist kein Tisch mehr reserviert."
       },
       "over": {
         "title": "Vorbei",
+        "headline": "Vorbei",
         "text": "Dieser Termin ist vorbei."
       },
       "answerBy": "Wir antworten bis {when}.",
@@ -124,17 +130,37 @@
         "text": "Zu diesem Link gibt es keine Reservierung (mehr)."
       },
       "failedText": "Der Stand Ihrer Reservierung konnte nicht geladen werden.",
-      "keepLink": "Bewahren Sie den Link zu dieser Seite auf. Wir schicken keine E-Mail.",
       "copyLink": "Link kopieren",
       "copied": "Link kopiert",
       "linkLabel": "Link zu dieser Seite",
-      "newRequest": "Neuen Tisch anfragen",
       "another": "Möchten Sie es zu einer anderen Zeit versuchen?",
-      "otherDevice": "Ohne diesen Link können Sie auf einem anderen Gerät nicht selbst stornieren.",
-      "otherDeviceCall": "Auf einem anderen Gerät ohne diesen Link rufen Sie uns bitte an, dann stornieren wir für Sie."
+      "copyByHand": "Kopieren Sie den Link hier von Hand."
+    },
+    "ticket": {
+      "calendar": "Kalender",
+      "remind": "Erinnern",
+      "remindName": "Erinnern lassen",
+      "notify": "Nachricht",
+      "notifyName": "Nachricht bekommen",
+      "isOn": "{what}: an",
+      "link": "Link",
+      "copied": "Kopiert",
+      "call": "Anrufen",
+      "again": "Neu anfragen",
+      "which": "Welcher Tisch?",
+      "noMail": "Wir schicken keine E-Mail. Mit dem Link finden Sie diese Seite wieder.",
+      "noMailAccount": "Wir schicken keine E-Mail. In Ihrem Konto finden Sie diese Seite wieder."
     },
     "calendar": {
       "add": "In den Kalender",
+      "google": "Google Kalender",
+      "openGoogle": "Im Google Kalender öffnen",
+      "googleHint": "Der Termin ist dort schon ausgefüllt. Sie speichern ihn nur noch.",
+      "outlook": "Outlook, privates Konto",
+      "outlookWork": "Outlook, Konto von Arbeit oder Schule",
+      "file": "Kalenderdatei laden",
+      "fileHint": "Öffnet sich kein Kalender, öffnen Sie die geladene Datei selbst.",
+      "other": "Anderer Kalender",
       "changed": "Besuch geändert.",
       "old": "Im Kalender steht vielleicht noch der alte Termin.",
       "again": "Bitte erst löschen, dann neu eintragen.",

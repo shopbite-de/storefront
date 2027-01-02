@@ -11,7 +11,12 @@ import {
   type Reservation,
 } from "../../shared/domain";
 import { createSealer, type Sealer } from "../session/seal";
-import { calendarFile } from "./calendarFile";
+import {
+  calendarAddress,
+  isCalendarName,
+  type CalendarName,
+} from "./calendarAddress";
+import { calendarFile, type CalendarVisit } from "./calendarFile";
 import { isFeatureOn } from "./previewFeature";
 import { shopTranslate } from "./shopTranslate";
 
@@ -29,7 +34,14 @@ import { shopTranslate } from "./shopTranslate";
  * write one, so no file says what the restaurant did not confirm, and the
  * backend is not asked. Name, address and telephone are the shop's of now.
  *
- * Whoever gets the file here gets a cookie with it, so that the page can say
+ * With `?in=` the same address leads on to a calendar on the web that opens
+ * with the visit filled in (`calendarAddress.ts`): Chrome only downloads the
+ * file. The way leads through here and not straight there, so that the page
+ * stays as small as it is and knows of both alike. That calendar gets what
+ * the file has: never the guest, the code or an address of ours, also not as
+ * the referrer.
+ *
+ * Whoever gets one of them gets a cookie with it, so that the page can say
  * what has become wrong in the calendar. It holds no time and nothing that
  * leads to the reservation.
  */
@@ -90,19 +102,62 @@ export function withCalendarEntry<R extends Reservation>(
   };
 }
 
-/** The file behind such an address; 404 once the visit is over. */
-export async function answerCalendarFile(
+/**
+ * The file behind such an address, or the way to a calendar on the web; 404
+ * once the visit is over.
+ */
+export async function answerCalendarEntry(
   event: H3Event,
   sealed: unknown,
-): Promise<string> {
+  calendar?: unknown,
+): Promise<string | undefined> {
   const visit =
     isOn(event) && typeof sealed === "string"
       ? (seals().unseal(sealed) as Visit | null)
       : null;
-  if (!Array.isArray(visit) || visit[2] <= Date.now()) {
+  if (
+    !Array.isArray(visit) ||
+    visit[2] <= Date.now() ||
+    (calendar !== undefined && !isCalendarName(calendar))
+  ) {
     throw new DomainError("not_found", "There is no such calendar entry.");
   }
-  const [uid, start, end, people] = visit as Visit;
+  const [uid, , end] = visit as Visit;
+  const entry = await entryOf(event, visit as Visit);
+  setCookie(event, cookieName(uid), markOf(visit as Visit), {
+    httpOnly: true,
+    secure: cookieName(uid).startsWith("__Host-"),
+    sameSite: "lax",
+    path: "/",
+    maxAge: Math.ceil((end - Date.now()) / 1_000) + REMEMBERED_AFTER_S,
+  });
+  if (calendar) {
+    // eslint-disable-next-line shopbite/no-literal-text -- a header
+    setResponseHeader(event, "Referrer-Policy", "no-referrer");
+    await sendRedirect(
+      event,
+      calendarAddress(calendar as CalendarName, entry),
+      302,
+    );
+    return undefined;
+  }
+  setResponseHeader(event, "Content-Type", "text/calendar; charset=utf-8");
+  // no "attachment": what to do with a calendar is the system's to decide
+  /* eslint-disable shopbite/no-literal-text -- a header */
+  setResponseHeader(
+    event,
+    "Content-Disposition",
+    `inline; filename="${fileName(shopTranslate()("server.calendar.file"))}.ics"`,
+  );
+  /* eslint-enable shopbite/no-literal-text */
+  return calendarFile(entry, Date.now());
+}
+
+/** What every calendar gets of a visit, in the shop's words of now. */
+async function entryOf(
+  event: H3Event,
+  [uid, start, end, people]: Visit,
+): Promise<CalendarVisit> {
   const t = shopTranslate();
   const config = await shopConfigData.cached().catch(() => null);
   const runtime = useRuntimeConfig(event);
@@ -112,53 +167,28 @@ export async function answerCalendarFile(
   const name = String(site.name ?? "").trim();
   const town = [address.postalCode, address.city].filter(Boolean).join(" ");
   const moment = new Date(start);
-
-  setCookie(event, cookieName(uid), markOf(visit as Visit), {
-    httpOnly: true,
-    secure: cookieName(uid).startsWith("__Host-"),
-    sameSite: "lax",
-    path: "/",
-    maxAge: Math.ceil((end - Date.now()) / 1_000) + REMEMBERED_AFTER_S,
-  });
-  setResponseHeader(event, "Content-Type", "text/calendar; charset=utf-8");
-  // no "attachment": what to do with a calendar is the system's to decide
-  /* eslint-disable shopbite/no-literal-text -- a header */
-  setResponseHeader(
-    event,
-    "Content-Disposition",
-    `inline; filename="${fileName(t("server.calendar.file"))}.ics"`,
-  );
-  /* eslint-enable shopbite/no-literal-text */
-  return calendarFile(
-    {
-      uid,
-      start,
-      end,
-      summary: name
-        ? t("server.calendar.title", { name })
-        : t("server.calendar.titleWithoutName"),
-      location:
-        address.street && town
-          ? [name, address.street, town].filter(Boolean).join(", ")
-          : "",
-      description: [
-        t("server.calendar.people", people),
-        t("server.calendar.start", {
-          day: longDay(
-            restaurantNow(moment, timeZone).date,
-            shopLocale.language,
-          ),
-          time: clockOf(moment.toISOString(), timeZone),
-        }),
-        t("server.calendar.end"),
-        ...(telephone
-          ? [t("server.calendar.phone", { phone: telephone })]
-          : []),
-        t("server.calendar.changes"),
-      ],
-    },
-    Date.now(),
-  );
+  return {
+    uid,
+    start,
+    end,
+    summary: name
+      ? t("server.calendar.title", { name })
+      : t("server.calendar.titleWithoutName"),
+    location:
+      address.street && town
+        ? [name, address.street, town].filter(Boolean).join(", ")
+        : "",
+    description: [
+      t("server.calendar.people", people),
+      t("server.calendar.start", {
+        day: longDay(restaurantNow(moment, timeZone).date, shopLocale.language),
+        time: clockOf(moment.toISOString(), timeZone),
+      }),
+      t("server.calendar.end"),
+      ...(telephone ? [t("server.calendar.phone", { phone: telephone })] : []),
+      t("server.calendar.changes"),
+    ],
+  };
 }
 
 /** Erased with the tables a device keeps (`forgetReservations`). */

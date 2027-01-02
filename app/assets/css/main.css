@@ -56,6 +56,10 @@ html {
   --color-sb-primary-tint: var(--sb-primary-tint);
   --color-sb-primary-ink: var(--sb-primary-ink);
   --color-sb-accent: var(--sb-accent);
+  --color-sb-primary-text: var(--sb-primary-text);
+  --color-sb-primary-tint-text: var(--sb-primary-tint-text);
+  --color-sb-muted-text: var(--sb-muted-text);
+  --color-sb-accent-text: var(--sb-accent-text);
   --color-sb-focus: var(--sb-focus);
   --color-sb-danger: var(--sb-danger);
   --color-sb-star: var(--sb-star);

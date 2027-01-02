@@ -4,6 +4,7 @@ import {
   contrastRatio,
   isThemePresetName,
   presetCss,
+  readableOn,
   resolvePreset,
   THEME_PRESETS,
 } from "../../shared/theme/presets";
@@ -39,6 +40,38 @@ describe("theme presets", () => {
     expect(preset.colors.primary).toBe("#2E6B1A");
     expect(preset.colors.bg).toBe(THEME_PRESETS.trattoria.colors.bg);
     expect(THEME_PRESETS.trattoria.colors.primary).toBe("#3F7D20");
+  });
+
+  it.each([
+    "#9CCB7E",
+    "#FFD54F",
+    "#FFFFFF",
+    "#777777",
+    "#F4A3B5",
+    "#000000",
+    "#3F7D20",
+  ])("has text that can be read on a shop's own %s", (color) => {
+    for (const name of Object.keys(THEME_PRESETS)) {
+      const { colors } = resolvePreset(name as "trattoria", {
+        primary: color,
+        primaryTint: color,
+        muted: color,
+        accent: color,
+      });
+      for (const wanted of [colors.onPrimary, colors.primaryInk, color]) {
+        const text = readableOn(color, wanted, colors);
+        expect(contrastRatio(text, color)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("keeps the preset's own text where it can be read", () => {
+    const { colors } = THEME_PRESETS.trattoria;
+    expect(readableOn(colors.primary, colors.onPrimary, colors)).toBe(
+      colors.onPrimary,
+    );
+    const light = resolvePreset("trattoria", { primary: "#9CCB7E" });
+    expect(presetCss(light)).toContain(`--sb-primary-text: ${colors.ink};`);
   });
 
   it("knows the preset names", () => {

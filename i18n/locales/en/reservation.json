@@ -85,30 +85,36 @@
     },
     "status": {
       "title": "Your table",
-      "loading": "Loading",
       "loadingText": "One moment, please.",
       "requested": {
         "title": "Requested",
-        "text": "Your table is only reserved once we confirm it. You will see that here."
+        "headline": "We have your request",
+        "text": "Not reserved yet."
       },
       "confirmed": {
         "title": "Confirmed",
-        "text": "Your table is reserved. We look forward to seeing you."
+        "headline": "Your table is reserved",
+        "text": "We look forward to seeing you."
       },
       "declined": {
         "title": "Declined",
+        "headline": "Declined",
         "text": "Unfortunately it does not work out this time."
       },
       "expired": {
         "title": "Not confirmed",
-        "text": "We did not answer in time. No table is reserved."
+        "headline": "Not confirmed",
+        "text": "No table is reserved.",
+        "late": "We did not answer in time."
       },
       "cancelled": {
         "title": "Cancelled",
+        "headline": "Cancelled",
         "text": "There is no table reserved for you any more."
       },
       "over": {
         "title": "Over",
+        "headline": "Over",
         "text": "This visit is over."
       },
       "answerBy": "We will answer by {when}.",
@@ -124,17 +130,37 @@
         "text": "There is no reservation for this link (any more)."
       },
       "failedText": "The state of your reservation could not be loaded.",
-      "keepLink": "Keep the link to this page. We do not send an email.",
       "copyLink": "Copy link",
       "copied": "Link copied",
       "linkLabel": "Link to this page",
-      "newRequest": "Request another table",
       "another": "Would you like to try another time?",
-      "otherDevice": "Without this link you cannot cancel on another device yourself.",
-      "otherDeviceCall": "On another device without this link, please call us and we will cancel for you."
+      "copyByHand": "Copy the link here by hand."
+    },
+    "ticket": {
+      "calendar": "Calendar",
+      "remind": "Remind",
+      "remindName": "Remind me",
+      "notify": "Notify",
+      "notifyName": "Notify me",
+      "isOn": "{what}: on",
+      "link": "Link",
+      "copied": "Copied",
+      "call": "Call",
+      "again": "Ask again",
+      "which": "Which table?",
+      "noMail": "We do not send an email. With the link you find this page again.",
+      "noMailAccount": "We do not send an email. In your account you find this page again."
     },
     "calendar": {
       "add": "Add to calendar",
+      "google": "Google Calendar",
+      "openGoogle": "Open in Google Calendar",
+      "googleHint": "The entry is already filled in there. You only have to save it.",
+      "outlook": "Outlook, personal account",
+      "outlookWork": "Outlook, work or school account",
+      "file": "Download calendar file",
+      "fileHint": "If no calendar opens, open the downloaded file yourself.",
+      "other": "Other calendar",
       "changed": "Visit changed.",
       "old": "Your calendar may still have the old entry.",
       "again": "Please delete it first, then add it again.",
