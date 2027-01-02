@@ -52,11 +52,6 @@ export function useCustomer() {
   const reservations = useState<AccountReservationPage | "off" | undefined>(
     "account-reservations",
   );
-  // the server marks a customer's answers while the shop has them (#746);
-  // other answers say nothing about it
-  const withReservations = useState<true | undefined>(
-    "account-has-reservations",
-  );
   const forgetReservations = () => {
     if (reservations.value) reservations.value = undefined;
   };
@@ -83,9 +78,6 @@ export function useCustomer() {
         keepTableAttemptOf(next.id);
         endMessagesOfOthers(next.id);
       }
-    }
-    if ((next as { hasReservations?: true } | null)?.hasReservations) {
-      withReservations.value = true;
     }
     customer.value = next;
   };
@@ -209,11 +201,6 @@ export function useCustomer() {
     loaded: computed(() => customer.value !== undefined),
     isLoggedIn: computed(() => !!customer.value && !customer.value.guest),
     isGuest: computed(() => customer.value?.guest === true),
-    /** Logged in, and the shop shows table reservations in accounts. */
-    hasReservations: computed(
-      () =>
-        !!customer.value && !customer.value.guest && !!withReservations.value,
-    ),
     refresh,
     login,
     logout,

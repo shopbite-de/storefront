@@ -1,18 +1,15 @@
 import type { H3Event } from "h3";
-import { DomainError, type Customer, type Id } from "../../shared/domain";
+import { DomainError, type Id } from "../../shared/domain";
 import type { Backend, BackendSession } from "../ports";
 import { answerVisitor } from "./checkoutRoutes";
-import { answerDomain } from "./domainHttp";
-import { isFeatureOn } from "./previewFeature";
 import { backendSession } from "./visitorSession";
 
 /*
  * The table reservations of a logged-in customer (#746):
  * `/api/account/reservations*`, and whose login a request for a table is
- * sent with. In preview (`accountReservations`): with the switch off the
- * routes know nothing, no request reads a session, and no answer has the
- * mark by which the app knows of it. The cases are the table in
- * `test/unit/accountReservations.spec.ts`.
+ * sent with. Whether there are any is the backend's to say: 409
+ * `reservations_off` when it keeps none in accounts. The cases are the table
+ * in `test/unit/accountReservations.spec.ts`.
  */
 
 /** Reservations on one page of the account's list (at most 50). */
@@ -23,23 +20,6 @@ export const RESERVATIONS_PER_PAGE = 20;
  * its own 10 s at the backend it stays within the browser's 20 s.
  */
 const GUEST_READ_LIMIT_MS = 5_000;
-
-const isOn = (event: H3Event) =>
-  isFeatureOn("accountReservations", useRuntimeConfig(event));
-
-/**
- * The customer with the mark `hasReservations`, by which the app shows the
- * overview and fills in the form: for an account only, so nobody else gets
- * anything of it.
- */
-export function withReservations<C extends Customer | null>(
-  event: H3Event,
-  customer: C,
-): C | (C & { hasReservations: true }) {
-  return customer && !customer.guest && isOn(event)
-    ? { ...customer, hasReservations: true }
-    : customer;
-}
 
 /**
  * Whose details the page has sent with a request (`customer`): the id of a
@@ -70,7 +50,7 @@ export async function requestLogin(
   event: H3Event,
   shown: Id | null | undefined,
 ): Promise<BackendSession | undefined> {
-  if (shown === undefined || !isOn(event)) return undefined;
+  if (shown === undefined) return undefined;
   const { name, customer } = useBackend(event);
   const login: BackendSession = {
     ...(await backendSession(event, name, { create: false, extend: false })),
@@ -120,7 +100,6 @@ export function answerAccountReservations<T>(
   access: "read" | "write",
   run: (backend: Backend, session: BackendSession) => Promise<T>,
 ): Promise<T> {
-  if (!isOn(event)) return answerDomain(() => Promise.reject(notFound()));
   return answerVisitor(event, access, run, {
     repeatedRead: access === "read",
   });

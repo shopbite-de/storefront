@@ -53,7 +53,6 @@ let desk: MemoryReservationDesk;
 let feature: {
   tableMessages?: boolean;
   calendarEntry?: boolean;
-  accountReservations?: boolean;
 };
 let hasMessagesWorker: boolean;
 let config: Record<string, unknown>;
@@ -64,7 +63,7 @@ const logs: string[] = [];
 beforeEach(async () => {
   vi.resetModules();
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
-  feature = { tableMessages: true, accountReservations: true };
+  feature = { tableMessages: true };
   hasMessagesWorker = true;
   jar = new Map();
   logs.length = 0;
@@ -435,7 +434,7 @@ describe("a device in the account", () => {
     expect(
       (await refused(postAccount("a", { endpoint }, evil))).statusCode,
     ).toBe(403);
-    feature = { accountReservations: true };
+    feature = {};
     expect((await refused(postAccount("a", { endpoint }))).data?.code).toBe(
       "messages_off",
     );

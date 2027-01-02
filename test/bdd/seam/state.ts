@@ -82,7 +82,6 @@ export const tableRequests = () =>
 
 /** The runtime config reads the environment anew for every request. */
 const SWITCHES = {
-  hidden: "NUXT_SHOP_BITE_FEATURE_ACCOUNT_RESERVATIONS",
   uncalendared: "NUXT_SHOP_BITE_FEATURE_CALENDAR_ENTRY",
   unmessaged: "NUXT_SHOP_BITE_FEATURE_TABLE_MESSAGES",
 } as const;
@@ -92,19 +91,17 @@ const switches = Object.values(SWITCHES).map(
 
 /** The restaurant answers the newest request for a table. */
 export function answerTableRequest(answer: TableAnswer) {
-  if (
-    answer === "hidden" ||
-    answer === "uncalendared" ||
-    answer === "unmessaged"
-  ) {
+  if (answer === "uncalendared" || answer === "unmessaged") {
     process.env[SWITCHES[answer]] = "false";
     return;
   }
+  if (answer === "off" || answer === "on") {
+    return desk!.switchOff(answer === "off");
+  }
+  if (answer === "older") return desk!.forgetAccounts(true);
   const newest = desk?.requests().at(-1);
   if (!newest) throw new TypeError("There is no request for a table.");
-  if (answer === "off" || answer === "on") desk!.switchOff(answer === "off");
-  else if (answer === "older") desk!.forgetAccounts(true);
-  else if (answer === "moved") desk!.move(newest.code, 60);
+  if (answer === "moved") desk!.move(newest.code, 60);
   else if (answer === "moved later") desk!.move(newest.code, 3 * 1_440);
   else desk!.answer(newest.code, answer);
 }

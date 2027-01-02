@@ -87,12 +87,7 @@ export function useTableRequest(
     search++;
   });
 
-  const {
-    customer,
-    loaded,
-    hasReservations,
-    refresh: refreshCustomer,
-  } = useCustomer();
+  const { customer, loaded, refresh: refreshCustomer } = useCustomer();
   /** Whose the details are: the last one who was logged in meanwhile. */
   let owner: Id | null = null;
   /** What the details were typed or filled in under (`tablesLeft.ts`). */
@@ -128,7 +123,7 @@ export function useTableRequest(
   }
   /** Name and number of who is logged in, into what nobody has touched. */
   function fillFromAccount() {
-    const known = hasReservations.value ? account() : null;
+    const known = account();
     if (!known || attempt.value) return;
     const name = `${known.firstName} ${known.lastName}`.trim();
     const phone = known.phone?.trim() ?? "";
@@ -187,7 +182,7 @@ export function useTableRequest(
     await refreshCustomer().catch(() => {});
     if (!isGone) meet();
   }
-  watch([customer, hasReservations, () => !!attempt.value], () => void meet(), {
+  watch([customer, () => !!attempt.value], () => void meet(), {
     immediate: true,
   });
   if (import.meta.client) {

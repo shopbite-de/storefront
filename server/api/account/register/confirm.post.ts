@@ -8,9 +8,8 @@ import { cartRevisions } from "../../../utils/cartRevision";
 export default defineEventHandler((event) =>
   answerVisitor(event, "write", async (backend, session) => {
     const token = confirmationBody(await readBody(event));
-    const customer = await cartRevisions.merge(session, () =>
+    return cartRevisions.merge(session, () =>
       backend.customer.confirmRegistration(session, token),
     );
-    return withReservations(event, customer);
   }),
 );

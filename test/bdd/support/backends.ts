@@ -110,7 +110,7 @@ export interface Backend {
       | "moved later"
       | "off"
       | "on"
-      | "hidden"
+      | "older"
       | "uncalendared"
       | "unmessaged",
   ): Promise<void>;

@@ -52,7 +52,7 @@ import type { TableOption, TableOptions } from "../../shared/domain";
  * | empty              | logged in, also later      | the account's                 |
  * | empty              | no or a refused number     | stays empty                   |
  * | empty              | a name over 100 characters | stays empty                   |
- * | empty              | guest, or feature off      | stays empty                   |
+ * | empty              | a guest's order            | stays empty                   |
  * | typed              | logged in                  | stays                         |
  * | typed and emptied  | logged in                  | stays empty                   |
  * | from the account   | changed or emptied         | stays so                      |
@@ -580,8 +580,7 @@ describe("name and number of the customer (#746)", () => {
     phone: "0123 456789",
   };
   const ben = { ...ada, id: "ben", firstName: "Ben", phone: "0987 654321" };
-  const login = async (customer: unknown, isOn = true) => {
-    useState("account-has-reservations").value = isOn || undefined;
+  const login = async (customer: unknown) => {
     useState("customer").value = customer;
     seeTablesLeft(tablesLeft());
     await nextTick();
@@ -610,10 +609,8 @@ describe("name and number of the customer (#746)", () => {
     },
   );
 
-  it("are not there for a guest's order or with the feature off", async () => {
+  it("are not there for a guest's order", async () => {
     await login({ ...ada, guest: true });
-    expect(typed(setup().request)).toEqual(["", ""]);
-    await login(ada, false);
     expect(typed(setup().request)).toEqual(["", ""]);
   });
 
@@ -678,9 +675,7 @@ describe("name and number of the customer (#746)", () => {
     const isLoggedInNow = (customer: unknown) =>
       fetched.mockImplementation(async (path: string) => {
         if (path !== "/api/account") throw lost();
-        return {
-          customer: customer && { ...customer, hasReservations: true },
-        };
+        return { customer };
       });
     const all = ({ details }: { details: Record<string, string> }) =>
       Object.values(details).join("");
@@ -931,7 +926,7 @@ describe("name and number of the customer (#746)", () => {
           expect(left).not.toContain(word);
         }
         if (next) {
-          fetched.mockResolvedValueOnce({ ...next, hasReservations: true });
+          fetched.mockResolvedValueOnce(next);
           await account.login("ben@example.com", "a-long-password");
         }
         const { request } = setup();
@@ -962,9 +957,7 @@ describe("name and number of the customer (#746)", () => {
       ) => {
         fetched.mockRejectedValueOnce(refusal("customer_changed"));
         if (now) {
-          fetched.mockResolvedValueOnce({
-            customer: { ...(now as object), hasReservations: true },
-          });
+          fetched.mockResolvedValueOnce({ customer: now });
         } else fetched.mockRejectedValueOnce(lost());
         await request[press]();
         expect(request.isLocked.value).toBe(false);

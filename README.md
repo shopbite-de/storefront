@@ -96,7 +96,7 @@ hero:
       reservation: true
 ```
 
-In preview: a customer who is logged in finds their tables in the account, on every device, and the form starts with their name and number. It needs the ShopBite plugin 1.21.0 and `NUXT_SHOP_BITE_FEATURE_ACCOUNT_RESERVATIONS=true`. Tables asked for without a login, or before the plugin had this, do not appear there; their link and the device go on showing them.
+A customer who is logged in finds their tables in the account, on every device, and the form starts with their name and number. The account needs the ShopBite plugin 1.21.0 or newer; there is nothing to set in the storefront. Tables asked for without a login, or before the plugin had this, do not appear there; their link and the device go on showing them.
 
 ## Use it as a Nuxt layer
 

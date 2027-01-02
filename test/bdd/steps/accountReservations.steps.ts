@@ -168,7 +168,6 @@ Then("nothing was asked about tables in an account", async ({ page }) => {
   const seen = told.get(page)!;
   expect(seen.some((text) => text.includes("/api/"))).toBe(true);
   expect(seen.filter((text) => text.includes(ROUTE))).toEqual([]);
-  expect(await page.content()).not.toContain("account-has-reservations");
 });
 
 When("I open my account, and then my orders", async ({ page }) => {
@@ -190,8 +189,8 @@ Then("the account has no way to my tables", async ({ page }) => {
   ).toBeVisible();
   await expect(way(page)).toHaveCount(0);
 });
-Given("the shop shows no tables in accounts", ({ backend }) =>
-  backend.answerTableRequest("hidden"),
+Given("the shop's plugin knows no tables in accounts", ({ backend }) =>
+  backend.answerTableRequest("older"),
 );
 When("I log out in another tab", async ({ page }) => {
   const origin = new URL(page.url()).origin;
