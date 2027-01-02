@@ -66,10 +66,8 @@ function wordsOf(state: Reservation["state"]) {
     ? orCall(text, CALL[state])
     : text;
 }
-const now = ref(shopNow());
-followShopClock(() => {
-  now.value = shopNow();
-}, 60_000);
+// at first the server's moment, if the page is the server's
+const { now } = useTableClock(() => {});
 /** Until the visit begins, on a page that stays open too. */
 const entry = computed(() => {
   const begins = Date.parse(props.reservation?.startsAt ?? "");
@@ -90,7 +88,7 @@ const answerBy = computed(() => {
   }
   const at = new Date(until);
   const { date, minutes } = restaurantNow(at, timeZone);
-  const isToday = date === restaurantNow(shopNow(), timeZone).date;
+  const isToday = date === restaurantNow(now.value, timeZone).date;
   if (!isToday && partOfDayAt(minutes) === "night") {
     return t("reservation.status.answerByNight", {
       time: clockOf(until, timeZone),

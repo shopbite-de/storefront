@@ -5,10 +5,39 @@ import type {
 
 type Answer = AccountReservation & Pick<FollowedReservation, "calendar">;
 
+/**
+ * The server's page waits no longer for the reservation, and comes without.
+ */
+const FIRST_LIMIT_MS = 2_000;
 /** As `useReservation` reads one; a login that has ended takes longer. */
 const READ_LIMIT_MS = 30_000;
 /** The server cancels, and then asks about what this device keeps. */
 const CANCEL_LIMIT_MS = 45_000;
+
+const pathOf = (id: string) =>
+  `/api/account/reservations/${encodeURIComponent(id)}`;
+
+/**
+ * The answer the server's page already shows (#747): what comes later is the
+ * page's largest paint, whatever its words. Null when there is none in time,
+ * for an unknown id, and in the browser after the first page: it asks itself
+ * then, and says what is wrong.
+ */
+export async function useFirstAccountReservation(
+  id: string,
+): Promise<Answer | null> {
+  const first = useState<Answer | null>("account-reservation", () => null);
+  if (import.meta.server) {
+    first.value = await answeredWithin(FIRST_LIMIT_MS, (signal) =>
+      fetchPassingCookies<Answer>(pathOf(id), { signal }),
+    ).catch(() => null);
+    return first.value;
+  }
+  const answer = first.value;
+  // not for the next page, nor for the next customer
+  first.value = null;
+  return answer?.id === id ? answer : null;
+}
 
 /**
  * One of the customer's reservations by its id in the account (#746), on the
@@ -21,7 +50,7 @@ export function useAccountReservation(id: Readonly<Ref<string>>) {
   const { refresh: refreshCustomer } = useCustomer();
 
   async function read(what: "status" | "cancel", of: string) {
-    const path = `/api/account/reservations/${encodeURIComponent(of)}`;
+    const path = pathOf(of);
     try {
       if (what === "cancel") {
         const { told, ...answer } = await queuedWrite(() =>

@@ -262,7 +262,8 @@ export function useReservation(
     wasOffered.value = false;
     // the request's own answer cannot tell whether the browser took a cookie
     if (known) {
-      take(navigator.cookieEnabled ? known : { ...known, kept: undefined });
+      const keeps = import.meta.client && navigator.cookieEnabled;
+      take(keeps ? known : { ...known, kept: undefined });
     }
     openedAt = performance.now();
     problem.value = access.shape.test(code.value) ? null : "incomplete";

@@ -23,8 +23,12 @@ const { orCall } = useReservationWords();
 
 const header = useTemplateRef<{ focus: () => void }>("header");
 const focusHeading = () => nextTick(() => header.value?.focus());
+const first = hasReservations.value
+  ? await useFirstAccountReservation(id.value)
+  : null;
+if (first) status.open(first);
 onMounted(() => {
-  if (hasReservations.value) status.open();
+  if (hasReservations.value && !first) status.open();
 });
 </script>
 
